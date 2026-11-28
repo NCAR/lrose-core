@@ -21,9 +21,13 @@ SUB_DIRS = \
 	PartialProps \
 	PrintTitanFiles \
 	PrintTitanServer \
+	Radx2Esd \
 	RdasSim \
+	RdasSimTest \
+	RdasTest \
 	Rview \
 	ScaleSep \
+	SeedTable2CaseTracks \
 	StormInit2Field \
 	StormInitBdry \
 	StormInitClimatology \
@@ -54,6 +58,7 @@ SUB_DIRS = \
 	VerifyTracks \
 	bearing2latlon \
 	grid_forecast \
+	latlon2xy \
 	storms_to_ascii \
 	storms_to_tifs \
 	test_tserver \
