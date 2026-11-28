@@ -646,6 +646,7 @@ codebase/apps/spol/src/SpolTs2Fmq/SpolTs2Fmq
 codebase/apps/spol/src/SpolTsMonitor/SpolTsMonitor
 codebase/apps/spol/src/SpolDishTemp2Spdb/SpolDishTemp2Spdb
 codebase/apps/spol/src/SpolWarnSms/SpolWarnSms
+codebase/apps/spol/src/SpolS2DAngles/SpolS2DAngles
 
 codebase/apps/titan/src/AcPosnAscii2Spdb/AcPosnAscii2Spdb
 codebase/apps/titan/src/Alenia2Mom/Alenia2Mom
@@ -770,6 +771,7 @@ codebase/apps/Radx/src/TestRadxMsg/TestRadxMsg
 
 codebase/apps/tdrp/src/TdrpTest/TdrpTest
 codebase/apps/tdrp/src/TdrpSingleton/TdrpSingleton
+codebase/apps/tdrp/src/TdrpRecurse/TdrpRecurse
 codebase/apps/tdrp/src/tdrp_gen/tdrp_gen
 codebase/apps/tdrp/src/tdrp_test/tdrp_test
 

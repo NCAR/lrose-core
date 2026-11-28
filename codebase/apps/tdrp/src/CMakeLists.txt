@@ -12,7 +12,10 @@ project (lrose-core)
 
 # subdirectories
 
+add_subdirectory (TdrpRecurse)
+add_subdirectory (TdrpSingleton)
+add_subdirectory (TdrpTest)
+add_subdirectory (TdrpThreaded)
 add_subdirectory (tdrp_gen)
 add_subdirectory (tdrp_test)
-add_subdirectory (TdrpTest)
 
