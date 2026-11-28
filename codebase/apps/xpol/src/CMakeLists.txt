@@ -13,4 +13,5 @@ project (lrose-core)
 # subdirectories
 
 add_subdirectory (ProSensing2Dsr)
+add_subdirectory (XpolScanControl)
 
