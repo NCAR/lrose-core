@@ -21,7 +21,6 @@ SUB_DIRS = \
         PrintSigAirMet \
         PrintSpdbMetar \
 	Rhi2Spdb \
-	SpdbMultSim \
 	SpdbSim \
 	SpdbXmlPut \
 	spdb_merge \

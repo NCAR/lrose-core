@@ -35,8 +35,8 @@ TARGET_FILE = simStations
 LOC_INCLUDES = -I. $(NETCDF4_INCS)
 
 LOC_LIBS = -lSpdb -lphysics -lrapformats -ldsserver \
-	-ldidss -ltoolsa -lpthread -ldataport -ltdrp \
-	$(NETCDF4_LIBS) -lbz2 -lz
+	-ldidss -ltoolsa -lrapmath -lphysics -leuclid -ldataport -ltdrp \
+	-lpthread $(NETCDF4_LIBS) -lbz2 -lz
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)
 

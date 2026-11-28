@@ -32,7 +32,7 @@ TARGET_FILE = MdvRepeatOne
 LOC_INCLUDES = $(NETCDF4_INCS)
 
 LOC_LIBS = -lMdv -lRadx -lNcxx -ldsserver -leuclid \
-	-ldidss -lrapformats -ltoolsa -ldataport \
+	-ldidss -lrapformats -lphysics -ltoolsa -ldataport \
 	-ltdrp -lrapmath $(NETCDF4_LIBS) -lbz2 \
 	-lz -lpthread
 

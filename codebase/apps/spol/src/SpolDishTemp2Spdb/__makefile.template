@@ -38,7 +38,7 @@ TARGET_FILE = SpolDishTemp2Spdb
 LOC_INCLUDES = $(NETCDF4_INCS)
 
 LOC_LIBS = -lSpdb -ldsserver -ldidss -lrapformats \
-	-lphysics -ltoolsa -ldataport -ltdrp \
+	-leuclid -lrapmath -lphysics -ltoolsa -ldataport -ltdrp \
 	$(NETCDF4_LIBS) -lbz2 -lz -lpthread
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)

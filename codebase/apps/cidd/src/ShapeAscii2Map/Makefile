@@ -40,6 +40,7 @@ LOC_CFLAGS =
 LOC_CPPC_CFLAGS = 
 LOC_LDFLAGS = 
 LOC_LIBS = \
+	-ldidss -leuclid -lphysics -lrapmath \
 	-lrapformats -ltoolsa -ldataport -ltdrp \
 	-lbz2 -lz
 

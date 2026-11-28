@@ -41,8 +41,8 @@ LOC_CPPC_CFLAGS =
 LOC_LDFLAGS =
 LOC_LIBS = \
 	-lFmq -ldsserver -ldidss -lrapformats \
-	-leuclid -ldataport -ltoolsa -lpthread -ltdrp \
-	-lbz2 -lz
+	-leuclid -ldataport -ltoolsa -lrapmath -lphysics -ltdrp \
+	-lpthread -lbz2 -lz
 
 HDRS = \
 	$(PARAMS_HH) \

@@ -40,6 +40,7 @@ TARGET_FILE = MdvCreateConstantFile
 LOC_INCLUDES = $(NETCDF4_INCS)
 
 LOC_LIBS = -lMdv -lRadx -lNcxx -ldsserver -leuclid \
+	-lphysics -lrapmath \
 	-lrapformats -ldidss -ltoolsa -lpthread -ldataport \
 	-ltdrp $(NETCDF4_LIBS) -lbz2 -lz
 

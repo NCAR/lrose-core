@@ -38,7 +38,7 @@ TARGET_FILE = IcingAirmet2Symprod
 LOC_INCLUDES = $(NETCDF4_INCS)
 
 LOC_LIBS = -lSpdb -ldsserver -ldidss -lrapformats \
-	-leuclid -ltoolsa -ldataport -ltdrp \
+	-leuclid -lrapmath -lphysics -ltoolsa -ldataport -ltdrp \
 	$(NETCDF4_LIBS) -lbz2 -lz -lpthread \
 	-lm
 

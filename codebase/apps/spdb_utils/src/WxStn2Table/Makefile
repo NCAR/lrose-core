@@ -38,9 +38,10 @@ TARGET_FILE = WxStn2Table
 
 LOC_INCLUDES = $(NETCDF4_INCS)
 
-LOC_LIBS = -lSpdb -lradar -lFmq -ldsserver \
-	-ldidss -lrapformats -ltoolsa -lpthread -ldataport \
-	-ltdrp $(NETCDF4_LIBS) -lbz2 -lz
+LOC_LIBS = -lRadx -lNcxx -lSpdb -lMdv -lradar -lFmq -ldsserver \
+	-ldidss -lrapformats -leuclid -lrapmath \
+	-ltoolsa -ldataport -lrapmath -lphysics \
+	-ltdrp -lpthread $(NETCDF4_LIBS) -lfftw3 -lbz2 -lz
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)
 

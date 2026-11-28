@@ -39,7 +39,8 @@ TARGET_FILE = Nimrod2Mdv
 LOC_INCLUDES = $(NETCDF4_INCS)
 
 LOC_LIBS = -lMdv -lRadx -lNcxx -leuclid -ldsserver \
-	-ldidss -lrapformats -ltoolsa -lpthread -ldataport \
+	-ldidss -lrapformats -lrapmath -ltoolsa -lphysics \
+	-lpthread -ldataport \
 	-ltdrp $(NETCDF4_LIBS) -lbz2 -lz
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)

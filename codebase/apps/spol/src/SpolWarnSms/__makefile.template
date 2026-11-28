@@ -40,9 +40,11 @@ LOC_INCLUDES =
 LOC_CPPC_CFLAGS =
 LOC_LDFLAGS =
 LOC_LIBS = \
-	-lSpdb -lradar \
-	-ldsserver -ldidss -lrapformats -ltoolsa -lpthread \
-	-ldataport -ltdrp -lbz2 -lz
+	-lSpdb -lRadx -lNcxx -lFmq -lMdv -lradar \
+	-ldsserver -ldidss -lrapformats \
+	-ltoolsa -lrapmath -leuclid -lphysics \
+	-ldataport -ltdrp \
+	$(NETCDF4_LIBS) -lfftw3 -lpthread -lbz2 -lz
 
 HDRS = \
 	$(PARAMS_HH) \

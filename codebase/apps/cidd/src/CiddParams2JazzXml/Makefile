@@ -40,7 +40,7 @@ TARGET_FILE = CiddParams2JazzXml
 LOC_INCLUDES = $(NETCDF4_INCS)
 
 LOC_LIBS = -lMdv -lRadx -lNcxx -ldsserver -ldidss -lrapformats \
-	-leuclid -ltoolsa -lpthread -lrapmath -ldataport \
+	-leuclid -ltoolsa -lpthread -lrapmath -lphysics -ldataport \
 	-ltdrp $(NETCDF4_LIBS) -lbz2 -lz
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)

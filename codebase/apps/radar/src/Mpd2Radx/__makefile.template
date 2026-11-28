@@ -38,11 +38,11 @@ TARGET_FILE = Mpd2Radx
 LOC_INCLUDES = $(NETCDF4_INCS)
 
 LOC_LIBS = \
-          -ldsdata -lradar -lSpdb -lMdv -ldsserver -ldidss \
+          -ldsdata -lradar -lSpdb -lMdv -ldsserver -lFmq -ldidss \
           -lRadx -lNcxx -lrapformats -leuclid -lrapmath \
           -lphysics -ltoolsa -ldataport -ltdrp \
           $(NETCDF4_LIBS) \
-          -lbz2 -lz -lpthread
+          -lfftw3 -lbz2 -lz -lpthread
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)
 

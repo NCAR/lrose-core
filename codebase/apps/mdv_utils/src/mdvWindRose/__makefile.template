@@ -35,8 +35,8 @@ LOC_INCLUDES = $(NETCDF4_INCS)
 LOC_LIBS = -lMdv -lRadx -lNcxx -ldsserver -lphysics \
 	-leuclid -ldidss -lcidd -lrapformats \
 	-ltoolsa -ldataport -ltdrp -lrapmath \
-	$(NETCDF4_LIBS) -lbz2 -lz -lpthread \
-	-lm
+	$(NETCDF4_LIBS) -lbz2 -lz -lpng -lpthread \
+	-lX11 -lm
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)
 

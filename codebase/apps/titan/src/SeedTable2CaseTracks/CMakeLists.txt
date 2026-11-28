@@ -116,6 +116,7 @@ endif()
 # link libs
 
 link_libraries (toolsa)
+link_libraries (dataport)
 link_libraries (pthread)
 link_libraries (tdrp)
 link_libraries (bz2)

@@ -39,9 +39,9 @@ TARGET_FILE = GenPolyStats2Ascii
 
 LOC_INCLUDES = $(NETCDF4_INCS)
 
-LOC_LIBS = -ldsdata -lSpdb -lMdv -lRadx \
-	-ldsserver -ldidss -lrapformats -leuclid \
-	-ltoolsa -lpthread -ldataport -ltdrp -lrapmath \
+LOC_LIBS = -ldsdata -lSpdb -lMdv -lRadx -lNcxx \
+	-lFmq -ldsserver -ldidss -lrapformats -leuclid \
+	-ltoolsa -lpthread -ldataport -ltdrp -lrapmath -lphysics \
 	$(NETCDF4_LIBS) -lbz2 -lz -lm
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)

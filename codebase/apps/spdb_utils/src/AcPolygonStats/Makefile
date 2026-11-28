@@ -37,9 +37,9 @@ TARGET_FILE = AcPolygonStats
 
 LOC_INCLUDES = $(NETCDF4_INCS)
 
-LOC_LIBS = -ldsdata -lMdv -lRadx -lSpdb \
+LOC_LIBS = -ldsdata -lMdv -lRadx -lNcxx -lSpdb -lFmq \
 	-ldsserver -ldidss -lrapformats -lphysics \
-	-leuclid -ldataport -ltoolsa -ltdrp \
+	-leuclid -ldataport -ltoolsa -lrapmath -ltdrp \
 	$(NETCDF4_LIBS) -lbz2 -lz -lpthread
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)
