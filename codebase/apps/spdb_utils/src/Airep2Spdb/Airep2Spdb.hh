@@ -107,8 +107,8 @@ class Airep2Spdb
   // constants
 
   static const int MAX_LINE = 256;
-  static const float MISSING_ALT = -999.0;
-  static const float FT_TO_M = 0.3048; 
+  static constexpr const float MISSING_ALT = -999.0;
+  static constexpr const float FT_TO_M = 0.3048; 
 
   char fgets_buffer[MAX_LINE];
 

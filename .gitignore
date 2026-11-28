@@ -609,10 +609,13 @@ codebase/apps/refractt/src/RefractParams2Tdrp/RefractParams2Tdrp
 codebase/apps/satApps/src/IR2Height/IR2Height
 
 codebase/apps/spdb_utils/src/AcPolygonStats/AcPolygonStats
+codebase/apps/spdb_utils/src/Airep2Spdb/Airep2Spdb
 codebase/apps/spdb_utils/src/AdvectPolygon/AdvectPolygon
+codebase/apps/spdb_utils/src/ASCII2Sounding/ASCII2Sounding
 codebase/apps/spdb_utils/src/AverageSpdbSndg/AverageSpdbSndg
 codebase/apps/spdb_utils/src/FixStationAltitudes/FixStationAltitudes
 codebase/apps/spdb_utils/src/GenPoly2Mdv/GenPoly2Mdv
+codebase/apps/spdb_utils/src/GenPolyStats2Ascii/GenPolyStats2Ascii
 codebase/apps/spdb_utils/src/Hash/Hash
 codebase/apps/spdb_utils/src/NetCDF2Spdb/NetCDF2Spdb
 codebase/apps/spdb_utils/src/PrintGenPt1D/PrintGenPt1D
@@ -634,6 +637,7 @@ codebase/apps/spdb_utils/src/spdbIntervalCount/spdbIntervalCount
 codebase/apps/spdb_utils/src/spdbLatencies/spdbLatencies
 codebase/apps/spdb_utils/src/spdb_merge/spdb_merge
 codebase/apps/spdb_utils/src/station2ascii/station2ascii
+codebase/apps/spdb_utils/src/simStations/simStations
 
 codebase/apps/spol/src/SpolAngles2Fmq/SpolAngles2Fmq
 codebase/apps/spol/src/SpolCal2Xml/SpolCal2Xml
