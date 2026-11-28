@@ -37,9 +37,12 @@ TARGET_FILE = Radx2Esd
 
 LOC_INCLUDES = $(NETCDF4_INCS)
 
-LOC_LIBS = -lRadx -lMdv -ldsserver -ldidss \
-	-lrapformats -leuclid -ltoolsa -lpthread -ltdrp \
-	-ldataport $(NETCDF4_LIBS) -lbz2 -lz
+LOC_LIBS = \
+	-ldsdata -lMdv -lSpdb -lFmq \
+	-lrapformats -ldsserver -ldidss -leuclid \
+	-lrapmath -ltoolsa -ldataport -ltdrp \
+	-lRadx -lNcxx -lphysics $(NETCDF4_LIBS) \
+	-lbz2 -lz -lpthread
 
 LOC_LDFLAGS = $(NETCDF4_LDFLAGS)
 

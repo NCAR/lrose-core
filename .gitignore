@@ -662,8 +662,11 @@ codebase/apps/titan/src/OpticalFlow/OpticalFlow
 codebase/apps/titan/src/PrintTitanFiles/PrintTitanFiles
 codebase/apps/titan/src/PrintTitanServer/PrintTitanServer
 codebase/apps/titan/src/RdasSim/RdasSim
+codebase/apps/titan/src/RdasSimTest/RdasSimTest
+codebase/apps/titan/src/RdasTest/RdasTest
 codebase/apps/titan/src/Rview/Rview
 codebase/apps/titan/src/ScaleSep/ScaleSep
+codebase/apps/titan/src/SeedTable2CaseTracks/SeedTable2CaseTracks
 codebase/apps/titan/src/StormInit2Field/StormInit2Field
 codebase/apps/titan/src/StormInitBdry/StormInitBdry
 codebase/apps/titan/src/StormInitClimatology/StormInitClimatology
@@ -707,6 +710,7 @@ codebase/apps/titan/src/VerifyTracks/VerifyTracks
 codebase/apps/titan/src/ascii_to_xgraph/ascii_to_xgraph
 codebase/apps/titan/src/cart_convert/cart_convert
 codebase/apps/titan/src/grid_forecast/grid_forecast
+codebase/apps/titan/src/latlon2xy/latlon2xy
 codebase/apps/titan/src/rtiming/rtiming
 codebase/apps/titan/src/storms_to_ascii/storms_to_ascii
 codebase/apps/titan/src/storms_to_tifs/storms_to_tifs
