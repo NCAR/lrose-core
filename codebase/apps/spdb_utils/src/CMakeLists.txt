@@ -30,7 +30,6 @@ add_subdirectory (SpdbMultSim)
 add_subdirectory (SpdbSim)
 add_subdirectory (SpdbXmlPut)
 add_subdirectory (spdb_merge)
-add_subdirectory (Taf2Spdb)
 add_subdirectory (WxStn2Table)
 add_subdirectory (simStations)
 

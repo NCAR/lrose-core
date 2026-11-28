@@ -25,7 +25,6 @@ SUB_DIRS = \
 	SpdbSim \
 	SpdbXmlPut \
 	spdb_merge \
-        Taf2Spdb \
 	WxStn2Table \
 	simStations
 

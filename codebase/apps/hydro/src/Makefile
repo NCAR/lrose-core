@@ -12,8 +12,7 @@ SUB_DIRS = \
 	BasinPrecipSpdb2Xml \
 	PrecipAccum \
 	RainGage \
-	RateAccum \
-	Shape2Map
+	RateAccum
 
 $(TARGETS): FORCE
 	$(MAKE) $(SUB_DIRS) TARGET=$@
