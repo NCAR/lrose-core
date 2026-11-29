@@ -233,8 +233,8 @@ int ScanInfo2TsFmq::_openUdpSocket()
     return -1;
   }
 
-  if (bind(_udpFd, reinterpret_cast<struct sockaddr *>(&address),
-           sizeof(address)) != 0) {
+  if (::bind(_udpFd, reinterpret_cast<struct sockaddr *>(&address),
+             sizeof(address)) != 0) {
     cerr << "ERROR - " << _progName << ": cannot bind "
          << _params.udp_bind_address << ":" << _params.udp_ascii_port
          << ": " << strerror(errno) << endl;
