@@ -959,7 +959,7 @@ int RawFile::_createRays(const string &path)
     geo.setVertVelocity(_vertVel[ii]);
 
     double sinVal, cosVal;
-    sincos(_heading[ii] * Radx::DegToRad, &sinVal, &cosVal);
+    Radx::sincos(_heading[ii] * Radx::DegToRad, sinVal, cosVal);
     geo.setEwVelocity(_gndSpeed[ii] * sinVal);
     geo.setNsVelocity(_gndSpeed[ii] * cosVal);
     

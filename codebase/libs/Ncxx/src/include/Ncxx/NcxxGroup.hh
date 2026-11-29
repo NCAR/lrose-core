@@ -229,7 +229,7 @@ public:
   
   // Get the collection of NcxxVar objects, in the order in which they are stored.
   
-  vector<NcxxVar> getVarsInOrder() const;
+  std::vector<NcxxVar> getVarsInOrder() const;
     
   /*!
     Get the collection of NcxxVar objects.

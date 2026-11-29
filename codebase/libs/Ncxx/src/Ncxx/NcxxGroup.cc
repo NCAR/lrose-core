@@ -425,10 +425,10 @@ int NcxxGroup::getVarCount(NcxxGroup::Location location) const {
 
 // Get the collection of NcxxVar objects, in the order in which they are stored.
 
-vector<NcxxVar> NcxxGroup::getVarsInOrder() const
+std::vector<NcxxVar> NcxxGroup::getVarsInOrder() const
 {
 
-  vector<NcxxVar> ncVars;
+  std::vector<NcxxVar> ncVars;
   int varCount = getVarCount();
   
   if (varCount) {
