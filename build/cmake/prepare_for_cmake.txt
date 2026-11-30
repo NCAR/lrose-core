@@ -1,0 +1,186 @@
+Preparing to retire createCMakeLists.py
+=======================================
+
+The build and release scripts need to use the checked-in CMake files directly.
+After the app moves, a scan of literal add_subdirectory() entries outside
+deprecated found no missing child CMakeLists.txt files.
+
+1. Replace the active generator calls
+
+   build/scripts/build_lrose_cmake.py installs package-specific Makefiles and
+   then runs the generator. Switch it to configure from the repository root,
+   then build and install using one consistent out-of-source build directory.
+
+   build/release/create_src_release.py should package the checked-in CMake files.
+   Verify that the extracted release archive configures on its own.
+
+2. Preserve supported package selections and build settings
+
+   Translate the relevant _makefiles SUB_DIRS selections into CMake profiles or
+   presets. Preserve static builds and verify the CIDD release path, which
+   currently passes both --static and --m32 to the generator. Move supported
+   Jasper, dependency-prefix, and compiler settings into CMake cache options or
+   toolchain files.
+
+3. Exercise the supported builds from clean checkouts
+
+   Add an in-source build guard to the root CMakeLists.txt. Configure, build, and
+   install the default build and each supported release profile. Include a TDRP
+   consumer to verify parameter generation and build order.
+
+   Review the 36 directories under codebase/apps with a Makefile and no sibling
+   CMakeLists.txt against the intended package contents. The list in
+   build/cmake/makefile_inventory.txt includes tests and support directories.
+
+4. Update the build instructions and retire both scripts
+
+   Remove the regeneration steps from docs/build/LROSE_cmake_build.manual.md
+   and docs/build/miniforge/cmake_mamba_build.md. Retire
+   build/cmake/rm_CMakeLists.py alongside the generator because it recursively
+   deletes the checked-in CMake files.
+
+Follow-up cleanup
+-----------------
+
+Refactor TDRP before removing nested project() calls, since parameter
+generation still uses ${PROJECT_NAME}. Retire legacy Makefiles and _makefiles
+after their remaining build and release consumers have migrated.
+
+
+Makefile inventory after the application moves
+=============================================
+
+Git revision 83b89aa6f
+Tracked paths only. Counts are files. CMake counts include directory manifests.
+
+Tree                       Makefile   Templates  CMakeLists
+codebase/apps                   645         608         611
+codebase/libs                   356         317          63
+deprecated/apps                 591           6           6
+deprecated/libs                  94           6           0
+Repository total               1686         937         682
+
+All 1,686 canonical makefiles are named Makefile. There are 1,001 under
+codebase and 685 under deprecated, compared with 1,536 and 150 in
+cmake_transition_plan.txt. The active tree now has 535 fewer Makefiles.
+The two CMakeLists.txt files outside the table rows are at the repository
+root and in codebase.
+
+Application folders by category
+--------------------------------
+
+codebase/apps
+Category                   Makefile   Templates  CMakeLists
+(category manifest root)           1           1           1
+Radx                             48          48          48
+awc                               4           4           4
+cidd                             63          40          40
+didss                            33          33          33
+dsserver                         44          44          44
+filters                           9           9           9
+hydro                             8           8           8
+ingest                           83          80          80
+interp                            3           3           3
+mdv_utils                        95          95          95
+physics                          12          12          12
+procmap                           7           7           7
+radar                           102          94          96
+refractt                         14          14          14
+satApps                           3           3           3
+scripts                           2           1           2
+spdb_utils                       22          22          22
+spol                             10          10          10
+tdrp                              8           8           8
+titan                            65          63          63
+trec                              5           5           5
+xpol                              4           4           4
+
+deprecated/apps
+Category                   Makefile   Templates  CMakeLists
+(category manifest root)           0           0           0
+Radx                              6           2           2
+didss                            49           0           0
+dsserver                         35           0           0
+filedist                          4           0           0
+hydro                             1           1           1
+ingest                          147           0           0
+interp                            2           0           0
+matlab                            1           0           0
+mdv_utils                       138           0           0
+mm5                              15           0           0
+procmap                           1           0           0
+radar                            27           2           2
+refractt                          5           0           0
+rvp8                             11           0           0
+scripts                           1           0           0
+spdb_server                      21           0           0
+spdb_utils                       23           1           1
+spol                              2           0           0
+symprod                          14           0           0
+tdrp                              4           0           0
+titan                            78           0           0
+titan_analysis                    2           0           0
+trec                              4           0           0
+
+Templates and alternate Makefiles
+---------------------------------
+
+All 937 templates have a sibling Makefile. 935 match byte for byte.
+The two differing templates are
+  codebase/apps/cidd/src/view_colormap/__makefile.template
+  codebase/apps/radar/src/TerrainHtServer/__makefile.template
+
+_makefiles contents        Profiles         CVS       Other
+codebase/apps                    17           0           0
+codebase/libs                    70           0           7
+deprecated/apps                 104           0           5
+deprecated/libs                   0           0           0
+Repository total                191           0          12
+
+Another 68 tracked Makefile.* or makefile.* files are outside _makefiles
+(40 in codebase and 28 in deprecated).
+build_lrose_cmake.py still calls installPackageMakefiles.py and then
+createCMakeLists.py. The generator still reads legacy Makefiles and templates.
+
+Active application directories with a Makefile and no sibling CMakeLists.txt
+---------------------------------------------------------------------------
+
+This is a directory comparison. The list includes support directories,
+tests, and legacy targets. It does not measure CMake target coverage.
+
+codebase/apps/cidd/src/CIDD/guide
+codebase/apps/cidd/src/CIDD/scripts
+codebase/apps/cidd/src/Cidd_params
+codebase/apps/cidd/src/Cidd_snap
+codebase/apps/cidd/src/Cidd_snap/guide
+codebase/apps/cidd/src/Csv2Map
+codebase/apps/cidd/src/EventMan/guide
+codebase/apps/cidd/src/SoundingChart/guide
+codebase/apps/cidd/src/SoundingPlot
+codebase/apps/cidd/src/VeriPlot
+codebase/apps/cidd/src/VeriPlot/guide
+codebase/apps/cidd/src/ciddArchiveDriver
+codebase/apps/cidd/src/cidd_clock
+codebase/apps/cidd/src/cindex_test
+codebase/apps/cidd/src/cronus_point_select
+codebase/apps/cidd/src/mdv_server
+codebase/apps/cidd/src/old_cidd
+codebase/apps/cidd/src/old_cidd/guide
+codebase/apps/cidd/src/quickDirtyColorscale
+codebase/apps/cidd/src/regis_tool
+codebase/apps/cidd/src/skewt_util
+codebase/apps/cidd/src/test_server
+codebase/apps/cidd/src/test_xview
+codebase/apps/ingest/src/NWSsoundingIngest/SoundingRefomatter
+codebase/apps/ingest/src/superResNexradLdmUnzip/testDriver
+codebase/apps/ingest/src/superResNexradLdmUnzip/testFileFetch
+codebase/apps/radar/src/Ecco/ResTestEcco
+codebase/apps/radar/src/HawkEye/legacy/HawkEyeGl
+codebase/apps/radar/src/HcrVelCorrect/ReadEgm2008
+codebase/apps/radar/src/Lucid/guide
+codebase/apps/radar/src/Lucid/scripts
+codebase/apps/radar/src/RadarModelQc
+codebase/apps/radar/src/ScanInfo2TsFmq/testing
+codebase/apps/radar/src/SunCal/testing
+codebase/apps/titan/java
+codebase/apps/titan/java/params
