@@ -591,9 +591,14 @@ int BeamReader::_readBlockBeam()
       break;
     }
 
-    // same limit as before: stop after max_n_samples + 1 pulses
+    // no end of block within max_n_samples: discard this dwell
 
-    if (nPulsesInDwell > _params.max_n_samples) {
+    if (nPulsesInDwell >= _params.max_n_samples) {
+      if (_params.debug >= Params::DEBUG_VERBOSE) {
+        cerr << "WARNING - no end of block within max_n_samples: "
+             << _params.max_n_samples << ", block id: " << blockId << endl;
+      }
+      _beamError = true;
       break;
     }
 
