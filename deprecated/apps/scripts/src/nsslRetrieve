@@ -49,9 +49,9 @@ sub verifyDataDir;
 #     /mnt2/ncarftp/mosaic_grid/faa3
 
 $opt_ftp_host = "qpesumsfaa.nssl.noaa.gov";   # The NCEP FTP server's domain name.
-$opt_ftp_user = "ncarftp";
-$opt_ftp_passwd = "n\@W!sh";
-$opt_remdir = "/mnt2/ncarftp/mosaic_grid/faa1";
+$opt_ftp_user = "";
+$opt_ftp_passwd = "";
+$opt_remdir = "";
 
 $opt_sleeptime = 120;
 $opt_max_valid_hrs = 5;
