@@ -2128,7 +2128,7 @@
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("output_data_set");
     tt->descr = tdrpStrDup("Detais for output data sets.");
-    tt->help = tdrpStrDup("Multiple formats may be output from a single instance of this application.\n\n\t output_dir: top level directory for data set.\n\t format: output file format.\n\t name_from_end_time: flag to indicate whether to compute the name from the start or end time of the volume. For DORADE files, the start time is always used, since this is the convention for DORADE.");
+    tt->help = tdrpStrDup("Multiple formats may be output from a single instance of this application.\n\n\t output_dir: top level directory for data set.\n\t format: output file format. OUTPUT_FORMAT_CFRADIAL is CfRadial 1.x; OUTPUT_FORMAT_CFRADIAL2 is CfRadial 2.\n\t name_from_end_time: flag to indicate whether to compute the name from the start or end time of the volume. For DORADE files, the start time is always used, since this is the convention for DORADE.");
     tt->array_offset = (char *) &_output_data_set - &_start_;
     tt->array_n_offset = (char *) &output_data_set_n - &_start_;
     tt->is_array = TRUE;
@@ -2150,7 +2150,7 @@
       tt->struct_def.fields[1].rel_offset = 
         (char *) &_output_data_set->format - (char *) _output_data_set;
         tt->struct_def.fields[1].enum_def.name = tdrpStrDup("output_format_t");
-        tt->struct_def.fields[1].enum_def.nfields = 4;
+        tt->struct_def.fields[1].enum_def.nfields = 5;
         tt->struct_def.fields[1].enum_def.fields = (enum_field_t *) tdrpMalloc
           (tt->struct_def.fields[1].enum_def.nfields * sizeof(enum_field_t));
         tt->struct_def.fields[1].enum_def.fields[0].name = tdrpStrDup("OUTPUT_FORMAT_CFRADIAL");
@@ -2161,6 +2161,8 @@
         tt->struct_def.fields[1].enum_def.fields[2].val = OUTPUT_FORMAT_DORADE;
         tt->struct_def.fields[1].enum_def.fields[3].name = tdrpStrDup("OUTPUT_FORMAT_UF");
         tt->struct_def.fields[1].enum_def.fields[3].val = OUTPUT_FORMAT_UF;
+        tt->struct_def.fields[1].enum_def.fields[4].name = tdrpStrDup("OUTPUT_FORMAT_CFRADIAL2");
+        tt->struct_def.fields[1].enum_def.fields[4].val = OUTPUT_FORMAT_CFRADIAL2;
     tt->n_struct_vals = 6;
     tt->struct_vals = (tdrpVal_t *)
         tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));

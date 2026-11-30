@@ -780,7 +780,8 @@ typedef enum {
   OUTPUT_FORMAT_CFRADIAL,
   OUTPUT_FORMAT_FORAY,
   OUTPUT_FORMAT_DORADE,
-  OUTPUT_FORMAT_UF
+  OUTPUT_FORMAT_UF,
+  OUTPUT_FORMAT_CFRADIAL2
 } output_format_t;
 
 typedef struct {
@@ -806,7 +807,7 @@ paramdef struct output_data_set_t {
     }
   };
   p_descr = "Detais for output data sets.";
-  p_help = "Multiple formats may be output from a single instance of this application.\n\n\t output_dir: top level directory for data set.\n\t format: output file format.\n\t name_from_end_time: flag to indicate whether to compute the name from the start or end time of the volume. For DORADE files, the start time is always used, since this is the convention for DORADE.";
+  p_help = "Multiple formats may be output from a single instance of this application.\n\n\t output_dir: top level directory for data set.\n\t format: output file format. OUTPUT_FORMAT_CFRADIAL is CfRadial 1.x; OUTPUT_FORMAT_CFRADIAL2 is CfRadial 2.\n\t name_from_end_time: flag to indicate whether to compute the name from the start or end time of the volume. For DORADE files, the start time is always used, since this is the convention for DORADE.";
 } output_data_set[];
 
 typedef enum {

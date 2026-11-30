@@ -128,7 +128,8 @@ public:
     OUTPUT_FORMAT_CFRADIAL = 0,
     OUTPUT_FORMAT_FORAY = 1,
     OUTPUT_FORMAT_DORADE = 2,
-    OUTPUT_FORMAT_UF = 3
+    OUTPUT_FORMAT_UF = 3,
+    OUTPUT_FORMAT_CFRADIAL2 = 4
   } output_format_t;
 
   typedef enum {

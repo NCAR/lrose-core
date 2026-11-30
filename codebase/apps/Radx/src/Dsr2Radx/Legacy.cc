@@ -787,6 +787,9 @@ int Legacy::_doWrite()
         _outFile->setFileFormat(RadxFile::FILE_FORMAT_DORADE);
         dataType = "dorade";
         break;
+      case Params::OUTPUT_FORMAT_CFRADIAL2:
+        _outFile->setFileFormat(RadxFile::FILE_FORMAT_CFRADIAL2);
+        break;
       default:
         _outFile->setFileFormat(RadxFile::FILE_FORMAT_CFRADIAL);
     }
