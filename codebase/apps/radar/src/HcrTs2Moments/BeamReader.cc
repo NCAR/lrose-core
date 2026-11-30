@@ -521,7 +521,7 @@ int BeamReader::_readBlockBeam()
   bool foundStartOfBlock = false;
   _beamError = false;
   
-  while (nPulsesInDwell <= _params.max_n_samples) {
+  while (true) {
 
     // get a pulse
     // this adds the pulse to the queue
@@ -531,9 +531,9 @@ int BeamReader::_readBlockBeam()
       _beamError = true;
       return -1;
     }
-    
+
     // read pulses until we get the start of a block
-    
+
     if (!foundStartOfBlock) {
       if (pulse->get_start_of_block()) {
         // set details for this block
@@ -546,8 +546,17 @@ int BeamReader::_readBlockBeam()
         _clearPulseQueue();
         continue;
       }
+    } else if (pulse->get_start_of_block()) {
+      // the next block has started, so this one lost its end-of-block
+      // pulse: discard this dwell, and keep the pulse to start the next
+      if (_params.debug >= Params::DEBUG_VERBOSE) {
+        cerr << "WARNING - no end of block for block id: " << blockId << endl;
+      }
+      _cacheLatestPulse();
+      _beamError = true;
+      break;
     }
-    
+
     nPulsesInDwell++;
 
     // check for in-block consistency
@@ -577,11 +586,17 @@ int BeamReader::_readBlockBeam()
     }
 
     // check for end of block
-    
+
     if (pulse->get_end_of_block()) {
       break;
     }
-    
+
+    // same limit as before: stop after max_n_samples + 1 pulses
+
+    if (nPulsesInDwell > _params.max_n_samples) {
+      break;
+    }
+
   } // while
 
   bool blockDefFound = false;
@@ -853,7 +868,9 @@ bool BeamReader::_beamOk()
       cerr << "WARNING - BeamReader::_beamOk" << endl;
       cerr << "  Error forming beam" << endl;
     }
-    _clearPulseQueue();
+    // clear the queue but not the cache: a dwell that ended early keeps
+    // the first pulse of the next dwell there
+    _pulseQueue.clear();
     return false;
   }
   
