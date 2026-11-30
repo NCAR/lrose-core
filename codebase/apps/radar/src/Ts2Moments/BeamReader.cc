@@ -1564,8 +1564,11 @@ shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
 
   // Extract the next pulse, if any, into sptr's raw pointer.
   if (_pulseReader->getNextPulse(true, sptr.get()) == NULL) {
-      // No pulse was obtained, so return NULL
-      return NULL;
+    // End of data: return the pulse held back for the PRT look-ahead,
+    // then NULL on the next call
+    shared_ptr<IwrfTsPulse> prev = _prevPulse;
+    _prevPulse.reset();
+    return prev;
   }
 
   // The reader gave us something, so we have a real latest pulse
