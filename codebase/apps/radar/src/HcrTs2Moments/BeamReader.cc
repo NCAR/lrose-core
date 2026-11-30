@@ -370,7 +370,16 @@ int BeamReader::_initializeQueue()
   // we will start with the pulses at the end
 
   _prevBeamPulseSeqNum = _pulseQueue[0]->getPulseSeqNum();
-  
+
+  // block dwells start at a start-of-block flag, which may be in these
+  // pulses: put them back in the cache, oldest first, to be read again
+
+  if (_params.dwell_method == Params::DWELL_SPECIFY_BLOCK) {
+    while (_pulseQueue.size() > 0) {
+      _cacheLatestPulse();
+    }
+  }
+
   return 0;
 
 }
