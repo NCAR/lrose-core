@@ -98,6 +98,9 @@ BeamReader::BeamReader(const string &prog_name,
         _startIndex(0),
         _endIndex(0),
         _prevBeamPulseSeqNum(0),
+        _haveLastBlockId(false),
+        _lastBlockId(0),
+        _lastBlockEnded(false),
         _scanType(Beam::SCAN_TYPE_UNKNOWN),
         _nGates(0),
         _nSamples(_params.min_n_samples),
@@ -841,9 +844,16 @@ int BeamReader::_readPulseWidthChangeBeam()
 }
     
 //////////////////////////////////////////////////
-// read in data for a beam marked by block flags:
-// from a start-of-block pulse to the next end-of-block pulse,
-// all with the same block_id.
+// read in data for a beam marked by block flags: one block of pulses,
+// all with the same block_id, from its start-of-block pulse to its
+// end-of-block pulse.
+//
+// Degrades gracefully when pulses are lost: the pulse after an
+// end-of-block, or a change of block_id, also starts a new block, so a
+// block that lost its first pulse starts at its first surviving pulse, and a block that lost its last pulse ends
+// at its last surviving pulse (also at end of data). Only a block with
+// no boundary within max_n_samples pulses is discarded.
+//
 // returns 0 on success, -1 on failure (end of data)
 
 int BeamReader::_readBlockFlagsBeam()
@@ -860,22 +870,43 @@ int BeamReader::_readBlockFlagsBeam()
 
     shared_ptr<IwrfTsPulse> pulse = _getNextPulse();
     if (pulse == NULL) {
-      // end of data
+      if (nPulsesInDwell > 0) {
+        // end of data: the open block ends at its last pulse
+        break;
+      }
       _beamError = true;
       return -1;
     }
 
-    if (pulse->get_start_of_block()) {
-      if (nPulsesInDwell > 0 && _params.debug >= Params::DEBUG_VERBOSE) {
-        // the open block lost its end: drop it, this pulse starts the next
+    bool startsBlock = pulse->get_start_of_block() || _lastBlockEnded ||
+      !_haveLastBlockId || pulse->getBlockId() != _lastBlockId;
+
+    if (startsBlock && nPulsesInDwell > 0) {
+      // the open block lost its end: it ends at the previous pulse,
+      // and this pulse starts the next block
+      if (_params.debug >= Params::DEBUG_VERBOSE) {
         cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
-        cerr << "  No end of block, discarding block id: " << blockId << endl;
+        cerr << "  No end of block, ending block id " << blockId
+             << " at " << nPulsesInDwell << " pulses" << endl;
       }
-      nPulsesInDwell = 0;
+      _cacheLatestPulse();
+      break;
+    }
+
+    if (startsBlock) {
+      if (!pulse->get_start_of_block() && _haveLastBlockId &&
+          _params.debug >= Params::DEBUG_VERBOSE) {
+        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
+        cerr << "  No start of block, starting block id "
+             << pulse->getBlockId() << " at its first pulse" << endl;
+      }
       blockId = pulse->getBlockId();
-      _beamError = false;
+      _lastBlockId = blockId;
+      _haveLastBlockId = true;
+      _lastBlockEnded = false;
     } else if (nPulsesInDwell == 0) {
-      // not in a block: drop it, so unflagged data can't grow the queue
+      // rest of a block already used or discarded: drop it, so it
+      // can't grow the queue
       _pulseQueue.pop_front();
       _pulseCount--;
       continue;
@@ -883,21 +914,13 @@ int BeamReader::_readBlockFlagsBeam()
 
     nPulsesInDwell++;
 
-    if (pulse->getBlockId() != blockId) {
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
-        cerr << "  Block id changed in block, old, new: "
-             << blockId << ", " << pulse->getBlockId() << endl;
-      }
-      _beamError = true;
-    }
-
     if (pulse->get_end_of_block()) {
+      _lastBlockEnded = true;
       break;
     }
 
     if (nPulsesInDwell >= _params.max_n_samples) {
-      // no end of block: drop this block, look for the next start
+      // no boundary: discard this block, skip the rest of it
       if (_params.debug >= Params::DEBUG_VERBOSE) {
         cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
         cerr << "  No end of block within max_n_samples: "

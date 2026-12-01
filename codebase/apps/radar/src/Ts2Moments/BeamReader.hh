@@ -185,6 +185,9 @@ private:
   si64 _beamCount;
   int _midIndex, _startIndex, _endIndex;
   si64 _prevBeamPulseSeqNum; // pulse after center of beam
+  bool _haveLastBlockId;      // BEAM_FROM_BLOCK_FLAGS: id of the
+  si32 _lastBlockId;          // latest block started, and whether
+  bool _lastBlockEnded;       // it ended at an end-of-block pulse
 
   // beam properties
 
