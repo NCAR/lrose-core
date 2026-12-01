@@ -2946,7 +2946,7 @@ void GuiManager::_saveViewImages()
   const time_t selectedTime = _timeControl ?
     _timeControl->getSelectedTime().utime() : time(nullptr);
   const QString timePart = QDateTime::fromSecsSinceEpoch(
-    selectedTime, QTimeZone(QTimeZone::UTC))
+    selectedTime, QTimeZone("UTC"))
     .toString("yyyyMMdd_HHmmss'_UTC'");
   const QString fieldPart = safeFileNameComponent(
     QString::fromStdString(getSelectedFieldLabel()));

@@ -330,7 +330,7 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
     const double x = _pixelForTime(static_cast<double>(tick));
     painter.drawLine(QPointF(x, axisY), QPointF(x, axisY - 4.0));
     const QDateTime dateTime = QDateTime::fromSecsSinceEpoch(
-      tick, QTimeZone(QTimeZone::UTC));
+      tick, QTimeZone("UTC"));
     QString label = dateTime.toString("HH:mm:ss");
     if (tickSecs >= 86400 || dateTime.time() == QTime(0, 0)) {
       label = dateTime.toString("MM/dd HH:mm");
