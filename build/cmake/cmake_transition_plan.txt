@@ -2,6 +2,11 @@ The repository is ready to move toward CMake-only, but the old Makefiles cannot 
 
 I recommend making the checked-in CMakeLists.txt files authoritative, retiring the generator, and only then archiving or deleting the legacy system.
 
+The active build and source-release workflows live in NCAR/lrose-bootstrap,
+under scripts/. See prepare_for_cmake.txt for their remaining dependencies on
+lrose-core/build. References below to lrose-core's standalone build scripts
+describe the legacy workflow.
+
 Main findings
 =============
 
@@ -37,7 +42,10 @@ Renaming Makefiles to .legacy.Makefile now would prevent future CMake regenerati
 2. Package-specific builds also depend on _makefiles
 -----------------------------------------------------
 
-The --package option in build/scripts/build_lrose_cmake.py first installs a package-specific Makefile and then regenerates CMake.
+In lrose-bootstrap, scripts/lrose_checkout_and_build_cmake.py installs
+package-specific Makefiles and regenerates CMake for packages other than
+lrose-core. It still prunes every package using Makefile SUB_DIRS.
+scripts/create_core_src_release.py uses all three steps even for lrose-core.
 
 Consequently, retiring _makefiles without replacement would lose the current definitions of lrose-core, lrose-radx, lrose-cidd, Samurai, HCR, and related profiles.
 

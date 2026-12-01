@@ -5,14 +5,29 @@ The build and release scripts need to use the checked-in CMake files directly.
 After the app moves, a scan of literal add_subdirectory() entries outside
 deprecated found no missing child CMakeLists.txt files.
 
-1. Replace the active generator calls
+The active build and source-release entry points are in NCAR/lrose-bootstrap
+under scripts/. The standalone build and release entry points under
+lrose-core/build are legacy. Bootstrap still invokes helpers from that tree
+and includes some of its scripts in the source archive.
 
-   build/scripts/build_lrose_cmake.py installs package-specific Makefiles and
-   then runs the generator. Switch it to configure from the repository root,
-   then build and install using one consistent out-of-source build directory.
+1. Migrate the bootstrap build and source-release workflows
 
-   build/release/create_src_release.py should package the checked-in CMake files.
-   Verify that the extracted release archive configures on its own.
+   The Makefiles are edited by hand and checked into Git. In lrose-bootstrap,
+   scripts/lrose_checkout_and_build_cmake.py uses the checked-in CMake files
+   for lrose-core, but still trims the source tree using Makefile SUB_DIRS.
+   For other packages it also invokes build/scripts/installPackageMakefiles.py
+   and runs build/cmake/createCMakeLists.py after trimming. The generator
+   traverses the source tree and creates the CMakeLists.txt files. Move package
+   selection and pruning off the Makefiles. Configure from the lrose-core root
+   and use cmake --build and cmake --install with the existing out-of-source
+   build layout. Preserve the current stripped install behavior.
+
+   scripts/create_core_src_release.py in lrose-bootstrap installs package
+   Makefiles, prunes the tree using SUB_DIRS, and runs the generator even for
+   lrose-core. Switch it to package the checked-in CMake files and verify that
+   the extracted archive configures on its own. Account for the scripts it
+   copies from lrose-core/build/release into the archive root
+   (build_src_release.py and create_bin_release.py).
 
 2. Preserve supported package selections and build settings
 
@@ -139,8 +154,8 @@ Repository total                191           0          12
 
 Another 68 tracked Makefile.* or makefile.* files are outside _makefiles
 (40 in codebase and 28 in deprecated).
-build_lrose_cmake.py still calls installPackageMakefiles.py and then
-createCMakeLists.py. The generator still reads legacy Makefiles and templates.
+The bootstrap workflows described above still depend on Makefiles. The
+generator reads both Makefiles and templates.
 
 Active application directories with a Makefile and no sibling CMakeLists.txt
 ---------------------------------------------------------------------------
