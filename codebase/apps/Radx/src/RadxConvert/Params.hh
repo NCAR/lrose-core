@@ -734,6 +734,10 @@ public:
 
   tdrp_bool_t reverse_sweep_order_in_vol;
 
+  tdrp_bool_t regroup_sweeps_by_ray_elevation;
+
+  double regroup_elevation_resolution_deg;
+
   tdrp_bool_t sort_rays_by_time;
 
   tdrp_bool_t sort_rays_by_time_decreasing;
@@ -922,7 +926,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[217];
+  mutable TDRPtable _table[220];
 
   const char *_className;
 

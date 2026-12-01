@@ -51,6 +51,8 @@
 #include <toolsa/pmu.h>
 #include <toolsa/umisc.h>
 #include <cerrno>
+#include <cmath>
+#include <map>
 #include <set>
 using namespace std;
 
@@ -940,6 +942,16 @@ void RadxConvert::_finalizeVol(RadxVol &vol)
       cerr << "DEBUG - adjusting sweep limits using angles" << endl;
     }
     vol.adjustSweepLimitsUsingAngles();
+  }
+
+  // regroup rays into one sweep per elevation
+
+  if (_params.regroup_sweeps_by_ray_elevation) {
+    if (_params.debug) {
+      cerr << "DEBUG - regrouping sweeps by ray elevation, resolution: "
+           << _params.regroup_elevation_resolution_deg << endl;
+    }
+    _regroupSweepsByRayElevation(vol);
   }
 
   // sweep mode
@@ -2105,3 +2117,52 @@ void RadxConvert::_computeSnrFromDbz(size_t nGates,
   
 }
 
+//////////////////////////////////////////////////
+// regroup the rays into one sweep per ray elevation
+//
+// Each ray's elevation is rounded to regroup_elevation_resolution_deg.
+// Each distinct rounded elevation becomes one sweep, numbered from 0
+// in increasing elevation; rays keep their original order within it.
+
+void RadxConvert::_regroupSweepsByRayElevation(RadxVol &vol)
+{
+
+  vector<RadxRay *> &rays = vol.getRays();
+  if (rays.size() == 0) {
+    return;
+  }
+  double res = _params.regroup_elevation_resolution_deg;
+
+  // rays for each rounded elevation, in increasing elevation
+
+  map<long, vector<RadxRay *> > raysByElev;
+  for (size_t ii = 0; ii < rays.size(); ii++) {
+    long elevKey = lround(rays[ii]->getElevationDeg() / res);
+    raysByElev[elevKey].push_back(rays[ii]);
+  }
+
+  // rebuild the ray order and renumber the sweeps
+
+  vector<RadxRay *> regrouped;
+  int sweepNum = 0;
+  for (map<long, vector<RadxRay *> >::iterator it = raysByElev.begin();
+       it != raysByElev.end(); it++, sweepNum++) {
+    double fixedAngle = it->first * res;
+    vector<RadxRay *> &sweepRays = it->second;
+    for (size_t ii = 0; ii < sweepRays.size(); ii++) {
+      RadxRay *ray = sweepRays[ii];
+      ray->setSweepNumber(sweepNum);
+      ray->setFixedAngleDeg(fixedAngle);
+      ray->setStartOfSweepFlag(false);
+      ray->setEndOfSweepFlag(false);
+      ray->setStartOfVolumeFlag(false);
+      ray->setEndOfVolumeFlag(false);
+      regrouped.push_back(ray);
+    }
+  }
+  rays = regrouped;
+
+  vol.loadSweepInfoFromRays();
+  vol.loadVolumeInfoFromRays();
+
+}

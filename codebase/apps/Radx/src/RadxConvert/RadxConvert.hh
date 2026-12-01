@@ -92,6 +92,7 @@ private:
                 RadxVol &vol);
   int _readGeorefCorrections(RadxVol &vol);
   void _finalizeVol(RadxVol &vol);
+  void _regroupSweepsByRayElevation(RadxVol &vol);
   void _setupRead(RadxFile &file);
   void _applyLinearTransform(RadxVol &vol);
   void _applyVariableTransform(RadxVol &vol);
