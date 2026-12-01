@@ -275,6 +275,7 @@ private:
   int _readNonIndexedBeam();
   int _readConstantSteeringAngleBeam();
   int _readPulseWidthChangeBeam();
+  int _readBlockFlagsBeam();
   int _readIndexedBeam();
 
   int _findPrevIndexedBeam();

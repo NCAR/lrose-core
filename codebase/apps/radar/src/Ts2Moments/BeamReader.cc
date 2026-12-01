@@ -316,6 +316,13 @@ Beam *BeamReader::getNextBeam()
         return NULL;
       }
       
+    } else if (_momentsMgr->getBeamMethod() == Params::BEAM_FROM_BLOCK_FLAGS) {
+
+      if (_readBlockFlagsBeam()) {
+        // end of data
+        return NULL;
+      }
+      
     } else if (_indexTheBeams) {
       
       // indexed beams
@@ -535,6 +542,16 @@ int BeamReader::_initializeQueue()
   // we will start with the pulses at the end
 
   _prevBeamPulseSeqNum = _pulseQueue[0]->getPulseSeqNum();
+
+  // block beams start at a start-of-block flag, which may be in these
+  // pulses: put them back in the cache, oldest first, to be read again
+
+  if (_momentsMgr != NULL &&
+      _momentsMgr->getBeamMethod() == Params::BEAM_FROM_BLOCK_FLAGS) {
+    while (_pulseQueue.size() > 0) {
+      _cacheLatestPulse();
+    }
+  }
   
   return 0;
 
@@ -819,6 +836,105 @@ int BeamReader::_readPulseWidthChangeBeam()
   _prevBeamPulseSeqNum = _pulseQueue[_midIndex]->getPulseSeqNum();
   
   _beamError = false;
+  return 0;
+
+}
+    
+//////////////////////////////////////////////////
+// read in data for a beam marked by block flags:
+// from a start-of-block pulse to the next end-of-block pulse,
+// all with the same block_id.
+// returns 0 on success, -1 on failure (end of data)
+
+int BeamReader::_readBlockFlagsBeam()
+  
+{
+
+  int nPulsesInDwell = 0;
+  si32 blockId = 0;
+  _beamError = false;
+
+  while (true) {
+
+    // get a pulse - this adds it to the front of the queue
+
+    shared_ptr<IwrfTsPulse> pulse = _getNextPulse();
+    if (pulse == NULL) {
+      // end of data
+      _beamError = true;
+      return -1;
+    }
+
+    if (pulse->get_start_of_block()) {
+      if (nPulsesInDwell > 0 && _params.debug >= Params::DEBUG_VERBOSE) {
+        // the open block lost its end: drop it, this pulse starts the next
+        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
+        cerr << "  No end of block, discarding block id: " << blockId << endl;
+      }
+      nPulsesInDwell = 0;
+      blockId = pulse->getBlockId();
+      _beamError = false;
+    } else if (nPulsesInDwell == 0) {
+      // not in a block: drop it, so unflagged data can't grow the queue
+      _pulseQueue.pop_front();
+      _pulseCount--;
+      continue;
+    }
+
+    nPulsesInDwell++;
+
+    if (pulse->getBlockId() != blockId) {
+      if (_params.debug >= Params::DEBUG_VERBOSE) {
+        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
+        cerr << "  Block id changed in block, old, new: "
+             << blockId << ", " << pulse->getBlockId() << endl;
+      }
+      _beamError = true;
+    }
+
+    if (pulse->get_end_of_block()) {
+      break;
+    }
+
+    if (nPulsesInDwell >= _params.max_n_samples) {
+      // no end of block: drop this block, look for the next start
+      if (_params.debug >= Params::DEBUG_VERBOSE) {
+        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
+        cerr << "  No end of block within max_n_samples: "
+             << _params.max_n_samples << ", block id: " << blockId << endl;
+      }
+      nPulsesInDwell = 0;
+    }
+
+  } // while
+
+  // set PRT (and mean PRF)
+
+  _setPrt();
+
+  // set number of samples, ensuring an even number of pulses
+  // by dropping one pulse if needed
+  
+  _nSamples = (nPulsesInDwell / 2) * 2;
+  if (_nSamples < 2) {
+    _beamError = true;
+    _nSamples = nPulsesInDwell;
+  }
+  _midIndex = _nSamples / 2;
+
+  _startIndex = _nSamples - 1;
+  _endIndex = 0;
+
+  _az = _conditionAz(_pulseQueue[_midIndex]->getAz());
+  _el = _conditionEl(_pulseQueue[_midIndex]->getEl());
+
+  _computeBeamAzRate(0, _nSamples);
+  _computeBeamElRate(0, _nSamples);
+
+  // save sequence numbers in case we switch to indexed search
+  
+  _prevBeamPulseSeqNum = _pulseQueue[_midIndex]->getPulseSeqNum();
+  
   return 0;
 
 }
