@@ -448,6 +448,11 @@ public:
   } pulse_width_cal_t;
 
   typedef struct {
+    int block_id;
+    char* cal_file_path;
+  } block_def_t;
+
+  typedef struct {
     rx_channel_t rx_channel;
     double slope;
     double intercept;
@@ -916,6 +921,11 @@ public:
   pulse_width_cal_t *_pulse_width_cals;
   int pulse_width_cals_n;
 
+  tdrp_bool_t set_cal_by_block_id;
+
+  block_def_t *_block_defs;
+  int block_defs_n;
+
   int cal_recheck_period;
 
   tdrp_bool_t use_cal_from_time_series;
@@ -1316,7 +1326,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[296];
+  mutable TDRPtable _table[298];
 
   const char *_className;
 

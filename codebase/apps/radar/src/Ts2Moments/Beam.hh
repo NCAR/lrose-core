@@ -118,6 +118,12 @@ public:
   // set methods
 
   void setTargetEl(double el) { _targetEl = el; }
+
+  // block ID of this beam (from its middle pulse)
+
+  si32 getBlockId() const {
+    return _pulses.empty() ? 0 : _pulses[_pulses.size() / 2]->getBlockId();
+  }
   void setCalib(const IwrfCalib &calib);
   void setStatusXml(const string &statusXml);
   void appendStatusXml(const string &extraXml);

@@ -2015,6 +2015,55 @@
       tt->struct_vals[17].d = -9999;
     tt++;
     
+    // Parameter 'set_cal_by_block_id'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("set_cal_by_block_id");
+    tt->descr = tdrpStrDup("Option to use a calibration file per block id.");
+    tt->help = tdrpStrDup("For radars whose calibration differs from beam to beam, e.g. an electronically steered radar with a calibration per beam, where each beam's pulses carry the beam's block id. The cal files listed in block_defs are read at startup. A beam whose block id has a cal file there uses that calibration, instead of the one from the startup cal file, set_cal_by_pulse_width or use_cal_from_time_series. A beam whose block id is not listed, or is listed with an empty cal_file_path, uses the calibration it would have used otherwise.");
+    tt->val_offset = (char *) &set_cal_by_block_id - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'block_defs'
+    // ctype is '_block_def_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("block_defs");
+    tt->descr = tdrpStrDup("Definitions of the blocks, by block id.");
+    tt->help = tdrpStrDup("One entry per block id. cal_file_path: see 'set_cal_by_block_id'; the override_cal_ corrections are applied to each file. An empty cal_file_path means no calibration for that block id.");
+    tt->array_offset = (char *) &_block_defs - &_start_;
+    tt->array_n_offset = (char *) &block_defs_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(block_def_t);
+    tt->array_n = 2;
+    tt->struct_def.name = tdrpStrDup("block_def_t");
+    tt->struct_def.nfields = 2;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[0].fname = tdrpStrDup("block_id");
+      tt->struct_def.fields[0].ptype = INT_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_block_defs->block_id - (char *) _block_defs;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("cal_file_path");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_block_defs->cal_file_path - (char *) _block_defs;
+    tt->n_struct_vals = 4;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].i = 0;
+      tt->struct_vals[1].s = tdrpStrDup("/tmp/cal_block_0.xml");
+      tt->struct_vals[2].i = 1;
+      tt->struct_vals[3].s = tdrpStrDup("/tmp/cal_block_1.xml");
+    tt++;
+    
     // Parameter 'cal_recheck_period'
     // ctype is 'int'
     

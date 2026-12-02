@@ -76,6 +76,11 @@ public:
 
   bool isCalAvailable() const { return _calAvailable; }
   
+  // Read per-block-ID calibration files.
+  // Returns 0 on success, -1 on failure
+
+  int readBlockIdCals();
+
   // get current cal values
 
   const IwrfCalib &getIwrfCalib() const;
@@ -111,6 +116,11 @@ private:
 
   bool _useNoiseMonCalib;
   IwrfCalib _noiseMonCalib;
+
+  // per-block-ID calibrations and active selection for current beam
+
+  map<int, IwrfCalib> _blockIdCals;
+  const IwrfCalib *_blockIdCal;
   
   // functions
   

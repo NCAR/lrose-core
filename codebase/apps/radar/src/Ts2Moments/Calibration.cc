@@ -33,6 +33,7 @@
 // Mike Dixon
 /////////////////////////////////////////////////////////////
 
+#include <cstring>
 #include <cerrno>
 #include <cmath>
 #include <cassert>
@@ -56,6 +57,7 @@ Calibration::Calibration(const Params &params) :
   // initialize
   
   _calAvailable = false;
+  _blockIdCal = NULL;
   _prevPulseWidth = -1.0;
   _prevXmitRcvMode = IWRF_XMIT_RCV_MODE_NOT_SET;
   _radarName = "unknown";
@@ -83,7 +85,9 @@ Calibration::~Calibration()
 const IwrfCalib &Calibration::getIwrfCalib() const
 {
 
-  if (_useNoiseMonCalib) {
+  if (_blockIdCal != NULL) {
+    return *_blockIdCal;
+  } else if (_useNoiseMonCalib) {
     return _noiseMonCalib;
   } else {
     return _calib;
@@ -116,12 +120,59 @@ int Calibration::readCal(const string &filePath)
 }
 
 //////////////////////////////////////////////////////////
+// Read per-block-ID calibration files and apply overrides.
+// Returns 0 on success, -1 on failure
+
+int Calibration::readBlockIdCals()
+
+{
+
+  _blockIdCals.clear();
+  IwrfCalib current = _calib;
+  int iret = 0;
+  for (int ii = 0; ii < _params.block_defs_n; ii++) {
+    const Params::block_def_t &entry = _params._block_defs[ii];
+    if (strlen(entry.cal_file_path) == 0) {
+      continue;
+    }
+    string errStr;
+    if (_calib.readFromXmlFile(entry.cal_file_path, errStr)) {
+      cerr << "ERROR - Calibration::readBlockIdCals" << endl;
+      cerr << "  Cannot read cal file for block id " << entry.block_id
+           << ": " << entry.cal_file_path << endl;
+      cerr << errStr << endl;
+      iret = -1;
+      continue;
+    }
+    _applyCorrections();
+    _blockIdCals[entry.block_id] = _calib;
+    if (_params.debug) {
+      cerr << "Calibration for block id " << entry.block_id << ": "
+           << entry.cal_file_path << endl;
+    }
+  }
+  _calib = current;
+  return iret;
+
+}
+
+//////////////////////////////////////////////////////////
 // Load calibration appropriate to a given beam
 // Returns 0 on success, -1 on failure
 
 int Calibration::loadCal(Beam *beam)
   
 {
+
+  // check for per-block-ID calibration override
+
+  _blockIdCal = NULL;
+  if (_params.set_cal_by_block_id) {
+    auto it = _blockIdCals.find(beam->getBlockId());
+    if (it != _blockIdCals.end()) {
+      _blockIdCal = &it->second;
+    }
+  }
   
   if (_params.use_cal_from_time_series) {
     

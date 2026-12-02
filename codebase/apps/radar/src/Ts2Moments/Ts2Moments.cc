@@ -157,6 +157,12 @@ Ts2Moments::Ts2Moments(int argc, char **argv)
     constructorOK = false;
     return;
   }
+  if (_params.set_cal_by_block_id && _calib->readBlockIdCals()) {
+    cerr << "ERROR - Ts2Moments" << endl;
+    cerr << "  Cannot read the calibrations for set_cal_by_block_id" << endl;
+    constructorOK = false;
+    return;
+  }
     
   // set up vector of moments manager objects
 

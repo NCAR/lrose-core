@@ -758,6 +758,26 @@ paramdef struct pulse_width_cal_t {
   p_help = "See 'set_cal_by_pulse_width'. First, the app will determine which of the specified pulse widths best matches the pulse width in the data. The closest available pulse width will be used. The corresponding directory will then be searched. The cal file in that directory which is closest in time to the beam time will be used.\nYou can optionally specify that we check the xmit_rcv_mode and use different cal directories for different modes.\nNOTE - the pulse width is specified in micro-seconds. In addition, (a) if override_cal_zdr_correction is true, and zdr_correction_db != -9999, then the specified zdr_correction_db is applied, and (b) if override_cal_system_phidp is true, and system_phidp_deg != -9999, then the specified system phidp is used.";
 } pulse_width_cals[];
 
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to use a calibration file per block id.";
+  p_help = "For radars whose calibration differs from beam to beam, e.g. an electronically steered radar with a calibration per beam, where each beam's pulses carry the beam's block id. The cal files listed in block_defs are read at startup. A beam whose block id has a cal file there uses that calibration, instead of the one from the startup cal file, set_cal_by_pulse_width or use_cal_from_time_series. A beam whose block id is not listed, or is listed with an empty cal_file_path, uses the calibration it would have used otherwise.";
+} set_cal_by_block_id;
+
+typedef struct {
+  int block_id;
+  string cal_file_path;
+} block_def_t;
+
+paramdef struct block_def_t {
+  p_default = {
+    { 0, "/tmp/cal_block_0.xml" },
+    { 1, "/tmp/cal_block_1.xml" }
+  };
+  p_descr = "Definitions of the blocks, by block id.";
+  p_help = "One entry per block id. cal_file_path: see 'set_cal_by_block_id'; the override_cal_ corrections are applied to each file. An empty cal_file_path means no calibration for that block id.";
+} block_defs[];
+
 paramdef int {
   p_default = 600;
   p_descr = "Frequency at which to check for new cal (secs).";
