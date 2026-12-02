@@ -551,8 +551,9 @@ int BeamReader::_readBlockBeam()
         pulseWidthUs = pulse->getPulseWidthUs();
         prt = pulse->getPrt();
       } else {
-        // clear the queue
-        _clearPulseQueue();
+        // drop the pulses read so far, but not the cache: it holds
+        // pulses not yet read, which may include the start of the block
+        _pulseQueue.clear();
         continue;
       }
     } else if (pulse->get_start_of_block()) {
