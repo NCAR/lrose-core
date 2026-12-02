@@ -85,6 +85,7 @@ BeamReader::BeamReader(const string &prog_name,
         _latestPulse(NULL),
         _pulseQueue(),
         _pulseCache(),
+        _latestOpsInfoCount(-1),
         _pulseCount(0),
         _pulseCountSinceStatus(0),
         _interpQueue(),
@@ -380,7 +381,7 @@ Beam *BeamReader::getNextBeam()
   } else if (_params.atmos_atten_method == Params::ATMOS_ATTEN_CONSTANT) {
     _atmosAtten.setAttenConstant(_params.atmos_atten_db_per_km);
   } else if (_params.atmos_atten_method == Params::ATMOS_ATTEN_CRPL) {
-    double wavelengthCm = _pulseReader->getOpsInfo().get_radar_wavelength_cm();
+    double wavelengthCm = _opsInfoForBeam().get_radar_wavelength_cm();
     _atmosAtten.setAttenCrpl(wavelengthCm);
   }
 
@@ -410,7 +411,7 @@ Beam *BeamReader::getNextBeam()
   iwrf_xmit_rcv_mode_t xmitRcvMode = _momentsMgr->getXmitRcvMode();
   if (_params.control_xmit_rcv_mode_from_time_series) {
     xmitRcvMode = (iwrf_xmit_rcv_mode_t)
-      _pulseReader->getOpsInfo().get_proc_xmit_rcv_mode();
+      _opsInfoForBeam().get_proc_xmit_rcv_mode();
   }
   
   if (_params.debug >= Params::DEBUG_VERBOSE) {
@@ -480,7 +481,7 @@ Beam *BeamReader::getNextBeam()
              _endOfSweepFlag,
              _endOfVolFlag,
              _atmosAtten,
-             _pulseReader->getOpsInfo(),
+             _opsInfoForBeam(),
              beamPulses);
   
   double startAz = _conditionAz(_pulseQueue[_startIndex]->getAz());
@@ -510,7 +511,7 @@ Beam *BeamReader::getNextBeam()
   _endOfSweepFlag = false;
   _endOfVolFlag = false;
   
-  string statusXml = getOpsInfo().getStatusXmlStr();
+  string statusXml = _opsInfoForBeam().getStatusXmlStr();
   if (statusXml.size() > 0) {
     beam->setStatusXml(statusXml);
   }
@@ -1481,8 +1482,8 @@ shared_ptr<IwrfTsPulse> BeamReader::_getNextPulse()
     
     // check radar info and processing info are active
 
-    if (!_pulseReader->getOpsInfo().isRadarInfoActive() ||
-        !_pulseReader->getOpsInfo().isTsProcessingActive()) {
+    if (!_opsInfoForPulse(pulse.get()).isRadarInfoActive() ||
+        !_opsInfoForPulse(pulse.get()).isTsProcessingActive()) {
       continue;
     }
 
@@ -1505,7 +1506,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_getNextPulse()
 
     // get scan name
     
-    string scanName = _pulseReader->getOpsInfo().get_scan_segment_name();
+    string scanName = _opsInfoForPulse(pulse.get()).get_scan_segment_name();
     
     // check scan mode and type
     
@@ -1598,7 +1599,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_getNextPulse()
     _beamAngleDeg = _momentsMgr->getBeamAngleDeg();
     _indexedResolution = _momentsMgr->getIndexedResolution();
     if (_params.control_beam_indexing_from_time_series) {
-      const IwrfTsInfo &info = _pulseReader->getOpsInfo();
+      const IwrfTsInfo &info = _opsInfoForPulse(pulse.get());
       _indexTheBeams = info.get_proc_beams_are_indexed();
       _indexedResolution = info.get_proc_indexed_beam_spacing_deg();
       _beamAngleDeg = info.get_proc_indexed_beam_width_deg();
@@ -1692,6 +1693,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
       // No pulse was obtained, so return NULL
       return NULL;
     }
+    _saveOpsInfoForPulse(sptr.get());
 
     // The reader gave us something; save it as _prevPulse
     _prevPulse = sptr;
@@ -1711,6 +1713,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
   }
 
   // The reader gave us something, so we have a real latest pulse
+  _saveOpsInfoForPulse(sptr.get());
   shared_ptr<IwrfTsPulse> latest = sptr;
 
   // swap the PRT values if the current prt refers to the 
@@ -1750,6 +1753,52 @@ shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
 
 }
   
+/////////////////////////////////////////////////////////
+// save the reader's ops info as it is when a pulse is read,
+// sharing the latest snapshot while the metadata is unchanged
+
+void BeamReader::_saveOpsInfoForPulse(const IwrfTsPulse *pulse)
+
+{
+  const IwrfTsInfo &info = _pulseReader->getOpsInfo();
+  if (!_latestOpsInfo || info.getUpdateCount() != _latestOpsInfoCount) {
+    _latestOpsInfo = make_shared<IwrfTsInfo>();
+    _latestOpsInfo->copyExceptMetadataQueue(info);
+    _latestOpsInfoCount = info.getUpdateCount();
+  }
+  if (_params.override_scan_mode) {
+    // as _getNextPulse() does to the reader's ops info
+    _latestOpsInfo->set_scan_mode(_params.scan_mode_for_override);
+  }
+  _pulseOpsInfo[pulse] = _latestOpsInfo;
+}
+
+/////////////////////////////////////////////////////////
+// ops info for a pulse: as it was when the pulse was read
+
+const IwrfTsInfo &BeamReader::_opsInfoForPulse(const IwrfTsPulse *pulse) const
+
+{
+  auto it = _pulseOpsInfo.find(pulse);
+  if (it == _pulseOpsInfo.end() || !it->second) {
+    return _pulseReader->getOpsInfo();
+  }
+  return *it->second;
+}
+
+/////////////////////////////////////////////////////////
+// ops info for the beam being formed: that of its latest pulse
+
+const IwrfTsInfo &BeamReader::_opsInfoForBeam() const
+
+{
+  int latest = (_endIndex < _startIndex) ? _endIndex : _startIndex;
+  if (latest < 0 || latest >= (int) _pulseQueue.size()) {
+    return _pulseReader->getOpsInfo();
+  }
+  return _opsInfoForPulse(_pulseQueue[latest].get());
+}
+
 /////////////////////////////////////////////////////////
 // get the next pulse, with interpolation
 
@@ -2517,7 +2566,8 @@ int BeamReader::_computeNSamplesIndexed()
   
 {
   
-  const IwrfTsInfo &info = _pulseReader->getOpsInfo();
+  const IwrfTsInfo &info = _pulseQueue.size() > 0 ?
+    _opsInfoForPulse(_pulseQueue.front().get()) : _pulseReader->getOpsInfo();
 
   // did we specify the number of samples?
   

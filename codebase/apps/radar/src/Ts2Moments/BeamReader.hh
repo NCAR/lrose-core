@@ -38,6 +38,8 @@
 #include <string>
 #include <vector>
 #include <deque>
+#include <memory>
+#include <unordered_map>
 #include <radar/IwrfTsInfo.hh>
 #include <radar/IwrfTsPulse.hh>
 #include <radar/IwrfTsReader.hh>
@@ -160,6 +162,16 @@ private:
   shared_ptr<IwrfTsPulse> _latestPulse;
   deque<shared_ptr<IwrfTsPulse>> _pulseQueue;
   deque<shared_ptr<IwrfTsPulse>> _pulseCache;
+
+  // ops info as it was when each pulse was read. The reader runs a
+  // pulse ahead of us (PRT look-ahead, and pulses read then cached), so
+  // its current ops info may already hold metadata that precedes later
+  // pulses. Snapshots are shared between pulses and copied only when
+  // the reader's metadata changes.
+
+  shared_ptr<IwrfTsInfo> _latestOpsInfo;
+  si64 _latestOpsInfoCount;
+  unordered_map<const IwrfTsPulse *, shared_ptr<IwrfTsInfo>> _pulseOpsInfo;
   int _pulseCount;
   int _pulseCountSinceStatus;
   
@@ -291,6 +303,9 @@ private:
   shared_ptr<IwrfTsPulse> _getNextPulse();
   shared_ptr<IwrfTsPulse> _readNextPulse();
   shared_ptr<IwrfTsPulse> _doReadNextPulse();
+  void _saveOpsInfoForPulse(const IwrfTsPulse *pulse);
+  const IwrfTsInfo &_opsInfoForPulse(const IwrfTsPulse *pulse) const;
+  const IwrfTsInfo &_opsInfoForBeam() const;
   shared_ptr<IwrfTsPulse> _readNextPulseWithInterp();
   shared_ptr<IwrfTsPulse> _pushOntoInterpQueue();
   shared_ptr<IwrfTsPulse> _popFromInterpQueue();
