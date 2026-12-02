@@ -462,8 +462,8 @@ int BeamReader::_readPulseWidthChangeBeam()
         // Go back to get a shared pointer to the next pulse
         continue;
       }
+      pulseWidthUs = pulse->getPulseWidthUs();
     }
-    pulseWidthUs = pulse->getPulseWidthUs();
     
     // check if pulse width has changed
     
