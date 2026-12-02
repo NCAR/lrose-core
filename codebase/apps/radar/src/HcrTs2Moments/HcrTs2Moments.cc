@@ -54,7 +54,8 @@ HcrTs2Moments::HcrTs2Moments(int argc, char **argv)
   _fmq = NULL;
   _calMgr = NULL;
 
-  _nBeamsSinceParams = 0;
+  // negative until the first params are written, so they precede the first beam
+  _nBeamsSinceParams = -1;
 
   _beamReader = NULL;
   _writeThread = NULL;
@@ -322,8 +323,6 @@ int HcrTs2Moments::_runSingleThreaded()
       break;
     }
     
-    _nBeamsSinceParams++;
-    
   } // while
   
   return iret;
@@ -370,8 +369,6 @@ int HcrTs2Moments::_runMultiThreaded()
       iret = -1;
       break;
     }
-    
-    _nBeamsSinceParams++;
 
   } // while
   
@@ -454,7 +451,8 @@ int HcrTs2Moments::_writeParamsAndCalib(const Beam *beam)
   
   // put the params if needed
 
-  if (_nBeamsSinceParams > _params.nbeams_for_params_and_calib) {
+  if (_nBeamsSinceParams < 0 ||
+      _nBeamsSinceParams > _params.nbeams_for_params_and_calib) {
     
     if (_params.debug >= Params::DEBUG_EXTRA_VERBOSE) {
       cerr << "==>> _nBeamsSinceParams: " << _nBeamsSinceParams << endl;
@@ -481,6 +479,11 @@ int HcrTs2Moments::_writeParamsAndCalib(const Beam *beam)
     _nBeamsSinceParams = 0;
     
   }
+
+  // counted here, in the thread that writes, so the params land
+  // in the same place whatever the thread timing
+
+  _nBeamsSinceParams++;
 
   return 0;
 
