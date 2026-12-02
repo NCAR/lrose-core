@@ -618,6 +618,11 @@ void Beam::_prepareForComputeMoments()
   } else {
     _mom->init(_prt, _opsInfo);
   }
+
+  // load atmospheric attenuation after init() sets gate geometry
+
+  _mom->loadAtmosAttenCorrection(_nGatesOut, _el, *_atmosAtten);
+  _momStagPrt->loadAtmosAttenCorrection(_nGatesOut, _el, *_atmosAtten);
   
   _mom->setAntennaRate(_antennaRate);
   _momStagPrt->setAntennaRate(_antennaRate);
@@ -3721,8 +3726,6 @@ void Beam::_initMomentsObject(RadarMoments *mom)
   if (_params.cpa_compute_using_alternative) {
     mom->setComputeCpaUsingAlt();
   }
-
-  mom->loadAtmosAttenCorrection(_nGatesOut, _el, *_atmosAtten);
 
 }
 
