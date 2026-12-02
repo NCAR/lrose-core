@@ -1,0 +1,127 @@
+PjgMath migration to PROJ
+=========================
+
+Scope
+-----
+
+Use the standard PROJ library for the projection and geodesic calculations
+behind PjgMath. Keep the public classes, degree and kilometre conventions,
+and existing MDV projection parameters. Retain the vertical perspective
+math. Export a standard PROJ definition from every PjgMath object.
+
+MdvxProj reconstructs PjgMath objects from stored grid metadata. Use these
+grids to verify compatibility. The separate PjgCalc hierarchy is outside
+this migration, with integration coverage for PjgPolarStereoCalc because
+it already delegates to PjgPolarStereoMath.
+
+Shared implementation
+---------------------
+
+Keep PROJ types out of the public headers where practical. Use a private
+adapter around proj_create and proj_trans with automatic resource cleanup.
+Cache operations so that grid loops can reuse them. Give copies independent
+ownership of PROJ handles and use thread-local contexts for concurrent
+transforms. Verify the existing PjgMath::factory copy path.
+
+Use the configured PJG sphere (6378.137 km by default). Pass the radius to
+PROJ in metres. Convert between the public latitude/longitude in degrees
+and the angular order and units required by the PROJ operation. Preserve
+kilometres for projected output and apply each class's longitude convention.
+Define and test how an Earth-radius change affects existing objects and
+cached operations. Invalidate cached operations when their parameters change.
+
+Keep false offsets in the final grid coordinate frame, after any rotation.
+Compute offset origins using the unshifted transform so repeated setter
+calls are independent of the prior offset. Handle PROJ errors and non-finite
+coordinates consistently with how downstream code detects invalid grid
+coordinates. Verify this behavior before changing any projection defaults.
+
+Projection mapping and migration order
+--------------------------------------
+
+1. Start with the direct spherical equivalents.
+   - Albers uses aea with the origin and both standard parallels.
+   - Lambert azimuthal equal area uses laea with the origin.
+   - Polar and oblique stereographic use stere with the pole or tangent
+     point and central scale. Cover both polar hemispheres and mutable
+     polar parameters.
+
+2. Migrate the classes with grid or radar coordinate adjustments.
+   - Azimuthal equidistant uses aeqd. Apply grid rotation before adding
+     false offsets, and reverse those steps for inverse transforms.
+     Compare the legacy rotated branch at the poles and antimeridian.
+   - Polar radar uses PROJ's spherical geodesic routines for distance and
+     bearing. Preserve range in kilometres, azimuth clockwise from north,
+     and the existing elevation correction and missing-elevation behavior.
+   - Latitude/longitude keeps the direct assignment of longitude to x
+     and latitude to y.
+
+3. Migrate the classes that need targeted compatibility tests.
+   - Lambert conformal conic uses lcc. The two-parallel formula uses the
+     configured origin latitude. The one-parallel formula centers on
+     the standard parallel and special-cases the exact configured origin.
+     Characterize both branches before replacing either implementation.
+   - Mercator uses merc with the legacy latitude adjustment before the
+     forward transform and after the inverse. Preserve unwrapped
+     longitude and check the domain of the shifted latitude.
+   - Transverse Mercator uses tmerc with origin and central scale.
+     Compare both sides of the +/-90 degree longitude-difference boundary.
+
+4. Retain the vertical perspective formulas in PjgVertPerspMath. Export
+   nsper with h = (persp_radius - Earth radius) * 1000 in metres. The
+   exported operation describes the visible domain. PJG continues to
+   return forward coordinates beyond the horizon.
+
+Standard PROJ string export
+--------------------------
+
+Use the existing virtual getProjStr() method. Every object should return
+a standard definition that proj_create accepts for its underlying
+projection. Derive the definition and internal operation from the same
+parameters where possible. Serialize numbers with round-trip precision
+and a locale-independent decimal point.
+
+Use longlat for geographic coordinates and stere for polar stereographic.
+Correct the transverse Mercator latitude-of-origin parameter. For projected
+definitions use +units=km to match PJG outputs. In a single projection
+definition +R, +x_0 and +y_0 are specified in metres. In a pipeline, express
+affine offsets in the coordinate units of that step. Export rotated aeqd
+as a pipeline with an affine step for grid rotation and translation.
+
+Document whether each export reproduces the full PJG operation and over
+which domain. Polar radar exports aeqd for its underlying ground plane.
+Range, azimuth and elevation behavior require the PJG adapter. Vertical
+perspective exports its visible-domain equivalent. Verify equivalence
+before claiming it for legacy Lambert and Mercator variants. Document
+axis order and angular units for callers using the resulting definition.
+
+Build and acceptance
+--------------------
+
+Link euclid with PROJ::proj in CMake. Update the legacy Make build,
+its template and final executable links that consume libeuclid.a.
+Check the older SCons source list if that build remains supported.
+Build and run the PJG tests and a representative MDV consumer.
+
+Capture deterministic legacy forward and inverse coordinate fixtures
+before replacing formulas. Compare absolute coordinates independently,
+including grid origins and indices. Include representative stored MDV
+grids, default and custom radii, rotations, scales, repeated offset
+updates, copies, dateline crossings, both poles, radar elevations, and
+the vertical perspective horizon. Require every exported definition
+to parse and compare its absolute coordinates wherever full equivalence
+is documented. Verify exports again after parameter changes.
+
+Complexity is medium for export and medium-high for the staged math
+migration. Compatibility testing is the main cost. At the time of
+review, the existing TEST_pjg_math suite passed all 20 iterations.
+Numerical parity with PROJ and build integration remain to be verified.
+
+PROJ references
+---------------
+
+C API: https://proj.org/en/stable/development/reference/functions.html
+Projection parameters: https://proj.org/en/stable/usage/projections.html
+Pipelines: https://proj.org/en/stable/operations/pipeline.html
+Geodesics: https://proj.org/en/stable/geodesic.html
+CMake integration: https://proj.org/en/stable/development/cmake.html
