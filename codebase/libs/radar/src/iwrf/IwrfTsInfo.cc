@@ -51,7 +51,8 @@ using namespace std;
 // Constructor
 
 IwrfTsInfo::IwrfTsInfo(IwrfDebug_t debug) :
-        _debug(debug)
+        _debug(debug),
+        _updateCount(0)
 
 {
   clear();
@@ -93,6 +94,7 @@ IwrfTsInfo &IwrfTsInfo::_copy(const IwrfTsInfo &rhs)
 
   _debug = rhs._debug;
   _debugPrintCount = 0;
+  _updateCount = rhs._updateCount;
   _radar_info = rhs._radar_info;
   _scan_seg = rhs._scan_seg;
   _ant_corr = rhs._ant_corr;
@@ -165,6 +167,7 @@ void IwrfTsInfo::clear()
 
 {
   
+  _updateCount++;
   iwrf_radar_info_init(_radar_info);
   iwrf_scan_segment_init(_scan_seg);
   iwrf_antenna_correction_init(_ant_corr);
@@ -216,6 +219,7 @@ void IwrfTsInfo::copyExceptMetadataQueue(const IwrfTsInfo &rhs)
 
   _debug = rhs._debug;
   _debugPrintCount = 0;
+  _updateCount = rhs._updateCount;
   _radar_info = rhs._radar_info;
   _scan_seg = rhs._scan_seg;
   _ant_corr = rhs._ant_corr;
@@ -275,6 +279,8 @@ int IwrfTsInfo::setFromBuffer(const void *buf, int len)
     cerr << "            type: " << iwrf_packet_id_to_str(packet_id) << endl;
    return -1;
   }
+
+  _updateCount++;
 
   // swap packet as required, using a copy
 
@@ -1350,6 +1356,7 @@ int IwrfTsInfo::readFromRvp8File(FILE *in)
 
 {
 
+  _updateCount++;
   fseek(in, 0L, SEEK_SET);
 
   if (_readRvp8Info(in)) {
