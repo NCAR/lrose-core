@@ -38,6 +38,8 @@
 #include <string>
 #include <vector>
 #include <deque>
+#include <memory>
+#include <unordered_map>
 #include <radar/IwrfTsInfo.hh>
 #include <radar/IwrfTsPulse.hh>
 #include <radar/IwrfTsReader.hh>
@@ -120,6 +122,12 @@ private:
   shared_ptr<IwrfTsPulse> _latestPulse;
   deque<shared_ptr<IwrfTsPulse>> _pulseQueue;
   deque<shared_ptr<IwrfTsPulse>> _pulseCache;
+
+  // per-pulse ops info snapshots (reader runs one pulse ahead)
+
+  shared_ptr<IwrfTsInfo> _latestOpsInfo;
+  si64 _latestOpsInfoCount;
+  unordered_map<const IwrfTsPulse *, shared_ptr<IwrfTsInfo>> _pulseOpsInfo;
   int _pulseCount;
   int _pulseCountSinceStatus;
   
@@ -187,6 +195,9 @@ private:
   void _computeBeamElRate(int endIndex, int nSamples);
 
   void _checkQueueStatus();
+  void _saveOpsInfoForPulse(const IwrfTsPulse *pulse);
+  const IwrfTsInfo &_opsInfoForPulse(const IwrfTsPulse *pulse) const;
+  const IwrfTsInfo &_opsInfoForBeam() const;
 
 };
 

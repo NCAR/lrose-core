@@ -74,6 +74,7 @@ BeamReader::BeamReader(const string &prog_name,
         _latestPulse(NULL),
         _pulseQueue(),
         _pulseCache(),
+        _latestOpsInfoCount(-1),
         _pulseCount(0),
         _pulseCountSinceStatus(0),
         _beamCount(0),
@@ -318,7 +319,7 @@ Beam *BeamReader::getNextBeam()
              xmitRcvMode,
              _blockId,
              _blockName,
-             _pulseReader->getOpsInfo(),
+             _opsInfoForBeam(),
              beamPulses);
 
   double startAz = _conditionAz(_pulseQueue[_startIndex]->getAz());
@@ -338,7 +339,7 @@ Beam *BeamReader::getNextBeam()
          << iwrf_xmit_rcv_mode_to_str(xmitRcvMode) << endl;
   }
 
-  string statusXml = getOpsInfo().getStatusXmlStr();
+  string statusXml = _opsInfoForBeam().getStatusXmlStr();
   if (statusXml.size() > 0) {
     beam->setStatusXml(statusXml);
   }
@@ -725,8 +726,9 @@ shared_ptr<IwrfTsPulse> BeamReader::_getNextPulse()
 
     // check radar info and processing info are active
 
-    if (!_pulseReader->getOpsInfo().isRadarInfoActive() ||
-        !_pulseReader->getOpsInfo().isTsProcessingActive()) {
+    const IwrfTsInfo &pulseInfo = _opsInfoForPulse(pulse.get());
+    if (!pulseInfo.isRadarInfoActive() ||
+        !pulseInfo.isTsProcessingActive()) {
       continue;
     }
 
@@ -810,6 +812,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
       // No pulse was obtained, so return NULL
       return NULL;
     }
+    _saveOpsInfoForPulse(sptr.get());
 
     // The reader gave us something; save it as _prevPulse
     _prevPulse = sptr;
@@ -827,6 +830,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
     _prevPulse.reset();
     return prev;
   }
+  _saveOpsInfoForPulse(sptr.get());
 
   // The reader gave us something, so we have a real latest pulse
   shared_ptr<IwrfTsPulse> latest = sptr;
@@ -1256,3 +1260,43 @@ void BeamReader::_checkQueueStatus()
 
 }
 
+/////////////////////////////////////////////////////////
+// snapshot ops info for a pulse (shared until updated)
+
+void BeamReader::_saveOpsInfoForPulse(const IwrfTsPulse *pulse)
+
+{
+  const IwrfTsInfo &info = _pulseReader->getOpsInfo();
+  if (!_latestOpsInfo || info.getUpdateCount() != _latestOpsInfoCount) {
+    _latestOpsInfo = make_shared<IwrfTsInfo>();
+    _latestOpsInfo->copyExceptMetadataQueue(info);
+    _latestOpsInfoCount = info.getUpdateCount();
+  }
+  _pulseOpsInfo[pulse] = _latestOpsInfo;
+}
+
+/////////////////////////////////////////////////////////
+// get ops info snapshot for a pulse
+
+const IwrfTsInfo &BeamReader::_opsInfoForPulse(const IwrfTsPulse *pulse) const
+
+{
+  auto it = _pulseOpsInfo.find(pulse);
+  if (it == _pulseOpsInfo.end() || !it->second) {
+    return _pulseReader->getOpsInfo();
+  }
+  return *it->second;
+}
+
+/////////////////////////////////////////////////////////
+// get ops info for the current beam (from its latest pulse)
+
+const IwrfTsInfo &BeamReader::_opsInfoForBeam() const
+
+{
+  int latest = (_endIndex < _startIndex) ? _endIndex : _startIndex;
+  if (latest < 0 || latest >= (int) _pulseQueue.size()) {
+    return _pulseReader->getOpsInfo();
+  }
+  return _opsInfoForPulse(_pulseQueue[latest].get());
+}
