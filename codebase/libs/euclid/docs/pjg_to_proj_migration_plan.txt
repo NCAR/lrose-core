@@ -103,14 +103,43 @@ its template and final executable links that consume libeuclid.a.
 Check the older SCons source list if that build remains supported.
 Build and run the PJG tests and a representative MDV consumer.
 
-Capture deterministic legacy forward and inverse coordinate fixtures
-before replacing formulas. Compare absolute coordinates independently,
-including grid origins and indices. Include representative stored MDV
-grids, default and custom radii, rotations, scales, repeated offset
-updates, copies, dateline crossings, both poles, radar elevations, and
-the vertical perspective horizon. Require every exported definition
-to parse and compare its absolute coordinates wherever full equivalence
-is documented. Verify exports again after parameter changes.
+Unit tests and migration gates
+------------------------------
+
+Write and run the deterministic baseline suite against the current PJG
+implementation before replacing the first formula. Save the expected
+coordinates as fixtures so they stay independent of the new backend.
+
+1. Test forward and inverse transforms independently. Record expected x/y
+   for fixed lat/lon inputs and expected lat/lon for independently chosen
+   x/y inputs. Keep round-trip tests as a secondary check because errors
+   in the two directions can cancel out.
+
+2. Add analytical checks for origins, false offsets, and symmetry where
+   applicable. Cover default and custom radii, scales, repeated offset
+   updates, copied objects, and parameter changes. Include cases for
+   Mercator with a nonzero latitude of origin, one-parallel Lambert with
+   an origin distinct from the standard parallel, and transverse Mercator
+   on both sides of its longitude branch boundary. Cover rotated grids,
+   the antimeridian, both poles, and radar with and without elevation.
+   Pin the existing vertical perspective behavior at and beyond the
+   horizon even though its formulas are retained.
+
+3. Parse every getProjStr() result with PROJ. Where the definition promises
+   full equivalence, compare its forward and inverse results directly with
+   the object using the documented axis order and units. For radar, verify
+   the underlying ground-plane operation. For vertical perspective, verify
+   the visible-domain operation. Repeat export checks after parameter
+   changes.
+
+4. Set and document tolerances in kilometres for projected distances and
+   degrees for angular results. Justify each tolerance from the expected
+   numerical error and the required grid accuracy. Reconstruct
+   representative stored MDV grids in a small integration test and verify
+   that sample points still land in the same cells.
+
+Run the baseline comparisons after each class switches to PROJ. Review
+and document any intentional behavior changes before updating fixtures.
 
 Complexity is medium for export and medium-high for the staged math
 migration. Compatibility testing is the main cost. At the time of
