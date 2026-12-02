@@ -594,6 +594,11 @@ void Beam::_prepareForComputeMoments()
     _fieldsF[ii].init();
   }
 
+  // compute windows for FFTs - before the moments objects are
+  // initialized, since they take the window R values from them
+
+  _computeWindows();
+
   // initialize moments computations objects
   
   _initMomentsObject(_mom);
@@ -616,10 +621,6 @@ void Beam::_prepareForComputeMoments()
   
   _mom->setAntennaRate(_antennaRate);
   _momStagPrt->setAntennaRate(_antennaRate);
-
-  // compute windows for FFTs
-
-  _computeWindows();
 
   // KDP
 

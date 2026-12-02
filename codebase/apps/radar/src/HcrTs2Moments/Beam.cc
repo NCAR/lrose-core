@@ -371,16 +371,17 @@ void Beam::_prepareForComputeMoments()
     _fields[ii].init();
   }
 
+  // compute windows for FFTs - before the moments objects are
+  // initialized, since they take the window R values from them
+
+  _computeWindows();
+
   // initialize moments computations objects
   
   _initMomentsObject(_mom);
   
   _mom->init(_prt, _opsInfo);
   
-  // compute windows for FFTs
-
-  _computeWindows();
-
   // set up data pointer arrays - channel 0
 
   TaArray<const fl32 *> iqChan0_;
