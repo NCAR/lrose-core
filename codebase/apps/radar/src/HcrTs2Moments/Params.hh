@@ -681,7 +681,7 @@ public:
 
   char* output_fmq_url;
 
-  int output_fmq_size;
+  long output_fmq_size;
 
   int output_fmq_nslots;
 

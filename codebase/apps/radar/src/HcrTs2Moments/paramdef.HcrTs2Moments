@@ -735,7 +735,7 @@ paramdef string {
   p_descr = "Output URL for moments data via FMQ";
 } output_fmq_url;
 
-paramdef int {
+paramdef long {
   p_default = 50000000;
   p_descr = "Size of output FMQ, in bytes.";
   p_help = "This is the total size of the output FMQ buffer. Some of this buffer will be used for control bytes (12 bytes per message).";
