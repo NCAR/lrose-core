@@ -679,66 +679,17 @@ int HcrTs2Moments::_writeRemainingBeamsOnExit()
   if (!_params.use_multiple_threads) {
     return 0;
   }
-    
-  int iret = 0;
-  int startRetrievePos = _threadPoolRetrievePos;
-  int endRetrievePos = (startRetrievePos - 1) % _threadPoolSize;
 
-  int retrievePos = startRetrievePos;
-  int count = 0;
-  while (retrievePos != endRetrievePos) {
+  // The write thread is the only writer: it writes each compute
+  // thread's beam in order, then marks that thread available.
+  // Wait until every compute thread is available again, so that
+  // all beams handed out have been written.
 
-    // get thread pointer
-    
-    ComputeThread *thread = _threadPool[retrievePos];
-    
-    // advance retrieve position
+  for (int ii = 0; ii < _threadPoolSize; ii++) {
+    _threadPool[ii]->waitToBeAvailable();
+  }
 
-    retrievePos = (retrievePos + 1) % _threadPoolSize;
-    
-    // get the beam from the thread
-    
-    Beam *beam = thread->getBeam();
-    
-    if (beam != NULL) {
-
-      // check beam is ready
-
-      if (!thread->getBeamReadyForWrite()) {
-        umsleep(500);
-      }
-
-      if (thread->getBeamReadyForWrite()) {
-        
-        // write the radar params, field params and calibration
-        
-        _writeParamsAndCalib(beam);
-        
-        // write beam to FMQ
-        
-        if (_fmq->writeBeam(*beam)) {
-          cerr << "ERROR - HcrTs2Moments::_writeBeams" << endl;
-          cerr << "  Cannot write the beam data to output FMQ" << endl;
-          iret = -1;
-        }
-
-      } // if (thread->getBeamReadyForWrite())
-        
-      // clear out beam pointer and ready for write flag
-      
-      thread->setBeam(NULL);
-      thread->setBeamReadyForWrite(false);
-      
-    } // if (beam != NULL)
-
-    count++;
-    if (count > 2 * _threadPoolSize) {
-      break;
-    }
-    
-  } // while (_threadPoolRetrievePos != endRetrievePos) {
-
-  return iret;
+  return 0;
 
 }
 
