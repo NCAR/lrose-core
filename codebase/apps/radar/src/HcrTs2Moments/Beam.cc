@@ -287,8 +287,11 @@ void Beam::_prepareForComputeMoments()
     }
   }
 
-  // set elevation / azimuth
+  // set elevation / azimuth - start from the defaults, since a
+  // recycled beam still holds the previous beam's target angles
 
+  _targetEl = 0;
+  _targetAz = 0;
   if (_scanType == SCAN_TYPE_VERT) {
     if (fabs(_el - 90) < 0.5) {
       _targetEl = 90.0;
