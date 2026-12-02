@@ -266,7 +266,7 @@ void Beam::_prepareForComputeMoments()
   // pulse width
   
   shared_ptr<IwrfTsPulse> midPulse = _pulses[_nSamplesHalf];
-  _pulseWidthUs = midPulse->getPulseWidthUs() / 1.0e6;
+  _pulseWidthUs = midPulse->getPulseWidthUs();
 
   // set time
 
