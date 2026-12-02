@@ -171,6 +171,7 @@ void RadxRay::_init()
   clearEventFlags();
 
   _isLongRange = false;
+  _utilityFlag = false;
 
   _georef = NULL;
   _georefApplied = false;
