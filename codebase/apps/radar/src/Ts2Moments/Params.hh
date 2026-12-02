@@ -1236,7 +1236,7 @@ public:
 
   tdrp_bool_t output_moments_in_radx_format;
 
-  int output_fmq_size;
+  long output_fmq_size;
 
   int output_fmq_nslots;
 

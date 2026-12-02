@@ -4517,15 +4517,15 @@
     tt++;
     
     // Parameter 'output_fmq_size'
-    // ctype is 'int'
+    // ctype is 'long'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
+    tt->ptype = LONG_TYPE;
     tt->param_name = tdrpStrDup("output_fmq_size");
     tt->descr = tdrpStrDup("Size of output FMQ, in bytes.");
     tt->help = tdrpStrDup("This is the total size of the output FMQ buffer. Some of this buffer will be used for control bytes (12 bytes per message).");
     tt->val_offset = (char *) &output_fmq_size - &_start_;
-    tt->single_val.i = 50000000;
+    tt->single_val.l = 50000000;
     tt++;
     
     // Parameter 'output_fmq_nslots'

@@ -1838,7 +1838,7 @@ paramdef boolean {
   p_help = "If TRUE moments are written as Radx messages. If FALSE moments are written as legacy DsRadar messages. ";
 } output_moments_in_radx_format;
 
-paramdef int {
+paramdef long {
   p_default = 50000000;
   p_descr = "Size of output FMQ, in bytes.";
   p_help = "This is the total size of the output FMQ buffer. Some of this buffer will be used for control bytes (12 bytes per message).";
