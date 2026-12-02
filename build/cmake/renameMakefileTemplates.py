@@ -42,6 +42,10 @@ def main():
                       dest='debug', default=True,
                       action="store_true",
                       help='Set debugging on')
+    parser.add_option('--verbose',
+                      dest='verbose', default=True,
+                      action="store_true",
+                      help='Set verbose debugging on')
     parser.add_option('--coreDir',
                       dest='coreDir', default=coreDirDefault,
                       help='Path of lrose-core top level directory, default is: ' +
@@ -49,6 +53,9 @@ def main():
     
     (options, args) = parser.parse_args()
 
+    if (options.verbose):
+        options.debug = True
+         
     os.chdir(options.coreDir)
     coreDir = os.getcwd()
     codebaseDir = os.path.join(coreDir, "codebase")
@@ -87,22 +94,27 @@ def main():
 
 def processDir(dir):
 
-    print("==>> processing dir: ", dir, file=sys.stderr)
+    if (options.verbose):
+        print("==>> processing dir: ", dir, file=sys.stderr)
     
     global nTotal
     
     # check if this dir has a makefile or Makefile
 
-    templatePath = os.path.join(dir, "__makefile.template")
+    os.chdir(dir)
+
+    # templatePath = os.path.join(dir, "__makefile.template")
+    templatePath = os.path.join(".", "__makefile.template")
     if (os.path.exists(templatePath)):
             nTotal = nTotal + 1
             if (options.debug):
                     print("Found template, path: ", templatePath, file=sys.stderr)
+            cmd = "git mv " + templatePath + " ._makefile_.legacy"
+            runCommand(cmd)
 
-    os.chdir(dir)
+    # find subdirs
+
     target_dir = Path(".")
-
-    # Returns a list of Path objects
     subdirPaths = [d for d in target_dir.iterdir() if d.is_dir()]
 
     subdirStrings = []
@@ -176,7 +188,7 @@ def runCommand(cmd):
 
     if (options.debug):
         print("running cmd:",cmd, file=sys.stderr)
-    
+
     try:
         retcode = subprocess.check_call(cmd, shell=True)
         if retcode != 0:
