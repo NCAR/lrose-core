@@ -1,13 +1,36 @@
 # .gitignore at top level
 
-# build files
-
-*.so
-*.o 
+# Compiled object files
+*.o
 *.o.tmp
+*.obj
+*.lo
+
+# Compiled libraries
 *.a
 *.la
-*.lo
+*.so
+*.so.*
+*.dylib
+*.dll
+
+# Precompiled headers
+
+*.gch
+*.pch
+
+# Debug and profiling files
+
+*.dSYM/
+*.gcno
+*.gcda
+*.gcov
+gmon.out
+
+# Conventional out-of-source build directories
+
+build/
+cmake-build-*/
 
 # emacs
 
@@ -27,13 +50,6 @@ Entries.static
 .project
 .settings
 .codex
-
-# Ignore bin, include, and lib directories which are created if
-# an install is done to the local directory
-
-#bin
-#include
-#lib
 
 # qt
 
@@ -75,12 +91,28 @@ codebase/build*
 
 .qmake*
 
-# cmake
+# CMake-generated files and directories
 
 CMakeCache.txt
-CMakeFiles
-codebase/build
-build.cmake
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+cmake_uninstall.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+CTestConfiguration.ini
+DartConfiguration.tcl
+Testing/
+_deps/
+CMakeUserPresets.json
+
+# CMake-generated Ninja build files
+
+build.ninja
+rules.ninja
+.ninja_deps
+.ninja_log
 
 # distro makefiles
 
