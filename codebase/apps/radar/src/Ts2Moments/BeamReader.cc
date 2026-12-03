@@ -132,6 +132,10 @@ BeamReader::BeamReader(const string &prog_name,
         _prevTimeForElRate(0),
         _prevElForRate(-999),
         _progressiveElRate(0),
+        _elRateForScanModeInitialized(false),
+        _prevTimeForScanModeElRate(0.0),
+        _prevElForScanModeRate(0.0),
+        _elRateForScanMode(0.0),
         _beamElRate(0),
         _rotationUpwards(true),
 
@@ -453,6 +457,13 @@ Beam *BeamReader::getNextBeam()
     beamPulses.push_back(_pulseQueue[ii]);
   }
   
+  // optional scan mode from elevation rate
+
+  int scanModeOverride = -1;
+  if (_params.scan_mode_from_elevation_rate) {
+    scanModeOverride = _setScanModeFromElRate();
+  }
+
   // set pointing angle
   
   double pointingAngle = _az;
@@ -517,6 +528,7 @@ Beam *BeamReader::getNextBeam()
 
   // initialize the beam
 
+  beam->setScanModeOverride(scanModeOverride);
   beam->init(*_momentsMgr,
              _nSamples,
              nSamplesRect,
@@ -1562,6 +1574,12 @@ bool BeamReader::_checkPulse(const shared_ptr<IwrfTsPulse> &pulse,
     }
   }
 
+  // update elevation rate for scan-mode detection
+
+  if (_params.scan_mode_from_elevation_rate) {
+    _computeElRateForScanMode(*pulse);
+  }
+
   // override scan mode if appropriate
 
   if (_params.override_scan_mode) {
@@ -1581,6 +1599,11 @@ bool BeamReader::_checkPulse(const shared_ptr<IwrfTsPulse> &pulse,
     scanType = Beam::SCAN_TYPE_VERT;
   } else {
     scanType = Beam::SCAN_TYPE_PPI;
+  }
+  
+  if (_params.scan_mode_from_elevation_rate) {
+    // scan type is chosen per beam in _setScanModeFromElRate()
+    scanType = _scanType;
   }
   
   if (scanType != _scanType) {
@@ -3043,6 +3066,72 @@ void BeamReader::_computeProgressiveElRate(const shared_ptr<IwrfTsPulse> pulse)
   _prevElForRate = el;
 
   return;
+
+}
+
+////////////////////////////////////////////////////////////////
+// update elevation rate for scan_mode_from_elevation_rate
+
+void BeamReader::_computeElRateForScanMode(const IwrfTsPulse &pulse)
+
+{
+
+  double el = pulse.getEl();
+  double pulseTime = pulse.getFTime();
+  
+  if (!_elRateForScanModeInitialized) {
+    _elRateForScanMode = 0;
+    _prevTimeForScanModeElRate = pulseTime;
+    _prevElForScanModeRate = el;
+    _elRateForScanModeInitialized = true;
+    return;
+  }
+
+  double deltaTime = pulseTime - _prevTimeForScanModeElRate;
+  if (deltaTime < _params.nsecs_for_antenna_rate) {
+    return;
+  }
+
+  double deltaEl = el - _prevElForScanModeRate;
+  if (deltaEl > 180) {
+    deltaEl -= 360;
+  } else if (deltaEl < -180) {
+    deltaEl += 360;
+  }
+  
+  _elRateForScanMode = deltaEl / deltaTime;
+  _prevTimeForScanModeElRate = pulseTime;
+  _prevElForScanModeRate = el;
+
+}
+
+////////////////////////////////////////////////////////////////
+// Determine scan mode from elevation rate (<0.25 deg/s = pointing/vertical, else RHI).
+
+int BeamReader::_setScanModeFromElRate()
+
+{
+
+  int scanMode = IWRF_SCAN_MODE_RHI;
+  Beam::scan_type_t scanType = Beam::SCAN_TYPE_RHI;
+  if (fabs(_elRateForScanMode) < 0.25) {
+    scanType = Beam::SCAN_TYPE_VERT;
+    if (fabs(_el - 90.0) < 0.5 || fabs(_el + 90.0) < 0.5) {
+      scanMode = IWRF_SCAN_MODE_VERTICAL_POINTING;
+    } else {
+      scanMode = IWRF_SCAN_MODE_POINTING;
+    }
+  }
+
+  if (scanType != _scanType) {
+    if (scanType == Beam::SCAN_TYPE_RHI) {
+      _initRhiMode();
+    } else {
+      _initVertMode();
+    }
+  }
+
+  return scanMode;
 
 }
 

@@ -257,6 +257,14 @@ private:
   double _prevTimeForElRate;
   double _prevElForRate;
   double _progressiveElRate;
+
+  // elevation rate for scan_mode_from_elevation_rate
+
+  bool _elRateForScanModeInitialized;
+  double _prevTimeForScanModeElRate;
+  double _prevElForScanModeRate;
+  double _elRateForScanMode;
+
   double _beamElRate;
   bool _rotationUpwards;
   
@@ -350,6 +358,8 @@ private:
 
   void _computeProgressiveAzRate(const shared_ptr<IwrfTsPulse> pulse);
   void _computeProgressiveElRate(const shared_ptr<IwrfTsPulse> pulse);
+  void _computeElRateForScanMode(const IwrfTsPulse &pulse);
+  int _setScanModeFromElRate();
 
   void _computeBeamAzRate(int endIndex, int nSamples);
   void _computeBeamElRate(int endIndex, int nSamples);

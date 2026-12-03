@@ -822,6 +822,8 @@ public:
 
   scan_mode_t scan_mode_for_override;
 
+  tdrp_bool_t scan_mode_from_elevation_rate;
+
   tdrp_bool_t check_radar_id;
 
   int radar_id;
@@ -1331,7 +1333,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[300];
+  mutable TDRPtable _table[301];
 
   const char *_className;
 

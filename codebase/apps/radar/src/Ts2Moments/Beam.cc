@@ -91,6 +91,7 @@ Beam::Beam(const string &progName,
   _el = 0;
   _targetEl = 0;
   _targetAz = 0;
+  _scanModeOverride = -1;
 
   _scanMode = IWRF_SCAN_MODE_NOT_SET;
   _followMode = IWRF_FOLLOW_MODE_NOT_SET;
@@ -502,6 +503,21 @@ void Beam::_prepareForComputeMoments()
   // scan details
 
   _scanMode = midPulse->get_scan_mode();
+  if (_scanModeOverride >= 0) {
+    // use the same mid pulse as BeamReader for azimuth
+    _az = _getCorrectedAz(_pulses[_nSamples - 1 - _nSamplesHalf]->getAz());
+    _scanMode = _scanModeOverride;
+    _targetEl = 0;
+    _targetAz = 0;
+    if (_scanMode == IWRF_SCAN_MODE_VERTICAL_POINTING) {
+      _targetEl = (fabs(_el - 90.0) < 0.5) ? 90.0 : -90.0;
+    } else if (_scanMode == IWRF_SCAN_MODE_RHI) {
+      _targetAz = _az;
+    } else {
+      _targetEl = _el;
+      _targetAz = _az;
+    }
+  }
   _followMode = midPulse->get_follow_mode();
   _sweepNum = _getSweepNum();
   _volNum = _getVolNum();

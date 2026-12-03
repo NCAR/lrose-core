@@ -939,6 +939,18 @@
     tt->single_val.e = SCAN_MODE_UNKNOWN;
     tt++;
     
+    // Parameter 'scan_mode_from_elevation_rate'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("scan_mode_from_elevation_rate");
+    tt->descr = tdrpStrDup("Option to set each beam's scan mode from the elevation rate, as for HCR.");
+    tt->help = tdrpStrDup("For a radar whose time series do not carry a useful scan mode, e.g. an airborne radar. The elevation rate is computed from the pulses, over intervals of nsecs_for_antenna_rate. If its magnitude is below 0.25 deg/s, the beam is vertically pointing if its elevation is within 0.5 deg of 90 or -90, with a fixed angle of 90 or -90, and pointing otherwise, with a fixed angle of its elevation. If the rate is higher, the beam is an RHI, with a fixed angle of its azimuth. The scan mode in the time series, and override_scan_mode, are then ignored.");
+    tt->val_offset = (char *) &scan_mode_from_elevation_rate - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
     // Parameter 'check_radar_id'
     // ctype is 'tdrp_bool_t'
     

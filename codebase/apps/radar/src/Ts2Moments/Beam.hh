@@ -119,6 +119,10 @@ public:
 
   void setTargetEl(double el) { _targetEl = el; }
 
+  // override scan mode and target angles (-1 = disabled); call before init()
+
+  void setScanModeOverride(int scanMode) { _scanModeOverride = scanMode; }
+
   // block ID of this beam
 
   si32 getBlockId() const { return _blockId; }
@@ -246,6 +250,7 @@ private:
   double _targetAz;
 
   int _scanMode;
+  int _scanModeOverride;
   int _followMode;
   int _sweepNum;
   int _volNum;

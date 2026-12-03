@@ -203,6 +203,12 @@ paramdef enum scan_mode_t {
 
 paramdef boolean {
   p_default = FALSE;
+  p_descr = "Option to set each beam's scan mode from the elevation rate, as for HCR.";
+  p_help = "For a radar whose time series do not carry a useful scan mode, e.g. an airborne radar. The elevation rate is computed from the pulses, over intervals of nsecs_for_antenna_rate. If its magnitude is below 0.25 deg/s, the beam is vertically pointing if its elevation is within 0.5 deg of 90 or -90, with a fixed angle of 90 or -90, and pointing otherwise, with a fixed angle of its elevation. If the rate is higher, the beam is an RHI, with a fixed angle of its azimuth. The scan mode in the time series, and override_scan_mode, are then ignored.";
+} scan_mode_from_elevation_rate;
+
+paramdef boolean {
+  p_default = FALSE;
   p_descr = "Option to check the radar ID in the time series data stream.";
   p_help = "If TRUE, we will check that the radar_id in the header packet info is either the specified radar_id, or is 0. This allows us to filter out unwanted data from the time series stream. Mostly this is not applicable. However, in some cases time series data from multiple sources is included in a single stream, in which case we need to filter it accordingly.";
 } check_radar_id;
