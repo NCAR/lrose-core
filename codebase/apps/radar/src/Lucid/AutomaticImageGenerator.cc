@@ -462,7 +462,7 @@ bool AutomaticImageGenerator::prepareOutput(const Params &params,
     const QString timeFormat = params.images_include_seconds_in_time_part ?
       "yyyyMMddHHmmss" : "yyyyMMddHHmm";
     nameParts.push_back(QDateTime::fromSecsSinceEpoch(
-      imageTime.utime(), QTimeZone(QTimeZone::UTC)).toString(timeFormat));
+      imageTime.utime(), QTimeZone("UTC")).toString(timeFormat));
   }
 
   QString productName;

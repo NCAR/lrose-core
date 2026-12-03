@@ -368,7 +368,7 @@ bool MovieManager::exportLoop(int frameCount,
   }
   const QString fieldPart = _safeFileNameComponent(_fieldLabel);
   const QString startPart = QDateTime::fromSecsSinceEpoch(
-      startTime.utime(), QTimeZone(QTimeZone::UTC))
+      startTime.utime(), QTimeZone("UTC"))
     .toString("yyyyMMdd_HHmmss'_UTC'");
 
   // One suffix pairs both views and prevents a repeated export from replacing
