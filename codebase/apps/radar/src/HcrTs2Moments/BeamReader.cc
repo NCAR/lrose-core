@@ -89,7 +89,12 @@ BeamReader::BeamReader(const string &prog_name,
         _el(0.0),
         _prt(0.001),
         _meanPrf(1000.0),
-        _pulseWidthUs(1.0)
+        _pulseWidthUs(1.0),
+        _elRateInitialized(false),
+        _prevTimeForElRate(0.0),
+        _prevElForRate(0.0),
+        _progressiveElRate(0.0),
+        _beamElRate(0.0)
 
 {
 
