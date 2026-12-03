@@ -2118,11 +2118,7 @@ void RadxConvert::_computeSnrFromDbz(size_t nGates,
 }
 
 //////////////////////////////////////////////////
-// regroup the rays into one sweep per ray elevation
-//
-// Each ray's elevation is rounded to regroup_elevation_resolution_deg.
-// Each distinct rounded elevation becomes one sweep, numbered from 0
-// in increasing elevation; rays keep their original order within it.
+// regroup rays into one sweep per rounded elevation
 
 void RadxConvert::_regroupSweepsByRayElevation(RadxVol &vol)
 {
@@ -2133,7 +2129,7 @@ void RadxConvert::_regroupSweepsByRayElevation(RadxVol &vol)
   }
   double res = _params.regroup_elevation_resolution_deg;
 
-  // rays for each rounded elevation, in increasing elevation
+  // group rays by rounded elevation
 
   map<long, vector<RadxRay *> > raysByElev;
   for (size_t ii = 0; ii < rays.size(); ii++) {
@@ -2141,7 +2137,7 @@ void RadxConvert::_regroupSweepsByRayElevation(RadxVol &vol)
     raysByElev[elevKey].push_back(rays[ii]);
   }
 
-  // rebuild the ray order and renumber the sweeps
+  // rebuild ray list and renumber sweeps
 
   vector<RadxRay *> regrouped;
   int sweepNum = 0;

@@ -356,7 +356,7 @@ IwrfTsPulse*
 
   if (_in == NULL || feof(_in)) {
     if (_openNextFile()) {
-      if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+      if (pulse != inPulse) delete pulse;
       return NULL;
     }
     _fileIsRvp8Type = _isRvp8File();
@@ -405,7 +405,7 @@ IwrfTsPulse*
     // try new file
     if (_openNextFile()) {
       // no good
-      if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+      if (pulse != inPulse) delete pulse;
       return NULL;
     }
     _endOfFile = true;
@@ -415,7 +415,7 @@ IwrfTsPulse*
 
   // should not get here
 
-  if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+  if (pulse != inPulse) delete pulse;
   return NULL;
 
 }
@@ -772,7 +772,7 @@ IwrfTsPulse*
     // get next message part
     
     if (_getNextPart()) {
-      if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+      if (pulse != inPulse) delete pulse;
       return NULL;
     }
     
@@ -799,7 +799,7 @@ IwrfTsPulse*
     // get next message part
     
     if (_getNextPart()) {
-      if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+      if (pulse != inPulse) delete pulse;
       return NULL;
     }
     
@@ -850,7 +850,7 @@ IwrfTsPulse*
 
   // should not reach here
 
-  if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+  if (pulse != inPulse) delete pulse;
   return NULL;
 
 }
@@ -1049,7 +1049,7 @@ IwrfTsPulse*
     // read packet from time series server server
     
     if (_readTcpPacket(packetId, packetLen, buf)) {
-      if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+      if (pulse != inPulse) delete pulse;
       return NULL;
     }
     
@@ -1076,7 +1076,7 @@ IwrfTsPulse*
     // read packet from time series server server
     
     if (_readTcpPacket(packetId, packetLen, buf)) {
-      if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+      if (pulse != inPulse) delete pulse;
       return NULL;
     }
     
@@ -1120,7 +1120,7 @@ IwrfTsPulse*
 
   // should not reach here
 
-  if (pulse != inPulse) delete pulse;  // the caller owns inPulse
+  if (pulse != inPulse) delete pulse;
   return NULL;
 
 }

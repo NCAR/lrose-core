@@ -54,7 +54,7 @@ HcrTs2Moments::HcrTs2Moments(int argc, char **argv)
   _fmq = NULL;
   _calMgr = NULL;
 
-  // negative until the first params are written, so they precede the first beam
+  // -1 forces params to be written before the first beam
   _nBeamsSinceParams = -1;
 
   _beamReader = NULL;
@@ -480,8 +480,7 @@ int HcrTs2Moments::_writeParamsAndCalib(const Beam *beam)
     
   }
 
-  // counted here, in the thread that writes, so the params land
-  // in the same place whatever the thread timing
+  // increment in the write thread so param spacing is deterministic
 
   _nBeamsSinceParams++;
 
@@ -683,10 +682,7 @@ int HcrTs2Moments::_writeRemainingBeamsOnExit()
     return 0;
   }
 
-  // The write thread is the only writer: it writes each compute
-  // thread's beam in order, then marks that thread available.
-  // Wait until every compute thread is available again, so that
-  // all beams handed out have been written.
+  // wait for the write thread to finish writing all in-flight beams
 
   for (int ii = 0; ii < _threadPoolSize; ii++) {
     _threadPool[ii]->waitToBeAvailable();

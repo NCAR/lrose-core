@@ -123,10 +123,7 @@ public:
 
   bool isDerivedFromRvp8() const { return (_rvp8.i_version != 0); }
 
-  // Count of metadata loads: incremented by clear(), setFromBuffer()
-  // and readFromRvp8File(). If it has not changed, neither has the
-  // metadata loaded from the stream, so a reader of the stream can
-  // tell when a saved copy is stale without comparing contents.
+  // Incremented by clear(), setFromBuffer(), and readFromRvp8File().
 
   si64 getUpdateCount() const { return _updateCount; }
   

@@ -287,8 +287,7 @@ void Beam::_prepareForComputeMoments()
     }
   }
 
-  // set elevation / azimuth - start from the defaults, since a
-  // recycled beam still holds the previous beam's target angles
+  // set elevation / azimuth (reset target angles in case beam was recycled)
 
   _targetEl = 0;
   _targetAz = 0;
@@ -374,8 +373,7 @@ void Beam::_prepareForComputeMoments()
     _fields[ii].init();
   }
 
-  // compute windows for FFTs - before the moments objects are
-  // initialized, since they take the window R values from them
+  // compute FFT windows before initializing moments objects (needs window R values)
 
   _computeWindows();
 

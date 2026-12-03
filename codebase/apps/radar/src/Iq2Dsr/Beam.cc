@@ -594,8 +594,7 @@ void Beam::_prepareForComputeMoments()
     _fieldsF[ii].init();
   }
 
-  // compute windows for FFTs - before the moments objects are
-  // initialized, since they take the window R values from them
+  // compute FFT windows before initializing moments objects (needs window R values)
 
   _computeWindows();
 
