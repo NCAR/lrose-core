@@ -23,6 +23,8 @@ CPPC_SRCS = \
 	iwrf_functions.cc \
 	IwrfCalib.cc \
 	IwrfTsBurst.cc \
+	IwrfTsBlockDwellReader.cc \
+	IwrfTsPulseSource.cc \
 	IwrfTsGet.cc \
 	IwrfTsInfo.cc \
 	IwrfTsPulse.cc \

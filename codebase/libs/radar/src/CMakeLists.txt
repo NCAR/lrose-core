@@ -105,6 +105,8 @@ set (SRCS
       ./iwrf/iwrf_functions.cc
       ./iwrf/IwrfCalib.cc
       ./iwrf/IwrfTsBurst.cc
+      ./iwrf/IwrfTsBlockDwellReader.cc
+      ./iwrf/IwrfTsPulseSource.cc
       ./iwrf/IwrfTsGet.cc
       ./iwrf/IwrfTsInfo.cc
       ./iwrf/IwrfTsPulse.cc
