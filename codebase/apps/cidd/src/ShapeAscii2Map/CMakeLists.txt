@@ -119,11 +119,11 @@ endif()
 
 # link libs
 
-link_libraries (didss)
+link_libraries (rapformats)
 link_libraries (euclid)
 link_libraries (physics)
 link_libraries (rapmath)
-link_libraries (rapformats)
+link_libraries (didss)
 link_libraries (toolsa)
 link_libraries (dataport)
 link_libraries (tdrp)
