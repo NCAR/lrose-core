@@ -227,6 +227,16 @@ void Beam::init(const MomentsMgr &mmgr,
   _opsInfo = opsInfo;
   _wavelengthM = _opsInfo.get_radar_wavelength_cm() / 100.0;
   _pulses = pulses;
+
+  // set pulse width and time early so calibration selection can use them
+
+  if ((int) _pulses.size() > _nSamples / 2) {
+    const shared_ptr<IwrfTsPulse> &midPulse = _pulses[_nSamples / 2];
+    _pulseWidth = midPulse->getPulseWidthUs() / 1.0e6;
+    _timeSecs = (time_t) midPulse->getTime();
+    _nanoSecs = midPulse->getNanoSecs();
+    _dtime = midPulse->getFTime();
+  }
   _georefActive = false;
   _pcode.setNSamples(_nSamples);
 
