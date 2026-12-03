@@ -860,6 +860,8 @@ public:
 
   int max_n_samples;
 
+  tdrp_bool_t discard_blocks_not_in_block_defs;
+
   tdrp_bool_t specify_fixed_pulse_width;
 
   double fixed_pulse_width_us;
@@ -1326,7 +1328,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[298];
+  mutable TDRPtable _table[299];
 
   const char *_className;
 

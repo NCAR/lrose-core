@@ -66,6 +66,8 @@ BeamReader::BeamReader(const string &prog_name,
         _mgrIndex(-1),
         _missMgrCount(0),
         _pulseReader(NULL),
+        _dwellReader(NULL),
+        _pulseSource(NULL),
         _startTime(args.startTime),
         _endTime(args.endTime),
         _endOfSweepPending(false),
@@ -74,18 +76,11 @@ BeamReader::BeamReader(const string &prog_name,
         _endOfSweepPulseSeqNum(0),
         _endOfSweepFlag(false),
         _endOfVolFlag(false),
-
-        // Create the pulse pool, starting with 0 pulses, and providing a custom
-        // pulse factory function (since IwrfTsPulse has no default constructor).
-        _pulsePool(0, std::function<IwrfTsPulse*()>([this]() { return new IwrfTsPulse(_pulseReader->getOpsInfo()); })),
-
         _pulseSeqNum(0),
         _prevPulseSeqNum(0),
-        _prevPulse(NULL),
         _latestPulse(NULL),
         _pulseQueue(),
         _pulseCache(),
-        _latestOpsInfoCount(-1),
         _pulseCount(0),
         _pulseCountSinceStatus(0),
         _interpQueue(),
@@ -99,9 +94,6 @@ BeamReader::BeamReader(const string &prog_name,
         _startIndex(0),
         _endIndex(0),
         _prevBeamPulseSeqNum(0),
-        _haveLastBlockId(false),
-        _lastBlockId(0),
-        _lastBlockEnded(false),
         _scanType(Beam::SCAN_TYPE_UNKNOWN),
         _nGates(0),
         _nSamples(_params.min_n_samples),
@@ -250,6 +242,62 @@ BeamReader::BeamReader(const string &prog_name,
   }
 
   _pulseReader->setGeorefTimeMarginSecs(_params.georef_time_margin_secs);
+
+  // BEAM_FROM_BLOCK_FLAGS applies stream-wide: require all or none
+
+  int nBlockMgrs = 0;
+  for (size_t ii = 0; ii < _momentsMgrArray.size(); ii++) {
+    if (_momentsMgrArray[ii]->getBeamMethod() == Params::BEAM_FROM_BLOCK_FLAGS) {
+      nBlockMgrs++;
+    }
+  }
+  if (nBlockMgrs > 0 && nBlockMgrs < (int) _momentsMgrArray.size()) {
+    cerr << "ERROR - BeamReader" << endl;
+    cerr << "  BEAM_FROM_BLOCK_FLAGS must be the beam_method of every" << endl;
+    cerr << "  moments_params entry, or of none" << endl;
+    constructorOK = false;
+    return;
+  }
+
+  bool useDwellReader = (nBlockMgrs > 0);
+
+  // angle interpolation is done where the pulse queue reads its pulses
+
+  if (useDwellReader && _params.interpolate_antenna_angles) {
+    cerr << "ERROR - BeamReader" << endl;
+    cerr << "  interpolate_antenna_angles cannot be used with" << endl;
+    cerr << "  beam_method BEAM_FROM_BLOCK_FLAGS" << endl;
+    constructorOK = false;
+    return;
+  }
+
+  // pulse source (per-pulse filtering is handled in _checkPulse())
+
+  IwrfTsPulseSource::Options sourceOpts;
+  sourceOpts.prtIsForPreviousInterval = _params.prt_is_for_previous_interval;
+  sourceOpts.computePrtFromInterpulsePeriods =
+    _params.compute_prt_from_interpulse_periods;
+  sourceOpts.convertToFloats = true;
+  sourceOpts.checkPulses = false;
+  sourceOpts.restartAtEndOfData =
+    (useDwellReader && _params.mode == Params::SIMULATE);
+  _pulseSource = new IwrfTsPulseSource(*_pulseReader, sourceOpts);
+
+  if (useDwellReader) {
+    IwrfTsBlockDwellReader::Options opts;
+    opts.maxPulses = _params.max_n_samples;
+    if (_params.discard_blocks_not_in_block_defs) {
+      for (int ii = 0; ii < _params.block_defs_n; ii++) {
+        opts.allowedBlockIds.insert(_params._block_defs[ii].block_id);
+      }
+    }
+    _dwellReader = new IwrfTsBlockDwellReader(*_pulseSource, opts);
+    _dwellReader->setPulseFilter
+      ([this](const shared_ptr<IwrfTsPulse> &pulse,
+              const shared_ptr<const IwrfTsInfo> &info) {
+        return _filterDwellPulse(pulse, info);
+      });
+  }
   
 }
 
@@ -260,6 +308,12 @@ BeamReader::~BeamReader()
 
 {
   
+  if (_dwellReader) {
+    delete _dwellReader;
+  }
+  if (_pulseSource) {
+    delete _pulseSource;
+  }
   if (_pulseReader) {
     delete _pulseReader;
   }
@@ -277,7 +331,7 @@ Beam *BeamReader::getNextBeam()
 
   // if first time, initialize the queue
 
-  if (_pulseQueue.size() == 0) {
+  if (_dwellReader == NULL && _pulseQueue.size() == 0) {
     if (_initializeQueue()) {
       // no data
       return NULL;
@@ -287,6 +341,14 @@ Beam *BeamReader::getNextBeam()
   do { // loop here until the beam checks out as OK
 
     PMU_auto_register("Reading beam");
+
+    if (_dwellReader) {
+      if (_readBlockDwellBeam()) {
+        // end of data
+        return NULL;
+      }
+      continue;
+    }
     
     // read a single pulse, so we can determine what mode is current
     // this pulse will be reused later
@@ -316,13 +378,6 @@ Beam *BeamReader::getNextBeam()
     } else if (_momentsMgr->getBeamMethod() == Params::BEAM_PULSE_WIDTH_CHANGE) {
 
       if (_readPulseWidthChangeBeam()) {
-        // end of data
-        return NULL;
-      }
-      
-    } else if (_momentsMgr->getBeamMethod() == Params::BEAM_FROM_BLOCK_FLAGS) {
-
-      if (_readBlockFlagsBeam()) {
         // end of data
         return NULL;
       }
@@ -547,16 +602,6 @@ int BeamReader::_initializeQueue()
 
   _prevBeamPulseSeqNum = _pulseQueue[0]->getPulseSeqNum();
 
-  // block beams start at a start-of-block flag, which may be in these
-  // pulses: put them back in the cache, oldest first, to be read again
-
-  if (_momentsMgr != NULL &&
-      _momentsMgr->getBeamMethod() == Params::BEAM_FROM_BLOCK_FLAGS) {
-    while (_pulseQueue.size() > 0) {
-      _cacheLatestPulse();
-    }
-  }
-  
   return 0;
 
 }
@@ -845,123 +890,93 @@ int BeamReader::_readPulseWidthChangeBeam()
 }
     
 //////////////////////////////////////////////////
-// read in data for a beam marked by block flags: one block of pulses,
-// all with the same block_id, from its start-of-block pulse to its
-// end-of-block pulse.
-//
-// Degrades gracefully when pulses are lost: the pulse after an
-// end-of-block, or a change of block_id, also starts a new block, so a
-// block that lost its first pulse starts at its first surviving pulse, and a block that lost its last pulse ends
-// at its last surviving pulse (also at end of data). Only a block with
-// no boundary within max_n_samples pulses is discarded.
-//
-// returns 0 on success, -1 on failure (end of data)
+// read next valid block dwell and load it into the pulse queue
+// returns 0 on success, -1 at end of data
 
-int BeamReader::_readBlockFlagsBeam()
+int BeamReader::_readBlockDwellBeam()
   
 {
 
-  int nPulsesInDwell = 0;
-  si32 blockId = 0;
-  _beamError = false;
-
+  IwrfTsDwell dwell;
   while (true) {
-
-    // get a pulse - this adds it to the front of the queue
-
-    shared_ptr<IwrfTsPulse> pulse = _getNextPulse();
-    if (pulse == NULL) {
-      if (nPulsesInDwell > 0) {
-        // end of data: the open block ends at its last pulse
-        break;
-      }
+    if (!_dwellReader->readNextDwell(dwell)) {
       _beamError = true;
       return -1;
     }
-
-    bool startsBlock = pulse->get_start_of_block() || _lastBlockEnded ||
-      !_haveLastBlockId || pulse->getBlockId() != _lastBlockId;
-
-    if (startsBlock && nPulsesInDwell > 0) {
-      // the open block lost its end: it ends at the previous pulse,
-      // and this pulse starts the next block
+    if (!dwell.isOk()) {
       if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
-        cerr << "  No end of block, ending block id " << blockId
-             << " at " << nPulsesInDwell << " pulses" << endl;
+        cerr << "WARNING - BeamReader::_readBlockDwellBeam" << endl;
+        cerr << "  Discarding block id " << dwell.blockId << ": "
+             << IwrfTsDwell::statusToStr(dwell.status) << endl;
       }
-      _cacheLatestPulse();
-      break;
-    }
-
-    if (startsBlock) {
-      if (!pulse->get_start_of_block() && _haveLastBlockId &&
-          _params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
-        cerr << "  No start of block, starting block id "
-             << pulse->getBlockId() << " at its first pulse" << endl;
-      }
-      blockId = pulse->getBlockId();
-      _lastBlockId = blockId;
-      _haveLastBlockId = true;
-      _lastBlockEnded = false;
-    } else if (nPulsesInDwell == 0) {
-      // rest of a block already used or discarded: drop it, so it
-      // can't grow the queue
-      _pulseQueue.pop_front();
-      _pulseCount--;
       continue;
     }
-
-    nPulsesInDwell++;
-
-    if (pulse->get_end_of_block()) {
-      _lastBlockEnded = true;
+    if (_selectMomentsMgrForDwell(dwell)) {
       break;
     }
-
-    if (nPulsesInDwell >= _params.max_n_samples) {
-      // no boundary: discard this block, skip the rest of it
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - BeamReader::_readBlockFlagsBeam" << endl;
-        cerr << "  No end of block within max_n_samples: "
-             << _params.max_n_samples << ", block id: " << blockId << endl;
-      }
-      nPulsesInDwell = 0;
-    }
-
-  } // while
-
-  // set PRT (and mean PRF)
-
-  _setPrt();
-
-  // set number of samples, ensuring an even number of pulses
-  // by dropping one pulse if needed
-  
-  _nSamples = (nPulsesInDwell / 2) * 2;
-  if (_nSamples < 2) {
-    _beamError = true;
-    _nSamples = nPulsesInDwell;
   }
-  _midIndex = _nSamples / 2;
+  _beamError = false;
 
+  // the queue is newest first
+
+  for (size_t ii = 0; ii < dwell.pulses.size(); ii++) {
+    _addPulseToQueue(dwell.pulses[ii]);
+  }
+
+  _setPrtFromDwell(dwell);
+
+  _nSamples = (int) dwell.pulses.size();
+  _midIndex = _nSamples / 2;
   _startIndex = _nSamples - 1;
   _endIndex = 0;
 
   _az = _conditionAz(_pulseQueue[_midIndex]->getAz());
   _el = _conditionEl(_pulseQueue[_midIndex]->getEl());
-
   _computeBeamAzRate(0, _nSamples);
   _computeBeamElRate(0, _nSamples);
 
-  // save sequence numbers in case we switch to indexed search
-  
   _prevBeamPulseSeqNum = _pulseQueue[_midIndex]->getPulseSeqNum();
-  
+
   return 0;
 
 }
+
+//////////////////////////////////////////////////
+// Select a moments manager for a completed block dwell.
+// Returns false if no manager matches.
+
+bool BeamReader::_selectMomentsMgrForDwell(const IwrfTsDwell &dwell)
+  
+{
+
+  const IwrfTsPulse &midPulse = *dwell.pulses[dwell.pulses.size() / 2];
+  string scanName = _opsInfoForPulse(&midPulse).get_scan_segment_name();
+  double prf = 1.0 / dwell.prt;
+  double antennaRate = _progressiveElRate;
+  if (_scanType == Beam::SCAN_TYPE_PPI) {
+    antennaRate = _progressiveAzRate;
+  }
+  return _selectMomentsMgr(midPulse, midPulse.getScanMode(), scanName,
+                           prf, antennaRate, "Discarding this block");
+
+}
+
+//////////////////////////////////////////////////
+// Dwell reader pulse filter: set burst phases, record ops info and
+// run per-pulse checks.
+
+bool BeamReader::_filterDwellPulse(const shared_ptr<IwrfTsPulse> &pulse,
+                                   const shared_ptr<const IwrfTsInfo> &info)
+  
+{
+
+  _setBurstPhases(*pulse);
+  _pulseOpsInfo[pulse.get()] = _infoForPulse(info);
+  double antennaRate = 0.0;
+  return _checkPulse(pulse, antennaRate);
+
+}
+
     
 //////////////////////////////////////////////////
 // read in data for an indexed beam
@@ -1462,153 +1477,10 @@ shared_ptr<IwrfTsPulse> BeamReader::_getNextPulse()
       return NULL;
     }
 
-    // check for pending end of sweep
+    // validate pulse and select moments manager
 
-    if (pulse->get_end_of_sweep() && !_endOfSweepPending) {
-      _endOfSweepPending = true;
-      _endOfSweepPulseSeqNum = pulse->getPulseSeqNum();
-    }
-    
-    // check for pending end of vol
-
-    if (pulse->get_end_of_volume() && !_endOfVolPending) {
-      _endOfVolPending = true;
-      _endOfVolPulseSeqNum = pulse->getPulseSeqNum();
-    }
-
-    if (_params.invert_hv_flag) {
-      pulse->setInvertHvFlag(true);
-    }
-    
-    // check radar info and processing info are active
-
-    if (!_opsInfoForPulse(pulse.get()).isRadarInfoActive() ||
-        !_opsInfoForPulse(pulse.get()).isTsProcessingActive()) {
+    if (!_acceptPulse(pulse)) {
       continue;
-    }
-
-    // check pulse time in archive mode
-
-    if (_params.mode == Params::ARCHIVE) {
-      time_t pulseTime = pulse->getTime();
-      if (pulseTime < _startTime || pulseTime > _endTime) {
-        continue;
-      }
-    }
-
-    // override scan mode if appropriate
-
-    if (_params.override_scan_mode) {
-      pulse->set_scan_mode(_params.scan_mode_for_override);
-      IwrfTsInfo &info = _pulseReader->getOpsInfo();
-      info.set_scan_mode(_params.scan_mode_for_override);
-    }
-
-    // get scan name
-    
-    string scanName = _opsInfoForPulse(pulse.get()).get_scan_segment_name();
-    
-    // check scan mode and type
-    
-    Beam::scan_type_t scanType = Beam::SCAN_TYPE_UNKNOWN;
-    int scanMode = pulse->getScanMode();
-    if (scanMode == IWRF_SCAN_MODE_RHI || 
-        scanMode == IWRF_SCAN_MODE_MANRHI) {
-      scanType = Beam::SCAN_TYPE_RHI;
-    } else if (scanMode == IWRF_SCAN_MODE_VERTICAL_POINTING) {
-      scanType = Beam::SCAN_TYPE_VERT;
-    } else {
-      scanType = Beam::SCAN_TYPE_PPI;
-    }
-    
-    if (scanType != _scanType) {
-      if (scanType == Beam::SCAN_TYPE_PPI) {
-        _initPpiMode();
-      } else if (scanType == Beam::SCAN_TYPE_RHI) {
-        _initRhiMode();
-      } else if (scanType == Beam::SCAN_TYPE_VERT) {
-        _initVertMode();
-      }
-      _prevTimeForElRate = 0;
-      _prevTimeForAzRate = 0;
-    }
-    
-    // compute the antenna rate
-    
-    double antennaRate = 0.0;
-    if (_scanType == Beam::SCAN_TYPE_PPI) {
-      _computeProgressiveAzRate(pulse);
-      antennaRate = _progressiveAzRate;
-    } else {
-      _computeProgressiveElRate(pulse);
-      antennaRate = _progressiveElRate;
-    }
-    
-    // get the prf
-    
-    double prf = 1.0 / pulse->getPrt();
-    
-    // Find suitable moments manager, given the scan mode,
-    // prf and antenna rate
-    
-    _momentsMgr = NULL;
-    int mgrIndex = -1;
-    for (int ii = 0; ii < (int) _momentsMgrArray.size(); ii++) {
-      if (_momentsMgrArray[ii]->checkSuitable(scanMode,
-                                              scanName,
-                                              prf,
-                                              antennaRate)) {
-        _momentsMgr = _momentsMgrArray[ii];
-        mgrIndex = ii;
-        break;
-      }
-    }
-    
-    if (_momentsMgr == NULL) {
-      // no suitable manager found, so ignore this pulse
-      if (_params.debug >= Params::DEBUG_EXTRA_VERBOSE ||
-          (_params.debug && _missMgrCount % 1000 == 0)) {
-        cerr << "WARNING - BeamReader::getNextBeam" << endl;
-        cerr << "  No suitable Moments Manager," << endl;
-        cerr << "  scanMode: " << scanMode << endl;
-        cerr << "  scanName: " << scanName << endl;
-        cerr << "  prf: " << prf << endl;
-        cerr << "  antennaRate: " << antennaRate << endl;
-        cerr << "  Ignoring this pulse" << endl;
-      }
-      _missMgrCount++;
-
-      // Drop the current shared pointer and go back for another.
-      continue;
-    }
-    
-    // debug print
-    
-    if (mgrIndex != _mgrIndex) {
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "-->> scanMode: " << scanMode << endl;
-        cerr << "-->> new moments manager" << endl;
-        _momentsMgr->print(cerr);
-      }
-      _mgrIndex = mgrIndex;
-    }
-    
-    // set indexing
-    
-    _indexTheBeams = _momentsMgr->indexTheBeams();
-    _beamAngleDeg = _momentsMgr->getBeamAngleDeg();
-    _indexedResolution = _momentsMgr->getIndexedResolution();
-    if (_params.control_beam_indexing_from_time_series) {
-      const IwrfTsInfo &info = _opsInfoForPulse(pulse.get());
-      _indexTheBeams = info.get_proc_beams_are_indexed();
-      _indexedResolution = info.get_proc_indexed_beam_spacing_deg();
-      _beamAngleDeg = info.get_proc_indexed_beam_width_deg();
-    }
-    if (_momentsMgr->isDualPrt()) {
-      _indexTheBeams = false;
-      _isDualPrt = true;
-    } else {
-      _isDualPrt = false;
     }
 
     // add to the queue
@@ -1625,6 +1497,191 @@ shared_ptr<IwrfTsPulse> BeamReader::_getNextPulse()
   // Nothing left. Return a NULL pulse
   return NULL;
     
+}
+
+/////////////////////////////////////////////////////////
+// Run per-pulse checks and select a moments manager.
+// Returns false if the pulse should be ignored.
+
+bool BeamReader::_acceptPulse(const shared_ptr<IwrfTsPulse> &pulse)
+
+{
+
+  double antennaRate = 0.0;
+  if (!_checkPulse(pulse, antennaRate)) {
+    return false;
+  }
+
+  string scanName = _opsInfoForPulse(pulse.get()).get_scan_segment_name();
+  double prf = 1.0 / pulse->getPrt();
+  return _selectMomentsMgr(*pulse, pulse->getScanMode(), scanName,
+                           prf, antennaRate, "Ignoring this pulse");
+
+}
+
+//////////////////////////////////////////////////
+// Validate pulse metadata/time, update sweep/vol flags and antenna rate.
+// Returns false if the pulse should be ignored.
+
+bool BeamReader::_checkPulse(const shared_ptr<IwrfTsPulse> &pulse,
+                             double &antennaRate)
+
+{
+
+  // check for pending end of sweep
+
+  if (pulse->get_end_of_sweep() && !_endOfSweepPending) {
+    _endOfSweepPending = true;
+    _endOfSweepPulseSeqNum = pulse->getPulseSeqNum();
+  }
+  
+  // check for pending end of vol
+
+  if (pulse->get_end_of_volume() && !_endOfVolPending) {
+    _endOfVolPending = true;
+    _endOfVolPulseSeqNum = pulse->getPulseSeqNum();
+  }
+
+  if (_params.invert_hv_flag) {
+    pulse->setInvertHvFlag(true);
+  }
+  
+  // check radar info and processing info are active
+
+  if (!_opsInfoForPulse(pulse.get()).isRadarInfoActive() ||
+      !_opsInfoForPulse(pulse.get()).isTsProcessingActive()) {
+    return false;
+  }
+
+  // check pulse time in archive mode
+
+  if (_params.mode == Params::ARCHIVE) {
+    time_t pulseTime = pulse->getTime();
+    if (pulseTime < _startTime || pulseTime > _endTime) {
+      return false;
+    }
+  }
+
+  // override scan mode if appropriate
+
+  if (_params.override_scan_mode) {
+    pulse->set_scan_mode(_params.scan_mode_for_override);
+    IwrfTsInfo &info = _pulseReader->getOpsInfo();
+    info.set_scan_mode(_params.scan_mode_for_override);
+  }
+
+  // check scan mode and type
+  
+  Beam::scan_type_t scanType = Beam::SCAN_TYPE_UNKNOWN;
+  int scanMode = pulse->getScanMode();
+  if (scanMode == IWRF_SCAN_MODE_RHI || 
+      scanMode == IWRF_SCAN_MODE_MANRHI) {
+    scanType = Beam::SCAN_TYPE_RHI;
+  } else if (scanMode == IWRF_SCAN_MODE_VERTICAL_POINTING) {
+    scanType = Beam::SCAN_TYPE_VERT;
+  } else {
+    scanType = Beam::SCAN_TYPE_PPI;
+  }
+  
+  if (scanType != _scanType) {
+    if (scanType == Beam::SCAN_TYPE_PPI) {
+      _initPpiMode();
+    } else if (scanType == Beam::SCAN_TYPE_RHI) {
+      _initRhiMode();
+    } else if (scanType == Beam::SCAN_TYPE_VERT) {
+      _initVertMode();
+    }
+    _prevTimeForElRate = 0;
+    _prevTimeForAzRate = 0;
+  }
+  
+  // compute the antenna rate
+  
+  if (_scanType == Beam::SCAN_TYPE_PPI) {
+    _computeProgressiveAzRate(pulse);
+    antennaRate = _progressiveAzRate;
+  } else {
+    _computeProgressiveElRate(pulse);
+    antennaRate = _progressiveElRate;
+  }
+
+  return true;
+
+}
+
+//////////////////////////////////////////////////
+// Find the first matching moments manager and update indexing/dual-PRT state.
+// Returns false if none matches.
+
+bool BeamReader::_selectMomentsMgr(const IwrfTsPulse &pulse,
+                                   int scanMode,
+                                   const string &scanName,
+                                   double prf,
+                                   double antennaRate,
+                                   const char *ifNone)
+
+{
+
+  _momentsMgr = NULL;
+  int mgrIndex = -1;
+  for (int ii = 0; ii < (int) _momentsMgrArray.size(); ii++) {
+    if (_momentsMgrArray[ii]->checkSuitable(scanMode,
+                                            scanName,
+                                            prf,
+                                            antennaRate)) {
+      _momentsMgr = _momentsMgrArray[ii];
+      mgrIndex = ii;
+      break;
+    }
+  }
+  
+  if (_momentsMgr == NULL) {
+    // no suitable manager found
+    if (_params.debug >= Params::DEBUG_EXTRA_VERBOSE ||
+        (_params.debug && _missMgrCount % 1000 == 0)) {
+      cerr << "WARNING - BeamReader::getNextBeam" << endl;
+      cerr << "  No suitable Moments Manager," << endl;
+      cerr << "  scanMode: " << scanMode << endl;
+      cerr << "  scanName: " << scanName << endl;
+      cerr << "  prf: " << prf << endl;
+      cerr << "  antennaRate: " << antennaRate << endl;
+      cerr << "  " << ifNone << endl;
+    }
+    _missMgrCount++;
+    return false;
+  }
+  
+  // debug print
+  
+  if (mgrIndex != _mgrIndex) {
+    if (_params.debug >= Params::DEBUG_VERBOSE) {
+      cerr << "-->> scanMode: " << scanMode << endl;
+      cerr << "-->> new moments manager" << endl;
+      _momentsMgr->print(cerr);
+    }
+    _mgrIndex = mgrIndex;
+  }
+  
+  // set indexing
+  
+  _indexTheBeams = _momentsMgr->indexTheBeams();
+  _beamAngleDeg = _momentsMgr->getBeamAngleDeg();
+  _indexedResolution = _momentsMgr->getIndexedResolution();
+  if (_params.control_beam_indexing_from_time_series) {
+    const IwrfTsInfo &info = _opsInfoForPulse(&pulse);
+    _indexTheBeams = info.get_proc_beams_are_indexed();
+    _indexedResolution = info.get_proc_indexed_beam_spacing_deg();
+    _beamAngleDeg = info.get_proc_indexed_beam_width_deg();
+  }
+  if (_momentsMgr->isDualPrt()) {
+    _indexTheBeams = false;
+    _isDualPrt = true;
+  } else {
+    _isDualPrt = false;
+  }
+
+  return true;
+
 }
 
 /////////////////////////////////////////////////////////
@@ -1654,21 +1711,26 @@ shared_ptr<IwrfTsPulse> BeamReader::_readNextPulse()
   }
 
   if (pulse != NULL) {
-
-    // save burst phases for trips 1 through 4
-
-    _burstPhases.trip4 = _burstPhases.trip3;
-    _burstPhases.trip3 = _burstPhases.trip2;
-    _burstPhases.trip2 = _burstPhases.trip1;
-    RadarComplex::setFromDegrees(pulse->get_burst_arg(0),
-                                 _burstPhases.trip1);
-    // set burst for pulse
-
-    pulse->setBurstPhases(_burstPhases);
-    
+    _setBurstPhases(*pulse);
   }
 
   return pulse;
+
+}
+
+/////////////////////////////////////////////////////////
+// set the burst phases of a pulse, for trips 1 through 4
+
+void BeamReader::_setBurstPhases(IwrfTsPulse &pulse)
+
+{
+
+  _burstPhases.trip4 = _burstPhases.trip3;
+  _burstPhases.trip3 = _burstPhases.trip2;
+  _burstPhases.trip2 = _burstPhases.trip1;
+  RadarComplex::setFromDegrees(pulse.get_burst_arg(0),
+                               _burstPhases.trip1);
+  pulse.setBurstPhases(_burstPhases);
 
 }
 
@@ -1679,102 +1741,38 @@ shared_ptr<IwrfTsPulse> BeamReader::_readNextPulse()
 shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
 
 {
-  shared_ptr<IwrfTsPulse> sptr;
-
-  // Fill _prevPulse if needed
-  
-  if (_prevPulse == NULL) {
-    // Get a pulse shared_ptr from the pool
-    sptr = _getPulseFromRecyclePool();
-    if (sptr == NULL) return NULL;
-
-    // Extract the next pulse, if any, into sptr's raw pointer.
-    if (_pulseReader->getNextPulse(true, sptr.get()) == NULL) {
-      // No pulse was obtained, so return NULL
-      return NULL;
-    }
-    _saveOpsInfoForPulse(sptr.get());
-
-    // The reader gave us something; save it as _prevPulse
-    _prevPulse = sptr;
+  shared_ptr<IwrfTsPulse> pulse;
+  shared_ptr<const IwrfTsInfo> info;
+  if (!_pulseSource->readPulse(pulse, info)) {
+    // end of data
+    return NULL;
   }
-
-  // Get a pulse shared_ptr from the pool
-  sptr = _getPulseFromRecyclePool();
-  if (sptr == NULL) return NULL;
-
-  // Extract the next pulse, if any, into sptr's raw pointer.
-  if (_pulseReader->getNextPulse(true, sptr.get()) == NULL) {
-    // End of data: return the pulse held back for the PRT look-ahead,
-    // then NULL on the next call
-    shared_ptr<IwrfTsPulse> prev = _prevPulse;
-    _prevPulse.reset();
-    return prev;
-  }
-
-  // The reader gave us something, so we have a real latest pulse
-  _saveOpsInfoForPulse(sptr.get());
-  shared_ptr<IwrfTsPulse> latest = sptr;
-
-  // swap the PRT values if the current prt refers to the 
-  // time to NEXT pulse instead of time since PREV pulse
-
-  if (!_params.prt_is_for_previous_interval) {
-    latest->swapPrtValues();
-  }
-
-  if (_params.compute_prt_from_interpulse_periods) {
-
-    // compute time between pulses
-    
-    double dSecs = (double) latest->getTime() - (double) _prevPulse->getTime();
-    double dNanoSecs =
-      (double) latest->getNanoSecs() - (double) _prevPulse->getNanoSecs();
-    dSecs += dNanoSecs / 1.0e9;
-    
-    // set the PRT on this latest pulse, and next PRT on prev pulse
-    
-    if (_params.prt_is_for_previous_interval) {
-      _prevPulse->set_prt_next(dSecs);
-      latest->set_prt(dSecs);
-    } else {
-      latest->set_prt_next(dSecs);
-      _prevPulse->set_prt(dSecs);
-    }
-
-  }
-
-  // return the previously-read pulse
-
-  shared_ptr<IwrfTsPulse> prev = _prevPulse;
-  _prevPulse = latest;
-
-  return prev;
-
+  _pulseOpsInfo[pulse.get()] = _infoForPulse(info);
+  return pulse;
 }
   
 /////////////////////////////////////////////////////////
-// save the reader's ops info as it is when a pulse is read,
-// sharing the latest snapshot while the metadata is unchanged
+// return ops info for a pulse, applying override_scan_mode if set
 
-void BeamReader::_saveOpsInfoForPulse(const IwrfTsPulse *pulse)
+shared_ptr<const IwrfTsInfo>
+  BeamReader::_infoForPulse(const shared_ptr<const IwrfTsInfo> &info)
 
 {
-  const IwrfTsInfo &info = _pulseReader->getOpsInfo();
-  if (!_latestOpsInfo || info.getUpdateCount() != _latestOpsInfoCount) {
-    _latestOpsInfo = make_shared<IwrfTsInfo>();
-    _latestOpsInfo->copyExceptMetadataQueue(info);
-    _latestOpsInfoCount = info.getUpdateCount();
+  if (!_params.override_scan_mode) {
+    return info;
   }
-  if (_params.override_scan_mode) {
-    // as _getNextPulse() does to the reader's ops info
-    _latestOpsInfo->set_scan_mode(_params.scan_mode_for_override);
+  if (info != _overrideSourceInfo) {
+    shared_ptr<IwrfTsInfo> copy = make_shared<IwrfTsInfo>();
+    copy->copyExceptMetadataQueue(*info);
+    copy->set_scan_mode(_params.scan_mode_for_override);
+    _overrideInfo = copy;
+    _overrideSourceInfo = info;
   }
-  _pulseOpsInfo[pulse] = _latestOpsInfo;
+  return _overrideInfo;
 }
 
 /////////////////////////////////////////////////////////
-// ops info for a pulse: as it was when the pulse was read
+// get ops info snapshot for a pulse
 
 const IwrfTsInfo &BeamReader::_opsInfoForPulse(const IwrfTsPulse *pulse) const
 
@@ -1787,7 +1785,7 @@ const IwrfTsInfo &BeamReader::_opsInfoForPulse(const IwrfTsPulse *pulse) const
 }
 
 /////////////////////////////////////////////////////////
-// ops info for the beam being formed: that of its latest pulse
+// get ops info for the current beam (from its latest pulse)
 
 const IwrfTsInfo &BeamReader::_opsInfoForBeam() const
 
@@ -2156,17 +2154,6 @@ void BeamReader::_recyclePulses()
 
 }
 
-/////////////////////////////////////////////////////////
-// Get a pulse from the recycle pool.
-// Returns NULL if the pool is empty, or if the pulse
-// at the back of the queue still has clients
-
-shared_ptr<IwrfTsPulse> BeamReader::_getPulseFromRecyclePool()
-
-{
-    return _pulsePool.alloc();
-}
-
 /////////////////////////////////////////////////
 // interpolate azimuth angles as required
     
@@ -2347,6 +2334,43 @@ void BeamReader::_setPrt()
   
   // compute mean PRF
   
+  if (_isStaggeredPrt) {
+    _meanPrf = 1.0 / ((_prtShort + _prtLong) / 2.0);
+  } else {
+    _meanPrf = 1.0 / _prt;
+  }
+
+}
+
+/////////////////////////////////////////////////
+// set PRT, staggered PRT, and alternating state from a dwell
+
+void BeamReader::_setPrtFromDwell(const IwrfTsDwell &dwell)
+  
+{
+
+  _isAlternating = dwell.isAlternating;
+  _startsOnHoriz = true;
+  _isStaggeredPrt = dwell.isStaggeredPrt;
+  _startsOnPrtShort = true;
+
+  _prt = dwell.prt;
+  if (_isStaggeredPrt) {
+    _prtShort = dwell.prt;
+    _prtLong = dwell.prtLong;
+    _nGatesPrtShort = dwell.nGates;
+    _nGatesPrtLong = dwell.nGatesPrtLong;
+  }
+
+  if (_params.override_primary_prt) {
+    if (_isStaggeredPrt) {
+      double ratio = _params.primary_prt_secs / _prt;
+      _prtShort *= ratio;
+      _prtLong *= ratio;
+    }
+    _prt = _params.primary_prt_secs;
+  }
+
   if (_isStaggeredPrt) {
     _meanPrf = 1.0 / ((_prtShort + _prtLong) / 2.0);
   } else {
@@ -3193,39 +3217,12 @@ void BeamReader::_checkQueueStatus()
   }
   _pulseCountSinceStatus = 0;
 
-  // trim resize pool as required
-
-  size_t nInUse = _pulsePool.getInUseCount();
-  size_t nTarget = (int) (nInUse * 1.5);
-  size_t nStart = _pulsePool.getCount();
-  int nExcess = nStart - nTarget;
-  if (nExcess > 0) {
-    _pulsePool.resize(nTarget);
-    if (_params.debug >= Params::DEBUG_VERBOSE) {
-      cerr << "================= Recycle status ==================" << endl;
-      cerr << "  trimmed pulse pool, nStart: " << nStart << endl;
-      cerr << "                      nInUse: " << nInUse << endl;
-      cerr << "                      nExcess: " << nExcess << endl;
-      cerr << "                      nPool: " << _pulsePool.getCount() << endl;
-      cerr << "===================================================" << endl;
-    }
-  }
-
-  // how many pulses are now available from the recycle pool?
-
-  int nAvailable = _pulsePool.getFreeCount();
-
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "================= Queue status ==================" << endl;
     cerr << "  pulseCount: " << _pulseCount << endl;
     cerr << "  pulse queue size: " << _pulseQueue.size() << endl;
     cerr << "  pulse cache size: " << _pulseCache.size() << endl;
     cerr << "  interp queue size: " << _interpQueue.size() << endl;
-    cerr << "  pulse recycle pool size, n available: "
-         << _pulsePool.getCount() << ", "
-         << nAvailable << endl;
-    cerr << "  pulse+recycle queue size: "
-         << _pulseQueue.size() + _pulsePool.getCount() << endl;
     cerr << "  beam recycle pool size: " << _beamRecyclePool.size() << endl;
     cerr << "=================================================" << endl;
   }

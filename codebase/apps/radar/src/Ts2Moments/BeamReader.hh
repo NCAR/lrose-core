@@ -43,6 +43,8 @@
 #include <radar/IwrfTsInfo.hh>
 #include <radar/IwrfTsPulse.hh>
 #include <radar/IwrfTsReader.hh>
+#include <radar/IwrfTsPulseSource.hh>
+#include <radar/IwrfTsBlockDwellReader.hh>
 #include <radar/KdpFiltParams.hh>
 #include <radar/AtmosAtten.hh>
 #include "ArrayDeque.hh"
@@ -50,7 +52,6 @@
 #include "Args.hh"
 #include "Beam.hh"
 #include "MomentsMgr.hh"
-#include "SharedPointerPool.hh"
 using namespace std;
 
 ////////////////////////
@@ -131,6 +132,14 @@ private:
   
   IwrfTsReader *_pulseReader;
 
+  // used for BEAM_FROM_BLOCK_FLAGS
+
+  IwrfTsBlockDwellReader *_dwellReader;
+
+  // pulse source with look-ahead PRT and ops info snapshots
+
+  IwrfTsPulseSource *_pulseSource;
+
   // start/end times - archive mode
 
   time_t _startTime;
@@ -147,31 +156,22 @@ private:
   bool _endOfSweepFlag;
   bool _endOfVolFlag;
 
-  // Pulse pool.
-  // The pulse pool provides shared pointers to reusable IwrfTsPulse instances.
-  // When the reference counts for provided shared pointers go to zero, the
-  // associated IwrfTsPulse instances are automatically returned to the pool.
-
-  SharedPointerPool<IwrfTsPulse, true> _pulsePool;
-
   // active pulse queue
   
   si64 _pulseSeqNum;
   si64 _prevPulseSeqNum;
-  shared_ptr<IwrfTsPulse> _prevPulse;
   shared_ptr<IwrfTsPulse> _latestPulse;
   deque<shared_ptr<IwrfTsPulse>> _pulseQueue;
   deque<shared_ptr<IwrfTsPulse>> _pulseCache;
 
-  // ops info as it was when each pulse was read. The reader runs a
-  // pulse ahead of us (PRT look-ahead, and pulses read then cached), so
-  // its current ops info may already hold metadata that precedes later
-  // pulses. Snapshots are shared between pulses and copied only when
-  // the reader's metadata changes.
+  // per-pulse ops info snapshots
 
-  shared_ptr<IwrfTsInfo> _latestOpsInfo;
-  si64 _latestOpsInfoCount;
-  unordered_map<const IwrfTsPulse *, shared_ptr<IwrfTsInfo>> _pulseOpsInfo;
+  unordered_map<const IwrfTsPulse *, shared_ptr<const IwrfTsInfo>> _pulseOpsInfo;
+
+  // cached ops info copy with overridden scan mode
+
+  shared_ptr<const IwrfTsInfo> _overrideSourceInfo;
+  shared_ptr<const IwrfTsInfo> _overrideInfo;
   int _pulseCount;
   int _pulseCountSinceStatus;
   
@@ -197,9 +197,6 @@ private:
   si64 _beamCount;
   int _midIndex, _startIndex, _endIndex;
   si64 _prevBeamPulseSeqNum; // pulse after center of beam
-  bool _haveLastBlockId;      // BEAM_FROM_BLOCK_FLAGS: id of the
-  si32 _lastBlockId;          // latest block started, and whether
-  bool _lastBlockEnded;       // it ended at an end-of-block pulse
 
   // beam properties
 
@@ -290,7 +287,9 @@ private:
   int _readNonIndexedBeam();
   int _readConstantSteeringAngleBeam();
   int _readPulseWidthChangeBeam();
-  int _readBlockFlagsBeam();
+  int _readBlockDwellBeam();
+  bool _filterDwellPulse(const shared_ptr<IwrfTsPulse> &pulse,
+                         const shared_ptr<const IwrfTsInfo> &info);
   int _readIndexedBeam();
 
   int _findPrevIndexedBeam();
@@ -301,9 +300,16 @@ private:
   void _constrainPulsesToWithinDwell();
 
   shared_ptr<IwrfTsPulse> _getNextPulse();
+  bool _acceptPulse(const shared_ptr<IwrfTsPulse> &pulse);
+  bool _checkPulse(const shared_ptr<IwrfTsPulse> &pulse, double &antennaRate);
+  bool _selectMomentsMgr(const IwrfTsPulse &pulse, int scanMode,
+                         const string &scanName, double prf,
+                         double antennaRate, const char *ifNone);
+  bool _selectMomentsMgrForDwell(const IwrfTsDwell &dwell);
   shared_ptr<IwrfTsPulse> _readNextPulse();
+  void _setBurstPhases(IwrfTsPulse &pulse);
   shared_ptr<IwrfTsPulse> _doReadNextPulse();
-  void _saveOpsInfoForPulse(const IwrfTsPulse *pulse);
+  shared_ptr<const IwrfTsInfo> _infoForPulse(const shared_ptr<const IwrfTsInfo> &info);
   const IwrfTsInfo &_opsInfoForPulse(const IwrfTsPulse *pulse) const;
   const IwrfTsInfo &_opsInfoForBeam() const;
   shared_ptr<IwrfTsPulse> _readNextPulseWithInterp();
@@ -316,7 +322,6 @@ private:
 
   void _clearPulseQueue();
   void _recyclePulses();
-  shared_ptr<IwrfTsPulse> _getPulseFromRecyclePool();
 
   void _interpAzAngles();
   void _interpElevAngles();
@@ -326,6 +331,7 @@ private:
   void _initVertMode();
 
   void _setPrt();
+  void _setPrtFromDwell(const IwrfTsDwell &dwell);
 
   int _findBeamCenterPpi();
   int _findBeamCenterRhi();

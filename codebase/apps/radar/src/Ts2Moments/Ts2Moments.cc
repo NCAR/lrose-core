@@ -884,10 +884,7 @@ int Ts2Moments::_writeRemainingBeamsOnExit()
     return 0;
   }
 
-  // The write thread is the only writer: it writes each compute
-  // thread's beam in order, then marks that thread available.
-  // Wait until every compute thread is available again, so that
-  // all beams handed out have been written.
+  // wait for the write thread to finish writing all in-flight beams
 
   for (int ii = 0; ii < _threadPoolSize; ii++) {
     _threadPool[ii]->waitToBeAvailable();
