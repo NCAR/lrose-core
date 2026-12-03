@@ -136,6 +136,9 @@ BeamReader::BeamReader(const string &prog_name,
         _prevTimeForScanModeElRate(0.0),
         _prevElForScanModeRate(0.0),
         _elRateForScanMode(0.0),
+        _volNumFromMinute(0),
+        _prevMinuteForVolNum(-1),
+        _prevScanModeForVolNum(-1),
         _beamElRate(0),
         _rotationUpwards(true),
 
@@ -526,9 +529,32 @@ Beam *BeamReader::getNextBeam()
 
   _checkForEndFlags(beamPulses);
 
+  // optional volume numbering by UTC minute and scan mode
+
+  int volNumOverride = -1;
+  if (_params.vol_num_from_minute_and_scan_mode) {
+    const IwrfTsPulse &midPulse = *beamPulses[beamPulses.size() / 2];
+    // use getFTime() since nanoSecs can exceed 1e9
+    long minute = (long) floor(midPulse.getFTime() / 60.0);
+    int scanMode = scanModeOverride;
+    if (scanMode < 0) {
+      scanMode = midPulse.get_scan_mode();
+    }
+    if (minute != _prevMinuteForVolNum) {
+      _volNumFromMinute++;
+    }
+    if (scanMode != _prevScanModeForVolNum) {
+      _volNumFromMinute++;
+    }
+    _prevMinuteForVolNum = minute;
+    _prevScanModeForVolNum = scanMode;
+    volNumOverride = _volNumFromMinute;
+  }
+
   // initialize the beam
 
   beam->setScanModeOverride(scanModeOverride);
+  beam->setVolNumOverride(volNumOverride);
   beam->init(*_momentsMgr,
              _nSamples,
              nSamplesRect,

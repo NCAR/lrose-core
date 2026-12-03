@@ -92,6 +92,7 @@ Beam::Beam(const string &progName,
   _targetEl = 0;
   _targetAz = 0;
   _scanModeOverride = -1;
+  _volNumOverride = -1;
 
   _scanMode = IWRF_SCAN_MODE_NOT_SET;
   _followMode = IWRF_FOLLOW_MODE_NOT_SET;
@@ -521,6 +522,10 @@ void Beam::_prepareForComputeMoments()
   _followMode = midPulse->get_follow_mode();
   _sweepNum = _getSweepNum();
   _volNum = _getVolNum();
+  if (_volNumOverride >= 0) {
+    _volNum = _volNumOverride;
+    _sweepNum = 0;
+  }
 
   // set antenna transition flag
 

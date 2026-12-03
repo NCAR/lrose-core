@@ -265,6 +265,12 @@ private:
   double _prevElForScanModeRate;
   double _elRateForScanMode;
 
+  // volume number for vol_num_from_minute_and_scan_mode
+
+  int _volNumFromMinute;
+  long _prevMinuteForVolNum;
+  int _prevScanModeForVolNum;
+
   double _beamElRate;
   bool _rotationUpwards;
   

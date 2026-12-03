@@ -5890,6 +5890,18 @@
     tt->single_val.b = pTRUE;
     tt++;
     
+    // Parameter 'vol_num_from_minute_and_scan_mode'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("vol_num_from_minute_and_scan_mode");
+    tt->descr = tdrpStrDup("Option to number volumes by the minute and the scan mode, as for HCR.");
+    tt->help = tdrpStrDup("Replaces the volume and sweep numbers in the time series. The volume number starts at 0 and goes up by one for each beam in a new UTC minute, and again for each beam whose scan mode differs from the previous beam's. The sweep number is always 0. Use with use_volume_info_from_time_series and use_sweep_info_from_time_series set to TRUE, so that the volume changes are handled as if they came from the time series.");
+    tt->val_offset = (char *) &vol_num_from_minute_and_scan_mode - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
     // Parameter 'set_end_of_vol_from_elev_angle'
     // ctype is 'tdrp_bool_t'
     

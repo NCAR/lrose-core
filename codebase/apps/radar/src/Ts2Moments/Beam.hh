@@ -123,6 +123,10 @@ public:
 
   void setScanModeOverride(int scanMode) { _scanModeOverride = scanMode; }
 
+  // override volume number and force sweep 0 (-1 = disabled); call before init()
+
+  void setVolNumOverride(int volNum) { _volNumOverride = volNum; }
+
   // block ID of this beam
 
   si32 getBlockId() const { return _blockId; }
@@ -251,6 +255,7 @@ private:
 
   int _scanMode;
   int _scanModeOverride;
+  int _volNumOverride;
   int _followMode;
   int _sweepNum;
   int _volNum;

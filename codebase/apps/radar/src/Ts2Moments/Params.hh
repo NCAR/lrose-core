@@ -1292,6 +1292,8 @@ public:
 
   tdrp_bool_t use_volume_info_from_time_series;
 
+  tdrp_bool_t vol_num_from_minute_and_scan_mode;
+
   tdrp_bool_t set_end_of_vol_from_elev_angle;
 
   tdrp_bool_t vol_starts_at_bottom;
@@ -1333,7 +1335,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[301];
+  mutable TDRPtable _table[302];
 
   const char *_className;
 

@@ -2412,6 +2412,12 @@ paramdef boolean {
 } use_volume_info_from_time_series;
 
 paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to number volumes by the minute and the scan mode, as for HCR.";
+  p_help = "Replaces the volume and sweep numbers in the time series. The volume number starts at 0 and goes up by one for each beam in a new UTC minute, and again for each beam whose scan mode differs from the previous beam's. The sweep number is always 0. Use with use_volume_info_from_time_series and use_sweep_info_from_time_series set to TRUE, so that the volume changes are handled as if they came from the time series.";
+} vol_num_from_minute_and_scan_mode;
+
+paramdef boolean {
   p_default = TRUE;
   p_descr = "Option to set the end of vol flag based on elevation angle.";
   p_help = "If true, the program will look for changes in antenna angle to compute the end of volume. Only applies if 'use_volume_info_from_time_series' is false.";
