@@ -898,6 +898,16 @@ int OutputFmq::_writeBeamRadx(const Beam &beam)
   ray.setVolumeNumber(beam.getVolNum());
   ray.setSweepNumber(beam.getSweepNum());
   ray.setScanName(opsInfo.get_scan_segment_name());
+  if (_params.write_block_id_and_name_to_rays) {
+    int blockId = beam.getBlockId();
+    ray.setRayNumber(blockId);
+    for (int ii = 0; ii < _params.block_defs_n; ii++) {
+      if (_params._block_defs[ii].block_id == blockId) {
+        ray.setScanName(_params._block_defs[ii].block_name);
+        break;
+      }
+    }
+  }
   
   int dsrScanMode = beam.getScanMode();
   ray.setSweepMode(IwrfMoments::getRadxSweepMode(dsrScanMode));

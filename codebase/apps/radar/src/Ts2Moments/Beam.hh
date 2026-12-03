@@ -119,11 +119,9 @@ public:
 
   void setTargetEl(double el) { _targetEl = el; }
 
-  // block ID of this beam (from its middle pulse)
+  // block ID of this beam
 
-  si32 getBlockId() const {
-    return _pulses.empty() ? 0 : _pulses[_pulses.size() / 2]->getBlockId();
-  }
+  si32 getBlockId() const { return _blockId; }
   void setCalib(const IwrfCalib &calib);
   void setStatusXml(const string &statusXml);
   void appendStatusXml(const string &extraXml);
@@ -224,6 +222,7 @@ private:
   // number of samples
 
   int _nSamples; // nsamples making adjustment for window
+  si32 _blockId;
   int _nSamplesHalf;
   int _nSamplesAlloc;
   int _nSamplesRect; // effective nsamples adjusting for window

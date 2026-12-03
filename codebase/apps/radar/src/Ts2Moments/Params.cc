@@ -2046,7 +2046,7 @@
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("block_defs");
     tt->descr = tdrpStrDup("Definitions of the blocks, by block id.");
-    tt->help = tdrpStrDup("One entry per block id. cal_file_path: see 'set_cal_by_block_id'; the override_cal_ corrections are applied to each file. An empty cal_file_path means no calibration for that block id.");
+    tt->help = tdrpStrDup("One entry per block id. block_name: see 'write_block_id_and_name_to_rays'. cal_file_path: see 'set_cal_by_block_id'; the override_cal_ corrections are applied to each file. An empty cal_file_path means no calibration for that block id.");
     tt->array_offset = (char *) &_block_defs - &_start_;
     tt->array_n_offset = (char *) &block_defs_n - &_start_;
     tt->is_array = TRUE;
@@ -2054,7 +2054,7 @@
     tt->array_elem_size = sizeof(block_def_t);
     tt->array_n = 2;
     tt->struct_def.name = tdrpStrDup("block_def_t");
-    tt->struct_def.nfields = 2;
+    tt->struct_def.nfields = 3;
     tt->struct_def.fields = (struct_field_t *)
         tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
       tt->struct_def.fields[0].ftype = tdrpStrDup("int");
@@ -2063,17 +2063,24 @@
       tt->struct_def.fields[0].rel_offset = 
         (char *) &_block_defs->block_id - (char *) _block_defs;
       tt->struct_def.fields[1].ftype = tdrpStrDup("string");
-      tt->struct_def.fields[1].fname = tdrpStrDup("cal_file_path");
+      tt->struct_def.fields[1].fname = tdrpStrDup("block_name");
       tt->struct_def.fields[1].ptype = STRING_TYPE;
       tt->struct_def.fields[1].rel_offset = 
+        (char *) &_block_defs->block_name - (char *) _block_defs;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[2].fname = tdrpStrDup("cal_file_path");
+      tt->struct_def.fields[2].ptype = STRING_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
         (char *) &_block_defs->cal_file_path - (char *) _block_defs;
-    tt->n_struct_vals = 4;
+    tt->n_struct_vals = 6;
     tt->struct_vals = (tdrpVal_t *)
         tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
       tt->struct_vals[0].i = 0;
-      tt->struct_vals[1].s = tdrpStrDup("/tmp/cal_block_0.xml");
-      tt->struct_vals[2].i = 1;
-      tt->struct_vals[3].s = tdrpStrDup("/tmp/cal_block_1.xml");
+      tt->struct_vals[1].s = tdrpStrDup("block_0");
+      tt->struct_vals[2].s = tdrpStrDup("/tmp/cal_block_0.xml");
+      tt->struct_vals[3].i = 1;
+      tt->struct_vals[4].s = tdrpStrDup("block_1");
+      tt->struct_vals[5].s = tdrpStrDup("/tmp/cal_block_1.xml");
     tt++;
     
     // Parameter 'cal_recheck_period'
@@ -4575,6 +4582,18 @@
     tt->help = tdrpStrDup("If TRUE moments are written as Radx messages. If FALSE moments are written as legacy DsRadar messages. ");
     tt->val_offset = (char *) &output_moments_in_radx_format - &_start_;
     tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'write_block_id_and_name_to_rays'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("write_block_id_and_name_to_rays");
+    tt->descr = tdrpStrDup("Option to write each beam's block id and block name into its Radx ray.");
+    tt->help = tdrpStrDup("Applies if output_moments_in_radx_format is TRUE. The ray number is set to the beam's block id. If the block id is listed in block_defs, the scan name is set to its block_name; otherwise the scan name is the scan segment name from the time series, as when this is FALSE. HcrMomentsCombine uses the block names to tell the blocks of the HCR triple-dwell scheme apart.");
+    tt->val_offset = (char *) &write_block_id_and_name_to_rays - &_start_;
+    tt->single_val.b = pFALSE;
     tt++;
     
     // Parameter 'output_fmq_size'

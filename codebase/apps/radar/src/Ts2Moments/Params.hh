@@ -449,6 +449,7 @@ public:
 
   typedef struct {
     int block_id;
+    char* block_name;
     char* cal_file_path;
   } block_def_t;
 
@@ -1248,6 +1249,8 @@ public:
 
   tdrp_bool_t output_moments_in_radx_format;
 
+  tdrp_bool_t write_block_id_and_name_to_rays;
+
   long output_fmq_size;
 
   int output_fmq_nslots;
@@ -1328,7 +1331,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[299];
+  mutable TDRPtable _table[300];
 
   const char *_className;
 

@@ -75,6 +75,7 @@ Beam::Beam(const string &progName,
   _hasMissingPulses = false;
 
   _nSamples = 0;
+  _blockId = 0;
   _nSamplesHalf = 0;
   _nSamplesAlloc = 0;
 
@@ -227,6 +228,7 @@ void Beam::init(const MomentsMgr &mmgr,
   _opsInfo = opsInfo;
   _wavelengthM = _opsInfo.get_radar_wavelength_cm() / 100.0;
   _pulses = pulses;
+  _blockId = _pulses.empty() ? 0 : _pulses[_pulses.size() / 2]->getBlockId();
 
   // set pulse width and time early so calibration selection can use them
 
