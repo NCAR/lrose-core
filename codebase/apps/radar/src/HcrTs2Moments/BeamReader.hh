@@ -43,6 +43,7 @@
 #include <radar/IwrfTsInfo.hh>
 #include <radar/IwrfTsPulse.hh>
 #include <radar/IwrfTsReader.hh>
+#include <radar/IwrfTsBlockDwellReader.hh>
 #include "ArrayDeque.hh"
 #include "Params.hh"
 #include "Args.hh"
@@ -101,6 +102,11 @@ private:
   // Pulse reader
   
   IwrfTsReader *_pulseReader;
+
+  // used for DWELL_SPECIFY_BLOCK
+
+  IwrfTsPulseSource *_pulseSource;
+  IwrfTsBlockDwellReader *_dwellReader;
   
   // start/end times - archive mode
   
@@ -165,10 +171,12 @@ private:
   // private functions
   
   int _initializeQueue();
+  Beam *_getNextBlockBeam();
+  Beam *_makeBeam(const vector<shared_ptr<IwrfTsPulse>> &beamPulses,
+                  const IwrfTsInfo &opsInfo);
 
   int _readNSamplesBeam();
   int _readPulseWidthChangeBeam();
-  int _readBlockBeam();
   
   int _finalizeNSamplesBeam();
   void _constrainPulsesToWithinDwell();
@@ -191,7 +199,7 @@ private:
 
   double _conditionAz(double az);
   double _conditionEl(double el);
-  void _computeProgressiveElRate(const shared_ptr<IwrfTsPulse> pulse);
+  void _computeProgressiveElRate(const IwrfTsPulse &pulse);
   void _computeBeamElRate(int endIndex, int nSamples);
 
   void _checkQueueStatus();

@@ -59,6 +59,8 @@ BeamReader::BeamReader(const string &prog_name,
         _beamRecyclePool(beamRecyclePool),
         _beamRecyclePoolMutex(beamRecyclePoolMutex),
         _pulseReader(NULL),
+        _pulseSource(NULL),
+        _dwellReader(NULL),
         _startTime(args.startTime),
         _endTime(args.endTime),
 
@@ -168,6 +170,37 @@ BeamReader::BeamReader(const string &prog_name,
   }
 
   _pulseReader->setGeorefTimeMarginSecs(_params.georef_time_margin_secs);
+
+  // block dwells
+
+  if (_params.dwell_method == Params::DWELL_SPECIFY_BLOCK) {
+    IwrfTsPulseSource::Options sourceOpts;
+    sourceOpts.prtIsForPreviousInterval = _params.prt_is_for_previous_interval;
+    sourceOpts.computePrtFromInterpulsePeriods =
+      _params.compute_prt_from_interpulse_periods;
+    sourceOpts.convertToFloats = true;
+    sourceOpts.checkPulses = true;
+    if (_params.mode == Params::ARCHIVE) {
+      sourceOpts.startTime = _startTime;
+      sourceOpts.endTime = _endTime;
+    }
+    sourceOpts.restartAtEndOfData = (_params.mode == Params::SIMULATE);
+    _pulseSource = new IwrfTsPulseSource(*_pulseReader, sourceOpts);
+
+    IwrfTsBlockDwellReader::Options opts;
+    opts.maxPulses = _params.max_n_samples;
+    for (int ii = 0; ii < _params.block_defs_n; ii++) {
+      opts.allowedBlockIds.insert(_params._block_defs[ii].block_id);
+    }
+    opts.checkMissingPulses = _params.check_for_missing_pulses;
+    opts.discardMissingPulses = _params.discard_dwells_with_missing_pulses;
+    _dwellReader = new IwrfTsBlockDwellReader(*_pulseSource, opts);
+    _dwellReader->setPulseFilter([this](const shared_ptr<IwrfTsPulse> &pulse,
+                                        const shared_ptr<const IwrfTsInfo> &info) {
+      _computeProgressiveElRate(*pulse);
+      return true;
+    });
+  }
   
 }
 
@@ -178,6 +211,12 @@ BeamReader::~BeamReader()
 
 {
   
+  if (_dwellReader) {
+    delete _dwellReader;
+  }
+  if (_pulseSource) {
+    delete _pulseSource;
+  }
   if (_pulseReader) {
     delete _pulseReader;
   }
@@ -192,6 +231,10 @@ BeamReader::~BeamReader()
 Beam *BeamReader::getNextBeam()
   
 {
+
+  if (_dwellReader) {
+    return _getNextBlockBeam();
+  }
 
   // if first time, initialize the queue
 
@@ -227,15 +270,6 @@ Beam *BeamReader::getNextBeam()
     if (_params.dwell_method == Params::DWELL_PULSE_WIDTH_CHANGE) {
       
       if (_readPulseWidthChangeBeam()) {
-        // end of data
-        return NULL;
-      }
-      
-    } else if (_params.dwell_method == Params::DWELL_SPECIFY_BLOCK) {
-      
-      // indexed beams
-      
-      if (_readBlockBeam()) {
         // end of data
         return NULL;
       }
@@ -278,6 +312,99 @@ Beam *BeamReader::getNextBeam()
     beamPulses.push_back(_pulseQueue[ii]);
   }
   
+  Beam *beam = _makeBeam(beamPulses, _opsInfoForBeam());
+  
+  // move excess pulses to recycle pool
+  
+  _recyclePulses();
+  
+  return beam;
+
+}
+
+//////////////////////////////////////////////////
+// get the next beam from a block dwell
+// returns Beam object pointer on success, NULL at end of data
+
+Beam *BeamReader::_getNextBlockBeam()
+  
+{
+
+  IwrfTsDwell dwell;
+  const Params::block_def_t *blockDef = NULL;
+  while (true) {
+    PMU_auto_register("Reading beam");
+    if (!_dwellReader->readNextDwell(dwell)) {
+      // end of data
+      return NULL;
+    }
+    if (dwell.missingPulses) {
+      cerr << "WARNING - BeamReader::_getNextBlockBeam" << endl;
+      cerr << "  Missing pulses in sequence, block id: "
+           << dwell.blockId << endl;
+    }
+    if (!dwell.isOk()) {
+      if (_params.debug >= Params::DEBUG_VERBOSE) {
+        cerr << "WARNING - BeamReader::_getNextBlockBeam" << endl;
+        cerr << "  Discarding block id " << dwell.blockId << ": "
+             << IwrfTsDwell::statusToStr(dwell.status) << endl;
+      }
+      continue;
+    }
+    if (dwell.isStaggeredPrt) {
+      if (_params.debug >= Params::DEBUG_VERBOSE) {
+        cerr << "WARNING - BeamReader::_getNextBlockBeam" << endl;
+        cerr << "  Discarding block id " << dwell.blockId
+             << ": staggered PRT is not supported" << endl;
+      }
+      continue;
+    }
+    // look up block name; ignore unlisted blocks
+    blockDef = NULL;
+    for (int ii = 0; ii < _params.block_defs_n; ii++) {
+      if (_params._block_defs[ii].block_id == dwell.blockId) {
+        blockDef = &_params._block_defs[ii];
+        break;
+      }
+    }
+    if (blockDef != NULL) {
+      break;
+    }
+    if (_params.debug >= Params::DEBUG_VERBOSE) {
+      cerr << "WARNING - BeamReader::_getNextBlockBeam" << endl;
+      cerr << "  No block def for block id: " << dwell.blockId << endl;
+    }
+  }
+
+  // pulses are oldest first; match reversed-queue mid pulse index
+
+  const vector<shared_ptr<IwrfTsPulse>> &pulses = dwell.pulses;
+  int nPulses = (int) pulses.size();
+  const IwrfTsPulse &mid = *pulses[nPulses - 1 - nPulses / 2];
+
+  _nSamples = nPulses;
+  _prt = dwell.prt;
+  _meanPrf = 1.0 / _prt;
+  _az = _conditionAz(mid.getAz());
+  _el = _conditionEl(mid.getEl());
+  _nGates = dwell.nGates;
+  _pulseWidthUs = dwell.pulseWidthUs;
+  _blockId = dwell.blockId;
+  _blockName = blockDef->block_name;
+  _beamCount++;
+
+  return _makeBeam(pulses, dwell.getOpsInfo());
+
+}
+
+//////////////////////////////////////////////////
+// create and initialize a Beam from chronological pulses
+
+Beam *BeamReader::_makeBeam(const vector<shared_ptr<IwrfTsPulse>> &beamPulses,
+                            const IwrfTsInfo &opsInfo)
+  
+{
+
   // set processing options
   
   iwrf_xmit_rcv_mode_t xmitRcvMode = IWRF_V_ONLY_FIXED_HV;
@@ -324,14 +451,14 @@ Beam *BeamReader::getNextBeam()
              xmitRcvMode,
              _blockId,
              _blockName,
-             _opsInfoForBeam(),
+             opsInfo,
              beamPulses);
 
-  double startAz = _conditionAz(_pulseQueue[_startIndex]->getAz());
-  double startEl = _conditionEl(_pulseQueue[_startIndex]->getEl());
+  double startAz = _conditionAz(beamPulses.front()->getAz());
+  double startEl = _conditionEl(beamPulses.front()->getEl());
 
-  double endAz = _conditionAz(_pulseQueue[_endIndex]->getAz());
-  double endEl = _conditionEl(_pulseQueue[_endIndex]->getEl());
+  double endAz = _conditionAz(beamPulses.back()->getAz());
+  double endEl = _conditionEl(beamPulses.back()->getEl());
   
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     fprintf(stderr, 
@@ -344,15 +471,11 @@ Beam *BeamReader::getNextBeam()
          << iwrf_xmit_rcv_mode_to_str(xmitRcvMode) << endl;
   }
 
-  string statusXml = _opsInfoForBeam().getStatusXmlStr();
+  string statusXml = opsInfo.getStatusXmlStr();
   if (statusXml.size() > 0) {
     beam->setStatusXml(statusXml);
   }
-  
-  // move excess pulses to recycle pool
-  
-  _recyclePulses();
-  
+
   return beam;
 
 }
@@ -376,15 +499,6 @@ int BeamReader::_initializeQueue()
   // we will start with the pulses at the end
 
   _prevBeamPulseSeqNum = _pulseQueue[0]->getPulseSeqNum();
-
-  // block dwells start at a start-of-block flag, which may be in these
-  // pulses: put them back in the cache, oldest first, to be read again
-
-  if (_params.dwell_method == Params::DWELL_SPECIFY_BLOCK) {
-    while (_pulseQueue.size() > 0) {
-      _cacheLatestPulse();
-    }
-  }
 
   return 0;
 
@@ -519,149 +633,6 @@ int BeamReader::_readPulseWidthChangeBeam()
 
 }
     
-//////////////////////////////////////////////////
-// read in data for a beam with specified block
-// returns 0 on success, -1 on failure
-
-int BeamReader::_readBlockBeam()
-  
-{
-
-  // read in pulses until PRT changes
-  
-  int nPulsesInDwell = 0;
-  int blockId = 0;
-  double pulseWidthUs = -9999.0;
-  double prt = -9999.0;
-  bool foundStartOfBlock = false;
-  _beamError = false;
-  
-  while (true) {
-
-    // get a pulse
-    // this adds the pulse to the queue
-    shared_ptr<IwrfTsPulse> pulse = _getNextPulse();
-    if (pulse == NULL) {
-      // end of data
-      _beamError = true;
-      return -1;
-    }
-
-    // read pulses until we get the start of a block
-
-    if (!foundStartOfBlock) {
-      if (pulse->get_start_of_block()) {
-        // set details for this block
-        foundStartOfBlock = true;
-        blockId = pulse->getBlockId();
-        pulseWidthUs = pulse->getPulseWidthUs();
-        prt = pulse->getPrt();
-      } else {
-        // drop the pulses read so far, but not the cache: it holds
-        // pulses not yet read, which may include the start of the block
-        _pulseQueue.clear();
-        continue;
-      }
-    } else if (pulse->get_start_of_block()) {
-      // the next block has started, so this one lost its end-of-block
-      // pulse: discard this dwell, and keep the pulse to start the next
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - no end of block for block id: " << blockId << endl;
-      }
-      _cacheLatestPulse();
-      _beamError = true;
-      break;
-    }
-
-    nPulsesInDwell++;
-
-    // check for in-block consistency
-
-    if (blockId != pulse->getBlockId()) {
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - change in block id, old, new: "
-             << blockId << ", " << pulse->getBlockId() << endl;
-      }
-      _beamError = true;
-    }
-
-    if (fabs(pulseWidthUs - pulse->getPulseWidthUs()) > 1.0e-6) {
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - change in pulse width, old, new: "
-             << pulseWidthUs << ", " << pulse->getPulseWidthUs() << endl;
-      }
-      _beamError = true;
-    }
-
-    if (fabs(prt - pulse->getPrt()) > 1.0e-6) {
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - change in PRT, old, new: "
-             << prt << ", " << pulse->getPrt() << endl;
-      }
-      _beamError = true;
-    }
-
-    // check for end of block
-
-    if (pulse->get_end_of_block()) {
-      break;
-    }
-
-    // no end of block within max_n_samples: discard this dwell
-
-    if (nPulsesInDwell >= _params.max_n_samples) {
-      if (_params.debug >= Params::DEBUG_VERBOSE) {
-        cerr << "WARNING - no end of block within max_n_samples: "
-             << _params.max_n_samples << ", block id: " << blockId << endl;
-      }
-      _beamError = true;
-      break;
-    }
-
-  } // while
-
-  bool blockDefFound = false;
-  _blockId = blockId;
-  _blockName = "unknown";
-  for (int ii = 0; ii < _params.block_defs_n; ii++) {
-    if (_params._block_defs[ii].block_id == _blockId) {
-      _blockName = _params._block_defs[ii].block_name;
-      blockDefFound = true;
-      break;
-    }
-  }
-  if (!blockDefFound) {
-    // dont process this beam
-    if (_params.debug >= Params::DEBUG_VERBOSE) {
-      if (_params.debug) {
-        cerr << "=================>> WARNING - ignoring dwell block id: "
-             << _blockId << endl;
-      }
-    }
-    _beamError = true;
-  }
-  
-  // set PRT (and mean PRF)
-  
-  _setPrt();
-
-  // set number of samples, ensuring an even number of pulses
-  // by dropping one pulse if needed
-  
-  _nSamples = (nPulsesInDwell / 2) * 2;
-  _midIndex = _nSamples / 2;
-  
-  _startIndex = _nSamples - 1;
-  _endIndex = 0;
-  
-  _az = _conditionAz(_pulseQueue[_midIndex]->getAz());
-  _el = _conditionEl(_pulseQueue[_midIndex]->getEl());
-
-  _computeBeamElRate(0, _nSamples);
-
-  return 0;
-
-}
     
 //////////////////////////////////////////////////
 // prepare a nsamples beam for use
@@ -752,7 +723,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_getNextPulse()
     
     // compute the antenna rate in elevation
     
-    _computeProgressiveElRate(pulse);
+    _computeProgressiveElRate(*pulse);
     
     // add to the queue
 
@@ -829,8 +800,7 @@ shared_ptr<IwrfTsPulse> BeamReader::_doReadNextPulse()
 
   // Extract the next pulse, if any, into sptr's raw pointer.
   if (_pulseReader->getNextPulse(true, sptr.get()) == NULL) {
-    // End of data: return the pulse held back for the PRT look-ahead,
-    // then NULL on the next call
+    // end of data: flush look-ahead pulse
     shared_ptr<IwrfTsPulse> prev = _prevPulse;
     _prevPulse.reset();
     return prev;
@@ -895,8 +865,7 @@ bool BeamReader::_beamOk()
       cerr << "WARNING - BeamReader::_beamOk" << endl;
       cerr << "  Error forming beam" << endl;
     }
-    // clear the queue but not the cache: a dwell that ended early keeps
-    // the first pulse of the next dwell there
+    // keep _pulseCache (may hold the first pulse of the next dwell)
     _pulseQueue.clear();
     return false;
   }
@@ -1121,12 +1090,12 @@ double BeamReader::_conditionEl(double el)
 ////////////////////////////////////////////////////////////////
 // compute elevation rate progressively as pulses are added
 
-void BeamReader::_computeProgressiveElRate(const shared_ptr<IwrfTsPulse> pulse)
+void BeamReader::_computeProgressiveElRate(const IwrfTsPulse &pulse)
 
 {
 
-  double el = pulse->getEl();
-  double pulseTime = pulse->getFTime();
+  double el = pulse.getEl();
+  double pulseTime = pulse.getFTime();
   
   // check we have initialized this routine
 
@@ -1158,7 +1127,7 @@ void BeamReader::_computeProgressiveElRate(const shared_ptr<IwrfTsPulse> pulse)
   
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "==>> Elevation rate: " << _progressiveElRate 
-         << " az=" << pulse->getAz() << " el=" << el
+         << " az=" << pulse.getAz() << " el=" << el
          << endl;
   }
 
