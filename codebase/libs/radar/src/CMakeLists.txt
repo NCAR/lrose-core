@@ -158,6 +158,7 @@ set (SRCS
       ./radx/RadxAppRayLoopData.cc
       ./radx/RadxAppSweepData.cc
       ./radx/RadxAppSweepLoopData.cc
+      ./sim/RadarTimeSeriesSim.cc
       ./spol/spol_angles.cc
       ./ts/RadarTsInfo.cc
       ./ts/RadarTsPulse.cc

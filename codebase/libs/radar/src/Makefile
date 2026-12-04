@@ -28,6 +28,7 @@ SUB_DIRS = \
 	precip \
 	qc \
 	radx \
+	sim \
 	spol \
 	ts
 
