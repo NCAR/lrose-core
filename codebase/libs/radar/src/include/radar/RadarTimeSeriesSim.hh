@@ -75,6 +75,9 @@ public:
   // Phase-1 translation of noise.f. Output has exactly unit mean power.
   void noise(std::vector<RadarComplex_t> &iq, int nn);
 
+  // Complex Gaussian noise of any length, expected mean power 1, not normalized.
+  void gaussianNoise(std::vector<RadarComplex_t> &iq, int nn);
+
   // Added for reproducible C++ tests. If not called, construction seeds from random_device.
   void setSeed(uint64_t seed);
 

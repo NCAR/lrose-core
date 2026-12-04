@@ -247,3 +247,15 @@ void RadarTimeSeriesSim::noise(std::vector<RadarComplex_t> &iq, int nn)
     x.im /= rms;
   }
 }
+
+void RadarTimeSeriesSim::gaussianNoise(std::vector<RadarComplex_t> &iq, int nn)
+{
+  iq.resize(nn);
+  for (int ii = 0; ii < nn; ++ii) {
+    const double a1 = _uniformOpen();
+    const double a2 = _uniformOpen();
+    // I and Q each have variance 0.5
+    const double rr = std::sqrt(-std::log(a1));
+    iq[ii].set(rr * std::cos(2.0 * PI_VEL * a2), rr * std::sin(2.0 * PI_VEL * a2));
+  }
+}
