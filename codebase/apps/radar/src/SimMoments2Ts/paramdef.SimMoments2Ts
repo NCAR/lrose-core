@@ -1,0 +1,253 @@
+/*********************************************************
+ * parameter definitions for SimMoments2Ts
+ */
+
+commentdef {
+  p_header = "SimMoments2Ts writes an IWRF time series file for a described scene and scan.";
+  p_text = "The scene is a list of echo regions, each with its moments. For every gate in a region the IQ samples are simulated so that Ts2Moments, using the same calibration file, should recover those moments. The pulses are generated in blocks, which set the PRT, the pulse width and optionally the block flags. The antenna angles and the sweep flags of the pulses come from the scan list. Optionally the scene is also written as a CfRadial file, one ray per block, for comparison with the output of Ts2Moments.";
+}
+
+commentdef {
+  p_header = "DEBUGGING";
+}
+
+typedef enum {
+  DEBUG_OFF, DEBUG_NORM, DEBUG_VERBOSE
+} debug_t;
+
+paramdef enum debug_t {
+  p_default = DEBUG_OFF;
+  p_descr = "Debug option";
+} debug;
+
+commentdef {
+  p_header = "OUTPUT";
+}
+
+paramdef string {
+  p_default = "./moments2ts.iwrf_ts";
+  p_descr = "Path of the time series file to write.";
+} output_path;
+
+paramdef int {
+  p_default = 0;
+  p_descr = "Number of pulses per file.";
+  p_help = "If 0, all pulses go in one file, output_path. Otherwise a new file is started after this many pulses, each beginning with the metadata, and the files are named by adding _000, _001 ... before the extension of output_path.";
+} pulses_per_file;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Directory for the CfRadial file of the scene.";
+  p_help = "One ray per block, at the time and angles of the block's middle pulse. Not written if empty.";
+} truth_dir;
+
+commentdef {
+  p_header = "RADAR";
+}
+
+paramdef string {
+  p_default = "SIM";
+  p_descr = "Radar name.";
+} radar_name;
+
+paramdef double {
+  p_default = 40.0;
+  p_descr = "Radar latitude (deg).";
+} radar_latitude_deg;
+
+paramdef double {
+  p_default = -105.0;
+  p_descr = "Radar longitude (deg).";
+} radar_longitude_deg;
+
+paramdef double {
+  p_default = 1600.0;
+  p_descr = "Radar altitude (m).";
+} radar_altitude_m;
+
+paramdef double {
+  p_default = 10.0;
+  p_descr = "Wavelength (cm).";
+} wavelength_cm;
+
+paramdef double {
+  p_default = 1.0;
+  p_descr = "Beam width (deg).";
+} beamwidth_deg;
+
+paramdef string {
+  p_default = "./cal.xml";
+  p_descr = "Calibration file, in the XML format that Ts2Moments reads.";
+  p_help = "The noise power, receiver gain, radar constant, ZDR correction and system PHIDP are taken from this file, so that Ts2Moments run with the same file returns the moments of the scene.";
+} cal_file_path;
+
+commentdef {
+  p_header = "PULSES";
+}
+
+paramdef string {
+  p_default = "2026 01 01 00 00 00";
+  p_descr = "Time of the first pulse (UTC): yyyy mm dd hh mm ss.";
+} start_time;
+
+typedef enum {
+  DP_SIM_HV_FIXED_HV, DP_ALT_HV_CO_CROSS, DP_V_ONLY_FIXED_HV
+} xmit_rcv_mode_t;
+
+paramdef enum xmit_rcv_mode_t {
+  p_default = DP_SIM_HV_FIXED_HV;
+  p_descr = "Transmit and receive mode.";
+  p_help = "DP_SIM_HV_FIXED_HV: H and V transmitted together, channel 0 is the H receiver and channel 1 the V receiver. DP_ALT_HV_CO_CROSS: H and V transmitted on alternate pulses, starting with H on the first pulse of the file; channel 0 is the co-polar receiver and channel 1 the cross-polar receiver. DP_V_ONLY_FIXED_HV: V transmitted on every pulse, channel 0 is the H receiver (cross-polar) and channel 1 the V receiver (co-polar); the reflectivity is scaled with the V calibration.";
+} xmit_rcv_mode;
+
+typedef struct {
+  int block_id;
+  int n_pulses;
+  double prt_secs;
+  int stagger_m;
+  int stagger_n;
+  double pulse_width_us;
+  int n_gates;
+  double az_offset_deg;
+  double el_offset_deg;
+  string cal_file_path;
+} block_t;
+
+paramdef struct block_t {
+  p_default = {
+    { 0, 64, 0.001, 1, 1, 1.0, 0, 0.0, 0.0, "" }
+  };
+  p_descr = "Blocks of pulses.";
+  p_help = "The pulses are written block after block, going through this list again and again until the scan ends; a block that would run past the end of the scan is not written. The IQ samples of a block are simulated together, with the moments of the scene at the angles of the block's middle pulse, and independently of other blocks. For a fixed PRT set stagger_m and stagger_n to 1. Otherwise the interval after each pulse alternates between prt_secs and prt_secs * stagger_n / stagger_m, starting with prt_secs; prt_secs in nanoseconds must be a multiple of stagger_m. The pulses of a block must span no more than 256 intervals of prt_secs / stagger_m, the limit of the simulator. A beam that Ts2Moments forms across two blocks returns a spectrum width that is too large. If n_gates is 0 the block has the n_gates given below. The angle offsets are added to the antenna angles of the block's pulses, for a beam steered away from the antenna position. If cal_file_path is empty the block uses cal_file_path above.";
+} blocks[];
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Give every pulse of a block the same angles.";
+  p_help = "The angles are those of the antenna at the block's middle pulse, plus the block's offsets. For a radar that steers its beam electronically and holds it for a dwell.";
+} hold_angles_in_block;
+
+paramdef int {
+  p_default = 1;
+  p_min = 1;
+  p_descr = "Number of blocks whose pulses are interleaved.";
+  p_help = "If more than 1, the blocks are taken from the list in groups of this size and written one pulse of each in turn, as a multi-beam radar does. The blocks of a group must have the same number of pulses and the same fixed PRT; prt_secs is then the time between pulses in the file, and a block's own pulses, and their PRT in the headers, are this many times further apart. In alternating mode H is then transmitted on the even pulses of each block.";
+} interleave_n_blocks;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Write the block id and the start and end of block flags in the pulse headers.";
+} set_block_flags;
+
+typedef struct {
+  int first_pulse;
+  int n_pulses;
+} pulse_range_t;
+
+paramdef struct pulse_range_t {
+  p_default = {
+    { -1, 0 }
+  };
+  p_descr = "Pulses to leave out of the file.";
+  p_help = "Each entry gives the sequence number of the first pulse to leave out, counting from 0, and how many. The sequence numbers of the pulses that follow are unchanged, so the file has a gap.";
+} dropped_pulses[];
+
+paramdef int {
+  p_default = 200;
+  p_descr = "Number of gates.";
+} n_gates;
+
+paramdef double {
+  p_default = 0.15;
+  p_descr = "Range to the center of the first gate (km).";
+} start_range_km;
+
+paramdef double {
+  p_default = 0.15;
+  p_descr = "Gate spacing (km).";
+} gate_spacing_km;
+
+commentdef {
+  p_header = "SCAN";
+}
+
+typedef enum {
+  SCAN_SECTOR, SCAN_SURVEILLANCE, SCAN_RHI
+} scan_mode_t;
+
+typedef struct {
+  scan_mode_t scan_mode;
+  double fixed_angle_deg;
+  double start_angle_deg;
+  double end_angle_deg;
+  double rate_deg_per_sec;
+  string scan_name;
+} sweep_t;
+
+paramdef struct sweep_t {
+  p_default = {
+    { SCAN_SECTOR, 1.0, 0.0, 30.0, 10.0, "sim" }
+  };
+  p_descr = "Sweeps, in the order they are scanned.";
+  p_help = "For SECTOR and SURVEILLANCE the fixed angle is the elevation and the antenna moves in azimuth from start to end; for RHI the fixed angle is the azimuth and the antenna moves in elevation. The antenna moves at a constant rate. The scan name goes in the scan segment, which is written at the first pulse of the sweep, or of the transition before it.";
+} sweeps[];
+
+paramdef double {
+  p_default = 0.0;
+  p_descr = "Antenna rate between sweeps (deg/s).";
+  p_help = "If 0 the antenna jumps from the end of one sweep to the start of the next. Otherwise it moves there at this rate, in elevation and azimuth together, and the pulses on the way have the antenna transition flag and the number of the coming sweep.";
+} transition_rate_deg_per_sec;
+
+paramdef int {
+  p_default = 0;
+  p_descr = "Volume number.";
+} volume_num;
+
+commentdef {
+  p_header = "SCENE";
+}
+
+typedef struct {
+  double az_min_deg;
+  double az_max_deg;
+  double el_min_deg;
+  double el_max_deg;
+  double range_min_km;
+  double range_max_km;
+  double dbz;
+  double vel_mps;
+  double width_mps;
+  double zdr_db;
+  double rhohv;
+  double kdp_deg_per_km;
+  double ldr_db;
+} region_t;
+
+paramdef struct region_t {
+  p_default = {
+    { 5.0, 25.0, 0.0, 90.0, 5.0, 20.0, 30.0, 8.0, 2.0, 1.0, 0.98, 0.0, -25.0 }
+  };
+  p_descr = "Echo regions.";
+  p_help = "A gate is in a region if its azimuth, elevation and range are all within the limits. The azimuth limits go clockwise from min to max, and may cross north. If regions overlap, the last one in the list is used. Gates in no region hold noise only. PHIDP at a gate is the system PHIDP of the calibration plus twice the KDP summed over the range up to that gate. The LDR is used in DP_ALT_HV_CO_CROSS mode only: the cross-polar signal has the spectrum of the co-polar signal and is independent of it.";
+} regions[];
+
+commentdef {
+  p_header = "SIMULATION";
+}
+
+paramdef int {
+  p_default = 1;
+  p_descr = "Seed for the random numbers.";
+  p_help = "The same seed and parameters give the same file.";
+} random_seed;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Change the sign of the velocity used in the simulation.";
+  p_help = "If false, a velocity in the scene comes back from Ts2Moments with the same sign, with change_velocity_sign false there.";
+} change_velocity_sign;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Change the sign of PHIDP used in the simulation.";
+} change_phidp_sign;
