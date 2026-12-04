@@ -89,6 +89,7 @@ BeamReader::BeamReader(const string &prog_name,
         _prevAzInterp(-9999.0),
         _prevElInterp(-9999.0),
         _burstPhases(),
+        _beamError(false),
         _beamCount(0),
         _midIndex(0),
         _startIndex(0),
@@ -1044,6 +1045,7 @@ int BeamReader::_readIndexedBeam()
       _beamError = true;
       return -1;
     }
+    _beamError = false;
     return 0;
   }
 
