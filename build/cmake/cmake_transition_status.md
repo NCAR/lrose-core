@@ -109,6 +109,7 @@ tracked, such as master before this branch is merged.
 | Drop CIDD (the display) completely, including its Docker image, RPM spec files and 32-bit build | Lucid replaces CIDD. The utility apps in `codebase/apps/cidd/src` stay. |
 | No binary tarballs | Binary releases are RPM, DEB, homebrew and conda only. |
 | Source tarballs exclude `deprecated/` | It is not built. |
+| Replace `SUB_DIRS` trimming with removing `deprecated/` | Trimming predates `deprecated/`. For the `lrose-core` package it now removes only docs, test data and a few unbuilt directories that CMake never reaches. See "Source trimming". |
 | Do not preserve the `_makefiles` package lists. Keep a general conditional-build mechanism: dependency groups, allowlists and presets. | Only samurai (a library-only partial build for supercomputers) and the mamba macOS build (no X11) are needed now. More will probably be needed later, details unknown. See "Build selection". |
 
 ## Before merging to master
@@ -120,7 +121,10 @@ tracked, such as master before this branch is merged.
    `codebase/libs` and `codebase/apps`. Both scripts now run the restore
    right after checkout. `do_build_all_cmake.py` calls
    `lrose_checkout_and_build_cmake.py` and does no trimming of its own,
-   so it is covered.
+   so it is covered. Planned simplification: drop trimming for the
+   `lrose-core` package and remove `deprecated/` instead (see "Source
+   trimming"). Then only the `samurai` package needs the restore step,
+   until the `samurai` preset exists.
 2. **lrose-core scripts that now fail without a restore step:**
    - `build/scripts/build_lrose_cmake.py`. Source releases call it via
      `build/release/build_src_release.py`. It runs
@@ -248,6 +252,35 @@ shapefile2Mapfile links `libcidd` and X11. Four apps elsewhere also link
 `libcidd`: mdvWindRose, wrfFreezingLevel, wrfLtgPotential,
 ASCII2Sounding. Check whether they use it before removing `libs/cidd`.
 Consider renaming the `cidd` app category (e.g. to `maps`) later.
+
+### Source trimming
+
+`trimToMakefiles()` in bootstrap's `lrose_checkout_and_build_cmake.py`
+and `create_core_src_release.py` walks `codebase/libs` and
+`codebase/apps` and deletes every subdirectory not named in its
+parent's `SUB_DIRS` (keeping `perl5`, `scripts`, `include`, `images`,
+`resources`). It was written before `deprecated/` existed, to keep
+unused code out of builds and releases. It does two different jobs:
+
+- **`lrose-core` package.** Checked against the `Makefile.legacy` files:
+  it removes about 150 directories. Nearly all are docs, test data and
+  example configs (`doc/`, `test/`, `testing/`, `_makefiles/`). The rest
+  is code with no `CMakeLists.txt` that CMake never reaches:
+  `libs/forayRal`, `libs/rdi`, `libs/trmm_rsl`, `libs/python`,
+  `libs/grib/src/fortran`, `apps/titan/java`,
+  `apps/radar/src/RadarModelQc`, `apps/radar/src/TerrainHtServer`,
+  `apps/hydro/src/Shape2Map`, `apps/spdb_utils/src/{SpdbMultSim,Taf2Spdb}`,
+  and a few small directories inside libraries. None of it affects the
+  CMake build, so trimming can be replaced by removing `deprecated/`
+  (in builds) and by `export-ignore` (in `git archive` source tarballs).
+  Optionally, move the unbuilt code directories above into
+  `deprecated/` so tarballs drop them too.
+- **`samurai` package.** Together with `installPackageMakefiles.py` and
+  `createCMakeLists.py`, trimming *is* today's partial build: it deletes
+  every library and app samurai does not need, then regenerates
+  `CMakeLists.txt` from the trimmed tree. This needs the restored
+  Makefiles, and is replaced only when the `samurai` preset exists (see
+  "Build selection").
 
 ### Clean up inside lrose-bootstrap
 
