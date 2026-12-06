@@ -98,6 +98,7 @@ tracked, such as master before this branch is merged.
 | Drop CIDD (the display) completely, including its Docker image, RPM spec files and 32-bit build | Lucid replaces CIDD. The utility apps in `codebase/apps/cidd/src` stay. |
 | No binary tarballs | Binary releases are RPM, DEB, homebrew and conda only. |
 | Source tarballs exclude `deprecated/` | It is not built. |
+| Do not preserve the `_makefiles` package lists. Select apps by what they need, with presets for named builds. | Builds need to leave out apps that are hard to build on a platform (e.g. X11 apps in a mamba macOS build) and add site-specific apps (e.g. TerrainHtServer for NCAR). See "Build selection". |
 
 ## Before merging to master
 
@@ -142,12 +143,13 @@ lrose-bootstrap uses only these commands from lrose-core, and never calls
 a script under `lrose-core/build`:
 
 ```
-cmake -S <core> -B <build> -DLROSE_PACKAGE=<pkg> -DCMAKE_INSTALL_PREFIX=<prefix> [-DMAMBA_BUILD=1 ...]
+cmake -S <core> -B <build> --preset <name> -DCMAKE_INSTALL_PREFIX=<prefix> [-D<option> ...]
 cmake --build <build> -j N
 cmake --install <build>        (or --strip)
 ```
 
-The homebrew `lrose-core.rb` formula already works this way.
+The options and presets are described under "Build selection". The
+homebrew `lrose-core.rb` formula already works this way, without a preset.
 
 ### Today
 
@@ -166,11 +168,10 @@ The homebrew `lrose-core.rb` formula already works this way.
 
 - The CMake tree. CMake modules move to a top-level `cmake/` when
   `build/` is renamed.
-- Package selection, as an `LROSE_PACKAGE` cache variable replacing the
-  23 top-level `_makefiles` lists. Package contents stay with the source,
-  because they name source directories.
-- Optionally a `CMakePresets.json` for common configurations (release,
-  debug, mamba).
+- Build selection: the `lrose_add_app()` helper, the `LROSE_ENABLE_*`,
+  `LROSE_INCLUDE_APPS` and `LROSE_EXCLUDE_APPS` options, and
+  `CMakePresets.json`. These name source directories, so they stay with
+  the source. See "Build selection".
 - The transition scripts, until the legacy build is retired.
 - Code-maintenance tools that are not build tools, e.g.
   `build/scripts/deprecate/`. These go to `tools/`.
@@ -246,7 +247,7 @@ Consider renaming the `cidd` app category (e.g. to `maps`) later.
 
 - `scripts/lrose_checkout_and_build_cmake.py`: drop
   `installPackageMakefiles`, `trimToMakefiles` and `createCMakeLists`;
-  pass `-DLROSE_PACKAGE`; use `cmake --build` and `cmake --install`
+  pass a preset (bootstrap's `--package` chooses it); use `cmake --build` and `cmake --install`
   instead of `make -j 8`; call bootstrap's own copies of the check and
   runtime-lib scripts.
 - `scripts/create_core_src_release.py`: build the tarball with
@@ -267,8 +268,9 @@ Consider renaming the `cidd` app category (e.g. to `maps`) later.
 
 1. Now (blocks merging this branch): add the restore call to bootstrap.
    It is a no-op on master.
-2. Add `LROSE_PACKAGE` to lrose-core. Check each package's targets against
-   its old `build/checklists` entry.
+2. Add build selection to lrose-core (see "Build selection", step A).
+   Check each preset's targets against the matching `build/checklists`
+   entry, then keep the checklists per preset in bootstrap.
 3. Switch bootstrap to the target interface: move the check and
    runtime-lib scripts, checklists and release doc; `git archive` source
    releases; remove CIDD. Test the Docker builds and one package per
@@ -279,6 +281,129 @@ Consider renaming the `cidd` app category (e.g. to `maps`) later.
 Older releases: after step 3, bootstrap can no longer build pre-change
 release tags. Tag bootstrap together with lrose-core (e.g.
 `pre-cmake-only` in both), and use the old bootstrap for old releases.
+
+## Build selection
+
+Replaces the `_makefiles` package lists, which are not preserved.
+
+### Requirements
+
+- Leave out apps that are hard to build on a given platform. Example: a
+  mamba (miniconda) build on macOS fails on X11 dependencies, so leave
+  out the X11 apps there.
+- Add site-specific apps that are not in the default build. Example:
+  TerrainHtServer for NCAR builds.
+- Never drop an app silently: configure reports what was skipped and why.
+
+### Design
+
+A helper, `lrose_add_app()` in a `LroseApps.cmake` module, replaces
+`add_subdirectory()` in the category manifests. Each entry states what
+the app needs, and whether it is off by default:
+
+```cmake
+# codebase/apps/radar/src/CMakeLists.txt
+lrose_add_app(HawkEye         REQUIRES QT)
+lrose_add_app(RadxConvert)
+lrose_add_app(TerrainHtServer OPTIONAL REQUIRES XMLRPC)
+
+# codebase/apps/titan/src/CMakeLists.txt
+lrose_add_app(Rview           REQUIRES X11)
+```
+
+```cmake
+function(lrose_add_app name)
+  cmake_parse_arguments(APP "OPTIONAL" "" "REQUIRES" ${ARGN})
+  if(name IN_LIST LROSE_EXCLUDE_APPS)
+    lrose_skip(${name} "excluded") ; return()
+  endif()
+  if(APP_OPTIONAL AND NOT name IN_LIST LROSE_INCLUDE_APPS)
+    lrose_skip(${name} "optional, not requested") ; return()
+  endif()
+  foreach(req IN LISTS APP_REQUIRES)
+    if(NOT LROSE_ENABLE_${req})
+      lrose_skip(${name} "needs ${req}") ; return()
+    endif()
+  endforeach()
+  add_subdirectory(${name})
+endfunction()
+```
+
+`lrose_skip()` records the app and reason. A summary of skipped apps is
+printed at the end of configure.
+
+Controls:
+
+| Option | Effect |
+|---|---|
+| `LROSE_ENABLE_X11`, `LROSE_ENABLE_QT`, `LROSE_ENABLE_XMLRPC`, ... | Turn a dependency group on or off. Default from whether the dependency was found. Consider defaulting X11 to OFF for `MAMBA_BUILD` on Apple. |
+| `LROSE_INCLUDE_APPS="TerrainHtServer;..."` | Add apps marked `OPTIONAL`. |
+| `LROSE_EXCLUDE_APPS="Rview;TimeHist"` | Leave out specific apps for one build, without editing files. |
+| Presets in `CMakePresets.json` | Named combinations, e.g. `default`, `mamba-macos` (X11 off), `ncar` (adds TerrainHtServer and other NCAR apps). Used as `cmake --preset ncar`. Bootstrap's `--package` selects a preset. |
+
+### X11 today
+
+From the checked-in CMakeLists.txt files:
+
+- Seven apps link X11: Rview, TimeHist (titan), shapefile2Mapfile (cidd),
+  mdvWindRose, wrfFreezingLevel, wrfLtgPotential (mdv_utils),
+  ASCII2Sounding (spdb_utils).
+- Libraries using X11: `cidd`, `rapplot`, `qtplot`, `grib2` (include path
+  only in `grib2`).
+- Lucid links `rapplot`. Check whether Lucid needs `rapplot` before
+  deciding whether X11 off also means Lucid off on mamba macOS.
+
+### TerrainHtServer
+
+Not in `radar/src/CMakeLists.txt` today. Its `CMakeLists.txt` is
+incomplete: it lacks the xmlrpc libraries that its `Makefile.legacy`
+links (`-lxmlrpc`, `-lxmlrpc++`, `-lxmlrpc_abyss`, ...), so it would not
+link if added. Fix its link libraries when making it
+`OPTIONAL REQUIRES XMLRPC`. Its `Makefile.legacy` lists the RH packages
+needed (xmlrpc-c, xmlrpc-c-c++, xmlrpc-c-client, xmlrpc-c-client++,
+xmlrpc-c-devel, ...).
+
+### Missing dependencies
+
+CMake checks and reports packages; it does not install them.
+
+- `find_package(... REQUIRED)`, `find_library` and `pkg_check_modules`
+  stop configure when a required package is missing. For optional
+  dependencies, omit `REQUIRED` and set `LROSE_ENABLE_<X>` from the
+  result. xmlrpc-c provides pkg-config files and `xmlrpc-c-config`, so a
+  small `FindXMLRPC.cmake` works.
+- The `FeatureSummary` module reports found and missing packages, with
+  their purpose, at the end of configure:
+
+  ```cmake
+  include(FeatureSummary)
+  set_package_properties(XMLRPC PROPERTIES
+    DESCRIPTION "XML-RPC for C/C++" URL "https://xmlrpc-c.sourceforge.io"
+    TYPE OPTIONAL PURPOSE "Needed by TerrainHtServer")
+  feature_summary(WHAT ALL)
+  ```
+
+- Per-OS install hints are custom messages. Use
+  `cmake_host_system_information(RESULT id QUERY DISTRIB_ID)` (CMake 3.22
+  or later) for the Linux distribution and `APPLE` for macOS, and print
+  the matching `dnf`, `apt`, `brew` or conda command. Keep the hints in
+  the dependency module, one place per package.
+- Installing packages is bootstrap's job (`install_linux_packages.py`,
+  the Docker images, conda and brew lists). vcpkg, Conan or
+  `FetchContent` can build dependencies automatically, but are heavy for
+  one library, and xmlrpc-c is not a CMake project. Reconsider only if
+  several awkward dependencies accumulate.
+
+### Steps
+
+A. Short term (covers the mamba macOS case): `lrose_add_app()` and the
+   skip summary; `LROSE_ENABLE_X11` and `LROSE_ENABLE_QT`;
+   `LROSE_INCLUDE_APPS` and `LROSE_EXCLUDE_APPS`; tag the X11 and Qt apps
+   in the manifests; a `mamba-macos` preset.
+B. Later: `FindXMLRPC.cmake` with install hints; TerrainHtServer as
+   `OPTIONAL REQUIRES XMLRPC` with fixed link libraries; the `ncar`
+   preset; `FeatureSummary`. Bootstrap installs xmlrpc-c only for the
+   `ncar` build.
 
 ## Deferred: documentation
 
@@ -346,16 +471,9 @@ not affect it.
 
 In rough order. See `cmake_cleanup.txt` for detail.
 
-1. **Package selection.** Replace the `_makefiles` package lists with an
-   `LROSE_PACKAGE` cache variable in `codebase/apps/CMakeLists.txt` and
-   `codebase/libs/CMakeLists.txt`. Only the top-level lists in
-   `codebase/{apps,libs}/_makefiles/makefile.<pkg>` matter: 11 lib and
-   12 app lists, each a list of category directories. The ~30 deeper
-   `_makefiles` directories are old project variants (jaws, wp, juneau,
-   cip, ConvWx) and can be deleted. `makefile.titan` lists `filedist`,
-   which is now in `deprecated/`. Then move bootstrap from
-   `installPackageMakefiles.py` and `SUB_DIRS` trimming to
-   `-DLROSE_PACKAGE=<pkg>`.
+1. **Build selection.** See "Build selection". None of the `_makefiles`
+   package lists need to be preserved; all `_makefiles` directories are
+   deleted at legacy retirement.
 2. **Generator options with no CMake equivalent.** `--static`,
    `--withJasper`, `--iscray`, `--isfujitsu` changed generated output.
    The checked-in files are the defaults (shared, no Jasper). Add cache
