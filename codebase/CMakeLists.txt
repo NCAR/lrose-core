@@ -10,6 +10,16 @@
 
 cmake_minimum_required(VERSION 3.7)
 
+# In-source builds are not supported: they write a Makefile into
+# every source directory, overwriting the legacy Makefiles.
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR
+    "In-source builds are not supported. Configure out of source, e.g.:\n"
+    "  cmake -S . -B _build\n"
+    "Then remove CMakeCache.txt and CMakeFiles/ from this directory.")
+endif()
+
 # Default to Release build type unless specified on command line
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
