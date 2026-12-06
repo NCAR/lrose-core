@@ -29,7 +29,7 @@ gmon.out
 
 # Conventional out-of-source build directories
 
-build/
+_build/
 cmake-build-*/
 
 # emacs
