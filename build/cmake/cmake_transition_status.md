@@ -94,6 +94,10 @@ tracked, such as master before this branch is merged.
 | Build into `_build/`, not `build/` | `build/` is a tracked directory of build tooling. `rm -rf build` would delete it. |
 | Rename the tracked `build/` directory later, at legacy retirement | Every legacy Makefile includes `$(LROSE_CORE_DIR)/build/make_include/...`. Proposed split: CMake modules to `cmake/`, scripts and release tools to `tools/`, `make_include` and the generator deleted. |
 | Retire the Makefiles before modernizing CMake | The checked-in CMakeLists.txt files already build everything. TDRP, imported targets and the other `cmake_cleanup.txt` items do not block retirement. |
+| lrose-bootstrap owns build supervision, packaging and releases. lrose-core holds only what its own CMake build needs. | One place for orchestration, no duplicated scripts. See "Repository responsibilities". |
+| Drop CIDD (the display) completely, including its Docker image, RPM spec files and 32-bit build | Lucid replaces CIDD. The utility apps in `codebase/apps/cidd/src` stay. |
+| No binary tarballs | Binary releases are RPM, DEB, homebrew and conda only. |
+| Source tarballs exclude `deprecated/` | It is not built. |
 
 ## Before merging to master
 
@@ -130,6 +134,152 @@ tracked, such as master before this branch is merged.
 6. **Tell contributors:** edit `CMakeLists.txt` directly, don't run the
    generator, build out of source into `_build/`.
 
+## Repository responsibilities
+
+### Target interface
+
+lrose-bootstrap uses only these commands from lrose-core, and never calls
+a script under `lrose-core/build`:
+
+```
+cmake -S <core> -B <build> -DLROSE_PACKAGE=<pkg> -DCMAKE_INSTALL_PREFIX=<prefix> [-DMAMBA_BUILD=1 ...]
+cmake --build <build> -j N
+cmake --install <build>        (or --strip)
+```
+
+The homebrew `lrose-core.rb` formula already works this way.
+
+### Today
+
+- Bootstrap's main path is Docker → `scripts/do_build_all_cmake.py` →
+  `scripts/lrose_checkout_and_build_cmake.py`. That script calls back
+  into `lrose-core/build`: `installPackageMakefiles.py`,
+  `createCMakeLists.py`, `installOriginLibFiles.py`,
+  `installOriginLroseLibs.py`, `checkLibs.py`, `checkApps.py` (which reads
+  `build/checklists`), and `SUB_DIRS` trimming.
+- `scripts/create_core_src_release.py` copies lrose-core's
+  `build/release/build_src_release.py` and `create_bin_release.py` into
+  each source tarball.
+- lrose-core has older copies of five bootstrap scripts.
+
+### Stays in lrose-core
+
+- The CMake tree. CMake modules move to a top-level `cmake/` when
+  `build/` is renamed.
+- Package selection, as an `LROSE_PACKAGE` cache variable replacing the
+  23 top-level `_makefiles` lists. Package contents stay with the source,
+  because they name source directories.
+- Optionally a `CMakePresets.json` for common configurations (release,
+  debug, mamba).
+- The transition scripts, until the legacy build is retired.
+- Code-maintenance tools that are not build tools, e.g.
+  `build/scripts/deprecate/`. These go to `tools/`.
+- One CMake build guide in `docs/build/`, and user-facing install docs.
+- `.gitattributes` `export-ignore` entries, so `git archive` leaves
+  `deprecated/` and `Makefile.legacy` files out of source tarballs.
+
+### Move to lrose-bootstrap
+
+| From lrose-core | Why |
+|---|---|
+| `build/scripts/checkApps.py`, `checkLibs.py`, `build/checklists/` | Post-build install checks. Only bootstrap calls them. |
+| `build/scripts/installOriginLibFiles.py`, `installOriginLroseLibs.py` | Bundle runtime libraries for packages. Only bootstrap calls them. |
+| `docs/releases/README_CREATE_RELEASE.md` | Describes the release process. Rewrite it for the new flow. |
+
+### Delete from lrose-core
+
+- Older copies of bootstrap scripts: `build/release/create_src_release.py`,
+  `create_fractl_src_release.py`, `create_samurai_src_release.py`,
+  `create_vortrac_src_release.py`; `build/scripts/install_linux_packages.py`,
+  `build_cidd.py`.
+- Source-tarball build wrappers: `build/release/build_src_release.py`,
+  `build/scripts/build_lrose_cmake.py`. A tarball builds with plain cmake.
+- Binary tarballs (no longer produced): `build/release/create_bin_release.py`,
+  `create_core_bin_release.py`, `create_cidd_bin_release.py`,
+  `install_bin_release.py`, `install_cidd_bin_release.py`; and the docs
+  `docs/download/download_binary_and_install.linux.md`,
+  `CIDD_binary_download_and_install.linux.md`.
+- Autoconf leftovers (they reference `build/autoconf/`, which no longer
+  exists): `build/scripts/build_lrose_automake.py`, `create_src_tar.py`,
+  `docs/build/LROSE_autoconf_build.linux.md`.
+- Unused: `build/scripts/perl5/`, `build/scripts/refactor/` (2022 one-offs),
+  `build/scripts/print_lrose_usage.py`, `build/cmake/lrose-config.cmake`,
+  `build/cmake/run_cmake_debug`, `run_cmake_optimized`.
+- `build/formulas/` (2019-2022 templates; homebrew-lrose holds the
+  formulas).
+- `docs/tests/centos_source/` (tests `build_src_release.py` on CentOS).
+- CIDD docs: `docs/build/CIDD_build.linux.md`.
+- At legacy retirement (see below): `make_include/`, `_makefiles/`,
+  `set_build_env/`, `templates/`, `createCMakeLists.py`,
+  `rm_CMakeLists.py`, `installPackageMakefiles.py`, `build_lrose_manual.py`,
+  `createPkgConfig.py`, and the `.legacy` files.
+
+Then `build/` holds only CMake modules and maintenance tools, and splits
+into `cmake/` and `tools/`.
+
+### `lrose-config`
+
+`lrose-config` (and `lib/pkgconfig/lrose.pc`) is generated by
+`build/scripts/createPkgConfig.py` from `build/templates/lrose-config.template`
+and `lrose_libs_order.txt`. Only the legacy `build_lrose_manual.py`
+installs it. The CMake build does not, and `build/cmake/lrose-config.cmake`
+(2022) is unused. Nothing in lrose-bootstrap, lrose-displays, lrose-titan,
+lrose-devel or homebrew-lrose references it. The homebrew formulas pass
+`LROSE_ROOT_DIR` to samurai and fractl instead. Not checked: the samurai,
+fractl and vortrac repositories themselves. If nothing there uses it,
+delete it at legacy retirement. If something does, replace it with an
+installed CMake package config (`find_package(LROSE)`) during
+modernization.
+
+### CIDD
+
+The CIDD display was moved to `deprecated/`. `codebase/apps/cidd/src`
+still holds ten utility apps that are kept: CiddParams2JazzXml,
+MapCircles, MapGrid, OverlayCreate, Shape2Map, ShapeAscii2Map,
+ShapeGridPt2Mdv, fix_map, shapefile2Mapfile, toneDownColorscale. Only
+shapefile2Mapfile links `libcidd` and X11. Four apps elsewhere also link
+`libcidd`: mdvWindRose, wrfFreezingLevel, wrfLtgPotential,
+ASCII2Sounding. Check whether they use it before removing `libs/cidd`.
+Consider renaming the `cidd` app category (e.g. to `maps`) later.
+
+### Clean up inside lrose-bootstrap
+
+- `scripts/lrose_checkout_and_build_cmake.py`: drop
+  `installPackageMakefiles`, `trimToMakefiles` and `createCMakeLists`;
+  pass `-DLROSE_PACKAGE`; use `cmake --build` and `cmake --install`
+  instead of `make -j 8`; call bootstrap's own copies of the check and
+  runtime-lib scripts.
+- `scripts/create_core_src_release.py`: build the tarball with
+  `git archive` of a tag plus `ReleaseInfo.txt`; stop copying lrose-core
+  helper scripts into it.
+- Delete CIDD: `scripts/build_cidd.py`, `docker/cidd/`,
+  `docker/redhat/Dockerfile.redhat.build.cidd`,
+  `docker/suse/Dockerfile.suse.build.cidd`, `rpm.spec.body.cidd`
+  (redhat and suse), `docker/docs/create_cidd_image_and_push_to_dockerhub.md`.
+- Delete old platforms and tools: CentOS 6/7/8 Dockerfiles, `os-release.*`
+  for Fedora 29-31 and Ubuntu 16/18, `docker/soloii` (CentOS 5),
+  `scripts/build_into_usr_local_lrose`, `run_lrose_checkout_and_build_cmake`,
+  `deprecated/lrose_checkout_and_build_auto.py`.
+- Choose one conda route: `miniforge/meta.yaml` (2025) or
+  `conda-forge/conda_packaging` (2024). Keep the other only as notes.
+
+### Sequence
+
+1. Now (blocks merging this branch): add the restore call to bootstrap.
+   It is a no-op on master.
+2. Add `LROSE_PACKAGE` to lrose-core. Check each package's targets against
+   its old `build/checklists` entry.
+3. Switch bootstrap to the target interface: move the check and
+   runtime-lib scripts, checklists and release doc; `git archive` source
+   releases; remove CIDD. Test the Docker builds and one package per
+   platform.
+4. Delete the moved and obsolete files from lrose-core.
+5. Retire the legacy build (below).
+
+Older releases: after step 3, bootstrap can no longer build pre-change
+release tags. Tag bootstrap together with lrose-core (e.g.
+`pre-cmake-only` in both), and use the old bootstrap for old releases.
+
 ## Deferred: documentation
 
 Nothing below has been edited yet.
@@ -158,7 +308,7 @@ lrose-core, should change:
   `cmake_cleanup.txt`: note what this file records as done.
 - `build/scripts/deprecate/prompt_for_deprecated_task.txt`: the
   CMakeLists.txt files, not the Makefiles, control the build.
-- `docs/build/CIDD_build.linux.md`: mark legacy, add the restore step.
+- `docs/build/CIDD_build.linux.md`: delete (CIDD dropped).
 - `docs/tdrp/Makefiles.html` and the Makefile parts of
   `example_c++.html`, `mult_classes.html`, `index.html`: keep the generic
   Makefile examples and add a CMake section (`makeTdrpParams()`).
@@ -210,7 +360,7 @@ In rough order. See `cmake_cleanup.txt` for detail.
    `--withJasper`, `--iscray`, `--isfujitsu` changed generated output.
    The checked-in files are the defaults (shared, no Jasper). Add cache
    options or toolchain files for any that are still needed. `--m32` was
-   only for CIDD, which is out of scope.
+   only for CIDD, which has been dropped.
 3. **TDRP.** Generate `Params.cc`/`Params.hh` in the build tree using
    `$<TARGET_FILE:tdrp_gen>`, with an explicit target argument instead of
    `${PROJECT_NAME}`. Until then, the legacy and CMake builds both write
