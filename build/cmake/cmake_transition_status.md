@@ -49,6 +49,17 @@ Branch `cmake-legacy-makefiles`:
   `deprecated/apps/cidd/src/view_colormap/__makefile.template`; read them
   with `git show 3e197e3a7:<path>` if needed.
 
+lrose-bootstrap:
+
+- **Restore step** (6ed6d3b). `lrose_checkout_and_build_cmake.py` and
+  `create_core_src_release.py` run `restoreLegacyMakefiles.py --restore`
+  right after checkout, before the tree is trimmed. The step is skipped
+  when lrose-core has no restore script, as on master today. Its output
+  goes to the `restore-legacy-makefiles` log.
+- **Bootstrap build of lrose-core passes**, both on master and with
+  `--tag cmake-legacy-makefiles`, on macOS (Apple M4, Homebrew), after
+  a Rosetta problem was fixed (see Gotchas).
+
 ## Scripts
 
 | Script | Purpose |
@@ -102,21 +113,14 @@ tracked, such as master before this branch is merged.
 
 ## Before merging to master
 
-1. **lrose-bootstrap must restore the Makefiles.**
+1. **Done (lrose-bootstrap 6ed6d3b): bootstrap restores the Makefiles.**
    `lrose_checkout_and_build_cmake.py` and `create_core_src_release.py`
    trim the source tree using `SUB_DIRS` in each `Makefile`. With no
    `Makefile` present, `trimToMakefiles()` deletes every subdirectory of
-   `codebase/libs` and `codebase/apps`. Bootstrap clones master by
-   default. Add this right after checkout, in both scripts. It is a no-op
-   on master, so it can go into bootstrap's main first:
-
-   ```python
-   restoreScript = os.path.join(coreDir, "build/cmake/restoreLegacyMakefiles.py")
-   if os.path.exists(restoreScript):
-       shellCmd(restoreScript + " --restore")
-   ```
-
-   Also check `do_build_all_cmake.py`.
+   `codebase/libs` and `codebase/apps`. Both scripts now run the restore
+   right after checkout. `do_build_all_cmake.py` calls
+   `lrose_checkout_and_build_cmake.py` and does no trimming of its own,
+   so it is covered.
 2. **lrose-core scripts that now fail without a restore step:**
    - `build/scripts/build_lrose_cmake.py`. Source releases call it via
      `build/release/build_src_release.py`. It runs
@@ -125,7 +129,9 @@ tracked, such as master before this branch is merged.
      `lrose-core/build` but builds in `codebase/build/libs`.
    - `build/scripts/build_lrose_manual.py` (legacy build).
 3. **Test through bootstrap** with `--tag cmake-legacy-makefiles`, for
-   `lrose-core` and `samurai`.
+   `lrose-core` and `samurai`. Done for `lrose-core`: the bootstrap
+   build passes both on master and with `--tag cmake-legacy-makefiles`
+   (macOS, Apple M4). Still to do: `samurai`, and a Linux host.
 4. **Bring master in and recheck:** `git merge master`, rerun
    `renameLegacyMakefiles.py` to catch new Makefiles, then
    `--restore`, `createCMakeLists.py --silent`, confirm `git status` is
@@ -615,5 +621,14 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
 - On macOS, `installPackageMakefiles.py` writes a lowercase `makefile`,
   which can't coexist with `Makefile`. `restoreLegacyMakefiles.py`
   reports these directories and leaves them alone.
+- On Apple Silicon, an x86_64 Python (for example an Intel miniconda
+  copied from an older Mac) runs under Rosetta. Every process it starts
+  (cmake, make, clang) then builds for x86_64. The link fails with
+  undefined netCDF and HDF5 symbols, after warnings such as
+  `ld: warning: ignoring file .../libnetcdf.dylib: found architecture
+  'arm64', required architecture 'x86_64'`. Check with
+  `python3 -c 'import platform; print(platform.machine())'` or
+  `sysctl -n sysctl.proc_translated` (1 means Rosetta). Use an arm64
+  Python: `/usr/bin/python3`, or Miniforge for arm64.
 - `run_cmake_debug` and `run_cmake_optimized` in this directory build
   into `/tmp/lrose-build`, which macOS cleans periodically.
