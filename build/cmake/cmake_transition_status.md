@@ -98,7 +98,7 @@ tracked, such as master before this branch is merged.
 | Drop CIDD (the display) completely, including its Docker image, RPM spec files and 32-bit build | Lucid replaces CIDD. The utility apps in `codebase/apps/cidd/src` stay. |
 | No binary tarballs | Binary releases are RPM, DEB, homebrew and conda only. |
 | Source tarballs exclude `deprecated/` | It is not built. |
-| Do not preserve the `_makefiles` package lists. Select apps by what they need, with presets for named builds. | Builds need to leave out apps that are hard to build on a platform (e.g. X11 apps in a mamba macOS build) and add site-specific apps (e.g. TerrainHtServer for NCAR). See "Build selection". |
+| Do not preserve the `_makefiles` package lists. Keep a general conditional-build mechanism: dependency groups, allowlists and presets. | Only samurai (a library-only partial build for supercomputers) and the mamba macOS build (no X11) are needed now. More will probably be needed later, details unknown. See "Build selection". |
 
 ## Before merging to master
 
@@ -125,7 +125,7 @@ tracked, such as master before this branch is merged.
      `lrose-core/build` but builds in `codebase/build/libs`.
    - `build/scripts/build_lrose_manual.py` (legacy build).
 3. **Test through bootstrap** with `--tag cmake-legacy-makefiles`, for
-   `lrose-core` and at least one other package (e.g. `lrose-radx`).
+   `lrose-core` and `samurai`.
 4. **Bring master in and recheck:** `git merge master`, rerun
    `renameLegacyMakefiles.py` to catch new Makefiles, then
    `--restore`, `createCMakeLists.py --silent`, confirm `git status` is
@@ -168,9 +168,9 @@ homebrew `lrose-core.rb` formula already works this way, without a preset.
 
 - The CMake tree. CMake modules move to a top-level `cmake/` when
   `build/` is renamed.
-- Build selection: the `lrose_add_app()` helper, the `LROSE_ENABLE_*`,
-  `LROSE_INCLUDE_APPS` and `LROSE_EXCLUDE_APPS` options, and
-  `CMakePresets.json`. These name source directories, so they stay with
+- Build selection: the `lrose_add_lib()` and `lrose_add_app()` helpers,
+  the `LROSE_ENABLE_*`, `LROSE_LIBS`, `LROSE_APPS` and
+  `LROSE_EXCLUDE_APPS` options, and `CMakePresets.json`. These name source directories, so they stay with
   the source. See "Build selection".
 - The transition scripts, until the legacy build is retired.
 - Code-maintenance tools that are not build tools, e.g.
@@ -247,7 +247,8 @@ Consider renaming the `cidd` app category (e.g. to `maps`) later.
 
 - `scripts/lrose_checkout_and_build_cmake.py`: drop
   `installPackageMakefiles`, `trimToMakefiles` and `createCMakeLists`;
-  pass a preset (bootstrap's `--package` chooses it); use `cmake --build` and `cmake --install`
+  pass a preset (bootstrap's `--package` chooses it: `lrose-core` or
+  `samurai`; drop lrose-radx, apar and lrose-cidd); use `cmake --build` and `cmake --install`
   instead of `make -j 8`; call bootstrap's own copies of the check and
   runtime-lib scripts.
 - `scripts/create_core_src_release.py`: build the tarball with
@@ -284,62 +285,155 @@ release tags. Tag bootstrap together with lrose-core (e.g.
 
 ## Build selection
 
-Replaces the `_makefiles` package lists, which are not preserved.
+Replaces the `_makefiles` package lists. None of them are preserved:
+lrose-radx, apar, lrose-cidd and the other packages are no longer needed.
 
 ### Requirements
 
-- Leave out apps that are hard to build on a given platform. Example: a
-  mamba (miniconda) build on macOS fails on X11 dependencies, so leave
-  out the X11 apps there.
-- Add site-specific apps that are not in the default build. Example:
-  TerrainHtServer for NCAR builds.
-- Never drop an app silently: configure reports what was skipped and why.
+Known now:
+
+- **samurai (partial build).** On supercomputers, administrators will
+  not install all of the LROSE dependencies. samurai needs a build of
+  just the libraries it links, plus `tdrp_gen`, with only the
+  dependencies those need.
+- **mamba (miniconda) on macOS.** X11 dependencies are not handled
+  properly there, so leave out the apps and libraries that need X11.
+
+Not known yet: other conditional builds will probably be needed later.
+So the mechanism must be general, and named builds must be cheap to add,
+without changing how targets are defined.
+
+Always: report what was left out and why. Never drop a target silently.
+
+### samurai today
+
+From `codebase/{libs,apps}/_makefiles/makefile.samurai` and
+`build/checklists/*_check_list.samurai`:
+
+- Libraries (9): Ncxx, Radx, dataport, euclid, kd, physics, rapmath,
+  tdrp, toolsa.
+- Apps: the `tdrp` category (the checklist expects `tdrp_gen` and
+  `TdrpTest`).
+- External headers used by those libraries: netCDF and HDF5 (Ncxx,
+  Radx), zlib and bzip2 (Radx, toolsa). No Qt, X11 or fftw.
+  `Ncxx/Udunits2.hh` includes `udunits2.h`, but `Udunits2.cc` is not in
+  the Ncxx sources.
+- `toolsa` includes `didss` headers. That works because the whole source
+  tree is present; check that the samurai build compiles and that samurai
+  links against the result.
+
+### What configure requires today
+
+A partial build must also configure with only the dependencies it needs.
+In `codebase/CMakeLists.txt` today:
+
+- `find_package(PkgConfig REQUIRED)`: configure fails if `pkg-config` is
+  not installed, even though samurai's libraries do not need it.
+- `find_package(HDF5 REQUIRED ...)`: fine for samurai, which needs HDF5.
+- X11 and NETCDF: looked for, not required.
+- Qt: `message(FATAL_ERROR, "Qt not found.")` is **not** fatal. The comma
+  makes `FATAL_ERROR,` part of the message text, so configure prints
+  "FATAL_ERROR,Qt not found." and continues (checked with `cmake -P`).
+  That accident is what lets a build without Qt get past this point. Do
+  not "fix" it into a real error; make Qt conditional instead.
+- `libs/qtplot` and six Qt apps call `find_package(Qt5 ... REQUIRED)`
+  themselves, so any configure that reaches them needs Qt. Every library
+  and app is reached today, because the manifests add all of them.
+
+So samurai needs selection at configure time: building only some
+targets with `cmake --build --target` is not enough, because configure
+still visits the Qt targets.
 
 ### Design
 
-A helper, `lrose_add_app()` in a `LroseApps.cmake` module, replaces
-`add_subdirectory()` in the category manifests. Each entry states what
-the app needs, and whether it is off by default:
+Three layers, all evaluated at configure time.
+
+1. **Dependency groups.** Each library and app manifest entry states the
+   dependency groups it needs. A group is enabled when its dependency is
+   found, unless turned off. Covers the mamba macOS case.
+2. **Allowlists.** `LROSE_LIBS` and `LROSE_APPS`: when set, only the
+   listed libraries and apps are added. Empty means all. Covers samurai
+   and future partial builds.
+3. **Adjustments.** `LROSE_EXCLUDE_APPS` leaves out named apps for one
+   build. Apps marked `OPTIONAL` are off by default and added with
+   `LROSE_INCLUDE_APPS` (e.g. TerrainHtServer, later).
+
+Helpers in a `LroseSelect.cmake` module replace `add_subdirectory()` in
+the manifests:
 
 ```cmake
+# codebase/libs/CMakeLists.txt
+lrose_add_lib(toolsa)
+lrose_add_lib(qtplot   REQUIRES QT)
+lrose_add_lib(rapplot  REQUIRES X11)
+
 # codebase/apps/radar/src/CMakeLists.txt
-lrose_add_app(HawkEye         REQUIRES QT)
+lrose_add_app(HawkEye  REQUIRES QT)
 lrose_add_app(RadxConvert)
-lrose_add_app(TerrainHtServer OPTIONAL REQUIRES XMLRPC)
 
 # codebase/apps/titan/src/CMakeLists.txt
-lrose_add_app(Rview           REQUIRES X11)
+lrose_add_app(Rview    REQUIRES X11)
 ```
 
 ```cmake
 function(lrose_add_app name)
-  cmake_parse_arguments(APP "OPTIONAL" "" "REQUIRES" ${ARGN})
+  cmake_parse_arguments(T "OPTIONAL" "" "REQUIRES" ${ARGN})
+  if(LROSE_APPS AND NOT name IN_LIST LROSE_APPS)
+    lrose_skip(${name} "not in LROSE_APPS") ; return()
+  endif()
   if(name IN_LIST LROSE_EXCLUDE_APPS)
     lrose_skip(${name} "excluded") ; return()
   endif()
-  if(APP_OPTIONAL AND NOT name IN_LIST LROSE_INCLUDE_APPS)
+  if(T_OPTIONAL AND NOT name IN_LIST LROSE_INCLUDE_APPS)
     lrose_skip(${name} "optional, not requested") ; return()
   endif()
-  foreach(req IN LISTS APP_REQUIRES)
+  foreach(req IN LISTS T_REQUIRES)
     if(NOT LROSE_ENABLE_${req})
       lrose_skip(${name} "needs ${req}") ; return()
     endif()
   endforeach()
   add_subdirectory(${name})
 endfunction()
+# lrose_add_lib() is the same, using LROSE_LIBS.
 ```
 
-`lrose_skip()` records the app and reason. A summary of skipped apps is
-printed at the end of configure.
+`lrose_skip()` records the target and reason, and a summary is printed
+at the end of configure. A category manifest whose apps are all skipped
+adds nothing.
+
+Dependency discovery follows the selection: `codebase/CMakeLists.txt`
+looks for a package only when an enabled group needs it, and makes it
+required only then. In particular, PkgConfig, Qt and X11 must not be
+required for the samurai build.
 
 Controls:
 
 | Option | Effect |
 |---|---|
-| `LROSE_ENABLE_X11`, `LROSE_ENABLE_QT`, `LROSE_ENABLE_XMLRPC`, ... | Turn a dependency group on or off. Default from whether the dependency was found. Consider defaulting X11 to OFF for `MAMBA_BUILD` on Apple. |
-| `LROSE_INCLUDE_APPS="TerrainHtServer;..."` | Add apps marked `OPTIONAL`. |
-| `LROSE_EXCLUDE_APPS="Rview;TimeHist"` | Leave out specific apps for one build, without editing files. |
-| Presets in `CMakePresets.json` | Named combinations, e.g. `default`, `mamba-macos` (X11 off), `ncar` (adds TerrainHtServer and other NCAR apps). Used as `cmake --preset ncar`. Bootstrap's `--package` selects a preset. |
+| `LROSE_ENABLE_X11`, `LROSE_ENABLE_QT`, ... | Turn a dependency group on or off. Default: on if the dependency is found. Default X11 to off for `MAMBA_BUILD` on Apple. |
+| `LROSE_LIBS`, `LROSE_APPS` | Allowlists for partial builds. Empty means all. |
+| `LROSE_EXCLUDE_APPS` | Leave out named apps. |
+| `LROSE_INCLUDE_APPS` | Add apps marked `OPTIONAL`. |
+
+Library dependencies are not resolved automatically yet: an allowlist
+must name every library needed. Once libraries declare their
+dependencies with `target_link_libraries` (see `cmake_cleanup.txt`), the
+allowlist can shrink to the libraries the client links directly.
+
+### Presets
+
+Named builds live in `CMakePresets.json`, so adding one later is a few
+lines and does not change any manifest:
+
+| Preset | Settings |
+|---|---|
+| `default` | Everything whose dependencies are found. |
+| `samurai` | `LROSE_LIBS` = the 9 libraries above; `LROSE_APPS` = `tdrp_gen` (and `TdrpTest` if wanted); `LROSE_ENABLE_QT` and `LROSE_ENABLE_X11` off. |
+| `mamba-macos` | `MAMBA_BUILD=1`, `LROSE_ENABLE_X11` off. |
+
+Bootstrap's `--package` chooses the preset (`lrose-core` → `default`,
+`samurai` → `samurai`). Remove the lrose-radx, apar and lrose-cidd
+package options.
 
 ### X11 today
 
@@ -353,13 +447,12 @@ From the checked-in CMakeLists.txt files:
 - Lucid links `rapplot`. Check whether Lucid needs `rapplot` before
   deciding whether X11 off also means Lucid off on mamba macOS.
 
-### TerrainHtServer
+### TerrainHtServer (later, if wanted)
 
-Not in `radar/src/CMakeLists.txt` today. Its `CMakeLists.txt` is
-incomplete: it lacks the xmlrpc libraries that its `Makefile.legacy`
-links (`-lxmlrpc`, `-lxmlrpc++`, `-lxmlrpc_abyss`, ...), so it would not
-link if added. Fix its link libraries when making it
-`OPTIONAL REQUIRES XMLRPC`. Its `Makefile.legacy` lists the RH packages
+An example of an `OPTIONAL` app. Not in `radar/src/CMakeLists.txt` today.
+Its `CMakeLists.txt` is incomplete: it lacks the xmlrpc libraries that its
+`Makefile.legacy` links (`-lxmlrpc`, `-lxmlrpc++`, `-lxmlrpc_abyss`, ...),
+so it would not link if added. Its `Makefile.legacy` lists the RH packages
 needed (xmlrpc-c, xmlrpc-c-c++, xmlrpc-c-client, xmlrpc-c-client++,
 xmlrpc-c-devel, ...).
 
@@ -396,14 +489,21 @@ CMake checks and reports packages; it does not install them.
 
 ### Steps
 
-A. Short term (covers the mamba macOS case): `lrose_add_app()` and the
-   skip summary; `LROSE_ENABLE_X11` and `LROSE_ENABLE_QT`;
-   `LROSE_INCLUDE_APPS` and `LROSE_EXCLUDE_APPS`; tag the X11 and Qt apps
-   in the manifests; a `mamba-macos` preset.
-B. Later: `FindXMLRPC.cmake` with install hints; TerrainHtServer as
-   `OPTIONAL REQUIRES XMLRPC` with fixed link libraries; the `ncar`
-   preset; `FeatureSummary`. Bootstrap installs xmlrpc-c only for the
-   `ncar` build.
+A. Short term:
+   - `LroseSelect.cmake` with `lrose_add_lib()`, `lrose_add_app()` and
+     the skip summary; the allowlists and `LROSE_EXCLUDE_APPS`.
+   - `LROSE_ENABLE_QT` and `LROSE_ENABLE_X11`; tag the Qt and X11
+     libraries and apps in the manifests.
+   - Make PkgConfig, Qt and X11 discovery conditional on the enabled
+     groups.
+   - `CMakePresets.json` with `default`, `samurai`, `mamba-macos`.
+   - Test `samurai` in a container with only a compiler, netCDF, HDF5,
+     zlib and bzip2 installed (no pkg-config, Qt or X11), then build
+     samurai against the install.
+   - Test `mamba-macos` on a Mac.
+B. Later, as needed: `OPTIONAL` apps and `LROSE_INCLUDE_APPS`;
+   `FindXMLRPC.cmake` with install hints and TerrainHtServer;
+   `FeatureSummary`; more presets.
 
 ## Deferred: documentation
 
