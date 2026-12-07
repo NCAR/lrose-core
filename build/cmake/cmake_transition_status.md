@@ -220,14 +220,10 @@ the lrose-core layout.
    `lrose-core` passes, both on master and on the branch (macOS, Apple
    M4). Still to do: `samurai`, and a Linux host.
 3. **lrose-core scripts that fail without a restore step:**
-   - `build/scripts/build_lrose_cmake.py`. Source releases call it via
-     `build/release/build_src_release.py`. It runs
-     `installPackageMakefiles.py` and `createCMakeLists.py`. Separately,
-     and before this change, its non-cmake3 path configures into
-     `lrose-core/build` but builds in `codebase/build/libs`. Both are
-     due for deletion (see "Delete from lrose-core"), so they can be
-     deleted on the branch rather than fixed.
-   - `build/scripts/build_lrose_manual.py` (legacy build).
+   - `build/scripts/build_lrose_cmake.py` and
+     `build/release/build_src_release.py`: deleted (step 3).
+   - `build/scripts/build_lrose_manual.py` (legacy build): run the
+     restore first. Kept until legacy retirement.
 
 ### Go-live
 
@@ -427,9 +423,33 @@ late"):
    source releases. Test outside Docker with `--tag
    cmake-legacy-makefiles`. Done on macOS (see "Done"); still to test
    on Linux.
-3. Delete the moved and obsolete files from lrose-core, on the branch.
-   Keep the `.legacy` files and the restore script for comparison
-   builds.
+3. Done: delete the moved and obsolete files from lrose-core, on the
+   branch. 38 files under `build/`:
+   - `build/release/` (all 10 scripts), `build/formulas/`,
+     `build/scripts/perl5/`, `build/scripts/refactor/`.
+   - `build/scripts/`: `build_cidd.py`, `install_linux_packages.py`,
+     `build_lrose_cmake.py`, `build_lrose_automake.py`,
+     `create_src_tar.py`, `print_lrose_usage.py`,
+     `installOriginLibFiles.py`, `installOriginLroseLibs.py`.
+   - `build/cmake/`: `lrose-config.cmake`, `run_cmake_debug`,
+     `run_cmake_optimized`.
+
+   Kept until legacy retirement: `checkApps.py`, `checkLibs.py` and
+   `build/checklists/`, because `build_lrose_manual.py` (the legacy
+   comparison build) calls them. bootstrap has its own copies. Also
+   kept: the `.legacy` files, the restore script, `make_include/`,
+   `set_build_env/`, `templates/` and the other legacy tools.
+
+   Left for step 4, so that links are fixed at the same time: the files
+   under `docs/` on the delete list
+   (`docs/download/download_binary_and_install.linux.md`,
+   `CIDD_binary_download_and_install.linux.md`, linked from
+   `README.md`; `docs/build/LROSE_autoconf_build.linux.md` and
+   `CIDD_build.linux.md`, linked from `LROSE_build_overview.md`;
+   `docs/tests/centos_source/`, linked from
+   `docs/tests/system_tests_with_docker.md`), and
+   `docs/releases/README_CREATE_RELEASE.md`, which refers to the deleted
+   release scripts.
 4. Update the docs (see "Deferred: documentation") on the branch.
 5. Go-live.
 
