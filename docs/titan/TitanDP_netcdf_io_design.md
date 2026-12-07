@@ -359,6 +359,13 @@ adopting any of these. The only question is whether you want TitanDP
 files to stay readable by today's `TitanFile` and `PrintTitanFiles`
 (see §7).
 
+**Decide these before Phase 1 (§6).** Phase 1 reproduces Titan's
+*computed properties*, not its file layout. Changing the file format
+after files exist and readers have been written costs far more than
+choosing now. Items 4 and 5 should be built into the model in Phase 1,
+with DBZ as the only field, so that Phase 2 adds data rather than
+restructuring.
+
 1. **Merge entries into the storms dimension.** Entry *i* is storm *i*,
    so add `simple_track_num`, `complex_track_num`, `history_in_*`,
    `forecast_valid` and the `dval_dt` columns to gprops, and drop the
@@ -385,49 +392,150 @@ files to stay readable by today's `TitanFile` and `PrintTitanFiles`
 
 ---
 
-## 6. Suggested build order
+## 6. Phased plan
 
-All of this is new code; nothing in `libs/titan` or the existing apps
+All of this is new code. Nothing in `libs/titan` or the existing apps
 changes.
 
-1. **`titandp` skeleton.** Schema machinery (§3.2), the in-memory
-   dataset and navigation API (§3.1), and the columnar serializer with
-   the tolerant reader (§3.4), covering the core properties only.
-   Add unit tests that round-trip a synthetic dataset through write and
-   read.
-2. **`TitanV5ToDP` converter** (§3.5). Convert real legacy days, and
-   compare against Tstorms2NetCDF output for the same day to check that
-   the core properties agree.
-3. **Measure** full-day serialize times on the busiest day you have,
+The strategy: first build a TitanDP that does what Titan v5 does, on
+the new data model and library, and show that it matches Titan on
+reflectivity-only input. Only then add dual-pol science. Reasons:
+
+- **A clean baseline.** Titan and TitanDP can run on the same input
+  and be compared. Any difference in Phase 1 is a bug in the library
+  or the port, not a DP effect. Once DP work starts, that clean
+  comparison is gone.
+- **Separate risks.** Problems with the data model, the write strategy
+  (§4) and serialize times show up on familiar data, before new
+  science adds noise.
+- **Validation for the paper.** "TitanDP reproduces Titan on
+  reflectivity-only data, then adds X" is a strong validation section.
+- **A path to replacing Titan.** A TitanDP that runs reflectivity-only
+  can eventually take over from Titan.
+
+### Phase 0: decisions before writing code
+
+1. File format: TitanData.pdf layout, or "model v2" with the §5
+   refinements (§7).
+2. Which Titan features to carry over (§6.1).
+3. Parity tolerances and the comparison method (§6.2).
+
+### Phase 1a: `libs/titandp` and the converter
+
+1. **Library skeleton.** Schema machinery (§3.2), in-memory dataset and
+   navigation API (§3.1), columnar serializer with tolerant reader
+   (§3.4). Build in the DP extension points now, unused or with DBZ as
+   the only field: extension columns (§3.3), multiple input fields,
+   per-field histogram and layer tables (§5 items 4-5).
+2. **Unit tests** that round-trip a synthetic dataset through write and
+   read, including missing and unknown variables.
+3. **`TitanV5ToDP` converter** (§3.5). Convert real legacy days and
+   confirm every carried-over property survives. Cross-check against
+   Tstorms2NetCDF output for the same day.
+4. **Measure** full-day serialize times on the busiest day available,
    and choose the §4 write strategy.
-4. **`PrintTitanDP`** for dumping files. Generate its output from the
-   schema.
-5. **TitanDP app.** Copy the Titan app's identification, properties
-   and tracking classes into a new app and rewrite their IO against
-   `TitanDP::Dataset`. First run it on reflectivity only and compare
-   tracks and properties with Titan on the same input, using the
-   converter.
-6. **Add DP properties**: extension columns first (§3.3), then promote
-   them to the `.def` files.
-7. **Consumers.** Existing apps (Rview, CIDD via TitanServer/DsTitan,
-   Tstorms2Spdb and the rest) keep reading Titan's legacy output and
-   won't see TitanDP files. Decide early which displays and servers
-   need TitanDP support, and build them as new readers on `titandp`.
-   For a quick start, Python/xarray can read the NetCDF directly.
+5. **`PrintTitanDP`**, with output generated from the schema.
+
+### Phase 1b: `apps/titan/src/TitanDP`, reflectivity only
+
+1. **Copy, don't redesign.** Copy the Titan app's classes (`Identify`,
+   `StormIdent`, `Props`, `Area`, `StormTrack`, `TrTrack`, `TrUpdate`,
+   `TrConsolidate`, `TrMatch`, `TrOverlaps`, `TrForecast`, and the
+   rest) and change only their IO, to use `TitanDP::Dataset`. Keep the
+   algorithms identical until parity is reached.
+2. **Port only the features on the keep list** (§6.1).
+3. **Run parity tests** (§6.2) on a set of test days: quiet, busy,
+   mergers and splits, range-limited storms, restarts mid-day.
+4. **Refactor after parity.** Once outputs match, clean up the copied
+   code, using the parity tests as a regression suite.
+5. **Run side by side.** Rview, CIDD and the SPDB tools won't read
+   TitanDP files, so real-time use and visual checks still depend on
+   Titan running alongside TitanDP until new readers exist.
+
+### Phase 2: dual-pol
+
+1. Add DP input fields to the TitanDP params and input handling.
+2. Add DP properties as extension columns first (§3.3), driven by
+   (field × statistic) params. Move the ones that prove useful into the
+   `.def` files.
+3. Add per-field histograms and layer statistics for DP fields.
+4. Consider DP-based identification criteria (for example, PID-based
+   masks) as options, keeping reflectivity-only identification as the
+   default so the Phase 1 parity tests still pass.
+
+### Phase 3: consumers
+
+Decide which displays and servers need TitanDP support (§7) and build
+them as new readers on `titandp`. Python/xarray can read the NetCDF
+directly in the meantime.
+
+### 6.1 Feature keep/drop list (to be decided)
+
+Candidate features from the Titan params, grouped by `paramdef.Titan`
+section. Mark each one **keep**, **drop**, or **later**.
+
+| Feature | Titan params / code | Keep? |
+|---|---|---|
+| Realtime, archive and auto-restart modes | `mode`, `auto_restart`, `restart_*`, `DataTimes`, `FileLock` | |
+| Column-max dBZ input | `use_column_max_dbz`, `column_*_ht_km` | |
+| Radial velocity properties | `vel_available`, `vel_field` | |
+| Remap Z to constant spacing | `remap_z_to_constant_grid` | |
+| Tops threshold | `set_dbz_threshold_for_tops` | |
+| Convectivity threshold (Ecco) | `apply_convectivity_threshold` | |
+| Convective regions in place | `identify_convective_regions`, `ConvectionFinder` | |
+| Dual thresholds | `use_dual_threshold`, `create_dual_threshold_files` | |
+| Range-limit and second-trip checks | `check_range_limits`, `check_second_trip` | |
+| Precip computation modes, Z-R | `precip_computation_mode`, `zr` | |
+| Sounding / model freezing level | `sounding_*`, `model_*`, `Sounding` | |
+| Hail metrics (FOKR, Waldvogel, NEXRAD HDA) | `hail_detection_mode`, `hail_*` | |
+| Lightning count fields (`ltg_count`, `ltg_count_time`, `ltg_count_margin_km`) | Stored in the v5 storm file but not computed by Titan itself; only `TitanSelect` reads them | |
+| Store runs | `store_storm_runs` | |
+| Verification files | `create_verification_files`, `Verify` | |
+| MDV output | `OutputMdv` | |
+| Forecast types (trend, parabola, regression) | `tracking_forecast_type` | |
+| Forecast smoothing | `tracking_smooth*`, `smoothing_*` | |
+| Speed-change limits | `tracking_limit_rel_speed_change` | |
+| Field-tracker override of early motion | `override_early_storm_motion_using_field_tracker` | |
+
+Dropping features now is much cheaper than carrying them through Phase
+1 parity testing. A dropped feature can come back later as new code.
+
+### 6.2 Parity testing
+
+Expect "matches within tolerance", not identical files:
+
+- 64-bit offsets, a different order of float operations, and removing
+  the 8-parent/8-child limit all cause small differences.
+- Tracking cascades. One storm that differs slightly can change which
+  storms match, and renumber every track after it.
+
+So compare in two stages:
+
+1. **Storm properties, scan by scan.** Match storms within each scan
+   (same scan time, centroid within a small distance) and compare every
+   carried-over gprops, layer and histogram value with per-property
+   tolerances. Report the first scan where any storm fails.
+2. **Tracks, matched by storm.** For matched storms, compare parents,
+   children, durations and forecasts by following the storm links, not
+   by comparing simple/complex track numbers.
+
+Build the comparison as a small tool on `titandp` (reading both the
+converted Titan output and the TitanDP output), so the same tool
+becomes the regression suite for Phase 1b refactoring and Phase 2.
 
 ---
 
 ## 7. Open decisions
 
-- Can every TitanDP consumer tolerate whole-file atomic rewrite (§4),
-  or does any of them need partial-day reads while Titan is writing?
-- Should TitanDP files follow TitanData.pdf closely enough that today's
-  `TitanFile` and `PrintTitanFiles` can read them (the same model plus
-  new columns)? Or do the §5 refinements justify a "model v2" that only
-  `titandp` reads? Because the code is separate, this is purely a
-  question about the file format.
-- Which existing displays and servers (Rview, CIDD, TitanServer) need
-  to show TitanDP output, and when?
-- Long term, should TitanDP run reflectivity-only as well, so that it
-  can eventually replace Titan? That affects whether DP inputs are
-  optional in the TitanDP app from the start.
+- **File format.** Should TitanDP files follow TitanData.pdf closely
+  enough that today's `TitanFile` and `PrintTitanFiles` can read them
+  (the same model plus new columns)? Or do the §5 refinements justify a
+  "model v2" that only `titandp` reads? Because the code is separate,
+  this is purely a question about the file format, and it needs to be
+  settled before Phase 1a.
+- **Feature list.** The keep/drop decisions in §6.1.
+- **Write strategy.** Can every TitanDP consumer tolerate whole-file
+  atomic rewrite (§4), or does any of them need partial-day reads
+  while TitanDP is writing? The Phase 1a measurements inform this.
+- **Consumers.** Which existing displays and servers (Rview, CIDD,
+  TitanServer) need to show TitanDP output, and when?
