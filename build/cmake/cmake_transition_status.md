@@ -303,8 +303,12 @@ and `lrose_libs_order.txt`. Only the legacy `build_lrose_manual.py`
 installs it. The CMake build does not, and `build/cmake/lrose-config.cmake`
 (2022) is unused. Nothing in lrose-bootstrap, lrose-displays, lrose-titan,
 lrose-devel or homebrew-lrose references it. The homebrew formulas pass
-`LROSE_ROOT_DIR` to samurai and fractl instead. Not checked: the samurai,
-fractl and vortrac repositories themselves. If nothing there uses it,
+`LROSE_ROOT_DIR` to samurai and fractl instead. samurai does not use
+it either: it has its own `cmake/modules/lrose-config.cmake`, which reads
+the environment variable `LROSE_INSTALL_DIR` (default
+`/usr/local/lrose`), links `kd tdrp Radx Ncxx euclid rapmath toolsa
+dataport`, and finds `tdrp_gen` in `$LROSE_INSTALL_DIR/bin`. Not checked:
+the fractl and vortrac repositories. If nothing there uses it,
 delete it at legacy retirement. If something does, replace it with an
 installed CMake package config (`find_package(LROSE)`) during
 modernization.
@@ -637,6 +641,13 @@ A. Short term:
      conditional discovery and `CMakePresets.json` (see "Done").
    - Compare the `default` build's installed apps and libraries with
      `build/checklists`.
+   - samurai repository: its `CMakeLists.txt` has
+     `cmake_minimum_required(VERSION 3.0.2)`, which CMake 4 rejects
+     ("Compatibility with CMake < 3.5 has been removed"). Raise it,
+     e.g. to `3.5...3.31`. Until then, configure samurai with
+     `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`. Build it against a
+     `samurai` preset install with
+     `env LROSE_INSTALL_DIR=<prefix> cmake -S . -B _build ...`.
    - Test `samurai` in a container with only a compiler, netCDF, HDF5,
      zlib and bzip2 installed (no pkg-config, Qt or X11), then build
      samurai against the install.
