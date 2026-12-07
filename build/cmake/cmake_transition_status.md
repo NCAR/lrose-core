@@ -109,10 +109,34 @@ tracked, such as master before this branch is merged.
 | Drop CIDD (the display) completely, including its Docker image, RPM spec files and 32-bit build | Lucid replaces CIDD. The utility apps in `codebase/apps/cidd/src` stay. |
 | No binary tarballs | Binary releases are RPM, DEB, homebrew and conda only. |
 | Source tarballs exclude `deprecated/` | It is not built. |
+| Merge into master late, after testing everything from the branch | Time for testing before going live, and a short go-live. Bootstrap's `--tag` builds the branch. |
+| Bootstrap work goes on a matching branch, merged at go-live, with no support for both layouts at once | Simpler scripts. Only the release maintainer uses the Docker builds, which pull bootstrap's main, so they can be fixed after go-live. |
 | Replace `SUB_DIRS` trimming with removing `deprecated/` | Trimming predates `deprecated/`. For the `lrose-core` package it now removes only docs, test data and a few unbuilt directories that CMake never reaches. See "Source trimming". |
 | Do not preserve the `_makefiles` package lists. Keep a general conditional-build mechanism: dependency groups, allowlists and presets. | Only samurai (a library-only partial build for supercomputers) and the mamba macOS build (no X11) are needed now. More will probably be needed later, details unknown. See "Build selection". |
 
-## Before merging to master
+## Plan: test on the branch, merge late
+
+All lrose-core work stays on `cmake-legacy-makefiles`, and master keeps
+the legacy layout until go-live. Testing uses bootstrap's `--tag
+cmake-legacy-makefiles` (bootstrap passes it to `git clone --branch`, so
+a branch name works). Merging master into the branch regularly keeps it
+current.
+
+lrose-bootstrap work goes on a branch of the same name,
+`cmake-legacy-makefiles`, written for the new layout only: plain cmake
+with a preset (see "Target interface"), no restore, trim or generator.
+Bootstrap's main stays as it is, so builds from master keep working
+until go-live. Test by running the scripts from a bootstrap checkout on
+that branch, with `--tag cmake-legacy-makefiles`.
+
+The Docker builds `git pull` bootstrap's main inside the image, so they
+are not tested from the branch. That is acceptable: only the release
+maintainer uses the Docker setup. It is fixed after go-live. The
+bootstrap script that the user docs point to,
+`install_linux_packages.py`, installs OS packages and does not depend on
+the lrose-core layout.
+
+### Status of the branch
 
 1. **Done (lrose-bootstrap 6ed6d3b): bootstrap restores the Makefiles.**
    `lrose_checkout_and_build_cmake.py` and `create_core_src_release.py`
@@ -121,29 +145,40 @@ tracked, such as master before this branch is merged.
    `codebase/libs` and `codebase/apps`. Both scripts now run the restore
    right after checkout. `do_build_all_cmake.py` calls
    `lrose_checkout_and_build_cmake.py` and does no trimming of its own,
-   so it is covered. Planned simplification: drop trimming for the
-   `lrose-core` package and remove `deprecated/` instead (see "Source
-   trimming"). Then only the `samurai` package needs the restore step,
-   until the `samurai` preset exists.
-2. **lrose-core scripts that now fail without a restore step:**
+   so it is covered. The new path drops trimming and removes
+   `deprecated/` instead (see "Source trimming").
+2. **Tested through bootstrap** with `--tag cmake-legacy-makefiles`:
+   `lrose-core` passes, both on master and on the branch (macOS, Apple
+   M4). Still to do: `samurai`, and a Linux host.
+3. **lrose-core scripts that fail without a restore step:**
    - `build/scripts/build_lrose_cmake.py`. Source releases call it via
      `build/release/build_src_release.py`. It runs
      `installPackageMakefiles.py` and `createCMakeLists.py`. Separately,
      and before this change, its non-cmake3 path configures into
-     `lrose-core/build` but builds in `codebase/build/libs`.
+     `lrose-core/build` but builds in `codebase/build/libs`. Both are
+     due for deletion (see "Delete from lrose-core"), so they can be
+     deleted on the branch rather than fixed.
    - `build/scripts/build_lrose_manual.py` (legacy build).
-3. **Test through bootstrap** with `--tag cmake-legacy-makefiles`, for
-   `lrose-core` and `samurai`. Done for `lrose-core`: the bootstrap
-   build passes both on master and with `--tag cmake-legacy-makefiles`
-   (macOS, Apple M4). Still to do: `samurai`, and a Linux host.
-4. **Bring master in and recheck:** `git merge master`, rerun
-   `renameLegacyMakefiles.py` to catch new Makefiles, then
-   `--restore`, `createCMakeLists.py --silent`, confirm `git status` is
-   clean, and `--clean`.
-5. **Merge with `--no-ff`**, so the rename commit stays separate from
-   content changes.
-6. **Tell contributors:** edit `CMakeLists.txt` directly, don't run the
+
+### Go-live
+
+Kept short, because everything has been tested from the branch:
+
+1. Merge master into the branch. Rerun `renameLegacyMakefiles.py` to
+   catch new Makefiles, then `--restore`, `createCMakeLists.py
+   --silent`, confirm `git status` is clean, and `--clean`.
+2. Rerun the bootstrap builds from the bootstrap branch, with `--tag
+   cmake-legacy-makefiles`.
+3. Tag `pre-cmake-only` on lrose-core master and lrose-bootstrap main.
+4. Merge lrose-core into master with `--no-ff`, so the rename commit
+   stays separate from content changes. Merge the bootstrap branch into
+   main at the same time.
+5. Tell contributors: edit `CMakeLists.txt` directly, don't run the
    generator, build out of source into `_build/`.
+
+After go-live: get the Docker builds working, remove the CIDD and
+old-platform files from bootstrap, and retire the legacy build (see "Retiring the legacy
+build").
 
 ## Repository responsibilities
 
@@ -306,21 +341,32 @@ unused code out of builds and releases. It does two different jobs:
 
 ### Sequence
 
-1. Now (blocks merging this branch): add the restore call to bootstrap.
-   It is a no-op on master.
-2. Add build selection to lrose-core (see "Build selection", step A).
+Before go-live (lrose-core and lrose-bootstrap each on a
+`cmake-legacy-makefiles` branch; see "Plan: test on the branch, merge
+late"):
+
+1. Add build selection to lrose-core (see "Build selection", step A).
    Check each preset's targets against the matching `build/checklists`
    entry, then keep the checklists per preset in bootstrap.
-3. Switch bootstrap to the target interface: move the check and
-   runtime-lib scripts, checklists and release doc; `git archive` source
-   releases; remove CIDD. Test the Docker builds and one package per
-   platform.
-4. Delete the moved and obsolete files from lrose-core.
-5. Retire the legacy build (below).
+2. Switch bootstrap to the new layout, on its branch: preset chosen by
+   `--package`, no trimming, `deprecated/` removed, its own copies of
+   the check and runtime-lib scripts and checklists, `git archive`
+   source releases. Test outside Docker with `--tag
+   cmake-legacy-makefiles`.
+3. Delete the moved and obsolete files from lrose-core, on the branch.
+   Keep the `.legacy` files and the restore script for comparison
+   builds.
+4. Update the docs (see "Deferred: documentation") on the branch.
+5. Go-live.
 
-Older releases: after step 3, bootstrap can no longer build pre-change
-release tags. Tag bootstrap together with lrose-core (e.g.
-`pre-cmake-only` in both), and use the old bootstrap for old releases.
+After go-live:
+
+6. Fix the Docker builds; test one package per platform.
+7. Remove CIDD and old platforms from bootstrap.
+8. Retire the legacy build (below).
+
+Older releases: after go-live, build pre-change release tags with
+bootstrap at its `pre-cmake-only` tag.
 
 ## Build selection
 
