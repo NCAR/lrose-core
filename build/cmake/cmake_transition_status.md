@@ -28,7 +28,14 @@ Branch `cmake-legacy-makefiles`:
   Running `createCMakeLists.py` reproduced every checked-in
   `CMakeLists.txt`. Two link-order fixes had been made only in
   `CMakeLists.txt` (MdvCreateConstantFile, 5b2ce3765; ShapeAscii2Map,
-  e049d6b95) and were copied back into the Makefiles.
+  e049d6b95) and were copied back into the Makefiles. This test
+  predates build selection (step A). Rechecked at 4d3161b91: every
+  per-library and per-app `CMakeLists.txt` still matches the
+  generator's output. The files step A edited (`codebase/CMakeLists.txt`,
+  `codebase/libs/CMakeLists.txt`, `codebase/apps/CMakeLists.txt` and
+  the 22 category manifests) no longer match, because the generator
+  knows nothing of `lrose_add_lib()`, `lrose_add_app()` or
+  `LroseSelect.cmake`. See "Go-live", step 1.
 - **In-source build guard** (3e197e3a7) in `CMakeLists.txt` and
   `codebase/CMakeLists.txt`. CMake stops if the build directory is the
   source directory, because an in-source build writes a `Makefile` into
@@ -217,8 +224,8 @@ the lrose-core layout.
    so it is covered. The new path drops trimming and removes
    `deprecated/` instead (see "Source trimming").
 2. **Tested through bootstrap** with `--tag cmake-legacy-makefiles`:
-   `lrose-core` passes, both on master and on the branch (macOS, Apple
-   M4). Still to do: `samurai`, and a Linux host.
+   `lrose-core` and `samurai` pass, on master and on the branch (macOS,
+   Apple M4). Still to do: a Linux host.
 3. **lrose-core scripts that fail without a restore step:**
    - `build/scripts/build_lrose_cmake.py` and
      `build/release/build_src_release.py`: deleted (step 3).
@@ -230,8 +237,16 @@ the lrose-core layout.
 Kept short, because everything has been tested from the branch:
 
 1. Merge master into the branch. Rerun `renameLegacyMakefiles.py` to
-   catch new Makefiles, then `--restore`, `createCMakeLists.py
-   --silent`, confirm `git status` is clean, and `--clean`.
+   catch new Makefiles, then `--restore` and `createCMakeLists.py
+   --silent`. Expected changes: only the files step A edited
+   (`codebase/CMakeLists.txt`, `codebase/libs/CMakeLists.txt`,
+   `codebase/apps/CMakeLists.txt` and the category manifests), which
+   the generator reverts to `add_subdirectory()`. Any change to a
+   per-library or per-app `CMakeLists.txt` is real drift: review it.
+   Check that every new library or app from master has a
+   `CMakeLists.txt` and an `lrose_add_lib()` or `lrose_add_app()`
+   entry in its manifest. Then discard the generator's output
+   (`git checkout -- .`; never commit it) and run `--clean`.
 2. Rerun the bootstrap builds from the bootstrap branch, with `--tag
    cmake-legacy-makefiles`.
 3. Tag `pre-cmake-only` on lrose-core master and lrose-bootstrap main.
@@ -242,8 +257,8 @@ Kept short, because everything has been tested from the branch:
    generator, build out of source into `_build/`.
 
 After go-live: get the Docker builds working, remove the CIDD and
-old-platform files from bootstrap, and retire the legacy build (see "Retiring the legacy
-build").
+old-platform files from bootstrap, and retire the legacy build (see
+"Retiring the legacy build").
 
 ## Repository responsibilities
 
@@ -261,7 +276,7 @@ cmake --install <build>        (or --strip)
 The options and presets are described under "Build selection". The
 homebrew `lrose-core.rb` formula already works this way, without a preset.
 
-### Today
+### Before this work (bootstrap main, until go-live)
 
 - Bootstrap's main path is Docker → `scripts/do_build_all_cmake.py` →
   `scripts/lrose_checkout_and_build_cmake.py`. That script calls back
@@ -272,7 +287,11 @@ homebrew `lrose-core.rb` formula already works this way, without a preset.
 - `scripts/create_core_src_release.py` copies lrose-core's
   `build/release/build_src_release.py` and `create_bin_release.py` into
   each source tarball.
-- lrose-core has older copies of five bootstrap scripts.
+- lrose-core had older copies of five bootstrap scripts (deleted in
+  step 3).
+
+The bootstrap branch `cmake-legacy-makefiles` no longer does any of
+this (see "Done").
 
 ### Stays in lrose-core
 
@@ -291,13 +310,18 @@ homebrew `lrose-core.rb` formula already works this way, without a preset.
 
 ### Move to lrose-bootstrap
 
-| From lrose-core | Why |
-|---|---|
-| `build/scripts/checkApps.py`, `checkLibs.py`, `build/checklists/` | Post-build install checks. Only bootstrap calls them. |
-| `build/scripts/installOriginLibFiles.py`, `installOriginLroseLibs.py` | Bundle runtime libraries for packages. Only bootstrap calls them. |
-| `docs/releases/README_CREATE_RELEASE.md` | Describes the release process. Rewrite it for the new flow. |
+Done, on the bootstrap branch.
+
+| From lrose-core | Why | Status |
+|---|---|---|
+| `build/scripts/checkApps.py`, `checkLibs.py`, `build/checklists/` | Post-build install checks. Only bootstrap calls them. | Copied. lrose-core copies kept until legacy retirement, for `build_lrose_manual.py`. |
+| `build/scripts/installOriginLibFiles.py`, `installOriginLroseLibs.py` | Bundle runtime libraries for packages. Only bootstrap calls them. | Copied; deleted from lrose-core. |
+| `docs/releases/README_CREATE_RELEASE.md` | Describes the release process. | Rewritten as bootstrap `docs/README_CREATE_RELEASE.md`; deleted from lrose-core. |
 
 ### Delete from lrose-core
+
+Done (steps 3 and 4), except the legacy-retirement files in the last
+bullet.
 
 - Older copies of bootstrap scripts: `build/release/create_src_release.py`,
   `create_fractl_src_release.py`, `create_samurai_src_release.py`,
@@ -320,10 +344,8 @@ homebrew `lrose-core.rb` formula already works this way, without a preset.
   formulas).
 - `docs/tests/centos_source/` (tests `build_src_release.py` on CentOS).
 - CIDD docs: `docs/build/CIDD_build.linux.md`.
-- At legacy retirement (see below): `make_include/`, `_makefiles/`,
-  `set_build_env/`, `templates/`, `createCMakeLists.py`,
-  `rm_CMakeLists.py`, `installPackageMakefiles.py`, `build_lrose_manual.py`,
-  `createPkgConfig.py`, and the `.legacy` files.
+- At legacy retirement: the files listed in "Retiring the legacy
+  build", step 2.
 
 Then `build/` holds only CMake modules and maintenance tools, and splits
 into `cmake/` and `tools/`.
@@ -333,8 +355,8 @@ into `cmake/` and `tools/`.
 `lrose-config` (and `lib/pkgconfig/lrose.pc`) is generated by
 `build/scripts/createPkgConfig.py` from `build/templates/lrose-config.template`
 and `lrose_libs_order.txt`. Only the legacy `build_lrose_manual.py`
-installs it. The CMake build does not, and `build/cmake/lrose-config.cmake`
-(2022) is unused. Nothing in lrose-bootstrap, lrose-displays, lrose-titan,
+installs it. The CMake build does not. `build/cmake/lrose-config.cmake`
+(2022) was unused, and was deleted in step 3. Nothing in lrose-bootstrap, lrose-displays, lrose-titan,
 lrose-devel or homebrew-lrose references it. The homebrew formulas pass
 `LROSE_ROOT_DIR` to samurai and fractl instead. samurai does not use
 it either: it has its own `cmake/modules/lrose-config.cmake`, which reads
@@ -388,13 +410,16 @@ unused code out of builds and releases. It does two different jobs:
 
 ### Clean up inside lrose-bootstrap
 
-- `scripts/lrose_checkout_and_build_cmake.py`: drop
+The first two items are done on the bootstrap branch (see "Done").
+The rest are after go-live (see "Sequence", step 7).
+
+- Done: `scripts/lrose_checkout_and_build_cmake.py`: drop
   `installPackageMakefiles`, `trimToMakefiles` and `createCMakeLists`;
   pass a preset (bootstrap's `--package` chooses it: `lrose-core` or
   `samurai`; drop lrose-radx, apar and lrose-cidd); use `cmake --build` and `cmake --install`
   instead of `make -j 8`; call bootstrap's own copies of the check and
   runtime-lib scripts.
-- `scripts/create_core_src_release.py`: build the tarball with
+- Done: `scripts/create_core_src_release.py`: build the tarball with
   `git archive` of a tag plus `ReleaseInfo.txt`; stop copying lrose-core
   helper scripts into it.
 - Delete CIDD: `scripts/build_cidd.py`, `docker/cidd/`,
@@ -450,7 +475,7 @@ late"):
    `docs/tests/system_tests_with_docker.md`), and
    `docs/releases/README_CREATE_RELEASE.md`, which refers to the deleted
    release scripts.
-4. Done: update the docs (see "Documentation (step 4)").
+4. Done: update the docs (see "Appendix: documentation changes (step 4)").
 5. Go-live.
 
 After go-live:
@@ -501,27 +526,28 @@ From `codebase/{libs,apps}/_makefiles/makefile.samurai` and
   tree is present; check that the samurai build compiles and that samurai
   links against the result.
 
-### What configure requires today
+### What configure required before step A
 
-A partial build must also configure with only the dependencies it needs.
-In `codebase/CMakeLists.txt` today:
+Why selection has to happen at configure time. A partial build must
+configure with only the dependencies it needs. Before step A,
+`codebase/CMakeLists.txt` had:
 
-- `find_package(PkgConfig REQUIRED)`: configure fails if `pkg-config` is
-  not installed, even though samurai's libraries do not need it.
+- `find_package(PkgConfig REQUIRED)`: configure failed if `pkg-config`
+  was not installed, even though samurai's libraries do not need it.
 - `find_package(HDF5 REQUIRED ...)`: fine for samurai, which needs HDF5.
 - X11 and NETCDF: looked for, not required.
-- Qt: `message(FATAL_ERROR, "Qt not found.")` is **not** fatal. The comma
-  makes `FATAL_ERROR,` part of the message text, so configure prints
-  "FATAL_ERROR,Qt not found." and continues (checked with `cmake -P`).
-  That accident is what lets a build without Qt get past this point. Do
-  not "fix" it into a real error; make Qt conditional instead.
+- Qt: `message(FATAL_ERROR, "Qt not found.")` was **not** fatal. The
+  comma made `FATAL_ERROR,` part of the message text, so configure
+  printed "FATAL_ERROR,Qt not found." and continued.
 - `libs/qtplot` and six Qt apps call `find_package(Qt5 ... REQUIRED)`
   themselves, so any configure that reaches them needs Qt. Every library
-  and app is reached today, because the manifests add all of them.
+  and app was reached, because the manifests added all of them.
 
-So samurai needs selection at configure time: building only some
-targets with `cmake --build --target` is not enough, because configure
-still visits the Qt targets.
+So building only some targets with `cmake --build --target` was not
+enough: configure still visited the Qt targets. Step A fixed all of
+this: pkg-config and Qt are looked for only when `LROSE_ENABLE_QT` is
+ON, X11 only when `LROSE_ENABLE_X11` is ON, and the `FATAL_ERROR,` line
+is gone (see "Done").
 
 ### Design
 
@@ -537,8 +563,10 @@ Three layers, all evaluated at configure time.
    build. Apps marked `OPTIONAL` are off by default and added with
    `LROSE_INCLUDE_APPS` (e.g. TerrainHtServer, later).
 
-Helpers in a `LroseSelect.cmake` module replace `add_subdirectory()` in
-the manifests:
+Helpers in `cmake/LroseSelect.cmake` replace `add_subdirectory()` in
+the manifests. Layers 1 and 2, and `LROSE_EXCLUDE_APPS`, are
+implemented (step A). `OPTIONAL` and `LROSE_INCLUDE_APPS` are not yet
+(step B).
 
 ```cmake
 # codebase/libs/CMakeLists.txt
@@ -553,6 +581,12 @@ lrose_add_app(RadxConvert)
 # codebase/apps/titan/src/CMakeLists.txt
 lrose_add_app(Rview    REQUIRES X11)
 ```
+
+The original sketch below shows the selection order. The implementation
+differs in detail: libraries and apps share one internal function,
+`_lrose_add()`; a group is tested with `LROSE_USE_<group>`, not
+`LROSE_ENABLE_<group>` (see Controls); the skip reason includes
+`LROSE_<group>_REASON`; and there is no `OPTIONAL` yet.
 
 ```cmake
 function(lrose_add_app name)
@@ -589,10 +623,11 @@ Controls:
 
 | Option | Effect |
 |---|---|
-| `LROSE_ENABLE_X11`, `LROSE_ENABLE_QT`, ... | Turn a dependency group on or off. Default: on if the dependency is found. Default X11 to off for `MAMBA_BUILD` on Apple. |
+| `LROSE_ENABLE_X11`, `LROSE_ENABLE_QT`, ... | Turn a dependency group on or off. Default ON, except X11 is OFF for `MAMBA_BUILD` on Apple. When ON, the dependency is looked for, and `LROSE_USE_<group>` is set only if it is found; otherwise `LROSE_<group>_REASON` says why. Targets tagged `REQUIRES <group>` are built only if `LROSE_USE_<group>` is true. |
 | `LROSE_LIBS`, `LROSE_APPS` | Allowlists for partial builds. Empty means all. |
 | `LROSE_EXCLUDE_APPS` | Leave out named apps. |
-| `LROSE_INCLUDE_APPS` | Add apps marked `OPTIONAL`. |
+| `LROSE_SELECTION_VERBOSE` | List each target an allowlist leaves out, instead of a count. |
+| `LROSE_INCLUDE_APPS` | Not yet implemented (step B). Add apps marked `OPTIONAL`. |
 
 Library dependencies are not resolved automatically yet: an allowlist
 must name every library needed. Once libraries declare their
@@ -607,7 +642,7 @@ lines and does not change any manifest:
 | Preset | Settings |
 |---|---|
 | `default` | Everything whose dependencies are found. |
-| `samurai` | `LROSE_LIBS` = the 9 libraries above; `LROSE_APPS` = `tdrp_gen` (and `TdrpTest` if wanted); `LROSE_ENABLE_QT` and `LROSE_ENABLE_X11` off. |
+| `samurai` | `LROSE_LIBS` = the 9 libraries above; `LROSE_APPS` = `tdrp_gen;TdrpTest`; `LROSE_ENABLE_QT` and `LROSE_ENABLE_X11` off. |
 | `mamba-macos` | `MAMBA_BUILD=1`, `LROSE_ENABLE_X11` off. |
 
 Bootstrap's `--package` chooses the preset (`lrose-core` → `default`,
@@ -621,8 +656,10 @@ From the checked-in CMakeLists.txt files:
 - Seven apps link X11: Rview, TimeHist (titan), shapefile2Mapfile (cidd),
   mdvWindRose, wrfFreezingLevel, wrfLtgPotential (mdv_utils),
   ASCII2Sounding (spdb_utils).
-- Libraries using X11: `cidd`, `rapplot`, `qtplot`, `grib2` (include path
-  only in `grib2`).
+- Libraries using X11: `cidd` and `rapplot` (tagged `REQUIRES X11`).
+  `qtplot` and `grib2` only add the X11 include path when it is defined,
+  so they are not tagged X11 (`qtplot` is tagged `REQUIRES QT`).
+  `qtplot`'s `X11ColorMap.cc` holds X11 color names, not X11 calls.
 - Lucid links `rapplot` (`CMakeLists.txt` and `Makefile.legacy`), so it
   is tagged `REQUIRES QT X11` and is left out of `mamba-macos`. But the
   sources Lucid builds include no `rapplot` or X11 headers: only
@@ -699,8 +736,8 @@ A. Short term:
      conditional discovery and `CMakePresets.json` (see "Done").
    - Done: the `default` install (bootstrap `lrose-core` package, macOS)
      has all 521 apps in `apps_check_list.lrose-core` and all its
-     libraries. It also installs 68 programs the checklist does not
-     list: newer apps (e.g. HcrTs2Moments, Mpd2Radx, RadxSim) and
+     libraries. It also installs 68 programs, executables and scripts,
+     that the checklist does not list: newer apps (e.g. HcrTs2Moments, Mpd2Radx, RadxSim) and
      scripts (e.g. ProcmapListCheck.py). Add them to the checklist if
      the check should cover them.
    - samurai repository: its `CMakeLists.txt` has
@@ -725,7 +762,77 @@ B. Later, as needed: `OPTIONAL` apps and `LROSE_INCLUDE_APPS`;
    `FindXMLRPC.cmake` with install hints and TerrainHtServer;
    `FeatureSummary`; more presets.
 
-## Documentation (step 4)
+## Deferred: CMake work
+
+In rough order. See `cmake_cleanup.txt` for detail.
+
+1. **Build selection, step B.** Step A is done. See "Build selection",
+   "Steps". None of the `_makefiles` package lists need to be preserved;
+   all `_makefiles` directories are deleted at legacy retirement.
+2. **Generator options with no CMake equivalent.** `--static`,
+   `--withJasper`, `--iscray`, `--isfujitsu` changed generated output.
+   The checked-in files are the defaults (shared, no Jasper). Add cache
+   options or toolchain files for any that are still needed. `--m32` was
+   only for CIDD, which has been dropped.
+3. **TDRP.** Generate `Params.cc`/`Params.hh` in the build tree using
+   `$<TARGET_FILE:tdrp_gen>`, with an explicit target argument instead of
+   `${PROJECT_NAME}`. Until then, the legacy and CMake builds both write
+   `Params.*` into the source tree, so compare them in separate checkouts.
+   `CMAKE_RUNTIME_OUTPUT_DIRECTORY` also breaks the current hard-coded
+   `tdrp_gen` path.
+4. Remove nested `project()` calls (after TDRP), central dependency
+   discovery with imported targets, per-library usage requirements, and a
+   thin executable helper, per `cmake_cleanup.txt`.
+
+## Retiring the legacy build
+
+When the CMake build is final and bootstrap no longer needs Makefiles:
+
+1. Tag the last revision with a working legacy build, e.g.
+   `pre-cmake-only`, and record the tag in the build docs.
+2. Delete (the one list of files kept only for the legacy build):
+   - All `Makefile.legacy` files and all `_makefiles/` directories.
+   - `build/make_include/`, `build/set_build_env/`, `build/templates/`,
+     `build/checklists/`.
+   - `build/cmake/`: `createCMakeLists.py`, `rm_CMakeLists.py`,
+     `renameLegacyMakefiles.py`, `restoreLegacyMakefiles.py`.
+   - `build/scripts/`: `installPackageMakefiles.py`,
+     `build_lrose_manual.py`, `createPkgConfig.py`, `checkApps.py`,
+     `checkLibs.py` (bootstrap has its own copies of the last two and
+     the checklists).
+   - Docs: `docs/build/LROSE_manual_build.linux.md`,
+     `LROSE_manual_build.osx.md`, `LROSE_manual_make_system.md`; update
+     the links to them.
+   - Possibly `lrose-config` (see "`lrose-config`").
+3. Remove the `Makefile` entries from `.gitignore`.
+4. Rename the tracked `build/` directory (see Decisions), then restore
+   `/build/` to `.gitignore`.
+5. `deprecated/` has 736 `Makefile.legacy` files and 35 `CMakeLists.txt`
+   files, none of them built. Decide whether to keep them as an archive
+   or delete them.
+
+## Gotchas
+
+- On macOS, the `Testing/` rule in `.gitignore` also matches the
+  `testing/` directories that hold Makefiles, because the file system
+  ignores case. `renameLegacyMakefiles.py` uses `git add -f` for this.
+- On macOS, `installPackageMakefiles.py` writes a lowercase `makefile`,
+  which can't coexist with `Makefile`. `restoreLegacyMakefiles.py`
+  reports these directories and leaves them alone.
+- On Apple Silicon, an x86_64 Python (for example an Intel miniconda
+  copied from an older Mac) runs under Rosetta. Every process it starts
+  (cmake, make, clang) then builds for x86_64. The link fails with
+  undefined netCDF and HDF5 symbols, after warnings such as
+  `ld: warning: ignoring file .../libnetcdf.dylib: found architecture
+  'arm64', required architecture 'x86_64'`. Check with
+  `python3 -c 'import platform; print(platform.machine())'` or
+  `sysctl -n sysctl.proc_translated` (1 means Rosetta). Use an arm64
+  Python: `/usr/bin/python3`, or Miniforge for arm64.
+- `createCMakeLists.py` reverts the files step A edited (the manifests
+  and `codebase/CMakeLists.txt`) to plain `add_subdirectory()`. Use it
+  only as a check, and discard its output (see "Go-live", step 1).
+
+## Appendix: documentation changes (step 4)
 
 Done. lrose-core and lrose-bootstrap on their `cmake-legacy-makefiles`
 branches; lrose-docs on master (its TDRP CMake text is also correct for
@@ -796,63 +903,3 @@ Not changed, found on the way:
   which does not exist (before this work too).
 - `docs/build/build_fractl.md` and `build_vortrac.md` use `mkdir build`
   inside the fractl and vortrac repositories, which is fine there.
-
-## Deferred: CMake work
-
-In rough order. See `cmake_cleanup.txt` for detail.
-
-1. **Build selection.** See "Build selection". None of the `_makefiles`
-   package lists need to be preserved; all `_makefiles` directories are
-   deleted at legacy retirement.
-2. **Generator options with no CMake equivalent.** `--static`,
-   `--withJasper`, `--iscray`, `--isfujitsu` changed generated output.
-   The checked-in files are the defaults (shared, no Jasper). Add cache
-   options or toolchain files for any that are still needed. `--m32` was
-   only for CIDD, which has been dropped.
-3. **TDRP.** Generate `Params.cc`/`Params.hh` in the build tree using
-   `$<TARGET_FILE:tdrp_gen>`, with an explicit target argument instead of
-   `${PROJECT_NAME}`. Until then, the legacy and CMake builds both write
-   `Params.*` into the source tree, so compare them in separate checkouts.
-   `CMAKE_RUNTIME_OUTPUT_DIRECTORY` also breaks the current hard-coded
-   `tdrp_gen` path.
-4. Remove nested `project()` calls (after TDRP), central dependency
-   discovery with imported targets, per-library usage requirements, and a
-   thin executable helper, per `cmake_cleanup.txt`.
-
-## Retiring the legacy build
-
-When the CMake build is final and bootstrap no longer needs Makefiles:
-
-1. Tag the last revision with a working legacy build, e.g.
-   `pre-cmake-only`, and record the tag in the build docs.
-2. Delete: all `Makefile.legacy` files, `build/make_include/`, all
-   `_makefiles/` directories, `createCMakeLists.py`, `rm_CMakeLists.py`,
-   `renameLegacyMakefiles.py`, `restoreLegacyMakefiles.py`,
-   `installPackageMakefiles.py`, and the scripts and docs that only serve
-   the make build.
-3. Remove the `Makefile` entries from `.gitignore`.
-4. Rename the tracked `build/` directory (see Decisions), then restore
-   `/build/` to `.gitignore`.
-5. `deprecated/` has 736 `Makefile.legacy` files and 35 `CMakeLists.txt`
-   files, none of them built. Decide whether to keep them as an archive
-   or delete them.
-
-## Gotchas
-
-- On macOS, the `Testing/` rule in `.gitignore` also matches the
-  `testing/` directories that hold Makefiles, because the file system
-  ignores case. `renameLegacyMakefiles.py` uses `git add -f` for this.
-- On macOS, `installPackageMakefiles.py` writes a lowercase `makefile`,
-  which can't coexist with `Makefile`. `restoreLegacyMakefiles.py`
-  reports these directories and leaves them alone.
-- On Apple Silicon, an x86_64 Python (for example an Intel miniconda
-  copied from an older Mac) runs under Rosetta. Every process it starts
-  (cmake, make, clang) then builds for x86_64. The link fails with
-  undefined netCDF and HDF5 symbols, after warnings such as
-  `ld: warning: ignoring file .../libnetcdf.dylib: found architecture
-  'arm64', required architecture 'x86_64'`. Check with
-  `python3 -c 'import platform; print(platform.machine())'` or
-  `sysctl -n sysctl.proc_translated` (1 means Rosetta). Use an arm64
-  Python: `/usr/bin/python3`, or Miniforge for arm64.
-- `run_cmake_debug` and `run_cmake_optimized` in this directory build
-  into `/tmp/lrose-build`, which macOS cleans periodically.
