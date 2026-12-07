@@ -1,0 +1,379 @@
+# TitanDP - NetCDF IO layer design notes
+
+Draft, 2026-12-07. Based on a review of:
+
+- `libs/titan` binary IO: `TitanStormFile`, `TitanTrackFile`, `storm_v5.h`, `track_v5.h`
+- the existing NetCDF work in `libs/titan`: `TitanData.hh/.cc` and `TitanFile.hh/.cc` (May-Aug 2025)
+- `apps/titan/src/Tstorms2NetCDF`
+- *TITAN Data Model - Storm and Track Properties in NetCDF* (2025/08/12)
+- Dixon & Wiener (1993), JTECH 10, 785-797
+
+---
+
+## 1. Where things stand
+
+Much of the work is already done, though it is not obvious from the
+file names:
+
+| Piece | Status |
+|---|---|
+| In-memory C++ model, independent of the binary structs | **Exists**: `TitanData::StormParams`, `ScanHeader`, `StormGprops`, `StormLprops`, `StormDbzHist`, `StormRun`, `TrackHeader`, `SimpleTrackParams`, `ComplexTrackParams`, `TrackEntry`, with `setFromLegacy()` / `convertToLegacy()` |
+| NetCDF read/write of the TitanData.pdf model | **Exists**: `TitanFile`, 5400 lines, with a `_isLegacyV5Format` branch in every method |
+| Converter | **Exists**: `Tstorms2NetCDF`, built on `TitanFile` for both input (legacy) and output (nc) |
+| Consumers of `TitanFile` | `PrintTitanFiles`, `EccoStats`, `TdataServer`, `Tstorms2NetCDF` |
+| Titan itself | **Still uses** `TitanStormFile` / `TitanTrackFile` directly (`Area`, `Props`, `Identify`, `StormTrack`, `Tr*`), including friend access to `_header`, `_scan_index`, `_simple_params` |
+| `storm_v6.h`, `track_v6.h` | Near-identical copies of v5 (new magic strings and extensions). Included by `storm.h`/`track.h` but **not used anywhere** |
+
+**Recommendation:** don't create `storm_DP.h` / `track_DP.h` as C
+structs. `TitanData` already is the internal representation you are
+describing. Evolve it into the TitanDP model, and delete the v6
+headers. Keep the v5 headers only for reading legacy data.
+
+---
+
+## 2. Problems in the current `TitanFile` that matter for TitanDP
+
+### 2.1 Adding a property means editing about 8 places
+
+To add one gprops field today you have to change:
+
+1. the `TitanData::StormGprops` member
+2. `StormGprops::initialize()` / `print()`
+3. `setFromLegacy()` / `convertToLegacy()` (if applicable)
+4. a `NcxxVar` member in `TitanFile::StormGpropsVars`
+5. a `const std::string` name constant
+6. `_setUpVars()` (type, dim, units)
+7. `writeStormScan()` (`putVal`)
+8. `_readGprops()` (`getVal`)
+
+Each new DP property costs this much, and it is easy to miss a step,
+for example by writing a field but never reading it back. This is the
+main obstacle to "add properties as needed".
+
+### 2.2 Writes go one element at a time
+
+`writeStormScan()` calls `putVal` once per variable per storm.
+`writeStormAux()` calls `putVal` four times per run
+([TitanFile.cc:3134](../../codebase/libs/titan/src/file_io/TitanFile.cc:3134)).
+These variables are chunked and deflated, so every call goes through
+HDF5 chunk lookup and possibly a recompress. For large storms
+(thousands of runs) over a busy day, this will dominate run time.
+NetCDF IO should write whole columns: one `putVal(start, count, ptr)`
+per variable per scan, or per file.
+
+### 2.3 The binary file's layout leaks into the NetCDF model
+
+The NetCDF layer copies the binary format's random-access tricks:
+
+- `prev_entry_offset`, `this_entry_offset`, `next_entry_offset` and
+  `next_scan_entry_offset` are linked lists over file positions.
+- The API keeps cursor state (`rewindSimpleTrack`, `readTrackEntry`
+  with `_first_entry`, `_prevEntryOffset`, `seekTrackEndData`) and
+  reuses slots (`reuseComplexSlot`).
+- Complex-track arrays are sparse arrays, sized `n_simple_tracks` and
+  indexed by `complex_track_num`.
+
+In the NetCDF implementation the entry index is already
+`scan_first_offset[scan] + storm_num`
+(`getScanEntryOffset()`). **Entry *i* and gprops row *i* refer to the
+same storm.** The entries group is therefore a set of per-storm
+tracking columns, and the linked-list offsets carry no information
+that index arithmetic doesn't already give you.
+
+### 2.4 Unlimited dimensions never shrink
+
+`truncateData()` and `clearComplexSlot()` overwrite rows with fill
+values, but the dimension keeps its size. That is why the data model
+document has to say "logical length n, the dimension in the file may
+be larger". For Python/xarray users this is a trap: they see rows of
+fill values and must know to slice by `n_scans` or `sum_storms`.
+
+### 2.5 Concurrent readers and crash safety (the biggest risk)
+
+With the binary files, Rview, TitanServer and CIDD can read the day
+files while Titan appends to them, coordinated by lock files.
+NetCDF-4/HDF5 doesn't support that:
+
+- HDF5 ≥1.10 takes a file lock when a writer opens the file. A reader
+  then fails with "unable to lock file", unless
+  `HDF5_USE_FILE_LOCKING=FALSE`, and without that lock a reader can see
+  inconsistent metadata.
+- If the writer is killed mid-write, the HDF5 file can be left
+  unreadable. In a binary file you lose at most the last scan.
+- NetCDF has no SWMR (single-writer/multiple-reader) mode.
+
+For real-time use, this decides the design more than anything else.
+See §4.
+
+### 2.6 Smaller issues
+
+- Offsets and counts in gprops are created as `nc_INT`
+  ([TitanFile.cc:966-994](../../codebase/libs/titan/src/file_io/TitanFile.cc:966)),
+  but the data model document says `int64`. `getScanEntryOffset()` and
+  `writeTrackEntry()` also return `int`.
+- `N_POLY_SIDES` (72), `MAX_PARENTS` / `MAX_CHILDREN` (8) and
+  `MAX_NWEIGHTS_FORECAST` (10) are compile-time sizes. That is fine as
+  NetCDF dimensions, but readers should take them from the file, not
+  from the headers.
+- The legacy/NetCDF branch in every method doubles the size of each
+  function. That is the right call for the transition tool, but TitanDP
+  shouldn't inherit it (see §3.5).
+
+---
+
+## 3. Proposed architecture
+
+Four layers, each replaceable:
+
+```
+  Titan / TitanDP algorithms (Identify, Props, TrTrack, ...)
+        |  uses
+  [A] In-memory day dataset (TitanDP model: tables + navigation API)
+        |  serialized by
+  [B] Schema (field descriptors, single source of truth)
+        |  drives
+  [C] NetCDF serializer (columnar, tolerant reader)
+
+  [D] Legacy v5 adapter: TitanStormFile/TitanTrackFile -> [A]
+```
+
+### 3.1 [A] The in-memory model is a set of tables
+
+Each group in the data model is a table with a row dimension:
+
+| Table | Row dim | Navigation |
+|---|---|---|
+| scans | n_scans | `scan_gprops_offset`, `scan_nstorms` |
+| storms (gprops + per-storm tracking columns) | n_storms | `layer_offset/n_layers`, `hist_offset/n_hist`, `runs_offset/n_runs`, `proj_runs_offset/n_proj_runs` |
+| layers | n_layers_total | |
+| hist | n_hist_total | |
+| runs, proj_runs | n_runs_total | |
+| simple tracks | n_simple | `entry` ranges, parents/children |
+| complex tracks | n_complex | simples per complex |
+
+The navigation API replaces seek, rewind and cursor state with plain
+index arithmetic over vectors:
+
+```cpp
+const Scan &scan(int iscan);
+Span<StormGprops> storms(int iscan);
+Span<StormLprops> layers(int64 stormIndex);
+Span<StormRun> runs(int64 stormIndex);
+const std::vector<int32_t> &complexTrackNums();
+Span<int32_t> simplesForComplex(int complexNum);
+Span<int64_t> stormsForSimple(int simpleNum);   // replaces entry linked list
+```
+
+Titan's tracking (`TrTrack`, `TrUpdate`, `TrConsolidate`) already
+re-reads and rewrites simple and complex params and entries in place.
+Against vectors in memory that becomes assignment, with no file
+offsets involved.
+
+### 3.2 [B] The schema: one line per property
+
+Use X-macros. They work in C++11 (you've avoided C++17), and they keep
+the field list as data. Example `gprops_fields.def`:
+
+```cpp
+//          ctype    name                 units        long_name
+TITAN_FIELD(fl32,    vol_centroid_x,      U_HORIZ,     "volume centroid x")
+TITAN_FIELD(fl32,    dbz_max,             "dBZ",       "max reflectivity")
+TITAN_FIELD(fl32,    hda_mehs,            "mm",        "max expected hail size")
+TITAN_FIELD(int32_t, top_missing,         "",          "top not sampled flag")
+TITAN_ARRAY(fl32,    proj_area_polygon,   N_POLY, "grid_units", "polygon ray lengths")
+// TitanDP additions - one line each:
+TITAN_FIELD(fl32,    zdr_mean,            "dB",        "mean ZDR in storm")
+TITAN_FIELD(fl32,    kdp_max,             "deg/km",    "max KDP in storm")
+TITAN_FIELD(fl32,    zdr_column_ht_max,   "km",        "max ZDR column height")
+```
+
+Each consumer expands the same list:
+
+```cpp
+// struct members
+class StormGprops {
+#define TITAN_FIELD(T, n, u, ln) T n;
+#define TITAN_ARRAY(T, n, d, u, ln) T n[d];
+#include "gprops_fields.def"
+#undef TITAN_FIELD
+#undef TITAN_ARRAY
+};
+
+// NetCDF definitions, column write, column read, print, CSV/XML output:
+// each is one generic template over a pointer-to-member, e.g.
+template <class Row, class T>
+void writeColumn(NcxxVar &var, const std::vector<Row> &rows,
+                 T Row::*member, size_t start);
+```
+
+Units such as "km or deg" (`U_HORIZ`) are tokens resolved at runtime
+from the grid type, as `_horizGridUnits` is now.
+
+Adding a property then means adding one line to the `.def` file and
+writing the code that computes it. Output from `Tstorms2Ascii`, XML and
+the print utilities can be generated from the same table.
+
+### 3.3 Dynamic extension columns for exploratory DP properties
+
+While DP properties are still research, you won't want to recompile
+for every new statistic. Give each table, alongside its compiled
+fields, a set of extension columns that are created at run time:
+
+```cpp
+struct ExtColumn { std::string name, units, longName; std::vector<float> data; };
+std::vector<ExtColumn> ext;   // per table
+```
+
+Drive them from the TitanDP params as (field × statistic) pairs:
+
+```
+dp_storm_stats = {
+  { "ZDR",   [MEAN, MAX, P90] },
+  { "KDP",   [MEAN, MAX] },
+  { "RHOHV", [MIN, MEAN] },
+  { "PID",   [CATEGORY_FRACTIONS] }   // -> 2-D var, dim n_pid_classes
+}
+```
+
+This produces `zdr_mean`, `zdr_max`, `kdp_max` and so on, for gprops
+and, optionally, for layers. When a property proves useful, move it
+into the `.def` file. The file layout stays the same either way: the
+reader doesn't care whether a column is compiled or dynamic.
+
+### 3.4 [C] The NetCDF serializer
+
+- **Columnar IO:** one `putVal`/`getVal` per variable per table.
+- **Tolerant reader:**
+  - If a variable is missing from the file, fill the field with the
+    missing value. This lets new code read old files.
+  - If the file has a variable the schema doesn't know, load it as an
+    extension column. This lets old code read new files, and keeps
+    unknown columns through a read-modify-write.
+- **Versioning:** add a `titan_data_model_version` global attribute.
+  Readers should key on which variables are present rather than on the
+  version number.
+- **Explicit types:** each descriptor states its NetCDF type, so the
+  `nc_INT` vs `int64` mismatch can't recur.
+- **CF ragged arrays:** the offset/count pairs are CF "contiguous
+  ragged arrays". Add `sample_dimension = "n_runs"` (and so on) to the
+  count variables, so CF-aware tools in Python, MATLAB and
+  Panoply-style viewers can follow them. It's a small change and worth
+  citing in the paper.
+
+### 3.5 [D] Legacy support goes in an adapter
+
+Don't put an `_isLegacyV5Format` branch in every TitanDP method.
+Instead, write one function that loads a whole legacy day into the
+in-memory model:
+
+```cpp
+int loadLegacyV5(const std::string &path, TitanDataset &ds);  // uses TitanStormFile/TitanTrackFile
+```
+
+After that, Tstorms2NetCDF is just: load the legacy day, then write it
+as NetCDF. Converted files and TitanDP output are then guaranteed to
+use the same code path.
+
+---
+
+## 4. Write strategy: in memory, atomic rewrite
+
+Titan already works per day file. On restart it truncates at the last
+good scan and re-tracks. So:
+
+1. TitanDP holds the whole day dataset in memory as the source of
+   truth.
+2. After each scan, serialize the whole day to `name.nc.tmp`, then
+   `rename()` it to `name.nc`. On POSIX the rename is atomic.
+
+What this gives you:
+
+- Readers never see a half-written file, and need no locks, so you can
+  drop `.lock` files and `HDF5_USE_FILE_LOCKING` workarounds.
+- A crash loses at most the current scan.
+- Dimensions are always exact, so there are no stale fill rows and no
+  "logical vs physical length" caveat in the data model.
+- Truncation and slot reuse become operations on vectors.
+- Deflate compresses well, because each column is written in one pass.
+
+The cost is rewriting the whole day every scan. **Measure this before
+committing to it.** Run Tstorms2NetCDF over the busiest day you have
+and time a full serialize. Runs and proj_runs will dominate the size.
+If rewriting every scan is too expensive:
+
+- (a) Put runs and proj_runs in a per-day side file, or per-scan files,
+  appended separately. The main file (gprops and tracks) stays small.
+- (b) Rewrite every N scans, and expose the latest scan to real-time
+  consumers through SPDB (`Tstorms2Spdb` already does this).
+- (c) Store runs as `int16` (ix, iy, iz and len all fit in a grid
+  dimension) with `shuffle` + deflate. That is roughly half the size.
+
+---
+
+## 5. Data model refinements to consider for TitanDP
+
+Your call, and good material for the paper. They improve the model
+itself, separately from the IO changes above:
+
+1. **Merge entries into the storms dimension.** Entry *i* is storm *i*,
+   so add `simple_track_num`, `complex_track_num`, `history_in_*`,
+   `forecast_valid` and the `dval_dt` columns to gprops, and drop the
+   four linked-list offsets. Alternatively, keep an `entries` group but
+   with dimension `n_storms` and the same order.
+2. **Store complex tracks densely.** Use dimension `n_complex` with a
+   `complex_track_num` column, instead of sparse arrays sized
+   `n_simple`.
+3. **Store parents and children as ragged arrays** (offset + count +
+   flat list) instead of fixed `[8]`. This removes the "extras are
+   discarded" caveat.
+4. **Generalize histograms.** Instead of dBZ-only histograms, have
+   per-field histograms with bin edges stored as coordinate variables,
+   for example `hist/ZDR/percent_volume` with `bin_edges`. DP
+   distributions such as ZDR, KDP and the PID class mix are likely to
+   be central to the paper.
+5. **Generalize layer properties.** Allow per-field layer statistics
+   (§3.3), so you can show vertical profiles of ZDR and KDP per storm,
+   including ZDR and KDP columns relative to the freezing level.
+6. **Record provenance of input fields.** Store which input fields were
+   used (names, and thresholds such as `low_dbz_threshold` alongside
+   any DP-based identification criteria) as attributes on the `storms`
+   group.
+
+---
+
+## 6. Suggested migration order
+
+Each step can be tested against the previous output with `ncdump`
+diffs or `PrintTitanFiles`.
+
+1. **Schema for gprops only.** Introduce the `.def` + template
+   machinery inside the existing `TitanFile`/`TitanData`. Regenerate a
+   day with Tstorms2NetCDF and diff it: the output should be identical
+   apart from the int64 fixes.
+2. **Extend the schema** to layers, hist, runs, scans, simple, complex
+   and entries. Switch to columnar writes, then benchmark.
+3. **Add the in-memory dataset and navigation API** (§3.1), plus the
+   legacy adapter (§3.5). Port `PrintTitanFiles`, `EccoStats` and
+   `TdataServer` to it.
+4. **Measure** full-day serialize times and choose the §4 strategy.
+5. **Fork Titan into TitanDP** against the new API. Remove all
+   `TitanStormFile`/`TitanTrackFile` usage and friend access.
+6. **Add DP properties**: extension columns first, then promote them to
+   the `.def` files.
+7. **Downstream consumers.** About 19 apps use the legacy classes or
+   TitanServer/DsTitan. `DsTitanMsg` serializes v5 structs over the
+   network, so Rview and CIDD will need either a new message format or
+   to read NetCDF directly. Plan this before TitanDP goes operational.
+
+---
+
+## 7. Open decisions
+
+- Can every TitanDP consumer tolerate whole-file atomic rewrite (§4),
+  or does any of them need partial-day reads while Titan is writing?
+- Should TitanDP files still be readable by today's `TitanFile` (the
+  same model plus new columns), or do the §5 refinements justify a
+  "model v2" that only the new layer reads?
+- Should Titan (non-DP) also move to the new layer, so that a single
+  code base produces both, with DP properties left empty when DP fields
+  are absent?
