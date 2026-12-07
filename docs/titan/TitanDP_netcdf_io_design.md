@@ -10,10 +10,16 @@ Draft, 2026-12-07. Based on a review of:
 
 ---
 
-## 1. Where things stand
+## 1. Ground rules and prior art
 
-Much of the work is already done, though it is not obvious from the
-file names:
+**Ground rule:** the existing Titan headers, APIs, classes, libraries
+and apps stay exactly as they are. TitanDP is entirely new code: a new
+library and new apps. Nothing is merged or refactored in `libs/titan`.
+The existing code is treated as prior art: algorithms and ideas may be
+copied from it, but TitanDP does not link against it or extend it.
+
+Existing NetCDF-related work in `libs/titan`, which TitanDP learns from
+but does not build on:
 
 | Piece | Status |
 |---|---|
@@ -24,14 +30,19 @@ file names:
 | Titan itself | **Still uses** `TitanStormFile` / `TitanTrackFile` directly (`Area`, `Props`, `Identify`, `StormTrack`, `Tr*`), including friend access to `_header`, `_scan_index`, `_simple_params` |
 | `storm_v6.h`, `track_v6.h` | Near-identical copies of v5 (new magic strings and extensions). Included by `storm.h`/`track.h` but **not used anywhere** |
 
-**Recommendation:** don't create `storm_DP.h` / `track_DP.h` as C
-structs. `TitanData` already is the internal representation you are
-describing. Evolve it into the TitanDP model, and delete the v6
-headers. Keep the v5 headers only for reading legacy data.
+**Recommendation:** don't rename `storm_v6.h` / `track_v6.h` to
+`storm_DP.h` / `track_DP.h`. Those headers are C structs designed as
+file layouts, and they live in `libs/titan`. Leave them untouched with
+everything else. Instead, define the TitanDP in-memory model as new C++
+classes in the new library (§3), generated from the schema (§3.2).
+`TitanData` is a useful template for what those classes need to hold.
 
 ---
 
-## 2. Problems in the current `TitanFile` that matter for TitanDP
+## 2. Lessons from the current `TitanFile`
+
+None of these need fixing in `libs/titan`. They are pitfalls for the
+new library to avoid.
 
 ### 2.1 Adding a property means editing about 8 places
 
@@ -116,25 +127,53 @@ See §4.
   NetCDF dimensions, but readers should take them from the file, not
   from the headers.
 - The legacy/NetCDF branch in every method doubles the size of each
-  function. That is the right call for the transition tool, but TitanDP
-  shouldn't inherit it (see §3.5).
+  function. That is the right call for a transition tool, but the new
+  library has no legacy format to support (see §3.5).
 
 ---
 
 ## 3. Proposed architecture
 
+### 3.0 New library and apps
+
+| New piece | Suggested location | Depends on |
+|---|---|---|
+| TitanDP data/IO library | `codebase/libs/titandp/src/`, headers `<titandp/...>` | Ncxx, toolsa, dataport; Mdv only if it needs the projection classes |
+| TitanDP app | `codebase/apps/titan/src/TitanDP/` | `titandp`, plus input libraries (Mdv/Radx) |
+| Validation converter (optional) | `codebase/apps/titan/src/TitanV5ToDP/` | `titan` **and** `titandp` |
+| Print/dump utility | `codebase/apps/titan/src/PrintTitanDP/` | `titandp` |
+
+- **`titandp` must not depend on `libs/titan`.** Only the optional
+  converter links both.
+- **Use a namespace** (`namespace TitanDP { ... }`) for everything in
+  the new library. The converter links both libraries, and `libs/titan`
+  already defines `TitanData`, `TitanFile` and many C symbols
+  (`storm_file_*`, `track_*`, `MAX_PARENTS`, `N_POLY_SIDES`). A
+  namespace and prefixed macros (`TITANDP_...`) avoid collisions.
+- **Algorithm code** for TitanDP (identification, properties, tracking,
+  forecast) starts as a copy of the Titan app's classes, rewritten
+  against the new in-memory model. The Titan app itself is untouched.
+- **Build:** register the new library and apps the same way as other
+  targets on whichever branch they land. Once `cmake-legacy-makefiles`
+  is merged, that is `lrose_add_lib()` / `lrose_add_app()` in the
+  manifests. Since this is new code, it arguably needs no
+  `Makefile.legacy` at all: check the cmake transition status doc.
+
+### 3.0.1 Layers inside `titandp`
+
 Four layers, each replaceable:
 
 ```
-  Titan / TitanDP algorithms (Identify, Props, TrTrack, ...)
+  TitanDP algorithms (copied from Titan, adapted)
         |  uses
-  [A] In-memory day dataset (TitanDP model: tables + navigation API)
+  [A] In-memory day dataset (tables + navigation API)
         |  serialized by
   [B] Schema (field descriptors, single source of truth)
         |  drives
   [C] NetCDF serializer (columnar, tolerant reader)
 
-  [D] Legacy v5 adapter: TitanStormFile/TitanTrackFile -> [A]
+  [D] (outside titandp) TitanV5ToDP converter:
+      libs/titan legacy readers -> [A] -> [C]
 ```
 
 ### 3.1 [A] The in-memory model is a set of tables
@@ -260,19 +299,21 @@ reader doesn't care whether a column is compiled or dynamic.
   Panoply-style viewers can follow them. It's a small change and worth
   citing in the paper.
 
-### 3.5 [D] Legacy support goes in an adapter
+### 3.5 [D] Legacy data stays outside the new library
 
-Don't put an `_isLegacyV5Format` branch in every TitanDP method.
-Instead, write one function that loads a whole legacy day into the
-in-memory model:
+`titandp` reads and writes only its own NetCDF files. It has no
+`_isLegacyV5Format` branches and no knowledge of v5 structs.
 
-```cpp
-int loadLegacyV5(const std::string &path, TitanDataset &ds);  // uses TitanStormFile/TitanTrackFile
-```
+If you want to bring legacy data into TitanDP (for validation, or for
+comparing reflectivity-only results between Titan and TitanDP), write
+a separate converter app, `TitanV5ToDP`. It reads a legacy day with
+`libs/titan` (`TitanStormFile`/`TitanTrackFile`, or `TitanFile`),
+fills a `TitanDP::Dataset`, and writes it with the new serializer.
+That puts all legacy knowledge in one app, and converted files go
+through exactly the same writer as TitanDP output.
 
-After that, Tstorms2NetCDF is just: load the legacy day, then write it
-as NetCDF. Converted files and TitanDP output are then guaranteed to
-use the same code path.
+The converter is also the quickest way to get realistic data into the
+new serializer before the TitanDP app exists (see §6 step 2).
 
 ---
 
@@ -297,8 +338,8 @@ What this gives you:
 - Deflate compresses well, because each column is written in one pass.
 
 The cost is rewriting the whole day every scan. **Measure this before
-committing to it.** Run Tstorms2NetCDF over the busiest day you have
-and time a full serialize. Runs and proj_runs will dominate the size.
+committing to it.** Use the converter (§3.5) on the busiest legacy day
+you have and time a full serialize. Runs and proj_runs will dominate the size.
 If rewriting every scan is too expensive:
 
 - (a) Put runs and proj_runs in a per-day side file, or per-scan files,
@@ -312,8 +353,11 @@ If rewriting every scan is too expensive:
 
 ## 5. Data model refinements to consider for TitanDP
 
-Your call, and good material for the paper. They improve the model
-itself, separately from the IO changes above:
+Your call, and good material for the paper. Because TitanDP is new
+code with no existing readers, there is no compatibility cost to
+adopting any of these. The only question is whether you want TitanDP
+files to stay readable by today's `TitanFile` and `PrintTitanFiles`
+(see §7).
 
 1. **Merge entries into the storms dimension.** Entry *i* is storm *i*,
    so add `simple_track_num`, `complex_track_num`, `history_in_*`,
@@ -341,29 +385,35 @@ itself, separately from the IO changes above:
 
 ---
 
-## 6. Suggested migration order
+## 6. Suggested build order
 
-Each step can be tested against the previous output with `ncdump`
-diffs or `PrintTitanFiles`.
+All of this is new code; nothing in `libs/titan` or the existing apps
+changes.
 
-1. **Schema for gprops only.** Introduce the `.def` + template
-   machinery inside the existing `TitanFile`/`TitanData`. Regenerate a
-   day with Tstorms2NetCDF and diff it: the output should be identical
-   apart from the int64 fixes.
-2. **Extend the schema** to layers, hist, runs, scans, simple, complex
-   and entries. Switch to columnar writes, then benchmark.
-3. **Add the in-memory dataset and navigation API** (§3.1), plus the
-   legacy adapter (§3.5). Port `PrintTitanFiles`, `EccoStats` and
-   `TdataServer` to it.
-4. **Measure** full-day serialize times and choose the §4 strategy.
-5. **Fork Titan into TitanDP** against the new API. Remove all
-   `TitanStormFile`/`TitanTrackFile` usage and friend access.
-6. **Add DP properties**: extension columns first, then promote them to
-   the `.def` files.
-7. **Downstream consumers.** About 19 apps use the legacy classes or
-   TitanServer/DsTitan. `DsTitanMsg` serializes v5 structs over the
-   network, so Rview and CIDD will need either a new message format or
-   to read NetCDF directly. Plan this before TitanDP goes operational.
+1. **`titandp` skeleton.** Schema machinery (§3.2), the in-memory
+   dataset and navigation API (§3.1), and the columnar serializer with
+   the tolerant reader (§3.4), covering the core properties only.
+   Add unit tests that round-trip a synthetic dataset through write and
+   read.
+2. **`TitanV5ToDP` converter** (§3.5). Convert real legacy days, and
+   compare against Tstorms2NetCDF output for the same day to check that
+   the core properties agree.
+3. **Measure** full-day serialize times on the busiest day you have,
+   and choose the §4 write strategy.
+4. **`PrintTitanDP`** for dumping files. Generate its output from the
+   schema.
+5. **TitanDP app.** Copy the Titan app's identification, properties
+   and tracking classes into a new app and rewrite their IO against
+   `TitanDP::Dataset`. First run it on reflectivity only and compare
+   tracks and properties with Titan on the same input, using the
+   converter.
+6. **Add DP properties**: extension columns first (§3.3), then promote
+   them to the `.def` files.
+7. **Consumers.** Existing apps (Rview, CIDD via TitanServer/DsTitan,
+   Tstorms2Spdb and the rest) keep reading Titan's legacy output and
+   won't see TitanDP files. Decide early which displays and servers
+   need TitanDP support, and build them as new readers on `titandp`.
+   For a quick start, Python/xarray can read the NetCDF directly.
 
 ---
 
@@ -371,9 +421,13 @@ diffs or `PrintTitanFiles`.
 
 - Can every TitanDP consumer tolerate whole-file atomic rewrite (§4),
   or does any of them need partial-day reads while Titan is writing?
-- Should TitanDP files still be readable by today's `TitanFile` (the
-  same model plus new columns), or do the §5 refinements justify a
-  "model v2" that only the new layer reads?
-- Should Titan (non-DP) also move to the new layer, so that a single
-  code base produces both, with DP properties left empty when DP fields
-  are absent?
+- Should TitanDP files follow TitanData.pdf closely enough that today's
+  `TitanFile` and `PrintTitanFiles` can read them (the same model plus
+  new columns)? Or do the §5 refinements justify a "model v2" that only
+  `titandp` reads? Because the code is separate, this is purely a
+  question about the file format.
+- Which existing displays and servers (Rview, CIDD, TitanServer) need
+  to show TitanDP output, and when?
+- Long term, should TitanDP run reflectivity-only as well, so that it
+  can eventually replace Titan? That affects whether DP inputs are
+  optional in the TitanDP app from the start.
