@@ -91,6 +91,43 @@ lrose-bootstrap:
 - **Bootstrap build of lrose-core passes**, both on master and with
   `--tag cmake-legacy-makefiles`, on macOS (Apple M4, Homebrew), after
   a Rosetta problem was fixed (see Gotchas).
+- **Branch `cmake-legacy-makefiles`, new layout only** (step 2 of
+  "Sequence"):
+  - `scripts/lrose_checkout_and_build_cmake.py`: `--package` chooses the
+    preset (`lrose-core` -> `default`, `samurai` -> `samurai`; other
+    packages removed). After the clone it removes `deprecated/`, then
+    runs `cmake -S . -B _build/<preset> --preset <preset>`,
+    `cmake --build` and `cmake --install --strip`. No restore, package
+    makefiles, trimming or generator. It stops with a message if
+    lrose-core has no `CMakePresets.json`, pointing to bootstrap's
+    `pre-cmake-only` tag. Removed options: `--static`, `--withJasper`,
+    `--iscray`, `--isfujitsu`, `--cmake3` (and the CentOS 7 check).
+    The old `createCMakeLists()` had an undefined name (`corebaseDir`),
+    so the `samurai` package failed on main at that step.
+  - `scripts/do_build_all_cmake.py`: same package list and option
+    removals. fractl, vortrac and samurai are configured with
+    `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, for CMake 4.
+  - `scripts/checkApps.py`, `checkLibs.py`, `installOriginLibFiles.py`,
+    `installOriginLroseLibs.py` and `checklists/` (lrose-core and
+    samurai lists only) copied from lrose-core; the build script calls
+    these copies.
+  - `scripts/create_core_src_release.py`: the tarball is `git archive`
+    of the lrose-core checkout, plus `ReleaseInfo.txt`, `share/`
+    color scales and the netCDF scripts. No restore, package makefiles,
+    trimming, generator, Qt moc files or helper scripts. Only the
+    `lrose-core` package; `--static` removed. The Homebrew formula it
+    writes builds into `_build`, not the tracked `build/` directory.
+  - lrose-core `.gitattributes` marks `/deprecated` and
+    `Makefile.legacy` `export-ignore`.
+  - Tested on macOS (Apple M4) with `--tag cmake-legacy-makefiles`:
+    the `lrose-core` and `samurai` packages build, install and pass
+    both their checklists.
+    The source release builds a tarball that configures all 31
+    libraries and 535 apps with plain cmake, and builds the `samurai`
+    preset. That tarball still held `deprecated/`, because the
+    `.gitattributes` change was not yet on GitHub; a local
+    `git archive` with it leaves out `deprecated/` and every
+    `Makefile.legacy`. Not tested: Docker, Linux.
 
 ## Scripts
 
@@ -388,7 +425,8 @@ late"):
    `--package`, no trimming, `deprecated/` removed, its own copies of
    the check and runtime-lib scripts and checklists, `git archive`
    source releases. Test outside Docker with `--tag
-   cmake-legacy-makefiles`.
+   cmake-legacy-makefiles`. Done on macOS (see "Done"); still to test
+   on Linux.
 3. Delete the moved and obsolete files from lrose-core, on the branch.
    Keep the `.legacy` files and the restore script for comparison
    builds.
@@ -639,8 +677,12 @@ CMake checks and reports packages; it does not install them.
 A. Short term:
    - Done: `LroseSelect.cmake`, the options, the Qt and X11 tags,
      conditional discovery and `CMakePresets.json` (see "Done").
-   - Compare the `default` build's installed apps and libraries with
-     `build/checklists`.
+   - Done: the `default` install (bootstrap `lrose-core` package, macOS)
+     has all 521 apps in `apps_check_list.lrose-core` and all its
+     libraries. It also installs 68 programs the checklist does not
+     list: newer apps (e.g. HcrTs2Moments, Mpd2Radx, RadxSim) and
+     scripts (e.g. ProcmapListCheck.py). Add them to the checklist if
+     the check should cover them.
    - samurai repository: its `CMakeLists.txt` has
      `cmake_minimum_required(VERSION 3.0.2)`, which CMake 4 rejects
      ("Compatibility with CMake < 3.5 has been removed"). Raise it to

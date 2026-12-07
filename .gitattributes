@@ -1,0 +1,9 @@
+# Paths left out of source releases made with 'git archive'
+# (lrose-bootstrap scripts/create_core_src_release.py).
+
+# Code that is not built.
+/deprecated export-ignore
+
+# Legacy Makefiles, kept only for comparison builds during the move
+# to CMake. See build/cmake/cmake_transition_status.md.
+Makefile.legacy export-ignore
