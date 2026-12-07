@@ -643,8 +643,13 @@ A. Short term:
      `build/checklists`.
    - samurai repository: its `CMakeLists.txt` has
      `cmake_minimum_required(VERSION 3.0.2)`, which CMake 4 rejects
-     ("Compatibility with CMake < 3.5 has been removed"). Raise it,
-     e.g. to `3.5...3.31`. Until then, configure samurai with
+     ("Compatibility with CMake < 3.5 has been removed"). Raise it to
+     `cmake_minimum_required(VERSION 3.10...3.26)`. 3.10 is needed for
+     `find_package(OpenACC)` (GPU build). Keep the upper end below 3.27:
+     from 3.27, policy CMP0146 removes the FindCUDA module, so
+     `find_package(CUDA QUIET)` would find nothing and GPU builds would
+     quietly fall back from cuFFTW to FFTW. Raising it further needs
+     `find_package(CUDAToolkit)` and `CUDA::cufftw` first. Until then, configure samurai with
      `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`. Build it against a
      `samurai` preset install with
      `env LROSE_INSTALL_DIR=<prefix> cmake -S . -B _build ...`.
