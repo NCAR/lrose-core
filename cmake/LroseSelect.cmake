@@ -141,4 +141,53 @@ function(lrose_selection_summary)
     endif()
   endforeach()
 
+  _lrose_check_lib_links()
+
+endfunction()
+
+# collect the targets defined in a directory and its subdirectories
+
+function(_lrose_collect_targets dir outvar)
+  get_property(targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+  get_property(subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+  foreach(sub IN LISTS subdirs)
+    _lrose_collect_targets("${sub}" sub_targets)
+    list(APPEND targets ${sub_targets})
+  endforeach()
+  set(${outvar} "${targets}" PARENT_SCOPE)
+endfunction()
+
+# Every LROSE library that a built target links must be built here
+# too. The targets link libraries by bare name, with the install
+# prefix on the link path, so a library left out of the build would
+# otherwise be linked silently from an earlier install.
+
+function(_lrose_check_lib_links)
+  get_property(lrose_libs GLOBAL PROPERTY LROSE_SEEN_lib)
+  _lrose_collect_targets("${CMAKE_CURRENT_SOURCE_DIR}" targets)
+  set(missing "")
+  foreach(tgt IN LISTS targets)
+    get_target_property(type ${tgt} TYPE)
+    if(type STREQUAL "UTILITY" OR type STREQUAL "INTERFACE_LIBRARY")
+      continue()
+    endif()
+    get_target_property(links ${tgt} LINK_LIBRARIES)
+    if(NOT links)
+      continue()
+    endif()
+    foreach(lib IN LISTS links)
+      if(lib IN_LIST lrose_libs AND NOT TARGET ${lib})
+        list(APPEND missing "${tgt} -> ${lib}")
+      endif()
+    endforeach()
+  endforeach()
+  if(missing)
+    list(REMOVE_DUPLICATES missing)
+    string(REPLACE ";" "\n  " joined "${missing}")
+    message(SEND_ERROR
+      "These targets link LROSE libraries that are not in this build:\n"
+      "  ${joined}\n"
+      "Add the libraries to LROSE_LIBS, or leave the targets out, e.g. with "
+      "LROSE_APPS, LROSE_EXCLUDE_APPS or a REQUIRES tag in the manifest.")
+  endif()
 endfunction()

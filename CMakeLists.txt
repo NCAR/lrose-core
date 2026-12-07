@@ -8,7 +8,7 @@
 #
 ###############################################################
 
-cmake_minimum_required(VERSION 3.7)
+cmake_minimum_required(VERSION 3.16)
 
 # In-source builds are not supported: they write a Makefile into
 # every source directory, overwriting the legacy Makefiles.

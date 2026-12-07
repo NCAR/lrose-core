@@ -9,6 +9,7 @@ Background and longer-term design notes:
 - [cmake_transition_plan.txt](./cmake_transition_plan.txt) - original cutover plan
 - [prepare_for_cmake.txt](./prepare_for_cmake.txt) - bootstrap migration notes and Makefile inventory
 - [cmake_cleanup.txt](./cmake_cleanup.txt) - target-based CMake modernization ideas
+- [cmake_enhancements.md](./cmake_enhancements.md) - review of the CMake configuration (2026-12): bugs fixed, improvements still open
 
 Those files predate the work below. Where they disagree with this file,
 this file is current.
@@ -80,6 +81,22 @@ Branch `cmake-legacy-makefiles`:
     `scripts`), and the full build succeeds, giving 534 executables and
     31 libraries; with Qt and X11 off, the 15 tagged targets are left out
     with reasons.
+
+- **CMake review fixes** (2026-12-07; details in
+  [cmake_enhancements.md](./cmake_enhancements.md)). In
+  `codebase/CMakeLists.txt`: plain `set()` calls no longer hide `-D`
+  values (`CMAKE_PREFIX_PATH`, `CMAKE_EXE_LINKER_FLAGS`,
+  `CMAKE_VERBOSE_MAKEFILE`, `CMAKE_IGNORE_PREFIX_PATH`);
+  `find_package(netCDF)` instead of `NETCDF`, which only matched on
+  macOS; `cmake_minimum_required(VERSION 3.16)` here and in the root
+  file; TDRP functions use `$<TARGET_FILE:tdrp_gen>`; dead settings
+  removed. In the 6 Qt files: `CMAKE_DISABLE_FIND_PACKAGE_OpenGL`
+  spelling, and the unreachable `message(FATAL_ERROR, ...)` removed.
+  In `LroseSelect.cmake`: configure fails if a built target links an
+  LROSE library that is not in the build, instead of linking an old
+  installed copy. No `Makefile.legacy` changes. Tested on macOS (Apple
+  M4): all three presets configure; `samurai` and `default` build.
+  Not tested: Linux.
 
 lrose-bootstrap:
 

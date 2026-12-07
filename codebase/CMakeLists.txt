@@ -8,7 +8,7 @@
 #
 ###############################################################
 
-cmake_minimum_required(VERSION 3.7)
+cmake_minimum_required(VERSION 3.16)
 
 # In-source builds are not supported: they write a Makefile into
 # every source directory, overwriting the legacy Makefiles.
@@ -31,28 +31,21 @@ endif()
 project (lrose-core)
 
 # set policy CMP0100 so that AUTOMOC finds .hh files
-if(${CMAKE_VERSION} VERSION_GREATER "3.17.0")
+# (CMP0071 is already NEW, from cmake_minimum_required above)
+if(POLICY CMP0100)
   cmake_policy(SET CMP0100 NEW)
 endif()
-if(${CMAKE_VERSION} VERSION_GREATER "3.10.0")
-  cmake_policy(SET CMP0071 NEW)
-endif()
 
-set(CMAKE_C_COMPILER_NAMES clang gcc icc cc fcc)
-set(CMAKE_CXX_COMPILER_NAMES clang++ g++ icpc c++ cxx FCC CC)
-
-# do not scan anaconda directories
-set(CMAKE_IGNORE_PREFIX_PATH "$ENV{HOME}/anaconda3;$ENV{HOME}/anaconda2")
+# Do not scan anaconda directories. Appended, so that a
+# CMAKE_IGNORE_PREFIX_PATH given on the command line is kept.
+list(APPEND CMAKE_IGNORE_PREFIX_PATH "$ENV{HOME}/anaconda3" "$ENV{HOME}/anaconda2")
 message("CMAKE_IGNORE_PREFIX_PATH: ${CMAKE_IGNORE_PREFIX_PATH}")
 
-set(CMAKE_VERBOSE_MAKEFILE OFF)
+# Note: do not set(CMAKE_PREFIX_PATH ...), CMAKE_VERBOSE_MAKEFILE,
+# CMAKE_EXE_LINKER_FLAGS and similar here as plain variables. A plain
+# variable hides the cache value given with -D on the command line.
 
-SET(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/../build/cmake/"
-     CACHE INTERNAL "Location of our custom CMake modules.")
-
-SET(CMAKE_PREFIX_PATH "${CMAKE_CURRENT_SOURCE_DIR}/build/cmake")
-
-set(FETCHCONTENT_QUIET false CACHE BOOL "" FORCE)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/../cmake")
 
 set(PACKAGE "LROSE-CORE" CACHE STRING "")
 
@@ -159,22 +152,12 @@ message(DEBUG "HDF5_C_INCLUDE_DIRS: ${HDF5_C_INCLUDE_DIRS}")
 message(DEBUG "HDF5_LIBRARY_DIR: ${HDF5_LIBRARY_DIR}")
 message(DEBUG "HDF5_C_LIBRARY: ${HDF5_C_LIBRARY}")
 
-foreach(_variableName ${_variableNames})
-  if(_variableName MATCHES "^HDF5")
-    message(DEBUG "${_variableName}=${${_variableName}}")
-  endif()
-endforeach()
-
-find_package (NETCDF)
+# netCDF-C installs netCDFConfig.cmake. The package name is case
+# sensitive on Linux: find_package(NETCDF) only matched it on macOS.
+find_package (netCDF)
 message(DEBUG "netCDF_INCLUDE_DIR: ${netCDF_INCLUDE_DIR}")
 message(DEBUG "netCDF_LIB_DIR: ${netCDF_LIB_DIR}")
 message(DEBUG "netCDF_INSTALL_PREFIX: ${netCDF_INSTALL_PREFIX}")
-
-foreach(_variableName ${_variableNames})
-  if(_variableName MATCHES "^netCDF")
-    message(DEBUG "${_variableName}=${${_variableName}}")
-  endif()
-endforeach()
 
 # find_package (LROSE)
 #
@@ -187,59 +170,40 @@ if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
 endif()
 message(STATUS "CMAKE_INSTALL_PREFIX is ${CMAKE_INSTALL_PREFIX}")
 
-# Function for creating TDRP Params.cc and Params.hh files
+# Functions for creating TDRP Params.cc and Params.hh files from
+# their associated paramdef.<app> file, using the tdrp_gen built
+# here instead of any version that may be in the user's path.
+#
+# The generator expressions add a target-level dependency on
+# tdrp_gen (it is built first), but not a file-level one: a rebuilt
+# tdrp_gen does not regenerate Params.*. That is intended for now,
+# because Params.* are tracked in git and many were written by an
+# older tdrp_gen. See build/cmake/cmake_enhancements.md.
+
+function(_lrose_tdrp_gen)
+  add_custom_command (
+    OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/Params.hh ${CMAKE_CURRENT_SOURCE_DIR}/Params.cc
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/paramdef.${PROJECT_NAME}
+    COMMAND ${CMAKE_COMMAND} -E env
+      "LD_LIBRARY_PATH=$<TARGET_FILE_DIR:tdrp>"
+      $<TARGET_FILE:tdrp_gen>
+        -c++ ${ARGN}
+        -f paramdef.${PROJECT_NAME}
+        -prog ${PROJECT_NAME}
+        -add_ncar_copyright
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    COMMENT "Generating/updating Params.hh and Params.cc for ${PROJECT_NAME}"
+    VERBATIM
+  )
+endfunction()
 
 function(makeTdrpParams)
-
-  # Add a custom generator for TDRP Params.cc and Params.hh files
-  # from their associated paramdef.<app> file
-
-  set(TDRP_EXECUTABLE ${CMAKE_BINARY_DIR}/codebase/apps/tdrp/src/tdrp_gen/tdrp_gen)
-
-  add_custom_command (
-    OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/Params.hh ${CMAKE_CURRENT_SOURCE_DIR}/Params.cc
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/paramdef.${PROJECT_NAME}
-
-    # Run tdrp_gen, explicitly using the one from this build instead of
-    # any version that may be in the user's path.
-    COMMAND export LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/codebase/libs/tdrp/src &&
-      cd ${CMAKE_CURRENT_SOURCE_DIR} &&
-      ${CMAKE_BINARY_DIR}/codebase/apps/tdrp/src/tdrp_gen/tdrp_gen
-        -c++
-        -f paramdef.${PROJECT_NAME}
-        -prog ${PROJECT_NAME}
-        -add_ncar_copyright
-    COMMENT "Generating/updating Params.hh and Params.cc for ${PROJECT_NAME}"
-  )
-
-endFunction()
-
-# Function for creating SINGLETON TDRP Params.cc and Params.hh files
+  _lrose_tdrp_gen()
+endfunction()
 
 function(makeTdrpSingleton)
-
-  # Add a custom generator for TDRP Params.cc and Params.hh files
-  # from their associated paramdef.<app> file
-
-  set(TDRP_EXECUTABLE ${CMAKE_BINARY_DIR}/codebase/apps/tdrp/src/tdrp_gen/tdrp_gen)
-
-  add_custom_command (
-    OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/Params.hh ${CMAKE_CURRENT_SOURCE_DIR}/Params.cc
-    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/paramdef.${PROJECT_NAME}
-
-    # Run tdrp_gen, explicitly using the one from this build instead of
-    # any version that may be in the user's path.
-    COMMAND export LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/codebase/libs/tdrp/src &&
-      cd ${CMAKE_CURRENT_SOURCE_DIR} &&
-      ${CMAKE_BINARY_DIR}/codebase/apps/tdrp/src/tdrp_gen/tdrp_gen
-        -c++ -singleton
-        -f paramdef.${PROJECT_NAME}
-        -prog ${PROJECT_NAME}
-        -add_ncar_copyright
-    COMMENT "Generating/updating Params.hh and Params.cc for ${PROJECT_NAME}"
-  )
-
-endFunction()
+  _lrose_tdrp_gen(-singleton)
+endfunction()
 
 enable_testing()
 
@@ -260,7 +224,8 @@ set(CMAKE_INSTALL_RPATH_USE_LINK_PATH FALSE)
 
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
-  set(CMAKE_EXE_LINKER_FLAGS "-Wl,--enable-new-dtags")
+  # appended, so LDFLAGS and -DCMAKE_EXE_LINKER_FLAGS are kept
+  string(APPEND CMAKE_EXE_LINKER_FLAGS " -Wl,--enable-new-dtags")
 endif()
 
 add_subdirectory(libs)
