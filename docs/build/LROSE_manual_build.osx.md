@@ -1,5 +1,20 @@
 # Building LROSE manually - OSX
 
+> **Legacy.** This describes the legacy make build, kept only for
+> comparison builds while the move to cmake is completed. It will be
+> removed. To build LROSE, see
+> [LROSE_cmake_build.manual.md](./LROSE_cmake_build.manual.md).
+>
+> The Makefiles are stored in git as `Makefile.legacy`. Before a legacy
+> build, restore them, from the top of lrose-core:
+>
+> ```
+>   build/cmake/restoreLegacyMakefiles.py --restore
+> ```
+>
+> and remove them again afterwards with `--clean`. Restored `Makefile`s
+> are ignored by git; never commit them.
+
 Setting up the manual build environment allows a user to
 develop LROSE-specific code in an efficient environment.
 
@@ -92,6 +107,14 @@ Create a working directory for cloning:
 ```
   cd ~/git
   git clone https://github.com/ncar/lrose-core 
+```
+
+Restore the legacy Makefiles:
+
+```
+  cd lrose-core
+  build/cmake/restoreLegacyMakefiles.py --restore
+  cd ..
 ```
 
 The distribution will be in the lrose-core subdirectory:

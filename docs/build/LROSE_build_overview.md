@@ -2,57 +2,45 @@
 
 ## Available package builds
 
-LROSE has the following package options:
+The lrose-bootstrap scripts build two packages:
 
 | Package       | Comments      |
 | ------------- |:-------------:|
-| lrose-core    | full core package - the default, and for elle (2020) onwards |
-| lrose-blaze   | blaze release - 2018 - tested and documented |
-| lrose-cyclone | cyclone release - 2019 - tested and documented |
-| lrose-cidd    | CIDD display apps only, 32-bit build |
+| lrose-core    | full core package - the default |
 | samurai       | package intended for samurai support on HPC |
 
-`lrose-core` is the standard build, which includes all of the libraries and applications in lrose, except for the `cidd` display and its related applications. The core also contains all of the **titan** applications.
+`lrose-core` is the standard build, which includes all of the libraries and applications in lrose, including the **titan** applications.
 
-Note that starting in 2020, with the **elle** release, the release uses the full lrose-core set of applictions.
+`samurai` is a special package for **samurai** support. Some of the packages required by the full core are problematic on supercomputers. This is a cut-down build specifically to provide libraries against which samurai can be built and linked. It needs only netCDF, HDF5, zlib and bzip2.
 
-`lrose-blaze` is the first of the offical releases from the NSF SI2 LROSE project. Calendar yeat 2018.
- 
-`lrose-cyclone` is the second of the offical releases from the NSF SI2 LROSE project. Calendar year 2019.
+Each package corresponds to a cmake preset in lrose-core (`default` and `samurai`). The cmake build also has options to leave out the apps that need Qt or X11, or to build a chosen list of libraries and apps. See [LROSE_cmake_build.manual.md](./LROSE_cmake_build.manual.md).
 
-`lrose-cidd` is a special package, that must be built using 32-bit emulation, because the applications are based on the `xview` library that has no 64-bit port. This package includes the CIDD display, and other applications that depend on `xview`.
+The older packages (lrose-blaze, lrose-cyclone, lrose-radx, lrose-cidd, apar) are no longer built. The CIDD display has been replaced by Lucid.
 
-`samurai` is a special package for **samurai** support. Some of the packages required by the full core are problematic on supercomputers. This is a cut-down release specifically to provide libraries against which samurai can be built and linked.
+## Options for building LROSE
 
-## Options for building LROSE on LINUX
+All builds use cmake. There are three ways to build LROSE:
 
-There are three ways to build LROSE:
+1. Check out lrose-core from GitHub, and build it with cmake. This is recommended if you are developing the code, or want to control what is built. See:
 
-1. Check out the source from GitHub, and use AUTOMAKE and CONFIGURE for the build.
-Use this approach if you are a user and not a developer. See:
+* [LROSE_cmake_build.manual.md](./LROSE_cmake_build.manual.md)
 
-* [LROSE_autoconf_build.md](./LROSE_autoconf_build.md).
+2. Use the scripts in lrose-bootstrap to check out, build, install and check lrose-core automatically. See:
 
-2. Check out lrose-core from GitHub, and use the LROSE manual make system. This is recommended if you are actively involved in developing the code. See:
+* [LROSE_cmake_build.auto.md](./LROSE_cmake_build.auto.md)
 
-* [LROSE_manual_build.linux.md](./LROSE_manual_build.linux.md)
-* [LROSE_manual_build.osx.md](./LROSE_manual_build.osx.md)
-
-3. Download a pre-configured source distribution, and build from that. See:
+3. Download a source release, and build from that. See:
 
 * [LROSE_build_src_release.md](./LROSE_build_src_release.md).
 
-## Building CIDD on LINUX
+The legacy make system is kept only for comparison builds while the move
+to cmake is completed. See [LROSE_manual_make_system.md](./LROSE_manual_make_system.md).
 
-To build CIDD, see:
-
-* [CIDD_build.linux.md](./CIDD_build.linux.md).
-
-## Building LROSE on MAC OSX using homebrew
+## Installing LROSE on MAC OSX using homebrew
 
 See:
 
-* [install_using_homebrew.mac_osx.md](../downloads/install_using_homebrew.mac_osx.md).
+* [install_using_homebrew.mac_osx.md](../download/install_using_homebrew.mac_osx.md).
 
 ## Supported operating systems
 
@@ -72,16 +60,15 @@ Recommended distributions are:
 
   * Debian
   * Ubuntu
-  * RedHat
-  * Centos
+  * RedHat (and AlmaLinux, Rocky, Oracle)
   * Fedora
   * Opensuse
 
 ## gcc/g++ versions for LROSE build
 
-LROSE expects support for the c++11 standard.
+LROSE is compiled with the c++17 standard (c++11 when building against Qt5).
 
-The gcc/g++ version should be 4.8.5 or later.
+Use a gcc/g++ version that supports c++17, i.e. gcc 8 or later.
 
 ## Required LINUX packages for the LROSE build
 

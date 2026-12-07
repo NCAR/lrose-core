@@ -51,8 +51,8 @@ Check out ```lrose-bootstrap```:
 Run the script to install the packages required by ```lrose-core```:
 
 ```
-  cd lrose-bootstrap/conda-forge/miniforge3
-  ./install_mamba_packages.linux
+  cd lrose-bootstrap/miniforge
+  ./install_mamba_packages.linux     # or install_mamba_packages.osx
 ```
 
 ### 3. Check out lrose-core and build
@@ -63,21 +63,28 @@ Check out ```lrose-core```:
   git clone https://github.com/ncar/lrose-core
 ```
 
-Run the script to set up the ```CMakeList.txt``` files for a mamba build:
+Perform the build using cmake, with ```MAMBA_BUILD``` set so that the
+build uses only the miniforge packages:
 
 ```
-  cd lrose-core/build/cmake
-  ./createCMakeLists.py --mambaBuild
+  cd lrose-core
+  cmake -S . -B _build -DMAMBA_BUILD=1 -DCMAKE_INSTALL_PREFIX=/tmp/lrose_mamba_build
+  cmake --build _build -j 8
+  cmake --install _build
 ```
 
-Perform the build using cmake:
+If miniforge is not installed in ```$HOME/miniforge3```, add
+```-DMINIFORGE_DIR=/path/to/miniforge3```.
+
+On MAC OSX, the apps and libraries that need X11 are left out of a
+mamba build, and the summary at the end of configure lists them. With
+cmake 3.21 or later, the preset does the same:
 
 ```
-  cd lrose-core/codebase
-  mkdir build
-  cd build
-  cmake -DCMAKE_INSTALL_PREFIX=/tmp/lrose_mamba_build ..
-  make -j 8 install
+  cd lrose-core
+  cmake --preset mamba-macos -DCMAKE_INSTALL_PREFIX=/tmp/lrose_mamba_build
+  cmake --build _build/mamba-macos -j 8
+  cmake --install _build/mamba-macos
 ```
 
 The resulting libraries and apps should be installed in:

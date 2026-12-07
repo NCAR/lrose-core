@@ -449,6 +449,35 @@ clean_all: clean clean_bin clean_tdrp
 </pre>
 
 <hr>
+<h4>The CMakeLists.txt file</h4>
+
+The same program built with CMake, against an installed LROSE
+(see <a href="Makefiles.html">TDRP Makefiles and CMake</a>):<p>
+
+<pre>
+cmake_minimum_required (VERSION 3.10)
+project (area_compute C)
+
+find_program (TDRP_EXECUTABLE tdrp_gen PATHS ${LROSE_PREFIX}/bin)
+find_library (TDRP_LIB tdrp PATHS ${LROSE_PREFIX}/lib)
+include_directories (${LROSE_PREFIX}/include)
+
+# tdrp
+
+add_custom_command (
+  OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/_tdrp.h ${CMAKE_CURRENT_SOURCE_DIR}/_tdrp.c
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/paramdef.${PROJECT_NAME}
+  COMMAND cd ${CMAKE_CURRENT_SOURCE_DIR} &amp;&amp; ${TDRP_EXECUTABLE}
+          -f paramdef.${PROJECT_NAME} -prog ${PROJECT_NAME}
+)
+
+# link
+
+add_executable (${PROJECT_NAME} _tdrp.c write_result.c parse_args.c area_compute.c)
+target_link_libraries (${PROJECT_NAME} ${TDRP_LIB})
+</pre>
+
+<hr>
 <h4>The TDRP header file - _tdrp.h</h4>
 
 <pre>

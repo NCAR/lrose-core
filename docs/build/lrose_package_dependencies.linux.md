@@ -240,9 +240,4 @@ Use ```zypper``` instead of ```yum```, with the same package list as above.
   ln -s qmake-qt6 qmake;
 ```
 
-## CIDD build - 32-bit packages required
-
-See:
-
-* [lrose_package_dependencies.cidd.md](./lrose_package_dependencies.cidd.md)
 

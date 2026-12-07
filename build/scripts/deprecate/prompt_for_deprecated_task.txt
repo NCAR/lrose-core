@@ -1,12 +1,10 @@
 lrose-core is built using cmake.
 
-The CMakeLists.txt files are created by:
+The checked-in CMakeLists.txt files are the build. The manifests list the libraries and apps that are built: codebase/libs/CMakeLists.txt (lrose_add_lib) and codebase/apps/<category>/src/CMakeLists.txt (lrose_add_app). Each library or app CMakeLists.txt lists its source files in SRCS.
 
-  build/cmake/createCMakeLists.py
+(When this prompt was first written, the CMakeLists.txt files were generated from the legacy Makefiles by build/cmake/createCMakeLists.py, so the Makefiles controlled the build. They are now stored as Makefile.legacy and no longer control it.)
 
-which crawls the tree looking for Makefiles, of the old style. These Makefiles include files from build/make_include.
-
-So it the Makefiles that control which source code files are actually used in the build. There is quite a lot of code (in libs as well as apps) that is not actively used in the build.
+So it is the CMakeLists.txt files that control which source code files are actually used in the build. There is quite a lot of code (in libs as well as apps) that is not actively used in the build.
 
 I am considering created a directory called deprecated, at the same level as codebase. What I would like to do is move the unused code into deprecated, using a tree that mirrors the source code tree in codebase.
 

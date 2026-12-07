@@ -1,19 +1,21 @@
 ### How do I install LROSE?  I don't need to modify the source code; I just want to run the software.
 
-Install the binary version of the lrose release from 20180626.  You can just use the binary version.  
+Install a package for your system. You do not need to build anything.
 
-Here are the steps I used to install  ...
+| System | How to install |
+| ------ |:--------------:|
+| LINUX - RHEL, Fedora, Alma, Rocky, Oracle | [.rpm package](./download/download_package_and_install.redhat.md) |
+| LINUX - Debian, Ubuntu | [.deb package](./download/download_package_and_install.debian.md) |
+| MAC OSX | [homebrew](./download/install_using_homebrew.mac_osx.md) |
+
+Then try, for example:
 ```
-     cd ~/Downloads
-     wget https://github.com/NCAR/lrose-core/releases/download/lrose-20180626/lrose-20180626.bin.x86_64.tgz
-     tar xvfz lrose-20180626.bin.x86_64.tgz
-     ls
-     cd lrose-20180626.bin.x86_64
-     ./install_bin_release.py --verbose --prefix = ~/lrose
-     ~/lrose/bin/RadxPrint -h
-     ~/lrose/bin/RadxPrint -h
-     ~/lrose/bin/Titan -h
+     RadxPrint -h
+     RadxConvert -h
 ```
+
+Binary tar files are no longer produced. To build from source, see
+[the build overview](./build/LROSE_build_main_page.md).
 
 ### I can use RadXConvert, but not HawkEye
 ```

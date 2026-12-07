@@ -450,7 +450,7 @@ late"):
    `docs/tests/system_tests_with_docker.md`), and
    `docs/releases/README_CREATE_RELEASE.md`, which refers to the deleted
    release scripts.
-4. Update the docs (see "Deferred: documentation") on the branch.
+4. Done: update the docs (see "Documentation (step 4)").
 5. Go-live.
 
 After go-live:
@@ -723,67 +723,77 @@ B. Later, as needed: `OPTIONAL` apps and `LROSE_INCLUDE_APPS`;
    `FindXMLRPC.cmake` with install hints and TerrainHtServer;
    `FeatureSummary`; more presets.
 
-## Deferred: documentation
+## Documentation (step 4)
 
-Nothing below has been edited yet.
+Done. lrose-core and lrose-bootstrap on their `cmake-legacy-makefiles`
+branches; lrose-docs on master (its TDRP CMake text is also correct for
+lrose-core master, which has the same `makeTdrpParams()`).
 
-lrose-core, must change (instructions that now fail):
+lrose-core:
 
-- `docs/build/LROSE_cmake_build.manual.md`: remove the
-  `installPackageMakefiles.py` and `createCMakeLists.py` steps, and the
-  `codebase/build` three-stage make. Use `cmake -S . -B _build`,
-  `cmake --build`, `cmake --install`. Apps already depend on `tdrp_gen`.
-- `docs/build/miniforge/cmake_mamba_build.md`: `createCMakeLists.py
-  --mambaBuild` no longer exists. Use `-DMAMBA_BUILD=1`, as
-  lrose-bootstrap's `miniforge/meta.yaml` does, and `-B _build`.
-- `docs/build/LROSE_manual_build.linux.md`, `LROSE_manual_build.osx.md`:
-  add the restore step first, and mark as legacy.
-- `docs/build/LROSE_manual_make_system.md`: no longer "checked in
-  permanently in git". Explain `.legacy` and the restore script.
-- `docs/build/LROSE_build_overview.md`: recommend CMake to developers, not
-  the manual make system.
-
-lrose-core, should change:
-
-- `docs/build/LROSE_build_main_page.md`: label the make-system link as legacy.
-- `build/README.md`: mark `make_include` as legacy, mention the restore script.
-- `cmake_transition_plan.txt`, `prepare_for_cmake.txt`,
-  `cmake_cleanup.txt`: note what this file records as done.
-- `build/scripts/deprecate/prompt_for_deprecated_task.txt`: the
-  CMakeLists.txt files, not the Makefiles, control the build.
-- `docs/build/CIDD_build.linux.md`: delete (CIDD dropped).
-- `docs/tdrp/Makefiles.html` and the Makefile parts of
-  `example_c++.html`, `mult_classes.html`, `index.html`: keep the generic
-  Makefile examples and add a CMake section (`makeTdrpParams()`).
-- `docs/build/LROSE_build_src_release.md` section 5: debug a failed
-  build in the build tree, or with `cmake --build _build --target <app>`.
+- `docs/build/LROSE_cmake_build.manual.md`: rewritten. Presets, plain
+  `cmake -S . -B _build`, `cmake --build`, `cmake --install`, the
+  `LROSE_*` options, and notes for developers (`lrose_add_lib()`,
+  `lrose_add_app()`, `REQUIRES`).
+- `LROSE_cmake_build.auto.md`: new bootstrap options and packages; it
+  no longer claims `do_build_all_cmake.py` runs `install_linux_packages.py`.
+- `LROSE_build_overview.md`, `LROSE_build_main_page.md`: cmake for all
+  builds; the make system listed as legacy; packages are lrose-core and
+  samurai; c++17; fixed the homebrew link.
+- `LROSE_build_src_release.md`: build a source release with cmake.
+- `LROSE_manual_build.linux.md`, `.osx.md`, `LROSE_manual_make_system.md`:
+  legacy notice, restore step, links to `Makefile.legacy`.
+- `docs/build/miniforge/cmake_mamba_build.md` (and the bootstrap copy):
+  `-DMAMBA_BUILD=1` or `--preset mamba-macos`; corrected the package
+  script path. `chatgpt_condaforge_build.md` (both copies): `-B _build`.
+- `LROSE_build_for_eol_servers.md`: bootstrap `do_build_all_cmake.py`;
+  CIDD steps removed. `docs/FAQ.md`: packages instead of a 2018 binary
+  tarball.
+- `docs/tdrp/*.html`: CMake sections (`makeTdrpParams()`, and the
+  `find_program` pattern outside lrose-core); identical to lrose-docs.
+- Deleted: `LROSE_cmake_build.scripted.md` (documented the deleted
+  `build_lrose_cmake.py`), `LROSE_autoconf_build.linux.md`,
+  `CIDD_build.linux.md`, `lrose_package_dependencies.cidd.md`,
+  `docs/download/download_binary_and_install.linux.md`,
+  `CIDD_binary_download_and_install.linux.md`,
+  `docs/tests/centos_source/`, `docs/releases/README_CREATE_RELEASE.md`
+  (rewritten in bootstrap). Links to them removed from `README.md`,
+  `lrose_package_dependencies*.md` and `system_tests_with_docker.md`.
+- `build/README.md` (step 3), the three planning `.txt` files (note
+  pointing here), `build/scripts/deprecate/prompt_for_deprecated_task.txt`
+  (the CMakeLists.txt files control the build).
 
 lrose-bootstrap:
 
-- `miniforge/cmake_mamba_build.md`: same fix as the lrose-core copy.
-- `miniforge/chatgpt_condaforge_build.md` (also copied in lrose-core
-  `docs/build/miniforge/`): `mkdir build; cd build; cmake ..` collides
-  with the tracked `build/` directory. Use `-B _build`.
-- `README.md`: names `checkout_and_build_cmake.py`. The scripts are
-  `do_build_all_cmake.py` and `lrose_checkout_and_build_cmake.py`.
+- `README.md`: `do_build_all_cmake.py`, packages, presets, `--tag`,
+  `pre-cmake-only`; link to the release doc.
+- New `docs/README_CREATE_RELEASE.md`: tag, `create_core_src_release.py`
+  (git archive), GitHub upload, Homebrew, packages.
+- `miniforge/README.md`: package script name. `miniforge/cmake_mamba_build.md`,
+  `chatgpt_condaforge_build.md`: as lrose-core.
 - `conda-forge/conda_packaging/Notes`, `README`, `miniforge/cmake_notes.txt`:
-  historical notes. Leave them, or mark them historical.
+  marked historical.
 
-lrose-docs:
+lrose-docs (master):
 
-- `lrose-core/lrose-parameters.md`: the "cmake support" snippet uses
-  `${CMAKE_INSTALL_PREFIX}/bin/tdrp_gen`. The current helper in
-  `codebase/CMakeLists.txt` runs the `tdrp_gen` built in the build tree,
-  and each app calls `makeTdrpParams()`. Mark "Makefile support" legacy.
-- `tdrp/TDRP.md` and `tdrp/*.html`: add CMake usage. `tdrp/*.html`
-  duplicates `lrose-core/docs/tdrp`; consider keeping one copy.
+- `lrose-core/lrose-parameters.md`: CMake section first (`makeTdrpParams()`
+  inside lrose-core, `find_program` outside); Makefile section labelled
+  for make-based projects and legacy lrose-core Makefiles.
+- `tdrp/TDRP.md`, `tdrp/Makefiles.html`, `example_c++.html`,
+  `example_c.html`, `index.html`, `mult_classes.html`,
+  `mult_modules.html`: CMake usage added. No other build instructions
+  in lrose-docs needed changes.
 
-No change needed: `release_notes/*`, `docs/FAQ.md` (its `cmake .` is in
-samurai), `build_samurai`/`build_fractl`/`build_vortrac`,
-`lrose_package_dependencies.*`, lrose-docs `lrose-overview.md` and
-`TitanRunning.md`. The homebrew `lrose-core.rb` formula builds out of
-source (`cmake -S . -B build` in the release tarball), so the guard does
-not affect it.
+Not changed, found on the way:
+
+- lrose-bootstrap `singularity/lrose_build.def` was already broken: it
+  runs the build script from `lrose-bootstrap/build` (it is in
+  `scripts/`) and passes `--fractl --samurai --vortrac`, which only
+  `do_build_all_cmake.py` accepts.
+- `docs/tests/system_tests_with_docker.md` links to `ubuntu_source.md`,
+  which does not exist (before this work too).
+- `docs/build/build_fractl.md` and `build_vortrac.md` use `mkdir build`
+  inside the fractl and vortrac repositories, which is fine there.
 
 ## Deferred: CMake work
 

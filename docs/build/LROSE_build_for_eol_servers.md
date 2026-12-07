@@ -9,9 +9,8 @@ You need to perform the build on a machine with the correct OS version.
 1. [prepare](#prepare)
 2. [download](#download)
 3. [build core](#build-core)
-4. [build CIDD](#build-cidd)
-5. [install into /opt/local](#install)
-6. [make symbolic link](#make-link)
+4. [install into /opt/local](#install)
+5. [make symbolic link](#make-link)
 
 <a name="prepare"/>
 
@@ -25,12 +24,12 @@ Install the required packages. See:
 
 ## 2. Download from GitHub
 
-Create a working directory, clone lrose-core
+Create a working directory, clone lrose-bootstrap
 
 ```
   mkdir -p ~/git
   cd ~/git
-  git clone https://github.com/ncar/lrose-core 
+  git clone https://github.com/ncar/lrose-bootstrap
 ```
 
 <a name="build-core"/>
@@ -40,26 +39,15 @@ Create a working directory, clone lrose-core
 Temporary install in ```/tmp/lrose-core```.
 
 ```
-  cd ~/git/lrose-core/build/scripts
-  ./checkout_and_build_auto.py --prefix /tmp/lrose-core --fractl --vortrac --samurai --cmake3 --installAllRuntimeLibs
+  cd ~/git/lrose-bootstrap/scripts
+  ./do_build_all_cmake.py --prefix /tmp/lrose-core --fractl --vortrac --samurai --installAllRuntimeLibs
 ```
 
-NOTE - the ```--cmake3``` is only needed for Centos 7, not for Centos 8.
-
-<a name="build-cidd"/>
-
-## 4. Build CIDD
-
-Temporary install in ```/tmp/lrose-cidd```.
-
-```
-  cd ~/git/lrose-core/build/scripts
-  ./build_cidd.py --prefix /tmp/lrose-cidd --installLroseRuntimeLibs
-```
+This needs cmake 3.21 or later. See [LROSE_cmake_build.auto.md](./LROSE_cmake_build.auto.md).
 
 <a name="install"/>
 
-## 5. Install into /opt/local
+## 4. Install into /opt/local
 
 We make a directory for today's date, and copy the binaries etc in there.
 
@@ -68,13 +56,11 @@ We make a directory for today's date, and copy the binaries etc in there.
   mkdir lrose-20201017 # or whatever the date is
   cd /tmp/lrose-core
   rsync -av * /opt/local/lrose-20201017
-  cd /tmp/lrose-cidd/bin
-  rsync -av lrose-cidd_runtime_libs CIDD SpectraPlot SpectraScope CiddParams2JazzXml /opt/local/lrose-20201017/bin
 ```
 
 <a name="make-link"/>
 
-## 6. Make link to latest
+## 5. Make link to latest
 
 ```
   cd /opt/local

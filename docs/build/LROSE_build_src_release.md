@@ -1,4 +1,4 @@
-# Download LROSE release and build from source - LINUX
+# Download LROSE release and build from source - LINUX and MAC
 
 1. [prepare](#prepare)
 2. [download](#download)
@@ -17,9 +17,11 @@ Recommended distributions are:
 
   * Debian
   * Ubuntu (based on Debian)
-  * RedHat
-  * Centos (based on RedHat)
+  * RedHat (and AlmaLinux, Rocky, Oracle)
   * Fedora (based on RedHat)
+
+You need cmake 3.21 or later to use the presets below. With an older
+cmake, use the plain `cmake -S . -B _build` form.
 
 First, you will need to install the required packages.
 
@@ -47,44 +49,59 @@ Download the source tar file from:
 A typical source release would be:
 
 ```
-  lrose-20200110.src.tgz
+  lrose-core-20260101.src.tgz
 ```
 
 ### Untar
 
 ```
-  tar xvfz lrose-20200110.src.tgz
+  tar xvfz lrose-core-20260101.src.tgz
 ```
 
 The distribution will be unpacked into a subdirectory:
 
 ```
-  cd ~/lrose_build/lrose-20200110.src
+  cd ~/lrose_build/lrose-core-20260101.src
 ```
 
 <a name="build"/>
 
 ## 3. Build
 
-### Run the build script:
-
-To see the usage:
-
-```
-  ./build_src_release.py --help
-```
+The release builds with cmake, out of source, into `_build`.
 
 To build and install into the default directory: `~/lrose`
 
 ```
-  ./build_src_release.py
+  cmake --preset default
+  cmake --build _build/default -j 8
+  cmake --install _build/default
 ```
 
 Or set an install directory:
 
 ```
-  ./build_src_release.py --prefix /my/install/dir
+  cmake --preset default -DCMAKE_INSTALL_PREFIX=/my/install/dir
+  cmake --build _build/default -j 8
+  cmake --install _build/default
 ```
+
+Without presets:
+
+```
+  cmake -S . -B _build -DCMAKE_INSTALL_PREFIX=/my/install/dir
+  cmake --build _build -j 8
+  cmake --install _build
+```
+
+To install the color scales as well:
+
+```
+  rsync -av share /my/install/dir
+```
+
+For the other presets and options, such as building without Qt or X11,
+see [LROSE_cmake_build.manual.md](./LROSE_cmake_build.manual.md).
 
 <a name="verify"/>
 
@@ -115,22 +132,19 @@ track down the errors.
 
 The very first errors in the build are the most important.
 
-If you get errors, go into the directory giving problems, and
-run the make as follows:
+To see them, run the build serially, saving the output:
 
 ```
-  make |& less
+  cmake --build _build/default -j 1 > build.log 2>&1
 ```
 
-and scroll down searchinf for `error`.
+and inspect build.log, searching for `error`.
 
-Alternatively, run
+To rebuild just the target that fails, with the full compile commands:
 
 ```
-  make >& make.log
+  cmake --build _build/default --target RadxConvert --verbose
 ```
-
-and then inspect the make.log file, searching for `error`.
 
 <a name="update"/>
 
