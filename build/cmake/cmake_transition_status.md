@@ -718,7 +718,9 @@ A. Short term:
    - Test `samurai` in a container with only a compiler, netCDF, HDF5,
      zlib and bzip2 installed (no pkg-config, Qt or X11), then build
      samurai against the install.
-   - Test `mamba-macos` on a Mac.
+   - Done (2026-12-07): `mamba-macos` builds on macOS (Apple M4), with
+     Miniforge (arm64) installed in `~/miniforge3` and the packages from
+     bootstrap's `miniforge/install_mamba_packages.osx`.
 B. Later, as needed: `OPTIONAL` apps and `LROSE_INCLUDE_APPS`;
    `FindXMLRPC.cmake` with install hints and TerrainHtServer;
    `FeatureSummary`; more presets.
