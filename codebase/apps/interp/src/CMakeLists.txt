@@ -12,5 +12,5 @@ project (lrose-core)
 
 # subdirectories
 
-add_subdirectory (SurfInterp)
+lrose_add_app(SurfInterp)
 

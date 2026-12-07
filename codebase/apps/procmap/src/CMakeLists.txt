@@ -12,9 +12,9 @@ project (lrose-core)
 
 # subdirectories
 
-add_subdirectory (print_procmap)
-add_subdirectory (procmap)
-add_subdirectory (procmap_register)
-add_subdirectory (procmap_unregister)
-add_subdirectory (test_procmap)
+lrose_add_app(print_procmap)
+lrose_add_app(procmap)
+lrose_add_app(procmap_register)
+lrose_add_app(procmap_unregister)
+lrose_add_app(test_procmap)
 

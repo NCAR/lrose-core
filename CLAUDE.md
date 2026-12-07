@@ -22,6 +22,10 @@ Rules:
   write a `Makefile` into every source directory.
 - `build/` is a tracked directory of build tooling, not a build output
   directory. Never delete it or build into it.
+- To add a library or app, list it in its manifest with
+  `lrose_add_lib()` or `lrose_add_app()` (see `cmake/LroseSelect.cmake`),
+  not `add_subdirectory()`. Tag it `REQUIRES QT` and/or `REQUIRES X11`
+  if it, or a library it links, needs them.
 - When changing link libraries or sources for a target, change its
   `CMakeLists.txt`. During the transition, make the matching change in
   its `Makefile.legacy` too, so the legacy comparison build still

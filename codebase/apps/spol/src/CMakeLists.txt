@@ -12,12 +12,12 @@ project (lrose-core)
 
 # subdirectories
 
-add_subdirectory (SpolAngles2Fmq)
-add_subdirectory (SpolCal2Xml)
-add_subdirectory (SpolDishTemp2Spdb)
-add_subdirectory (SpolS2DAngles)
-add_subdirectory (SpolSysconRelay)
-add_subdirectory (SpolTsMonitor)
-add_subdirectory (SpolTs2Fmq)
-add_subdirectory (SpolWarnSms)
+lrose_add_app(SpolAngles2Fmq)
+lrose_add_app(SpolCal2Xml)
+lrose_add_app(SpolDishTemp2Spdb)
+lrose_add_app(SpolS2DAngles)
+lrose_add_app(SpolSysconRelay)
+lrose_add_app(SpolTsMonitor)
+lrose_add_app(SpolTs2Fmq)
+lrose_add_app(SpolWarnSms)
 

@@ -56,8 +56,11 @@ set(FETCHCONTENT_QUIET false CACHE BOOL "" FORCE)
 
 set(PACKAGE "LROSE-CORE" CACHE STRING "")
 
-# Finding pkg-config
-find_package(PkgConfig REQUIRED)
+# Build selection: lrose_add_lib(), lrose_add_app() and the
+# LROSE_LIBS, LROSE_APPS and LROSE_EXCLUDE_APPS options.
+# See cmake/LroseSelect.cmake.
+
+include(${CMAKE_CURRENT_LIST_DIR}/../cmake/LroseSelect.cmake)
 
 set(MINIFORGE_ROOT "$ENV{HOME}/miniforge3")
 if (DEFINED MINIFORGE_DIR)
@@ -73,26 +76,63 @@ if (DEFINED MAMBA_BUILD)
   set(CMAKE_SYSTEM_IGNORE_PREFIX_PATH "/usr;/usr/local;/usr/lib64;/lib;/lib64;/opt/homebrew")
 endif(DEFINED MAMBA_BUILD)
 
-find_package (X11)
-if (DEFINED X11_X11_LIB)
-  get_filename_component(X11_LIB_DIR ${X11_X11_LIB} DIRECTORY)
+# Dependency groups. Targets tagged REQUIRES <group> in the manifests
+# are built only if LROSE_USE_<group> is true. A group is looked for
+# only if LROSE_ENABLE_<group> is ON, and is used if it is found.
+
+# X11. Off by default for mamba builds on macOS, where the X11
+# dependencies are not handled properly.
+
+if (APPLE AND DEFINED MAMBA_BUILD)
+  set(_lrose_x11_default OFF)
+else()
+  set(_lrose_x11_default ON)
+endif()
+option(LROSE_ENABLE_X11 "Build the libraries and apps that need X11" ${_lrose_x11_default})
+
+set(LROSE_USE_X11 FALSE)
+if (LROSE_ENABLE_X11)
+  find_package (X11)
+  if (X11_FOUND)
+    set(LROSE_USE_X11 TRUE)
+    if (DEFINED X11_X11_LIB)
+      get_filename_component(X11_LIB_DIR ${X11_X11_LIB} DIRECTORY)
+    endif()
+  else()
+    set(LROSE_X11_REASON "X11 not found")
+  endif()
+else()
+  set(LROSE_X11_REASON "LROSE_ENABLE_X11 is OFF")
 endif()
 
-# Finding Qt
+# Qt, 6 preferred, else 5. The Qt targets also use pkg-config.
 
-find_package (Qt6 COMPONENTS Core QUIET)
-if (NOT Qt6_FOUND)
-  find_package (Qt5 COMPONENTS Core QUIET)
-endif()
-if (Qt5_FOUND)
-  message(STATUS "Found Qt5: ${Qt5_VERSION}")
-elseif (Qt6_FOUND)
+option(LROSE_ENABLE_QT "Build the libraries and apps that need Qt" ON)
+
+set(LROSE_USE_QT FALSE)
+if (LROSE_ENABLE_QT)
+  find_package (Qt6 COMPONENTS Core QUIET)
+  if (NOT Qt6_FOUND)
+    find_package (Qt5 COMPONENTS Core QUIET)
+  endif()
+  if (Qt5_FOUND)
+    message(STATUS "Found Qt5: ${Qt5_VERSION}")
+  elseif (Qt6_FOUND)
     message(STATUS "Found Qt6: ${Qt6_VERSION}")
-else ()
-  message(FATAL_ERROR, "Qt not found.")
-endif(Qt5_FOUND)
+  endif(Qt5_FOUND)
+  find_package(PkgConfig)
+  if (NOT (Qt5_FOUND OR Qt6_FOUND))
+    set(LROSE_QT_REASON "Qt not found")
+  elseif (NOT PKG_CONFIG_FOUND)
+    set(LROSE_QT_REASON "pkg-config not found")
+  else()
+    set(LROSE_USE_QT TRUE)
+  endif()
+else()
+  set(LROSE_QT_REASON "LROSE_ENABLE_QT is OFF")
+endif()
 
-if(APPLE)
+if(APPLE AND LROSE_USE_QT)
   if (DEFINED MAMBA_BUILD)
 # MAMBA builds ignore system libs, use mamba libs
     if (Qt5_FOUND)
@@ -107,7 +147,7 @@ if(APPLE)
       find_path(Qt6_DIR NAMES Qt6Config.cmake qt6-config.cmake HINTS /usr/local/Cellar/qt/*/lib/cmake/Qt6 /opt/homebrew/Cellar/qt/*/lib/cmake/Qt6 $ENV{HOME}/homebrew/Cellar/qt/*/lib/cmake/Qt6 NO_DEFAULT_PATH)
     endif(Qt5_FOUND)
   endif(DEFINED MAMBA_BUILD)
-endif(APPLE)
+endif(APPLE AND LROSE_USE_QT)
 
 find_package (HDF5 REQUIRED COMPONENTS C)
 if (HDF5_C_LIBRARY)
@@ -226,3 +266,4 @@ endif()
 add_subdirectory(libs)
 add_subdirectory(apps)
 
+lrose_selection_summary()

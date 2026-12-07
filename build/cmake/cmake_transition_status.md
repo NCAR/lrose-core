@@ -48,6 +48,38 @@ Branch `cmake-legacy-makefiles`:
   `codebase/apps/radar/src/TerrainHtServer/__makefile.template` and
   `deprecated/apps/cidd/src/view_colormap/__makefile.template`; read them
   with `git show 3e197e3a7:<path>` if needed.
+- **Build selection, step A** (see "Build selection"):
+  - `cmake/LroseSelect.cmake` (new top-level `cmake/` directory, where
+    the CMake modules are planned to go) has `lrose_add_lib()`,
+    `lrose_add_app()`, the `LROSE_LIBS`, `LROSE_APPS` and
+    `LROSE_EXCLUDE_APPS` options, and the summary printed at the end of
+    configure. An allowlist name that matches no library or app stops
+    configure. Set `LROSE_SELECTION_VERBOSE=ON` to list the targets an
+    allowlist leaves out, instead of a count.
+  - All 565 manifest entries use the helpers: 31 in
+    `codebase/libs/CMakeLists.txt`, 534 in the 22
+    `codebase/apps/<category>/src/CMakeLists.txt` files, and the
+    `scripts` category in `codebase/apps/CMakeLists.txt`. App names are
+    unique across categories.
+  - Tagged `REQUIRES QT`: qtplot, HawkEye, HawkEdit, IpsEye, Sprite.
+    `REQUIRES X11`: cidd, rapplot, Rview, TimeHist, shapefile2Mapfile,
+    mdvWindRose, wrfFreezingLevel, wrfLtgPotential, ASCII2Sounding.
+    `REQUIRES QT X11`: Lucid, because it links `rapplot`; see "To do:
+    clean up Lucid".
+  - `codebase/CMakeLists.txt` looks for X11 only if `LROSE_ENABLE_X11`
+    is ON, and for Qt and pkg-config only if `LROSE_ENABLE_QT` is ON.
+    pkg-config is no longer required unless Qt is used. The
+    accidental non-fatal `FATAL_ERROR,` is gone.
+  - `CMakePresets.json` (version 3, needs CMake 3.21) with `default`,
+    `samurai` and `mamba-macos`. Each preset builds into
+    `_build/<preset>`; `-B` overrides that.
+  - No `Makefile.legacy` changes: the legacy build has no equivalent.
+  - Tested on macOS (Apple M4, Homebrew, CMake 4.5): `samurai` builds
+    and installs exactly its checklist (`tdrp_gen`, `TdrpTest`, 9
+    libraries); `default` adds all 31 libraries and 535 apps (534 plus
+    `scripts`), and the full build succeeds, giving 534 executables and
+    31 libraries; with Qt and X11 off, the 15 tagged targets are left out
+    with reasons.
 
 lrose-bootstrap:
 
@@ -529,8 +561,34 @@ From the checked-in CMakeLists.txt files:
   ASCII2Sounding (spdb_utils).
 - Libraries using X11: `cidd`, `rapplot`, `qtplot`, `grib2` (include path
   only in `grib2`).
-- Lucid links `rapplot`. Check whether Lucid needs `rapplot` before
-  deciding whether X11 off also means Lucid off on mamba macOS.
+- Lucid links `rapplot` (`CMakeLists.txt` and `Makefile.legacy`), so it
+  is tagged `REQUIRES QT X11` and is left out of `mamba-macos`. But the
+  sources Lucid builds include no `rapplot` or X11 headers: only
+  `Lucid/old/`, which is not compiled, does. The Lucid binary from
+  the `default` build has no undefined X11 symbols and does not link
+  libX11, so the `rapplot` link is unused. See "To do: clean up
+  Lucid".
+
+### To do: clean up Lucid
+
+Remove Lucid's direct X11 dependencies, so that it builds without X11
+(for example in `mamba-macos`):
+
+1. Remove `rapplot` from Lucid's link libraries, in `CMakeLists.txt`
+   (`link_libraries (rapplot)`) and `Makefile.legacy` (`-lrapplot`),
+   and the `rapplot` and X11 include and link directories from its
+   `CMakeLists.txt`.
+2. Change its manifest entry in `apps/radar/src/CMakeLists.txt` to
+   `lrose_add_app(Lucid REQUIRES QT)`.
+3. Check that Lucid builds and links with `-DLROSE_ENABLE_X11=OFF`, and
+   still runs.
+4. Decide what to do with `Lucid/old/` (CIDD code kept for reference,
+   with the `rapplot` and X11 includes). Delete it, or move it to
+   `deprecated/`.
+5. Check the remaining X11 references in the built sources, e.g. the
+   `#define None` comment in `GuiManager.cc`, and the X11 color names
+   used as defaults in `VertView.cc` and `WorldPlot.cc` (those are
+   only names, not X11 calls).
 
 ### TerrainHtServer (later, if wanted)
 
@@ -575,13 +633,10 @@ CMake checks and reports packages; it does not install them.
 ### Steps
 
 A. Short term:
-   - `LroseSelect.cmake` with `lrose_add_lib()`, `lrose_add_app()` and
-     the skip summary; the allowlists and `LROSE_EXCLUDE_APPS`.
-   - `LROSE_ENABLE_QT` and `LROSE_ENABLE_X11`; tag the Qt and X11
-     libraries and apps in the manifests.
-   - Make PkgConfig, Qt and X11 discovery conditional on the enabled
-     groups.
-   - `CMakePresets.json` with `default`, `samurai`, `mamba-macos`.
+   - Done: `LroseSelect.cmake`, the options, the Qt and X11 tags,
+     conditional discovery and `CMakePresets.json` (see "Done").
+   - Compare the `default` build's installed apps and libraries with
+     `build/checklists`.
    - Test `samurai` in a container with only a compiler, netCDF, HDF5,
      zlib and bzip2 installed (no pkg-config, Qt or X11), then build
      samurai against the install.

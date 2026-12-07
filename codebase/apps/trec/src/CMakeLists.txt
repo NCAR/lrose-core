@@ -12,7 +12,7 @@ project (lrose-core)
 
 # subdirectories
 
-add_subdirectory (ctrec)
-add_subdirectory (GridForecast)
-add_subdirectory (TrecGauge2Spdb)
+lrose_add_app(ctrec)
+lrose_add_app(GridForecast)
+lrose_add_app(TrecGauge2Spdb)
 

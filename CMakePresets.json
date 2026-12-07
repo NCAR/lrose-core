@@ -1,0 +1,42 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/_build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "default",
+      "inherits": "base",
+      "displayName": "Full build",
+      "description": "Every library and app whose dependencies are found"
+    },
+    {
+      "name": "samurai",
+      "inherits": "base",
+      "displayName": "samurai",
+      "description": "Libraries samurai links, plus tdrp_gen. Needs only netCDF, HDF5, zlib and bzip2.",
+      "cacheVariables": {
+        "LROSE_LIBS": "Ncxx;Radx;dataport;euclid;kd;physics;rapmath;tdrp;toolsa",
+        "LROSE_APPS": "tdrp_gen;TdrpTest",
+        "LROSE_ENABLE_QT": "OFF",
+        "LROSE_ENABLE_X11": "OFF"
+      }
+    },
+    {
+      "name": "mamba-macos",
+      "inherits": "base",
+      "displayName": "mamba on macOS",
+      "description": "Build against a miniforge environment, without X11",
+      "cacheVariables": {
+        "MAMBA_BUILD": "1",
+        "LROSE_ENABLE_X11": "OFF"
+      }
+    }
+  ]
+}
