@@ -114,7 +114,9 @@ NetCDF-4/HDF5 doesn't support that:
 - NetCDF has no SWMR (single-writer/multiple-reader) mode.
 
 For real-time use, this decides the design more than anything else.
-See §4.
+§4 addresses it by splitting storms and tracks into separate files:
+the storms file is append-only with a commit marker, and the tracks
+file is rewritten whole and renamed into place each scan.
 
 ### 2.6 Smaller issues
 
@@ -141,6 +143,7 @@ See §4.
 | TitanDP data/IO library | `codebase/libs/titandp/src/`, headers `<titandp/...>` | Ncxx, toolsa, dataport; Mdv only if it needs the projection classes |
 | TitanDP app | `codebase/apps/titan/src/TitanDP/` | `titandp`, plus input libraries (Mdv/Radx) |
 | Print/dump utility | `codebase/apps/titan/src/PrintTitanDP/` | `titandp` |
+| Retracking app | `codebase/apps/titan/src/TitanDPRetrack/` | `titandp`; reads a storms file, writes a tracks file (§4.4) |
 
 - **Language standard: C++17.** Set it explicitly on the `titandp`
   targets (`target_compile_features(... cxx_std_17)`) rather than
@@ -184,15 +187,16 @@ Three layers, each replaceable:
 
 Each group in the data model is a table with a row dimension:
 
-| Table | Row dim | Navigation |
-|---|---|---|
-| scans | n_scans | `scan_gprops_offset`, `scan_nstorms` |
-| storms (gprops + per-storm tracking columns) | n_storms | `layer_offset/n_layers`, `hist_offset/n_hist`, `runs_offset/n_runs`, `proj_runs_offset/n_proj_runs` |
-| layers | n_layers_total | |
-| hist | n_hist_total | |
-| runs, proj_runs | n_runs_total | |
-| simple tracks | n_simple | `entry` ranges, parents/children |
-| complex tracks | n_complex | simples per complex |
+| Table | File (§4.2) | Row dim | Navigation |
+|---|---|---|---|
+| scans | storms | n_scans | `scan_gprops_offset`, `scan_nstorms` |
+| storms (gprops) | storms | n_storms | `layer_offset/n_layers`, `hist_offset/n_hist`, `runs_offset/n_runs`, `proj_runs_offset/n_proj_runs` |
+| layers | storms | n_layers_total | |
+| hist | storms | n_hist_total | |
+| runs, proj_runs | storms | n_runs_total | |
+| entries (one per storm, same order as gprops) | tracks | n_storms | `simple_track_num` |
+| simple tracks | tracks | n_simple | entry ranges, parents/children |
+| complex tracks | tracks | n_complex | `simples_per_complex` |
 
 The navigation API replaces seek, rewind and cursor state with plain
 index arithmetic over vectors:
@@ -351,42 +355,216 @@ Comparing TitanDP with Titan (§6.2) doesn't need a converter either:
 it works from Titan's own output, converted to NetCDF by the existing
 Tstorms2NetCDF, and from print output.
 
+### 3.6 Input volumes and model steering winds
+
+TitanDP's input is dual-polarization Cartesian volumes that also
+contain model **U** and **V** wind fields on the same grid.
+
+The model winds give a first guess of storm motion while a track is
+young, before it has enough history for a valid extrapolation
+forecast. This replaces Titan's
+`override_early_storm_motion_using_field_tracker` option, which read
+motion from a separate field tracker at run time. That option is
+dropped (§6.1).
+
+To keep retracking reproducible (§4.4), the winds are reduced to
+per-storm values during identification and stored in the storms file,
+alongside the other storm properties. Tracking then reads them from
+there, like everything else. For example, gprops columns:
+
+| Name | Units | Description |
+|---|---|---|
+| `model_u_mean` | m/s | model U averaged over the storm volume (or mass-weighted, or over a steering layer: to be decided) |
+| `model_v_mean` | m/s | model V, same averaging |
+
+Per-layer U and V in the layers table would allow other steering
+definitions later, without rerunning identification.
+
+Details to settle when this is implemented:
+
+- How the steering wind is defined (volume mean, reflectivity- or
+  mass-weighted, a fixed layer, or a pressure-level mean).
+- How it is blended with the track's own motion as history grows (for
+  example, weighting by `history_in_scans` against
+  `min_history_for_valid_forecast`).
+- What happens when U and V are missing from an input volume: fall
+  back to Titan's existing behaviour for young tracks.
+
+Because Titan v5 has no equivalent, model-wind early motion is not
+part of Phase 1 parity (§6). The U and V properties can still be
+computed and stored in Phase 1, so files written then are ready for
+it.
+
 ---
 
-## 4. Write strategy: in memory, atomic rewrite
+## 4. Write strategy: separate storms and tracks files
 
-Titan already works per day file. On restart it truncates at the last
-good scan and re-tracks. So:
+### 4.1 What Titan changes after a scan is written
 
-1. TitanDP holds the whole day dataset in memory as the source of
-   truth.
-2. After each scan, serialize the whole day to `name.nc.tmp`, then
-   `rename()` it to `name.nc`. On POSIX the rename is atomic.
+Traced from the Titan app (`StormTrack`, `TrTrack`, `TrUpdate`,
+`TrConsolidate`). Nothing outside Titan modifies the files afterwards.
 
-What this gives you:
+| Data | After it is first written |
+|---|---|
+| scans, gprops, layers, hist, runs, proj_runs | **Never changed**, except truncation at the last good scan on restart. |
+| Track entries (one per storm) | Appended. At a merge, `TrConsolidate` rewrites `complex_track_num` in every past entry of the absorbed complex track. (The v5 linked-list "next" pointers are also patched; TitanDP drops them.) |
+| Simple track params | New rows appended. Rows of active tracks updated every scan (end scan, durations, history). Parents get children added at splits and merges. `complex_track_num` rewritten at consolidation. |
+| Complex track params | Active rows updated every scan. The absorbed track's slot is freed at a merge. |
+| `complex_track_nums`, `n_simples_per_complex`, `simples_per_complex` | Rewritten every scan, and compacted at merges. |
 
-- Readers never see a half-written file, and need no locks, so you can
-  drop `.lock` files and `HDF5_USE_FILE_LOCKING` workarounds.
-- A crash loses at most the current scan.
-- Dimensions are always exact, so there are no stale fill rows and no
-  "logical vs physical length" caveat in the data model.
-- Truncation and slot reuse become operations on vectors.
-- Deflate compresses well, because each column is written in one pass.
+So the storm data, which is large, is append-only. The track data is
+small and is changed throughout, including old rows.
 
-The cost is rewriting the whole day every scan. **Measure this before
-committing to it.** Take the sizes of the busiest day you have (number
-of scans, storms, layers, runs and proj_runs, from an existing
-Tstorms2NetCDF file or PrintTitanFiles), build a synthetic dataset of
-that size, and time a full serialize. Confirm later with real TitanDP
-output. Runs and proj_runs will dominate the size.
-If rewriting every scan is too expensive:
+Titan v5 already guards its writes with a commit marker:
+`StormTrack::_setHeaderInvalid()` clears `file_valid`, the writes
+happen, then `_setHeaderValid()` sets it with a new `modify_code`. A
+state file supports restart.
 
-- (a) Put runs and proj_runs in a per-day side file, or per-scan files,
-  appended separately. The main file (gprops and tracks) stays small.
-- (b) Rewrite every N scans, and expose the latest scan to real-time
-  consumers through SPDB (`Tstorms2Spdb` already does this).
-- (c) Store runs as `int16` (ix, iy, iz and len all fit in a grid
-  dimension) with `shuffle` + deflate. That is roughly half the size.
+### 4.2 Two files per day
+
+As in v5, which has separate storm and track files (each with a header
+and data file), TitanDP writes two NetCDF files per day:
+
+| File | Contents | Size | How it is written each scan |
+|---|---|---|---|
+| Storms file, e.g. `YYYYMMDD.storms.nc` | root/scan info, `scans`, `storms` with `gprops`, `layers`, `hist`, `runs`, `proj_runs` | Large (runs dominate) | **Append in place** |
+| Tracks file, e.g. `YYYYMMDD.tracks.nc` | `tracks` with `simple`, `complex`, `entries` and the per-complex index arrays | Small | **Rewrite whole file**, to a temp file then `rename()` |
+
+Both files carry the same `day` / `start_time` attributes and the
+storms file's `modify_code`, so a reader can confirm the two belong
+together (§4.5).
+
+### 4.3 Storms file: append in place
+
+- Each scan appends its rows to every storm group, starting at the
+  current committed count, with one write call per variable. Earlier
+  rows are never touched (apart from HDF5 rewriting the last, partly
+  filled chunk).
+- **Commit protocol** (the NetCDF form of v5's `file_valid`). Root
+  scalars `n_scans_committed`, `write_in_progress` and `modify_code`:
+  1. set `write_in_progress = 1`, sync
+  2. write the new rows
+  3. update the `sum_*` counts and `n_scans_committed`, set a new
+     `modify_code`, set `write_in_progress = 0`
+  4. sync and close
+- **Readers use only committed counts.** Rows beyond them may exist
+  (left over from an interrupted write or a restart) and are ignored.
+  This is the "sparse file with gaps" compromise: dimensions may be
+  longer than the committed data in a live file.
+- **Restart** truncates by setting the counts back; later scans
+  overwrite the stale rows.
+- **Chunking:** choose chunk sizes on the append dimensions
+  deliberately, for example about 1k rows for storm-level groups and
+  64k rows for runs. Deflate works per chunk, so appending compressed
+  data is fine.
+
+### 4.4 Tracks file: rewrite whole each scan
+
+TitanDP keeps the complete track state in memory (§3.1) and, after
+each scan, writes the whole tracks file to `name.tmp` and renames it.
+Because it is small, this is cheap, and it means:
+
+- Track data can change anywhere (merges, consolidation, children
+  added to old tracks) without in-place NetCDF updates.
+- The track file on disk is always complete and consistent. A crash
+  loses at most the current scan's track update.
+- Readers never see a half-written tracks file, and the HDF5 file-lock
+  problem (§2.5) doesn't arise, because the writer never has the live
+  file open.
+- Dimensions are exact: no gaps, no stale rows.
+- Derived index arrays such as `simples_per_complex` (§5) cost nothing
+  extra to store.
+
+**The tracks file is entirely derived.** Tracking reads only the
+storms file and the tracking parameters, and writes only the tracks
+file. It never modifies the storms file. Consequences:
+
+- **Restart uses retracking.** At restart, TitanDP rebuilds its
+  in-memory track state by retracking from the committed storm data,
+  rather than also having a "reload from the tracks file" path. One
+  code path to test instead of two.
+- **Retracking is fast.** It repeats none of the expensive work (no
+  reading of input volumes, no identification, no property
+  computation). It reads gprops, runs and the per-storm motion inputs
+  from the storms file and redoes the matching: a small fraction of
+  the original processing time for a day.
+- **Retracking for research.** A day, or a whole archive, can be
+  retracked with different tracking parameters without touching the
+  storms files. Several tracks files can exist for one storms file,
+  for example `YYYYMMDD.tracks.<tag>.nc`, which is useful for
+  sensitivity studies. This suggests a small standalone retracking app,
+  `TitanDPRetrack` (§3.0), sharing the tracking classes with TitanDP.
+
+**Reproducibility requirement:** retracking must give the same result
+as the real-time run. So tracking may depend only on the storms file
+and the tracking parameters, never on data read from elsewhere at run
+time. In particular, the model steering winds used for early storm
+motion (§3.6) must be stored per storm in the storms file, not read
+from the input volumes during tracking. The tracks file records the
+tracking parameters it was produced with.
+
+### 4.5 Reader consistency
+
+A reader that wants storms and tracks together:
+
+1. reads the tracks file (always consistent)
+2. opens the storms file and reads `n_scans_committed`, retrying if
+   `write_in_progress` is set or the open fails
+3. uses only scans up to the smaller of the two files' last scans
+
+The tracks file records the storms file's `n_scans_committed` and
+`modify_code` it was built from, so a reader can tell whether the
+storms file has moved on by one scan, and ignore the newer scan.
+
+### 4.6 Crash safety and recovery
+
+- The **tracks file** is crash-safe (temp + rename).
+- The **storms file** is updated in place, and HDF5 has no journal. A
+  crash while HDF5 is flushing internal metadata could, rarely, make
+  the whole storms file unreadable. With v5 binary files the loss was
+  at most the last scan.
+- **Recovery from a damaged tracks file:** retrack from the storms file
+  (§4.4). Quick, and never needs the input volumes.
+- **Recovery from a damaged storms file:** the storm data is derived
+  from the input volumes, so the remedy is to rerun the day from the
+  input; Titan's restart logic already rebuilds a day. The tracks file
+  is then regenerated by retracking. If corruption turns out to happen
+  in practice, add a periodic checkpoint copy of the storms file
+  (every N scans or hourly).
+- Because tracking never writes the storms file, the storms file is
+  written only by identification, once per scan, which keeps its
+  exposure to interrupted writes as small as possible.
+
+### 4.7 Cleanup / finalize step
+
+A separate app (for example `TitanDPFinalize`) runs on completed days,
+or on files older than N hours:
+
+- reads the live storms file (committed rows only) and the tracks file
+- removes gaps and stale rows, so dimensions are exact
+- compresses, and reclaims space: HDF5 does not reuse space freed when
+  compressed chunks are rewritten, so a live storms file grows somewhat
+  beyond its data
+- writes the final files via temp + rename, optionally merging storms
+  and tracks into a single day file matching the published data model
+
+Mark files with a global attribute, `file_state = live` or `final`. The
+tolerant reader in `titandp` handles both, so applications see the
+same navigation API either way.
+
+### 4.8 Still to measure
+
+No measurements yet. On a busy day, measure:
+
+- per-scan append time for the storms file
+- per-scan rewrite time for the tracks file, near the end of the day
+  when it is largest
+- how much a live storms file grows beyond its data before cleanup
+- time to retrack a full busy day from the storms file (§4.4)
+
+If runs make the storms file too large, store runs as `int16` (ix, iy,
+iz and len all fit in a grid dimension) with `shuffle` + deflate,
+roughly halving the size.
 
 ---
 
@@ -401,30 +579,38 @@ files to stay readable by today's `TitanFile` and `PrintTitanFiles`
 **Decide these before Phase 1 (§6).** Phase 1 reproduces Titan's
 *computed properties*, not its file layout. Changing the file format
 after files exist and readers have been written costs far more than
-choosing now. Items 4 and 5 should be built into the model in Phase 1,
+choosing now. Items 5 and 6 should be built into the model in Phase 1,
 with DBZ as the only field, so that Phase 2 adds data rather than
 restructuring.
 
-1. **Merge entries into the storms dimension.** Entry *i* is storm *i*,
-   so add `simple_track_num`, `complex_track_num`, `history_in_*`,
-   `forecast_valid` and the `dval_dt` columns to gprops, and drop the
-   four linked-list offsets. Alternatively, keep an `entries` group but
-   with dimension `n_storms` and the same order.
+1. **Index entries by storm.** Entry *i* is storm *i*. Keep the
+   `entries` group in the **tracks file**, with dimension `n_storms` in
+   the same order as gprops in the storms file, and drop the four
+   linked-list offsets. Don't move the entry columns into gprops:
+   `complex_track_num` on old entries changes at merges, so entry data
+   belongs in the tracks file, which is rewritten whole each scan (§4).
 2. **Store complex tracks densely.** Use dimension `n_complex` with a
    `complex_track_num` column, instead of sparse arrays sized
-   `n_simple`.
+   `n_simple`. Cheap, because the tracks file is rewritten whole.
 3. **Store parents and children as ragged arrays** (offset + count +
    flat list) instead of fixed `[8]`. This removes the "extras are
-   discarded" caveat.
-4. **Generalize histograms.** Instead of dBZ-only histograms, have
+   discarded" caveat. Also cheap in the rewritten tracks file.
+4. **Keep storing `simples_per_complex`** (with `n_simples_per_complex`
+   and offsets, as a CF ragged array). It is derivable from each simple
+   track's `complex_track_num`, but it is the index every reader uses
+   to walk a complex track (Titan's `TrTrack`/`TrConsolidate`,
+   TitanServer, TdataServer, Tracks2Ascii, TrackProps, VerifyTracks and
+   others). Storing it costs nothing in the rewritten tracks file, and
+   saves every reader from rebuilding it.
+5. **Generalize histograms.** Instead of dBZ-only histograms, have
    per-field histograms with bin edges stored as coordinate variables,
    for example `hist/ZDR/percent_volume` with `bin_edges`. DP
    distributions such as ZDR, KDP and the PID class mix are likely to
    be central to the paper.
-5. **Generalize layer properties.** Allow per-field layer statistics
+6. **Generalize layer properties.** Allow per-field layer statistics
    (§3.3), so you can show vertical profiles of ZDR and KDP per storm,
    including ZDR and KDP columns relative to the freezing level.
-6. **Record provenance of input fields.** Store which input fields were
+7. **Record provenance of input fields.** Store which input fields were
    used (names, and thresholds such as `low_dbz_threshold` alongside
    any DP-based identification criteria) as attributes on the `storms`
    group.
@@ -465,7 +651,7 @@ reflectivity-only input. Only then add dual-pol science. Reasons:
    navigation API (§3.1), columnar serializer with tolerant reader
    (§3.4). Build in the DP extension points now, unused or with DBZ as
    the only field: extension columns (§3.3), multiple input fields,
-   per-field histogram and layer tables (§5 items 4-5).
+   per-field histogram and layer tables (§5 items 5-6).
 2. **Unit tests** that round-trip a synthetic dataset through write and
    read, including missing and unknown variables. Include the
    `sizeof` check against each field table (§3.2).
@@ -473,8 +659,15 @@ reflectivity-only input. Only then add dual-pol science. Reasons:
    detailed mode should follow PrintTitanFiles' labels, order and
    number formats for the carried-over properties, so the two outputs
    can be diffed (§6.2).
-4. **Measure** full-day serialize times with a synthetic dataset sized
-   like the busiest day available (§4), and choose the write strategy.
+4. **Two-file writer** (§4): storms file appended in place with the
+   commit protocol, tracks file rewritten via temp + rename. Include
+   tests that interrupt a write and confirm readers still see the last
+   committed scan.
+5. **Measure** (§4.8) with a synthetic dataset sized like the busiest
+   day available: per-scan storms append, per-scan tracks rewrite, and
+   live-file growth.
+6. **`TitanDPFinalize`** (§4.7) can follow later; live files are
+   readable without it.
 
 ### Phase 1b: `apps/titan/src/TitanDP`, reflectivity only
 
@@ -486,11 +679,16 @@ reflectivity-only input. Only then add dual-pol science. Reasons:
 2. **Port only the features on the keep list** (§6.1).
 3. **Run parity tests** (§6.2) on a set of test days: quiet, busy,
    mergers and splits, range-limited storms, restarts mid-day.
+   Run Titan with the field-tracker override off, since TitanDP drops
+   it (§3.6).
 4. **Refactor after parity.** Once outputs match, clean up the copied
    code, using the parity tests as a regression suite.
 5. **Run side by side.** Rview, CIDD and the SPDB tools won't read
    TitanDP files, so real-time use and visual checks still depend on
    Titan running alongside TitanDP until new readers exist.
+6. **`TitanDPRetrack`**: factor the tracking classes so TitanDP and
+   the retracking app share them, and check that retracking a day
+   reproduces the real-time tracks file exactly (§4.4).
 
 ### Phase 2: dual-pol
 
@@ -502,6 +700,9 @@ reflectivity-only input. Only then add dual-pol science. Reasons:
 4. Consider DP-based identification criteria (for example, PID-based
    masks) as options, keeping reflectivity-only identification as the
    default so the Phase 1 parity tests still pass.
+5. Use the stored model U and V for early storm motion on young tracks
+   (§3.6), and evaluate it against Titan's existing early-motion
+   behaviour.
 
 ### Phase 3: consumers
 
@@ -535,7 +736,7 @@ section. Mark each one **keep**, **drop**, or **later**.
 | Forecast types (trend, parabola, regression) | `tracking_forecast_type` | |
 | Forecast smoothing | `tracking_smooth*`, `smoothing_*` | |
 | Speed-change limits | `tracking_limit_rel_speed_change` | |
-| Field-tracker override of early motion | `override_early_storm_motion_using_field_tracker` | |
+| Field-tracker override of early motion | `override_early_storm_motion_using_field_tracker` | **drop**: replaced by model U/V steering winds from the input volumes (§3.6) |
 
 Dropping features now is much cheaper than carrying them through Phase
 1 parity testing. A dropped feature can come back later as new code.
@@ -597,8 +798,14 @@ and nothing in `titandp` has to read v5 data.
   this is purely a question about the file format, and it needs to be
   settled before Phase 1a.
 - **Feature list.** The keep/drop decisions in §6.1.
-- **Write strategy.** Can every TitanDP consumer tolerate whole-file
-  atomic rewrite (§4), or does any of them need partial-day reads
-  while TitanDP is writing? The Phase 1a measurements inform this.
+- **Single or split final files.** Live files are split into storms
+  and tracks (§4.2). Should `TitanDPFinalize` merge them into one day
+  file matching the published data model, or keep them split?
+- **Steering wind.** How the per-storm model U/V steering wind is
+  defined, and how it is blended with track motion as a track ages
+  (§3.6).
+- **Checkpointing.** Is rerunning a day from input an acceptable
+  recovery for a damaged storms file (§4.6), or is a periodic
+  checkpoint copy needed from the start?
 - **Consumers.** Which existing displays and servers (Rview, CIDD,
   TitanServer) need to show TitanDP output, and when?
