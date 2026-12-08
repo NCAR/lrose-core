@@ -140,16 +140,23 @@ See §4.
 |---|---|---|
 | TitanDP data/IO library | `codebase/libs/titandp/src/`, headers `<titandp/...>` | Ncxx, toolsa, dataport; Mdv only if it needs the projection classes |
 | TitanDP app | `codebase/apps/titan/src/TitanDP/` | `titandp`, plus input libraries (Mdv/Radx) |
-| Validation converter (optional) | `codebase/apps/titan/src/TitanV5ToDP/` | `titan` **and** `titandp` |
 | Print/dump utility | `codebase/apps/titan/src/PrintTitanDP/` | `titandp` |
 
-- **`titandp` must not depend on `libs/titan`.** Only the optional
-  converter links both.
+- **Language standard: C++17.** Set it explicitly on the `titandp`
+  targets (`target_compile_features(... cxx_std_17)`) rather than
+  relying on the compiler default. C++17 provides `std::variant` and
+  `inline` variables (used by the field tables, §3.2), plus
+  `std::optional`, `std::string_view` and `std::filesystem`.
+  `std::span` is C++20, so use a small span class or pointer plus
+  count.
+- **No dependency on `libs/titan`.** Neither `titandp` nor the TitanDP
+  apps read or write v5 files (§3.5).
 - **Use a namespace** (`namespace TitanDP { ... }`) for everything in
-  the new library. The converter links both libraries, and `libs/titan`
-  already defines `TitanData`, `TitanFile` and many C symbols
-  (`storm_file_*`, `track_*`, `MAX_PARENTS`, `N_POLY_SIDES`). A
-  namespace and prefixed macros (`TITANDP_...`) avoid collisions.
+  the new library, and prefix macros `TITANDP_...`. `libs/titan`
+  defines `TitanData`, `TitanFile` and many C symbols and macros
+  (`storm_file_*`, `track_*`, `MAX_PARENTS`, `N_POLY_SIDES`). The
+  namespace keeps both libraries usable in one program if that is ever
+  needed.
 - **Algorithm code** for TitanDP (identification, properties, tracking,
   forecast) starts as a copy of the Titan app's classes, rewritten
   against the new in-memory model. The Titan app itself is untouched.
@@ -161,19 +168,16 @@ See §4.
 
 ### 3.0.1 Layers inside `titandp`
 
-Four layers, each replaceable:
+Three layers, each replaceable:
 
 ```
   TitanDP algorithms (copied from Titan, adapted)
         |  uses
   [A] In-memory day dataset (tables + navigation API)
         |  serialized by
-  [B] Schema (field descriptors, single source of truth)
+  [B] Schema (field tables, single source of truth)
         |  drives
   [C] NetCDF serializer (columnar, tolerant reader)
-
-  [D] (outside titandp) TitanV5ToDP converter:
-      libs/titan legacy readers -> [A] -> [C]
 ```
 
 ### 3.1 [A] The in-memory model is a set of tables
@@ -208,49 +212,82 @@ re-reads and rewrites simple and complex params and entries in place.
 Against vectors in memory that becomes assignment, with no file
 offsets involved.
 
-### 3.2 [B] The schema: one line per property
+### 3.2 [B] The schema: ordinary structs plus a field table
 
-Use X-macros. They work in C++11 (you've avoided C++17), and they keep
-the field list as data. Example `gprops_fields.def`:
-
-```cpp
-//          ctype    name                 units        long_name
-TITAN_FIELD(fl32,    vol_centroid_x,      U_HORIZ,     "volume centroid x")
-TITAN_FIELD(fl32,    dbz_max,             "dBZ",       "max reflectivity")
-TITAN_FIELD(fl32,    hda_mehs,            "mm",        "max expected hail size")
-TITAN_FIELD(int32_t, top_missing,         "",          "top not sampled flag")
-TITAN_ARRAY(fl32,    proj_area_polygon,   N_POLY, "grid_units", "polygon ray lengths")
-// TitanDP additions - one line each:
-TITAN_FIELD(fl32,    zdr_mean,            "dB",        "mean ZDR in storm")
-TITAN_FIELD(fl32,    kdp_max,             "deg/km",    "max KDP in storm")
-TITAN_FIELD(fl32,    zdr_column_ht_max,   "km",        "max ZDR column height")
-```
-
-Each consumer expands the same list:
+Each table's row type is a plain struct. Alongside it, a field table
+lists every member once, with its NetCDF name, units and description,
+using C++17 member pointers:
 
 ```cpp
-// struct members
-class StormGprops {
-#define TITAN_FIELD(T, n, u, ln) T n;
-#define TITAN_ARRAY(T, n, d, u, ln) T n[d];
-#include "gprops_fields.def"
-#undef TITAN_FIELD
-#undef TITAN_ARRAY
+struct StormGprops {
+  float   vol_centroid_x = missingFl32;
+  float   dbz_max = missingFl32;
+  float   volume = missingFl32;
+  int32_t top_missing = 0;
+  std::array<float, N_POLY_SIDES> proj_area_polygon{};
+  // ...
 };
 
-// NetCDF definitions, column write, column read, print, CSV/XML output:
-// each is one generic template over a pointer-to-member, e.g.
-template <class Row, class T>
-void writeColumn(NcxxVar &var, const std::vector<Row> &rows,
-                 T Row::*member, size_t start);
+using GpropsMember = std::variant<float StormGprops::*,
+                                  int32_t StormGprops::*,
+                                  int64_t StormGprops::*,
+                                  std::array<float, N_POLY_SIDES> StormGprops::*>;
+
+struct GpropsField {
+  const char *name;      // NetCDF variable name
+  GpropsMember member;
+  const char *units;     // or a token such as UNITS_HORIZ, resolved at runtime
+  const char *longName;
+};
+
+inline const std::vector<GpropsField> gpropsFields = {
+  { "vol_centroid_x",    &StormGprops::vol_centroid_x,    UNITS_HORIZ,  "volume centroid x" },
+  { "dbz_max",           &StormGprops::dbz_max,           "dBZ",        "max reflectivity" },
+  { "volume",            &StormGprops::volume,            "km3",        "storm volume" },
+  { "top_missing",       &StormGprops::top_missing,       "",           "top not sampled flag" },
+  { "proj_area_polygon", &StormGprops::proj_area_polygon, "grid_units", "polygon ray lengths" },
+  // ...
+};
 ```
 
-Units such as "km or deg" (`U_HORIZ`) are tokens resolved at runtime
-from the grid type, as `_horizGridUnits` is now.
+Each operation is one generic routine that loops over the table and
+uses `std::visit` to handle each member type:
 
-Adding a property then means adding one line to the `.def` file and
-writing the code that computes it. Output from `Tstorms2Ascii`, XML and
-the print utilities can be generated from the same table.
+- define the NetCDF variables (type, dims, units, `long_name`,
+  `_FillValue`)
+- write a column for a whole table in one call
+- read a column back
+- print (used by `PrintTitanDP`)
+- CSV/text output, if wanted
+
+Units such as "km or deg" (`UNITS_HORIZ`) are tokens resolved at
+runtime from the grid type, as `_horizGridUnits` is now.
+
+Adding a property means adding the struct member, adding its table
+row, and writing the code that computes it. Algorithm code uses the
+natural `gp.dbz_max = x;` style, so the copied Titan algorithm classes
+port with minimal change.
+
+**Why not X-macros:** they would reduce each property to one line, but
+they hide the struct behind macros and work poorly with debuggers and
+IDEs. The cost of plain structs is two lines per property instead of
+one, and one risk: a member added without a table row is silently not
+written. Two things catch that quickly: `PrintTitanDP` output is driven
+by the same table, so a missing field is visible in the first print
+of a file; and the round-trip unit test (§6, Phase 1a) can compare
+`sizeof(Row)` against the sum of the sizes in its field table, which
+flags a missing row (allowing for any padding).
+
+**Alternatives considered:**
+- *Column store with typed handles* (no struct; code writes
+  `dbzMax[i] = x`). One line per property, and it would merge with the
+  dynamic extension columns (§3.3) into a single mechanism. But it is a
+  bigger change to the copied Titan algorithm code, which works storm
+  by storm on structs. Possibly worth revisiting after Phase 1.
+- *Generating plain C++ from a schema file*, as TDRP generates
+  `Params.cc` from `paramdef`. One source of truth with readable
+  output, but it adds a generator to the build for little gain over the
+  field table.
 
 ### 3.3 Dynamic extension columns for exploratory DP properties
 
@@ -276,7 +313,7 @@ dp_storm_stats = {
 
 This produces `zdr_mean`, `zdr_max`, `kdp_max` and so on, for gprops
 and, optionally, for layers. When a property proves useful, move it
-into the `.def` file. The file layout stays the same either way: the
+into the struct and its field table. The file layout stays the same either way: the
 reader doesn't care whether a column is compiled or dynamic.
 
 ### 3.4 [C] The NetCDF serializer
@@ -299,21 +336,20 @@ reader doesn't care whether a column is compiled or dynamic.
   Panoply-style viewers can follow them. It's a small change and worth
   citing in the paper.
 
-### 3.5 [D] Legacy data stays outside the new library
+### 3.5 No legacy v5 support
 
 `titandp` reads and writes only its own NetCDF files. It has no
 `_isLegacyV5Format` branches and no knowledge of v5 structs.
 
-If you want to bring legacy data into TitanDP (for validation, or for
-comparing reflectivity-only results between Titan and TitanDP), write
-a separate converter app, `TitanV5ToDP`. It reads a legacy day with
-`libs/titan` (`TitanStormFile`/`TitanTrackFile`, or `TitanFile`),
-fills a `TitanDP::Dataset`, and writes it with the new serializer.
-That puts all legacy knowledge in one app, and converted files go
-through exactly the same writer as TitanDP output.
+Converting legacy v5 files to TitanDP files is not a requirement, and
+no design decisions depend on it. If it is ever wanted, it can be a
+separate app that reads v5 with `libs/titan` and writes with
+`titandp`; the namespace (§3.0) makes that possible without changes to
+either library.
 
-The converter is also the quickest way to get realistic data into the
-new serializer before the TitanDP app exists (see §6 step 2).
+Comparing TitanDP with Titan (§6.2) doesn't need a converter either:
+it works from Titan's own output, converted to NetCDF by the existing
+Tstorms2NetCDF, and from print output.
 
 ---
 
@@ -338,8 +374,11 @@ What this gives you:
 - Deflate compresses well, because each column is written in one pass.
 
 The cost is rewriting the whole day every scan. **Measure this before
-committing to it.** Use the converter (§3.5) on the busiest legacy day
-you have and time a full serialize. Runs and proj_runs will dominate the size.
+committing to it.** Take the sizes of the busiest day you have (number
+of scans, storms, layers, runs and proj_runs, from an existing
+Tstorms2NetCDF file or PrintTitanFiles), build a synthetic dataset of
+that size, and time a full serialize. Confirm later with real TitanDP
+output. Runs and proj_runs will dominate the size.
 If rewriting every scan is too expensive:
 
 - (a) Put runs and proj_runs in a per-day side file, or per-scan files,
@@ -420,21 +459,22 @@ reflectivity-only input. Only then add dual-pol science. Reasons:
 2. Which Titan features to carry over (§6.1).
 3. Parity tolerances and the comparison method (§6.2).
 
-### Phase 1a: `libs/titandp` and the converter
+### Phase 1a: `libs/titandp` and `PrintTitanDP`
 
-1. **Library skeleton.** Schema machinery (§3.2), in-memory dataset and
+1. **Library skeleton.** Field tables (§3.2), in-memory dataset and
    navigation API (§3.1), columnar serializer with tolerant reader
    (§3.4). Build in the DP extension points now, unused or with DBZ as
    the only field: extension columns (§3.3), multiple input fields,
    per-field histogram and layer tables (§5 items 4-5).
 2. **Unit tests** that round-trip a synthetic dataset through write and
-   read, including missing and unknown variables.
-3. **`TitanV5ToDP` converter** (§3.5). Convert real legacy days and
-   confirm every carried-over property survives. Cross-check against
-   Tstorms2NetCDF output for the same day.
-4. **Measure** full-day serialize times on the busiest day available,
-   and choose the §4 write strategy.
-5. **`PrintTitanDP`**, with output generated from the schema.
+   read, including missing and unknown variables. Include the
+   `sizeof` check against each field table (§3.2).
+3. **`PrintTitanDP`**, with output generated from the field tables. Its
+   detailed mode should follow PrintTitanFiles' labels, order and
+   number formats for the carried-over properties, so the two outputs
+   can be diffed (§6.2).
+4. **Measure** full-day serialize times with a synthetic dataset sized
+   like the busiest day available (§4), and choose the write strategy.
 
 ### Phase 1b: `apps/titan/src/TitanDP`, reflectivity only
 
@@ -457,7 +497,7 @@ reflectivity-only input. Only then add dual-pol science. Reasons:
 1. Add DP input fields to the TitanDP params and input handling.
 2. Add DP properties as extension columns first (§3.3), driven by
    (field × statistic) params. Move the ones that prove useful into the
-   `.def` files.
+   structs and field tables (§3.2).
 3. Add per-field histograms and layer statistics for DP fields.
 4. Consider DP-based identification criteria (for example, PID-based
    masks) as options, keeping reflectivity-only identification as the
@@ -509,19 +549,42 @@ Expect "matches within tolerance", not identical files:
 - Tracking cascades. One storm that differs slightly can change which
   storms match, and renumber every track after it.
 
-So compare in two stages:
+Run Titan and TitanDP on the same input, then compare at two levels.
 
-1. **Storm properties, scan by scan.** Match storms within each scan
-   (same scan time, centroid within a small distance) and compare every
-   carried-over gprops, layer and histogram value with per-property
-   tolerances. Report the first scan where any storm fails.
-2. **Tracks, matched by storm.** For matched storms, compare parents,
-   children, durations and forecasts by following the storm links, not
-   by comparing simple/complex track numbers.
+**1. Print-output diffs (the first and most practical check).** This
+is the approach already used across versions with RadxPrint, PrintMdv
+and PrintTitanFiles: messy, but it finds problems quickly.
 
-Build the comparison as a small tool on `titandp` (reading both the
-converted Titan output and the TitanDP output), so the same tool
-becomes the regression suite for Phase 1b refactoring and Phase 2.
+- Print Titan's v5 output with PrintTitanFiles and TitanDP's output
+  with PrintTitanDP, in their detailed modes.
+- PrintTitanDP follows PrintTitanFiles' labels, order and number
+  formats for the carried-over properties (§6, Phase 1a), so
+  `diff`/`sdiff` lines up. A numeric-tolerant diff (for example
+  `numdiff`) separates float noise from real differences.
+- Diff scan by scan and storm by storm. Storm order within a scan comes
+  from identification, which is unchanged in the port, so these dumps
+  should line up closely.
+- Track dumps diff less cleanly, because a small difference can
+  renumber tracks (see below). Use them to find the first scan where
+  tracking diverges, then look closely there.
+
+**2. Scripted comparison (for tolerances and statistics).** Convert
+Titan's v5 output to NetCDF with the existing Tstorms2NetCDF, and
+compare it with TitanDP's NetCDF in Python/xarray:
+
+- **Storm properties, scan by scan.** Match storms within each scan
+  (same scan time, centroid within a small distance) and compare every
+  carried-over gprops, layer and histogram value with per-property
+  tolerances. Report the first scan where any storm fails.
+- **Tracks, matched by storm.** For matched storms, compare parents,
+  children, durations and forecasts by following the storm links, not
+  by comparing simple/complex track numbers.
+
+The two levels complement each other: print diffs show exactly what
+differs in a given storm; the script gives tolerances and statistics
+over whole days, and becomes the regression suite for the Phase 1b
+refactoring and for Phase 2. Neither needs a v5-to-TitanDP converter,
+and nothing in `titandp` has to read v5 data.
 
 ---
 
