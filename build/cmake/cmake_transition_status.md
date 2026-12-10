@@ -103,7 +103,10 @@ Branch `cmake-legacy-makefiles`:
   LROSE library that is not in the build, instead of linking an old
   installed copy. No `Makefile.legacy` changes. Tested on macOS (Apple
   M4): all three presets configure; `samurai` and `default` build.
-  Not tested: Linux.
+  Tested on Linux (2026-12-10) through the source release tarball,
+  whose CMake files match this commit: `default` and `samurai` build,
+  install and pass their checklists (see the source release test under
+  lrose-bootstrap below).
 
 lrose-bootstrap:
 
@@ -151,13 +154,28 @@ lrose-bootstrap:
     configures 31 libraries and 535 apps with none left out, installs
     589 programs and 31 libraries, and passes both checklists;
     `samurai` builds its 9 libraries and 2 apps and passes both
-    checklists. `deprecated/` is removed after the clone.
-    The source release builds a tarball that configures all 31
-    libraries and 535 apps with plain cmake, and builds the `samurai`
+    checklists. `deprecated/` is removed after the clone. This run
+    predates the CMake review fixes (72e1a0334).
+    The source release, on macOS, builds a tarball that configures all
+    31 libraries and 535 apps with plain cmake, and builds the `samurai`
     preset. That tarball still held `deprecated/`, because the
     `.gitattributes` change was not yet on GitHub; a local
     `git archive` with it leaves out `deprecated/` and every
-    `Makefile.legacy`. Not tested: Docker; the source release on Linux.
+    `Makefile.legacy`.
+    Source release on Linux (2026-12-10, same host,
+    `--tag cmake-legacy-makefiles`, branch at 6f3662d53, which includes
+    the CMake review fixes): `create_core_src_release.py` writes
+    `lrose-core-20261210.src.tgz` (152 MB, 15,753 entries) and the
+    Homebrew formula, which builds with `cmake -S . -B _build`. The
+    tarball has `CMakePresets.json`, `cmake/LroseSelect.cmake` and
+    `ReleaseInfo.txt`, and no top-level `deprecated/`, `Makefile.legacy`
+    or `Makefile` (`codebase/libs/Radx/src/deprecated/` is part of Radx
+    and stays). Built from the unpacked tarball with plain cmake:
+    `--preset default` configures 31 libraries and 535 apps with none
+    left out, and installs 589 programs and 31 libraries; `--preset
+    samurai` installs 9 libraries and 2 apps. Both pass bootstrap's
+    `checkLibs.py` and `checkApps.py`.
+    Not tested: Docker.
 
 ## Scripts
 
