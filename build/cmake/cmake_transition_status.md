@@ -21,6 +21,36 @@ Makefiles are kept, renamed to `Makefile.legacy`, only so that the legacy
 build can be compared with the CMake build during the transition. Once
 CMake is finalized, the legacy files are deleted.
 
+## Next
+
+Before go-live. Details are in the sections referenced.
+
+1. **Linux tests still to run.** Done so far (see "Done"): the
+   bootstrap `lrose-core` and `samurai` packages, and the source
+   release.
+   - `samurai` preset in a minimal container (compiler, CMake, netCDF,
+     HDF5, zlib, bzip2; no pkg-config, Qt or X11), then build the
+     samurai repository against the install (see "Build selection",
+     "Steps"). Needs podman or docker.
+   - bootstrap `do_build_all_cmake.py` (also builds fractl, vortrac and
+     samurai); not recorded as tested on any platform.
+   - Configure and build with `-DLROSE_ENABLE_QT=OFF
+     -DLROSE_ENABLE_X11=OFF`: exactly the 15 tagged targets are left
+     out, with reasons (passed on macOS).
+   - Optional: legacy comparison build (`restoreLegacyMakefiles.py
+     --restore`, then `build_lrose_manual.py`).
+2. samurai repository: raise `cmake_minimum_required` (see "Build
+   selection", "Steps").
+3. Optional: clean up Lucid's X11 link ("To do: clean up Lucid"); add
+   the 68 unlisted programs to the lrose-core checklist.
+4. Go-live (see "Go-live"; step 1 there was revised).
+
+How the Linux tests were run: a git worktree of bootstrap's
+`cmake-legacy-makefiles` branch, so the main checkout stays on `main`;
+`--tag cmake-legacy-makefiles`; and `--prefix`, `--buildDir`,
+`--logDir` (or `--releaseDir`) pointing at a scratch directory, so an
+existing `~/lrose` install is not touched.
+
 ## Done
 
 Branch `cmake-legacy-makefiles`:
