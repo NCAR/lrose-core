@@ -129,12 +129,18 @@ lrose-bootstrap:
   - Tested on macOS (Apple M4) with `--tag cmake-legacy-makefiles`:
     the `lrose-core` and `samurai` packages build, install and pass
     both their checklists.
+    Also tested on Linux (2026-12-07; RHEL 9 compatible, kernel
+    5.14.0-741, GCC 11.5, CMake 3.31.8, Qt 5.15, X11): `lrose-core`
+    configures 31 libraries and 535 apps with none left out, installs
+    589 programs and 31 libraries, and passes both checklists;
+    `samurai` builds its 9 libraries and 2 apps and passes both
+    checklists. `deprecated/` is removed after the clone.
     The source release builds a tarball that configures all 31
     libraries and 535 apps with plain cmake, and builds the `samurai`
     preset. That tarball still held `deprecated/`, because the
     `.gitattributes` change was not yet on GitHub; a local
     `git archive` with it leaves out `deprecated/` and every
-    `Makefile.legacy`. Not tested: Docker, Linux.
+    `Makefile.legacy`. Not tested: Docker; the source release on Linux.
 
 ## Scripts
 
@@ -225,7 +231,7 @@ the lrose-core layout.
    `deprecated/` instead (see "Source trimming").
 2. **Tested through bootstrap** with `--tag cmake-legacy-makefiles`:
    `lrose-core` and `samurai` pass, on master and on the branch (macOS,
-   Apple M4). Still to do: a Linux host.
+   Apple M4), and on the branch on Linux (RHEL 9 compatible).
 3. **lrose-core scripts that fail without a restore step:**
    - `build/scripts/build_lrose_cmake.py` and
      `build/release/build_src_release.py`: deleted (step 3).
@@ -446,8 +452,7 @@ late"):
    `--package`, no trimming, `deprecated/` removed, its own copies of
    the check and runtime-lib scripts and checklists, `git archive`
    source releases. Test outside Docker with `--tag
-   cmake-legacy-makefiles`. Done on macOS (see "Done"); still to test
-   on Linux.
+   cmake-legacy-makefiles`. Done on macOS and Linux (see "Done").
 3. Done: delete the moved and obsolete files from lrose-core, on the
    branch. 38 files under `build/`:
    - `build/release/` (all 10 scripts), `build/formulas/`,
