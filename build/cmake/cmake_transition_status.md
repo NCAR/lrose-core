@@ -32,8 +32,8 @@ Before go-live. Details are in the sections referenced.
      HDF5, zlib, bzip2; no pkg-config, Qt or X11), then build the
      samurai repository against the install (see "Build selection",
      "Steps"). Needs podman or docker.
-   - Docker: the other images (`run_branch_build_test` with `-t`, `-v`;
-     see "Done"), and one `make_packages` / `install_and_test_packages`
+   - Docker: rerun Debian 12 and 13 and Ubuntu 24.04 and 26.04 after
+     the MdvCreateConstantFile fix is pushed (see "Done"), and one `make_packages` / `install_and_test_packages`
      cycle, which still use `docker build` and bootstrap main.
    - Configure and build with `-DLROSE_ENABLE_QT=OFF
      -DLROSE_ENABLE_X11=OFF`: exactly the 15 tagged targets are left
@@ -60,7 +60,11 @@ Branch `cmake-legacy-makefiles`:
   Running `createCMakeLists.py` reproduced every checked-in
   `CMakeLists.txt`. Two link-order fixes had been made only in
   `CMakeLists.txt` (MdvCreateConstantFile, 5b2ce3765; ShapeAscii2Map,
-  e049d6b95) and were copied back into the Makefiles. This test
+  e049d6b95). The ShapeAscii2Map fix was copied back into its Makefile.
+  The MdvCreateConstantFile fix was not: d5861aba5 regenerated its
+  `CMakeLists.txt` from the unfixed Makefile and undid it, which broke
+  the link on Debian and Ubuntu (found by the Docker tests, 2026-12-13;
+  now fixed in both files). This test
   predates build selection (step A). Rechecked at 4d3161b91: every
   per-library and per-app `CMakeLists.txt` still matches the
   generator's output. The files step A edited (`codebase/CMakeLists.txt`,
@@ -233,6 +237,18 @@ lrose-bootstrap:
     none left out, installs 589 programs, passes `checkLibs.py` and
     `checkApps.py`; fractl and samurai build and install against it.
     About 12 minutes.
+    All 13 images (2026-12-13), same setup, fractl, samurai, and vortrac
+    where the release Dockerfile builds it: AlmaLinux 9 and 10, Rocky
+    Linux 9 and 10, Oracle Linux 9 and 10, Fedora 43, 44 and 45 pass,
+    each in 11-13 minutes (Qt 6.10 to 6.12). Debian 12 and 13 and Ubuntu
+    24.04 and 26.04 failed: MdvCreateConstantFile did not link, because
+    its `CMakeLists.txt` listed `physics` before `rapformats`, and
+    Debian and Ubuntu link with `--as-needed` (see "Makefiles and
+    CMakeLists.txt files brought into sync"). It was the only failure
+    (a `make -k` build in the Debian 13 container). With the order
+    fixed, Debian 13 builds, installs 589 programs and passes both
+    checklists. To do: rerun the four Debian-family images from the
+    pushed fix, with fractl, vortrac and samurai.
 
 ## Scripts
 
