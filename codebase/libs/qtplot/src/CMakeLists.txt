@@ -165,6 +165,13 @@ else(APPLE)
   add_library (qtplot SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+if (Qt5_FOUND)
+  target_link_libraries (qtplot PRIVATE toolsa ${Qt5Core_LIBRARIES} ${Qt5Gui_LIBRARIES})
+else()
+  target_link_libraries (qtplot PRIVATE toolsa ${Qt6Core_LIBRARIES} ${Qt6Gui_LIBRARIES})
+endif(Qt5_FOUND)
+
 # install
 
 install(

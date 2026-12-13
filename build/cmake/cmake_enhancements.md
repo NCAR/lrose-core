@@ -92,6 +92,21 @@ Matches deferred item 4 of the status file. In order of payoff:
    `target_include_directories(toolsa PUBLIC include)` and
    `target_link_libraries(toolsa PUBLIC didss ...)`; each app then
    needs only `target_link_libraries(RadxConvert PRIVATE dsdata Radx)`.
+   - Started (2026-12-13): each library links its dependencies, but
+     PRIVATE, to record them in its `.so` (see the status file). Making
+     them PUBLIC, with include directories, is what remains.
+   - Then install a CMake package (`install(EXPORT ...)` plus
+     `LROSEConfig.cmake`), so projects outside lrose-core (vortrac,
+     samurai, fractl) use `find_package(LROSE)` and
+     `target_link_libraries(vortrac PRIVATE LROSE::Radx)`. CMake then
+     works out the full library set and a deterministic link order from
+     the recorded dependencies, which also covers the static libraries
+     on macOS, where a `.so` cannot carry them. That replaces the
+     hand-written `LROSE_LIBRARIES` lists in those projects'
+     `lrose-config.cmake`, where library order went wrong (`tdrp`
+     before `Radx`, 2026-12-13). One large library was considered
+     instead and rejected: every program would pull in Qt, X11, FFTW
+     and netCDF, and every change would relink everything.
    - Replaces the 31 `include_directories` lines in every app, which
      include `qtplot`, `cidd` and `rapplot` even when they are not built.
    - Removes duplicated `z` / `bz2` link lines and hand-tuned link order

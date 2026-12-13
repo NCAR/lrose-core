@@ -112,6 +112,9 @@ else(APPLE)
   add_library (Spdb SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (Spdb PRIVATE dataport didss dsserver euclid rapformats rapmath toolsa)
+
 # install
 
 install(

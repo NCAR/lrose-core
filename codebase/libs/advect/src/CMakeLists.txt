@@ -86,6 +86,9 @@ else(APPLE)
   add_library (advect SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (advect PRIVATE euclid toolsa)
+
 # install
 
 install(

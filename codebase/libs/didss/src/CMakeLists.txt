@@ -97,6 +97,9 @@ else(APPLE)
   add_library (didss SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (didss PRIVATE dataport toolsa)
+
 # install
 
 install(

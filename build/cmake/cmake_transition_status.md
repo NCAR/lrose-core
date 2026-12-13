@@ -33,7 +33,7 @@ Before go-live. Details are in the sections referenced.
      samurai repository against the install (see "Build selection",
      "Steps"). Needs podman or docker.
    - Docker: rerun Debian 12 and 13 and Ubuntu 24.04 and 26.04 after
-     the Radx-links-tdrp fix is pushed (see "Done"), and one
+     the library-dependency change is pushed (see "Done"), and one
      `make_packages` / `install_and_test_packages` cycle, which still
      use `docker build` and bootstrap main.
    - Configure and build with `-DLROSE_ENABLE_QT=OFF
@@ -253,12 +253,29 @@ lrose-bootstrap:
     calls tdrp (the TDRP-generated `Fm301RadxFileParams`, built into
     Radx since 5fd1f8a16, 2026-10-18, also on master) without recording
     `libtdrp` as a dependency, and vortrac and samurai list `tdrp`
-    before `Radx`, so `--as-needed` drops it. Fixed in lrose-core:
-    Radx's `CMakeLists.txt` links `tdrp` (PUBLIC) and sets INSTALL_RPATH
-    `$ORIGIN`, so `libRadx.so` records and finds `libtdrp.so` itself. In
-    the Debian 12 container, with that change, the lrose-core tree
-    rebuilds cleanly and vortrac and samurai build and install. To do:
-    rerun the four Debian-family images from the pushed Radx fix.
+    before `Radx`, so `--as-needed` drops it. First fix: Radx links
+    `tdrp`. Then generalised to every library (see "Libraries record
+    their dependencies" below). To do: rerun the four Debian-family
+    images from the pushed change.
+  - Libraries record their dependencies (2026-12-13). No library
+    recorded the libraries it calls, so a program outside lrose-core
+    had to list them all in an order that `--as-needed` accepts. Each
+    library's `CMakeLists.txt` now has `target_link_libraries (<lib>
+    PRIVATE ...)` naming exactly the lrose and external libraries it
+    calls, found from the undefined symbols of each installed `.so`.
+    24 of the 31 libraries call other lrose libraries, and Ncxx calls
+    only external ones; the graph has no cycles.
+    External: Ncxx (netcdf, hdf5), Mdv (netcdf), Radx (netcdf, hdf5, z,
+    bz2), toolsa (z, bz2), radar (fftw3), grib2 (png), cidd (X11, png),
+    rapplot (X11), qtplot (Qt Core, Gui). `libs/CMakeLists.txt` sets,
+    for all libraries, the external link directories (as the apps do)
+    and INSTALL_RPATH `$ORIGIN`, so each installed library finds its
+    lrose dependencies beside it. PRIVATE: app link lines are
+    unchanged. `Makefile.legacy` needs no change: the legacy build
+    makes no shared libraries. Debian 12 container: lrose-core
+    rebuilds and installs; `ldd -r` on each of the 31 installed
+    libraries, with no `LD_LIBRARY_PATH`, resolves every symbol;
+    vortrac and samurai link; `checkLibs.py` and `checkApps.py` pass.
 
 ## Scripts
 
@@ -759,9 +776,11 @@ Controls:
 | `LROSE_INCLUDE_APPS` | Not yet implemented (step B). Add apps marked `OPTIONAL`. |
 
 Library dependencies are not resolved automatically yet: an allowlist
-must name every library needed. Once libraries declare their
-dependencies with `target_link_libraries` (see `cmake_cleanup.txt`), the
-allowlist can shrink to the libraries the client links directly.
+must name every library needed. Libraries now link their dependencies
+PRIVATE, so a missing one stops configure with a message (from the
+`LINK_LIBRARIES` check in `LroseSelect.cmake`), but is not added. With
+PUBLIC usage requirements (see `cmake_enhancements.md` section 3), the
+allowlist could shrink to the libraries the client links directly.
 
 ### Presets
 

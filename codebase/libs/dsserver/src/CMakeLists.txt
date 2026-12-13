@@ -101,6 +101,9 @@ else(APPLE)
   add_library (dsserver SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (dsserver PRIVATE dataport didss toolsa)
+
 # install
 
 install(

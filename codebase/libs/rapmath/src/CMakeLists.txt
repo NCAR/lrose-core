@@ -154,6 +154,9 @@ else(APPLE)
   add_library (rapmath SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (rapmath PRIVATE tdrp toolsa)
+
 # install
 
 install(

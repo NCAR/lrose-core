@@ -95,6 +95,9 @@ else(APPLE)
   add_library (Refract SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (Refract PRIVATE Mdv dsdata euclid tdrp toolsa)
+
 # install
 
 install(
