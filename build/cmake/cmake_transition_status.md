@@ -26,14 +26,15 @@ CMake is finalized, the legacy files are deleted.
 Before go-live. Details are in the sections referenced.
 
 1. **Linux tests still to run.** Done so far (see "Done"): the
-   bootstrap `lrose-core` and `samurai` packages, and the source
-   release.
+   bootstrap `lrose-core` and `samurai` packages, the source
+   release, and `do_build_all_cmake.py` in a Rocky Linux 9 container.
    - `samurai` preset in a minimal container (compiler, CMake, netCDF,
      HDF5, zlib, bzip2; no pkg-config, Qt or X11), then build the
      samurai repository against the install (see "Build selection",
      "Steps"). Needs podman or docker.
-   - bootstrap `do_build_all_cmake.py` (also builds fractl, vortrac and
-     samurai); not recorded as tested on any platform.
+   - Docker: the other images (`run_branch_build_test` with `-t`, `-v`;
+     see "Done"), and one `make_packages` / `install_and_test_packages`
+     cycle, which still use `docker build` and bootstrap main.
    - Configure and build with `-DLROSE_ENABLE_QT=OFF
      -DLROSE_ENABLE_X11=OFF`: exactly the 15 tagged targets are left
      out, with reasons (passed on macOS).
@@ -219,7 +220,19 @@ lrose-bootstrap:
     left out, and installs 589 programs and 31 libraries; `--preset
     samurai` installs 9 libraries and 2 apps. Both pass bootstrap's
     `checkLibs.py` and `checkApps.py`.
-    Not tested: Docker.
+  - Docker (2026-12-13, this host): new script
+    `docker/run_branch_build_test` runs a branch build in a named
+    container (`docker run`, not `docker build`): it checks out the
+    bootstrap branch inside a `custom/<os>:<version>` image, runs the
+    same steps as the release Dockerfiles with `--tag`, mounts the log
+    directory from the host, and keeps the container running if the
+    build fails. See bootstrap `docs/README_DOCKER_DEBUGGING.md`.
+    `custom/rockylinux:9` (Rocky 9.9, Qt 6.10 from EPEL),
+    `do_build_all_cmake.py --package lrose-core --fractl --samurai`,
+    lrose-core at 7b04161de: configures 31 libraries and 535 apps with
+    none left out, installs 589 programs, passes `checkLibs.py` and
+    `checkApps.py`; fractl and samurai build and install against it.
+    About 12 minutes.
 
 ## Scripts
 
@@ -290,9 +303,11 @@ Bootstrap's main stays as it is, so builds from master keep working
 until go-live. Test by running the scripts from a bootstrap checkout on
 that branch, with `--tag cmake-legacy-makefiles`.
 
-The Docker builds `git pull` bootstrap's main inside the image, so they
-are not tested from the branch. That is acceptable: only the release
-maintainer uses the Docker setup. It is fixed after go-live. The
+The release Docker builds (`do_lrose_build.*`) `git pull` bootstrap's
+main inside the image, so they are not run from the branch. Branch
+builds in the same images are tested with bootstrap's
+`docker/run_branch_build_test` instead (see "Done"). Packaging
+(`make_packages`) is fixed after go-live. The
 bootstrap script that the user docs point to,
 `install_linux_packages.py`, installs OS packages and does not depend on
 the lrose-core layout.
@@ -564,7 +579,8 @@ late"):
 
 After go-live:
 
-6. Fix the Docker builds; test one package per platform.
+6. Switch the release Docker builds to the new layout; test one
+   package per platform.
 7. Remove CIDD and old platforms from bootstrap.
 8. Retire the legacy build (below).
 9. Ask the users who build on Derecho to test the `samurai` preset
