@@ -31,6 +31,17 @@ Rules:
   its `Makefile.legacy` too, so the legacy comparison build still
   matches.
 
+## Code comments
+
+- When adding or changing a non-obvious block of code, include concise,
+  higher-level comments that explain its intent and the reason for the
+  design. In particular, document important ownership and lifetime
+  rules, concurrency behavior, invariants, error or retry policy, and
+  significant constraints or tradeoffs.
+- Do not add comments that merely restate operations that are obvious
+  from the code. Keep comments close to the code they explain and
+  follow the existing comment style of the project.
+
 ## Layout
 
 - `codebase/libs/<lib>/src/` - libraries; one `CMakeLists.txt` per library
