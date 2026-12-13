@@ -179,6 +179,16 @@ else(APPLE)
   add_library (Radx SHARED ${SRCS})
 endif(APPLE)
 
+# Radx calls tdrp (Fm301RadxFileParams is TDRP-generated). Recording
+# that in libRadx.so means programs outside lrose-core (vortrac,
+# samurai) link with just -lRadx, in any library order. Without it,
+# linkers using --as-needed (Debian, Ubuntu) drop libtdrp when it is
+# listed before libRadx. PUBLIC because Radx headers include tdrp.h.
+# INSTALL_RPATH $ORIGIN: libtdrp.so is installed beside libRadx.so, and
+# a program's own RUNPATH is not searched for its libraries' dependencies.
+target_link_libraries (Radx PUBLIC tdrp)
+set_target_properties (Radx PROPERTIES INSTALL_RPATH "$ORIGIN")
+
 # install
 
 install(

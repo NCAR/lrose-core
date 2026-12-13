@@ -33,8 +33,9 @@ Before go-live. Details are in the sections referenced.
      samurai repository against the install (see "Build selection",
      "Steps"). Needs podman or docker.
    - Docker: rerun Debian 12 and 13 and Ubuntu 24.04 and 26.04 after
-     the MdvCreateConstantFile fix is pushed (see "Done"), and one `make_packages` / `install_and_test_packages`
-     cycle, which still use `docker build` and bootstrap main.
+     the Radx-links-tdrp fix is pushed (see "Done"), and one
+     `make_packages` / `install_and_test_packages` cycle, which still
+     use `docker build` and bootstrap main.
    - Configure and build with `-DLROSE_ENABLE_QT=OFF
      -DLROSE_ENABLE_X11=OFF`: exactly the 15 tagged targets are left
      out, with reasons (passed on macOS).
@@ -247,8 +248,17 @@ lrose-bootstrap:
     CMakeLists.txt files brought into sync"). It was the only failure
     (a `make -k` build in the Debian 13 container). With the order
     fixed, Debian 13 builds, installs 589 programs and passes both
-    checklists. To do: rerun the four Debian-family images from the
-    pushed fix, with fractl, vortrac and samurai.
+    checklists. Rerun from the pushed fix (43045a2d0): lrose-core and
+    fractl pass on all four, but vortrac did not link: `libRadx.so`
+    calls tdrp (the TDRP-generated `Fm301RadxFileParams`, built into
+    Radx since 5fd1f8a16, 2026-10-18, also on master) without recording
+    `libtdrp` as a dependency, and vortrac and samurai list `tdrp`
+    before `Radx`, so `--as-needed` drops it. Fixed in lrose-core:
+    Radx's `CMakeLists.txt` links `tdrp` (PUBLIC) and sets INSTALL_RPATH
+    `$ORIGIN`, so `libRadx.so` records and finds `libtdrp.so` itself. In
+    the Debian 12 container, with that change, the lrose-core tree
+    rebuilds cleanly and vortrac and samurai build and install. To do:
+    rerun the four Debian-family images from the pushed Radx fix.
 
 ## Scripts
 
