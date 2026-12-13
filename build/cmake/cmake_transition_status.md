@@ -137,6 +137,20 @@ Branch `cmake-legacy-makefiles`:
   whose CMake files match this commit: `default` and `samurai` build,
   install and pass their checklists (see the source release test under
   lrose-bootstrap below).
+- **C++17 everywhere** (2026-12-13). `codebase/CMakeLists.txt` sets
+  `CMAKE_CXX_STANDARD 17`, `CMAKE_CXX_STANDARD_REQUIRED ON` and
+  `CMAKE_CXX_EXTENSIONS OFF`, instead of `-std=c++11` (with Qt5) or
+  `-std=c++17` in `CMAKE_CXX_FLAGS`. Qt5 builds were C++11 only in
+  CMake: the legacy build already used `-std=c++17` with Qt5, so no
+  `Makefile.legacy` change. `Ncxx/NcxxPort.hh` includes
+  `<sys/types.h>` unconditionally, replacing the `__fujitsu__` define
+  (see "Deferred: CMake work", item 2). Tested on Linux (RHEL 9
+  compatible, GCC 11.5), full `default` build: with Qt 6.10, all 31
+  libraries and 534 executables build; with Qt 5.15
+  (`-DCMAKE_DISABLE_FIND_PACKAGE_Qt6=ON`), the same. Qt 5 first failed
+  in Lucid, unrelated to C++17: `TimePlotWidget.cc` called the Qt 6
+  only `QMouseEvent::position()` (since 129d693d1, 2026-11-10). Fixed
+  with a `QT_VERSION` check, as in the other Lucid views.
 
 lrose-bootstrap:
 
@@ -180,7 +194,7 @@ lrose-bootstrap:
     the `lrose-core` and `samurai` packages build, install and pass
     both their checklists.
     Also tested on Linux (2026-12-07; RHEL 9 compatible, kernel
-    5.14.0-741, GCC 11.5, CMake 3.31.8, Qt 5.15, X11): `lrose-core`
+    5.14.0-741, GCC 11.5, CMake 3.31.8, Qt 6.10, X11): `lrose-core`
     configures 31 libraries and 535 apps with none left out, installs
     589 programs and 31 libraries, and passes both checklists;
     `samurai` builds its 9 libraries and 2 apps and passes both
@@ -553,6 +567,9 @@ After go-live:
 6. Fix the Docker builds; test one package per platform.
 7. Remove CIDD and old platforms from bootstrap.
 8. Retire the legacy build (below).
+9. Ask the users who build on Derecho to test the `samurai` preset
+   with their compilers, now that `--iscray` and `--isfujitsu` are gone
+   (see "Deferred: CMake work", item 2).
 
 Older releases: after go-live, build pre-change release tags with
 bootstrap at its `pre-cmake-only` tag.
@@ -844,6 +861,26 @@ In rough order. See `cmake_cleanup.txt` for detail.
    The checked-in files are the defaults (shared, no Jasper). Add cache
    options or toolchain files for any that are still needed. `--m32` was
    only for CIDD, which has been dropped.
+
+   `--iscray` and `--isfujitsu` (added 2021, for supercomputer builds,
+   e.g. samurai) changed only the C++ flags in the top-level
+   `codebase/CMakeLists.txt`:
+   - `--iscray`: `-hstd=c++11` / `-hstd=c++17` instead of `-std=...`
+     (classic Cray compiler syntax; current Clang-based Cray compilers
+     accept `-std=`).
+   - `--isfujitsu`: added `-D__fujitsu__`. Its only use was in
+     `Ncxx/NcxxPort.hh`, to include `<sys/types.h>`. That include is
+     now unconditional (2026-12-13), so the define is no longer needed.
+     If a Fujitsu build still fails, the define may still be relevant:
+     pass `-DCMAKE_CXX_FLAGS=-D__fujitsu__` (`codebase/CMakeLists.txt`
+     appends to `CMAKE_CXX_FLAGS`, so the value is kept).
+
+   The hard-coded `-std=` flags are gone: `codebase/CMakeLists.txt` now
+   sets `CMAKE_CXX_STANDARD 17` (see "Done"), so CMake chooses the
+   right flag for each compiler, including the classic Cray compiler,
+   and `--iscray` is not needed. After go-live, the Derecho users test
+   a `samurai` build with their compilers (see "Sequence", after
+   go-live).
 3. **TDRP.** Generate `Params.cc`/`Params.hh` in the build tree using
    `$<TARGET_FILE:tdrp_gen>`, with an explicit target argument instead of
    `${PROJECT_NAME}`. Until then, the legacy and CMake builds both write

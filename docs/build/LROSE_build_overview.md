@@ -66,7 +66,7 @@ Recommended distributions are:
 
 ## gcc/g++ versions for LROSE build
 
-LROSE is compiled with the c++17 standard (c++11 when building against Qt5).
+LROSE is compiled with the c++17 standard, with Qt5 or Qt6.
 
 Use a gcc/g++ version that supports c++17, i.e. gcc 8 or later.
 

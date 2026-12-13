@@ -112,10 +112,10 @@ Matches deferred item 4 of the status file. In order of payoff:
    requirement for Qt builds, and the per-target `find_package(...
    PATHS /usr /usr/local/opt/qt NO_DEFAULT_PATH)` and Homebrew Cellar
    globs in 6 files.
-4. **Compiler settings as properties.** `CMAKE_CXX_STANDARD 17` (11
-   with Qt5), `CMAKE_CXX_STANDARD_REQUIRED ON`,
-   `CMAKE_CXX_EXTENSIONS OFF` instead of `-std=` in `CMAKE_CXX_FLAGS`;
-   `CMAKE_POSITION_INDEPENDENT_CODE ON` instead of `-fPIC`;
+4. **Compiler settings as properties.** Done (2026-12-13):
+   `CMAKE_CXX_STANDARD 17` for Qt5 and Qt6, `CMAKE_CXX_STANDARD_REQUIRED
+   ON`, `CMAKE_CXX_EXTENSIONS OFF` instead of `-std=` in
+   `CMAKE_CXX_FLAGS`. Still open: `CMAKE_POSITION_INDEPENDENT_CODE ON` instead of `-fPIC`;
    `add_compile_definitions(NO_JASPER_LIB)`.
 5. **A thin `lrose_add_executable()` helper** wrapping TDRP generation,
    RPATH and install. Most app `CMakeLists.txt` files shrink to about

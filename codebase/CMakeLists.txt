@@ -208,11 +208,17 @@ endfunction()
 enable_testing()
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fPIC ")
-if (Qt5_FOUND)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -std=c++11 ")
-else()
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC -std=c++17 ")
-endif(Qt5_FOUND)
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fPIC ")
+
+# C++17 for all targets, with Qt 5 or Qt 6. CMake chooses the flag for
+# the compiler in use (e.g. -std=c++17, or -h std=c++17 for the classic
+# Cray compiler), so no compiler-specific flags are needed here.
+# REQUIRED: stop at configure if the compiler lacks C++17, instead of
+# silently using an older standard. EXTENSIONS OFF: -std=c++17, not
+# -std=gnu++17.
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DNO_JASPER_LIB ")
 
