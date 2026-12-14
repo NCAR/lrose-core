@@ -23,14 +23,14 @@ CMake is finalized, the legacy files are deleted.
 
 ## Next
 
-Before go-live. Details are in the sections referenced.
+**Live since 2026-12-14**: `cmake-legacy-makefiles` is merged into
+lrose-core master (9e523961d) and lrose-bootstrap main (d83c4e9). Both
+repositories are tagged `pre-cmake-only` at the last commit before
+the merge. Details are in the sections referenced.
 
-1. **Linux tests: all done** (see "Done"): bootstrap packages, source
-   release, branch builds and release packaging on all 13 Docker
-   images, minimal samurai containers, Qt and X11 off, and the legacy
-   comparison build.
-2. Go-live (see "Go-live"): steps 1 and 2 done; next is step 3, tag
-   `pre-cmake-only`.
+1. Tell contributors (go-live step 5).
+2. After go-live work: see the end of "Go-live", "Retiring the legacy
+   build", and "Deferred: CMake work".
 
 How the Linux tests were run: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;
@@ -521,13 +521,24 @@ Kept short, because everything has been tested from the branch:
    (`git checkout -- .`; never commit it) and run `--clean`.
 2. Done (2026-12-14, see "Done"). Rerun the bootstrap builds from the
    bootstrap branch, with `--tag cmake-legacy-makefiles`.
-3. Tag `pre-cmake-only` on lrose-core master and lrose-bootstrap main.
-4. Merge lrose-core into master with `--no-ff`, so the rename commit
-   stays separate from content changes. Merge the bootstrap branch into
-   main at the same time.
+3. Done (2026-12-14). Tag `pre-cmake-only` on lrose-core master and
+   lrose-bootstrap main: annotated tags on 0d06326ca and 6ed6d3b,
+   pushed.
+4. Done (2026-12-14). Merge lrose-core into master with `--no-ff`, so
+   the rename commit stays separate from content changes (merge commit
+   9e523961d; its tree is identical to the branch at 110a30967). Merge
+   the bootstrap branch into main at the same time (d83c4e9, tree
+   identical to the branch at 6c42b64). Neither master nor main had
+   commits the branches lacked. Checked after the push:
+   `run_samurai_minimal_test` with its new defaults (Rocky 9) cloned
+   lrose-core master at 9e523961d and bootstrap main from GitHub;
+   `--preset samurai` built 9 libraries and 2 apps without
+   pkg-config, Qt or X11, passed both checklists, and samurai
+   (5ba120e) built against it.
 5. Tell contributors: edit `CMakeLists.txt` directly, don't run the
    generator, build out of source into `_build/`.
-6. In bootstrap main, change the defaults of the two test scripts,
+6. Done (2026-12-14, bootstrap 9ac450b). In bootstrap main, change
+   the defaults of the two test scripts,
    `docker/run_branch_build_test` and `docker/run_samurai_minimal_test`:
    `bootstrap_branch=main`, and `core_tag` defaulting to `master`
    instead of the bootstrap branch name. These are the only places
@@ -535,9 +546,13 @@ Kept short, because everything has been tested from the branch:
    scripts need no change: without `--tag` they clone lrose-core
    master (or a dated release tag with `--releaseDate`).
 
-After go-live: get the Docker builds working, remove the CIDD and
-old-platform files from bootstrap, and retire the legacy build (see
-"Retiring the legacy build").
+After go-live: remove the CIDD and old-platform files from bootstrap,
+and retire the legacy build (see "Retiring the legacy build"). The
+release Docker builds should now work unchanged: they pull bootstrap
+main, which has the new layout (tested from the branch with edited
+Dockerfiles; see "Done", release packaging). The
+`cmake-legacy-makefiles` branches still exist in both repositories;
+delete them when no longer needed.
 
 ## Repository responsibilities
 
