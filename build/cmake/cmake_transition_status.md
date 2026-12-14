@@ -28,10 +28,6 @@ Before go-live. Details are in the sections referenced.
 1. **Linux tests still to run.** Done so far (see "Done"): the
    bootstrap `lrose-core` and `samurai` packages, the source
    release, and `do_build_all_cmake.py` in a Rocky Linux 9 container.
-   - `samurai` preset in a minimal container (compiler, CMake, netCDF,
-     HDF5, zlib, bzip2; no pkg-config, Qt or X11), then build the
-     samurai repository against the install (see "Build selection",
-     "Steps"). Needs podman or docker.
    - Docker: one `make_packages` / `install_and_test_packages` cycle,
      which still use `docker build` and bootstrap main. (Branch builds
      pass on all 13 images; see "Done".)
@@ -224,6 +220,18 @@ lrose-bootstrap:
     left out, and installs 589 programs and 31 libraries; `--preset
     samurai` installs 9 libraries and 2 apps. Both pass bootstrap's
     `checkLibs.py` and `checkApps.py`.
+  - `samurai` preset in a minimal container (2026-12-13, this host):
+    new bootstrap script `docker/run_samurai_minimal_test` starts from
+    a bare OS image. Stage 1 installs only the compiler, make, cmake,
+    git and the netCDF, HDF5, zlib and bzip2 dev packages (python3 for
+    the checklists), then removes pkg-config, which those packages pull
+    in. Stage 2 adds what samurai's own CMake requires, pkg-config and
+    FFTW (OpenMP comes with gcc). `rockylinux:9` (gcc 11.5, cmake
+    3.31), lrose-core at d5be1d0a: no Qt or X11 packages installed;
+    `--preset samurai` builds and installs 9 libraries and 2 apps
+    without pkg-config and passes `checkLibs.py` and `checkApps.py`
+    for the samurai package; samurai (5ba120e) then builds and
+    installs, and `ldd` resolves all its libraries. Next: Derecho.
   - Docker (2026-12-13, this host): new script
     `docker/run_branch_build_test` runs a branch build in a named
     container (`docker run`, not `docker build`): it checks out the
