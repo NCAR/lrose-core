@@ -29,7 +29,8 @@ Before go-live. Details are in the sections referenced.
    release, branch builds and release packaging on all 13 Docker
    images, minimal samurai containers, Qt and X11 off, and the legacy
    comparison build.
-2. Go-live (see "Go-live"; step 1 there was revised).
+2. Go-live (see "Go-live"): steps 1 and 2 done; next is step 3, tag
+   `pre-cmake-only`.
 
 How the Linux tests were run: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;
@@ -292,6 +293,32 @@ lrose-bootstrap:
     left-out apps missing. lrose-core's own copy in
     `build/checklists/` (for the legacy comparison build) is
     unchanged.
+  - Go-live steps 1 and 2 (2026-12-14, this host), branch at
+    4e50c9ad4, bootstrap branch at 6c42b64:
+    - Step 1: master has no commits the branch lacks (tip 0d06326ca,
+      2026-12-06), so nothing to merge and no new library or app.
+      `renameLegacyMakefiles.py --dryRun` finds no tracked Makefile.
+      In a scratch worktree, `--restore` and `createCMakeLists.py
+      --silent` change exactly the 55 expected files (see "Makefiles
+      and CMakeLists.txt files brought into sync"), and the
+      generator's `add_subdirectory()` entries match the
+      `lrose_add_lib()` / `lrose_add_app()` entries in all 23
+      manifests. Worktree discarded.
+    - Step 2, all with `--tag cmake-legacy-makefiles` and scratch
+      prefix, build and log directories: `do_build_all_cmake.py
+      --package lrose-core --fractl --vortrac --samurai` builds and
+      installs 31 libraries and 589 programs and scripts, passes
+      both checklists (the apps list now has all 589), then builds
+      fractl, vortrac and samurai without
+      `CMAKE_POLICY_VERSION_MINIMUM` (10 min);
+      `lrose_checkout_and_build_cmake.py --package samurai` installs
+      9 libraries and 2 apps and passes both checklists (1 min);
+      `create_core_src_release.py` writes `lrose-core-20261214.src.tgz`
+      (152 MB, 15,628 entries, no `deprecated/`, `Makefile.legacy` or
+      `Makefile`), and the unpacked tarball builds with `--preset
+      default` (31 libraries, 535 apps, 589 installed) and `--preset
+      samurai` (9 libraries, 2 apps), each passing bootstrap's
+      `checkLibs.py` and `checkApps.py`.
   - Legacy comparison build (2026-12-14, this host), from lrose-core
     3399fcd9e, in a separate worktree: `restoreLegacyMakefiles.py
     --restore` (1686 Makefiles), then `build_lrose_manual.py`. No
@@ -480,7 +507,7 @@ the lrose-core layout.
 
 Kept short, because everything has been tested from the branch:
 
-1. Merge master into the branch. Rerun `renameLegacyMakefiles.py` to
+1. Done (2026-12-14, see "Done"). Merge master into the branch. Rerun `renameLegacyMakefiles.py` to
    catch new Makefiles, then `--restore` and `createCMakeLists.py
    --silent`. Expected changes: the 55 files listed under "Makefiles
    and CMakeLists.txt files brought into sync" in "Done" (the
@@ -492,8 +519,8 @@ Kept short, because everything has been tested from the branch:
    `CMakeLists.txt` and an `lrose_add_lib()` or `lrose_add_app()`
    entry in its manifest. Then discard the generator's output
    (`git checkout -- .`; never commit it) and run `--clean`.
-2. Rerun the bootstrap builds from the bootstrap branch, with `--tag
-   cmake-legacy-makefiles`.
+2. Done (2026-12-14, see "Done"). Rerun the bootstrap builds from the
+   bootstrap branch, with `--tag cmake-legacy-makefiles`.
 3. Tag `pre-cmake-only` on lrose-core master and lrose-bootstrap main.
 4. Merge lrose-core into master with `--no-ff`, so the rename commit
    stays separate from content changes. Merge the bootstrap branch into
