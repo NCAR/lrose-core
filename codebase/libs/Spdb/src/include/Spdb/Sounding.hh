@@ -48,7 +48,10 @@
 #include <cfloat>
 #include <Spdb/sounding.h>
 #include <Spdb/DsSpdb.hh>
-#include <cassert>
+// abort(), not assert(false), in the base-class methods that only the
+// SoundingPut / SoundingGet subclasses implement: assert() is compiled
+// out in Release builds, which would let a call return without a value.
+#include <cstdlib>
 using namespace std;
 
 class Sounding
@@ -98,15 +101,15 @@ public:
    // Put: Set descriptive info
    //
    virtual void           setSiteId( int id )
-                            { assert( false ); }
+                            { abort(); }
    virtual void           setSiteName( const char* name )
-                            { assert( false ); }
+                            { abort(); }
    virtual void           setSiteName( const string& name )
-                            { assert( false ); }
+                            { abort(); }
    virtual void           setSourceId( source_t id )
-                            { assert( false ); }
+                            { abort(); }
    virtual void           setLocation( double lat, double lon, double alt ) 
-                            { assert( false ); }
+                            { abort(); }
    //
    // Put: Set sounding data from arrays of doubles
    //
@@ -120,7 +123,7 @@ public:
                     double *relHum = NULL, 
                     double *temperature = NULL,
                     double *divergence = NULL)
-                  { assert( false ); }
+                  { abort(); }
 
    //
    // Put: Set sounding data from vectors of doubles
@@ -134,7 +137,7 @@ public:
                     vector<double> *relHum = NULL,
                     vector<double> *temperature = NULL,
                     vector<double> *divergence = NULL)
-                  { assert( false ); }
+                  { abort(); }
 
    /////////////////////////////////////////////////////////////////////////////
    // GET methods are overloaded by SoundingGet class
@@ -146,8 +149,8 @@ public:
    //
    // Get: Examine state and descriptive info
    //
-   virtual void           useDefaults() { assert( false ); }
-   virtual void           useSndgData() { assert( false ); }
+   virtual void           useDefaults() { abort(); }
+   virtual void           useSndgData() { abort(); }
    virtual int            getSiteId() const { return siteId; }
    virtual const string&  getSiteName() const { return siteName; }
    virtual int            getSourceId() const { return sourceId; }
@@ -159,40 +162,40 @@ public:
    // Get: Reading sounding from spdb
    //
    // int                    readSounding( time_t when, int whichSiteId = 0 )
-   //                                    { assert( false ); }
+   //                                    { abort(); }
 
    virtual void           loadProduct( int productIndex )
-                                     { assert( false ); }
+                                     { abort(); }
 
    //
    // Get: Examine sounding data
    //
-   virtual double *getPres() const { assert( false ); }
-   virtual double *getAlts() const { assert( false ); }
-   virtual double *getU() const { assert( false ); }
-   virtual double *getV() const { assert( false ); }
-   virtual double *getW() const { assert( false ); }
-   virtual double *getRH() const { assert( false ); }
-   virtual double *getTemp() const { assert( false ); }
-   virtual double *getDivergence() const { assert( false ); }
-   virtual double *getWindSpeed() const { assert( false ); }
-   virtual double *getWindDir() const { assert( false ); }
+   virtual double *getPres() const { abort(); }
+   virtual double *getAlts() const { abort(); }
+   virtual double *getU() const { abort(); }
+   virtual double *getV() const { abort(); }
+   virtual double *getW() const { abort(); }
+   virtual double *getRH() const { abort(); }
+   virtual double *getTemp() const { abort(); }
+   virtual double *getDivergence() const { abort(); }
+   virtual double *getWindSpeed() const { abort(); }
+   virtual double *getWindDir() const { abort(); }
 
    //
    // Get: Examine derived data
    // 
-   virtual int     getNumPoints() const { assert( false ); }
+   virtual int     getNumPoints() const { abort(); }
    virtual void    getUV( double *u, double *v,
                           double speedRange = DBL_MAX ) const
-                      { assert( false ); }
+                      { abort(); }
    virtual void    getUV( double alt, double *uVal, double *vVal ) const
-                      { assert( false ); }
+                      { abort(); }
    virtual void    getDirSpeed( double alt, double *dir, double *speed ) const
-                      { assert( false ); }
+                      { abort(); }
    virtual int     advect( time_t fromWhen, time_t extrapSeconds, 
                            double *kmX, double *kmY,
                            double *u = NULL, double *v = NULL )
-                      { assert( false ); }
+                      { abort(); }
 
    //
    // Methods handled generically by this base class, thus not virtual

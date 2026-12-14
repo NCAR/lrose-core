@@ -25,19 +25,14 @@ CMake is finalized, the legacy files are deleted.
 
 Before go-live. Details are in the sections referenced.
 
-1. **Linux tests still to run.** Done so far (see "Done"): the
-   bootstrap `lrose-core` and `samurai` packages, the source
-   release, and `do_build_all_cmake.py` in a Rocky Linux 9 container.
-   - Configure and build with `-DLROSE_ENABLE_QT=OFF
-     -DLROSE_ENABLE_X11=OFF`: exactly the 15 tagged targets are left
-     out, with reasons (passed on macOS).
-   - Optional: legacy comparison build (`restoreLegacyMakefiles.py
-     --restore`, then `build_lrose_manual.py`).
-2. samurai repository: raise `cmake_minimum_required` (see "Build
-   selection", "Steps").
-3. Optional: clean up Lucid's X11 link ("To do: clean up Lucid"); add
+1. **Linux tests: all done** (see "Done"): bootstrap packages, source
+   release, branch builds and release packaging on all 13 Docker
+   images, minimal samurai containers, and Qt and X11 off. Optional:
+   legacy comparison build (`restoreLegacyMakefiles.py --restore`,
+   then `build_lrose_manual.py`).
+2. Optional: clean up Lucid's X11 link ("To do: clean up Lucid"); add
    the 68 unlisted programs to the lrose-core checklist.
-4. Go-live (see "Go-live"; step 1 there was revised).
+3. Go-live (see "Go-live"; step 1 there was revised).
 
 How the Linux tests were run: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;
@@ -175,7 +170,9 @@ lrose-bootstrap:
     so the `samurai` package failed on main at that step.
   - `scripts/do_build_all_cmake.py`: same package list and option
     removals. fractl, vortrac and samurai are configured with
-    `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, for CMake 4.
+    `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, for CMake 4. Harmless but no
+    longer needed: all three now require CMake 3.20 (checked
+    2026-12-14).
   - `scripts/checkApps.py`, `checkLibs.py`, `installOriginLibFiles.py`,
     `installOriginLroseLibs.py` and `checklists/` (lrose-core and
     samurai lists only) copied from lrose-core; the build script calls
@@ -252,6 +249,19 @@ lrose-bootstrap:
     `~/releases/lrose-core` was not touched. After go-live the release
     Dockerfiles work unchanged, since they pull bootstrap main; the
     packaging scripts need no change.
+  - Qt and X11 off (2026-12-14, this host, Rocky 9, gcc 11.5), from
+    lrose-core f130e39d1: `-DLROSE_ENABLE_QT=OFF
+    -DLROSE_ENABLE_X11=OFF` configures 28 libraries and 523 apps and
+    leaves out exactly the 15 tagged targets, with reasons (9 needing
+    X11: cidd, rapplot, Rview, TimeHist, mdvWindRose,
+    wrfFreezingLevel, wrfLtgPotential, ASCII2Sounding,
+    shapefile2Mapfile; 6 needing Qt: qtplot, HawkEye, HawkEdit,
+    IpsEye, Lucid, Sprite). Build and install succeed: 28 libraries
+    and 577 programs and scripts (589 less the 12 apps); `ldd` on the
+    550 installed ELF files finds no libX11 or Qt library and none
+    missing. This host has the Qt and X11 headers, so the source of
+    every untagged library and app was also searched: none includes
+    an X11, Motif or Qt header.
   - Docker (2026-12-13, this host): new script
     `docker/run_branch_build_test` runs a branch build in a named
     container (`docker run`, not `docker build`): it checks out the
@@ -919,17 +929,15 @@ A. Short term:
      that the checklist does not list: newer apps (e.g. HcrTs2Moments, Mpd2Radx, RadxSim) and
      scripts (e.g. ProcmapListCheck.py). Add them to the checklist if
      the check should cover them.
-   - samurai repository: its `CMakeLists.txt` has
-     `cmake_minimum_required(VERSION 3.0.2)`, which CMake 4 rejects
-     ("Compatibility with CMake < 3.5 has been removed"). Raise it to
-     `cmake_minimum_required(VERSION 3.10...3.26)`. 3.10 is needed for
-     `find_package(OpenACC)` (GPU build). Keep the upper end below 3.27:
-     from 3.27, policy CMP0146 removes the FindCUDA module, so
-     `find_package(CUDA QUIET)` would find nothing and GPU builds would
-     quietly fall back from cuFFTW to FFTW. Raising it further needs
-     `find_package(CUDAToolkit)` and `CUDA::cufftw` first. Until then, configure samurai with
-     `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`. Build it against a
-     `samurai` preset install with
+   - Done (samurai c1fb394, 2025-08-11; checked 2026-12-14): samurai's
+     `CMakeLists.txt` and `src/CMakeLists.txt` require CMake 3.20, so
+     CMake 4 accepts them (it rejects minimums below 3.5). Keep the
+     minimum below 3.27: from 3.27, policy CMP0146 removes the FindCUDA
+     module, so `find_package(CUDA QUIET)` would find nothing and GPU
+     builds would quietly fall back from cuFFTW to FFTW. Raising it to
+     3.27 or later needs `find_package(CUDAToolkit)` and `CUDA::cufftw`
+     first. (`find_package(OpenACC)` needs 3.10.) Build samurai against
+     a `samurai` preset install with
      `env LROSE_INSTALL_DIR=<prefix> cmake -S . -B _build ...`.
    - Test `samurai` in a container with only a compiler, netCDF, HDF5,
      zlib and bzip2 installed (no pkg-config, Qt or X11), then build
