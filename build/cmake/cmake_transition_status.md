@@ -29,9 +29,7 @@ Before go-live. Details are in the sections referenced.
    release, branch builds and release packaging on all 13 Docker
    images, minimal samurai containers, Qt and X11 off, and the legacy
    comparison build.
-2. Optional: decide what to do with `Lucid/old/` ("Lucid X11
-   cleanup", step 4).
-3. Go-live (see "Go-live"; step 1 there was revised).
+2. Go-live (see "Go-live"; step 1 there was revised).
 
 How the Linux tests were run: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;
@@ -52,13 +50,23 @@ Branch `cmake-legacy-makefiles`:
   `CMakeLists.txt` from the unfixed Makefile and undid it, which broke
   the link on Debian and Ubuntu (found by the Docker tests, 2026-12-13;
   now fixed in both files). This test
-  predates build selection (step A). Rechecked at 4d3161b91: every
-  per-library and per-app `CMakeLists.txt` still matches the
-  generator's output. The files step A edited (`codebase/CMakeLists.txt`,
-  `codebase/libs/CMakeLists.txt`, `codebase/apps/CMakeLists.txt` and
-  the 22 category manifests) no longer match, because the generator
-  knows nothing of `lrose_add_lib()`, `lrose_add_app()` or
-  `LroseSelect.cmake`. See "Go-live", step 1.
+  predates build selection (step A). Rechecked at f9013d823
+  (2026-12-14), in a scratch worktree: the generator changes 55 files,
+  all of them hand edits made on purpose since, and no other per-app
+  `CMakeLists.txt`:
+  - the top-level `CMakeLists.txt`, `codebase/CMakeLists.txt`,
+    `codebase/libs/CMakeLists.txt`, `codebase/apps/CMakeLists.txt` and
+    the 21 `codebase/apps/<category>/src/CMakeLists.txt` manifests
+    (build selection, review fixes, C++17, library link directories);
+  - 25 library `CMakeLists.txt`: every library with a
+    `target_link_libraries` line (all but dataport, kd, physics,
+    shapelib, Solo and tdrp, which call no other library);
+  - 5 Qt apps, HawkEdit, HawkEye, IpsEye, Lucid and Sprite (review
+    fixes; Lucid also the X11 cleanup). With `qtplot`, one of the 25
+    libraries, these are the 6 Qt files.
+  The generator also rewrites the `# dir:` comment in every file when
+  the checkout is not at a path ending in `lrose-core`; ignore that
+  (`git diff -I'^# (scripts )?dir: '`). See "Go-live", step 1.
 - **In-source build guard** (3e197e3a7) in `CMakeLists.txt` and
   `codebase/CMakeLists.txt`. CMake stops if the build directory is the
   source directory, because an in-source build writes a `Makefile` into
@@ -169,9 +177,9 @@ lrose-bootstrap:
     so the `samurai` package failed on main at that step.
   - `scripts/do_build_all_cmake.py`: same package list and option
     removals. fractl, vortrac and samurai are configured with
-    `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, for CMake 4. Harmless but no
-    longer needed: all three now require CMake 3.20 (checked
-    2026-12-14).
+    `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, for CMake 4. Removed
+    (2026-12-14): all three require CMake 3.20 on their default
+    branches, which is what the script clones.
   - `scripts/checkApps.py`, `checkLibs.py`, `installOriginLibFiles.py`,
     `installOriginLroseLibs.py` and `checklists/` (lrose-core and
     samurai lists only) copied from lrose-core; the build script calls
@@ -271,7 +279,10 @@ lrose-bootstrap:
     libraries and 528 apps, leaving out the 9 X11 targets; Lucid
     builds, needs no lrose X11 library and has no undefined X11
     symbols (libX11 is loaded only by the system's libQt6Gui), and
-    runs (`-h`, `-print_params`, offscreen). `Lucid/old/`,
+    runs (`-h`, `-print_params`, offscreen). `Lucid/old/` was then
+    moved to `deprecated/apps/radar/src/Lucid_old` (not `Lucid`: an
+    unrelated `deprecated/apps/radar/src/LUCID` exists, and the two
+    names collide on a case-insensitive file system, e.g. macOS).
     `guide/` and the CIDD scripts in `scripts/` are left as they are.
   - lrose-bootstrap: the 68 installed programs missing from
     `checklists/apps_check_list.lrose-core` added (57 programs, 6
@@ -297,9 +308,15 @@ lrose-bootstrap:
       libraries were listed), and the 10 live `print >>` lines
       converted. Rerun on the legacy install, the script exits 0 and
       writes `lrose-config`, `lrose-config.flags` and `lrose.pc`.
-      Still wrong in `lrose.pc`, not fixed (legacy only):
-      `prefix=${<dir>}` instead of `prefix=<dir>`, and an empty
-      `Libs:` line.
+      `lrose.pc` also fixed: `prefix=<dir>` (was `prefix=${<dir>}`),
+      and `Libs:` (was empty) now lists the installed LROSE libraries
+      and the system libraries they use (not Qt). Three old errors in
+      the order file corrected, checked against each library's
+      `target_link_libraries`: `cidd` was after the libraries it
+      calls, `physics` before `rapformats`, and `png` missing.
+      RadxPrint, RadxPid, MdvConvert and Tracks2Ascii link against
+      the static legacy libraries with only `pkg-config --cflags
+      --libs lrose`, and run.
     - The legacy build rewrites 101 tracked `Params.cc` /
       `HeaderParams.cc` files (older tdrp_gen output in git; see
       "TDRP: tracked Params files" in `cmake_enhancements.md`).
@@ -439,15 +456,17 @@ the lrose-core layout.
 
 ### Status of the branch
 
-1. **Done (lrose-bootstrap 6ed6d3b): bootstrap restores the Makefiles.**
-   `lrose_checkout_and_build_cmake.py` and `create_core_src_release.py`
-   trim the source tree using `SUB_DIRS` in each `Makefile`. With no
-   `Makefile` present, `trimToMakefiles()` deletes every subdirectory of
-   `codebase/libs` and `codebase/apps`. Both scripts now run the restore
+1. **Done (lrose-bootstrap 6ed6d3b, on main): bootstrap main restores
+   the Makefiles.** On bootstrap main, `lrose_checkout_and_build_cmake.py`
+   and `create_core_src_release.py` trim the source tree using
+   `SUB_DIRS` in each `Makefile`. With no `Makefile` present,
+   `trimToMakefiles()` would delete every subdirectory of
+   `codebase/libs` and `codebase/apps`, so both scripts run the restore
    right after checkout. `do_build_all_cmake.py` calls
    `lrose_checkout_and_build_cmake.py` and does no trimming of its own,
-   so it is covered. The new path drops trimming and removes
-   `deprecated/` instead (see "Source trimming").
+   so it is covered. The bootstrap branch no longer trims: it removes
+   `deprecated/` instead, and source releases use `git archive` (see
+   "Source trimming").
 2. **Tested through bootstrap** with `--tag cmake-legacy-makefiles`:
    `lrose-core` and `samurai` pass, on master and on the branch (macOS,
    Apple M4), and on the branch on Linux (RHEL 9 compatible).
@@ -463,11 +482,12 @@ Kept short, because everything has been tested from the branch:
 
 1. Merge master into the branch. Rerun `renameLegacyMakefiles.py` to
    catch new Makefiles, then `--restore` and `createCMakeLists.py
-   --silent`. Expected changes: only the files step A edited
-   (`codebase/CMakeLists.txt`, `codebase/libs/CMakeLists.txt`,
-   `codebase/apps/CMakeLists.txt` and the category manifests), which
-   the generator reverts to `add_subdirectory()`. Any change to a
-   per-library or per-app `CMakeLists.txt` is real drift: review it.
+   --silent`. Expected changes: the 55 files listed under "Makefiles
+   and CMakeLists.txt files brought into sync" in "Done" (the
+   manifests, which the generator reverts to `add_subdirectory()`, the
+   25 libraries with `target_link_libraries`, and the 5 Qt apps). Any
+   other change to a per-library or per-app `CMakeLists.txt` is real
+   drift: review it.
    Check that every new library or app from master has a
    `CMakeLists.txt` and an `lrose_add_lib()` or `lrose_add_app()`
    entry in its manifest. Then discard the generator's output
@@ -480,6 +500,13 @@ Kept short, because everything has been tested from the branch:
    main at the same time.
 5. Tell contributors: edit `CMakeLists.txt` directly, don't run the
    generator, build out of source into `_build/`.
+6. In bootstrap main, change the defaults of the two test scripts,
+   `docker/run_branch_build_test` and `docker/run_samurai_minimal_test`:
+   `bootstrap_branch=main`, and `core_tag` defaulting to `master`
+   instead of the bootstrap branch name. These are the only places
+   bootstrap names `cmake-legacy-makefiles`. The build and release
+   scripts need no change: without `--tag` they clone lrose-core
+   master (or a dated release tag with `--releaseDate`).
 
 After go-live: get the Docker builds working, remove the CIDD and
 old-platform files from bootstrap, and retire the legacy build (see
@@ -606,6 +633,9 @@ Consider renaming the `cidd` app category (e.g. to `maps`) later.
 
 ### Source trimming
 
+Bootstrap main only, until go-live; the bootstrap branch has dropped
+trimming (see "Status of the branch"). This records why that was safe.
+
 `trimToMakefiles()` in bootstrap's `lrose_checkout_and_build_cmake.py`
 and `create_core_src_release.py` walks `codebase/libs` and
 `codebase/apps` and deletes every subdirectory not named in its
@@ -614,7 +644,7 @@ parent's `SUB_DIRS` (keeping `perl5`, `scripts`, `include`, `images`,
 unused code out of builds and releases. It does two different jobs:
 
 - **`lrose-core` package.** Checked against the `Makefile.legacy` files:
-  it removes about 150 directories. Nearly all are docs, test data and
+  it removed about 150 directories. Nearly all are docs, test data and
   example configs (`doc/`, `test/`, `testing/`, `_makefiles/`). The rest
   is code with no `CMakeLists.txt` that CMake never reaches:
   `libs/forayRal`, `libs/rdi`, `libs/trmm_rsl`, `libs/python`,
@@ -622,16 +652,17 @@ unused code out of builds and releases. It does two different jobs:
   `apps/radar/src/RadarModelQc`, `apps/radar/src/TerrainHtServer`,
   `apps/hydro/src/Shape2Map`, `apps/spdb_utils/src/{SpdbMultSim,Taf2Spdb}`,
   and a few small directories inside libraries. None of it affects the
-  CMake build, so trimming can be replaced by removing `deprecated/`
-  (in builds) and by `export-ignore` (in `git archive` source tarballs).
-  Optionally, move the unbuilt code directories above into
-  `deprecated/` so tarballs drop them too.
-- **`samurai` package.** Together with `installPackageMakefiles.py` and
-  `createCMakeLists.py`, trimming *is* today's partial build: it deletes
-  every library and app samurai does not need, then regenerates
-  `CMakeLists.txt` from the trimmed tree. This needs the restored
-  Makefiles, and is replaced only when the `samurai` preset exists (see
-  "Build selection").
+  CMake build, so the branch replaced trimming with removing
+  `deprecated/` (in builds) and `export-ignore` in `.gitattributes`
+  (in `git archive` source tarballs). Optionally, move the unbuilt
+  code directories above into `deprecated/` so tarballs drop them
+  too.
+- **`samurai` package.** On bootstrap main, together with
+  `installPackageMakefiles.py` and `createCMakeLists.py`, trimming is
+  the partial build: it deletes every library and app samurai does not
+  need, then regenerates `CMakeLists.txt` from the trimmed tree. This
+  needs the restored Makefiles. The branch uses the `samurai` preset
+  instead (see "Build selection").
 
 ### Clean up inside lrose-bootstrap
 
@@ -664,9 +695,10 @@ Before go-live (lrose-core and lrose-bootstrap each on a
 `cmake-legacy-makefiles` branch; see "Plan: test on the branch, merge
 late"):
 
-1. Add build selection to lrose-core (see "Build selection", step A).
-   Check each preset's targets against the matching `build/checklists`
-   entry, then keep the checklists per preset in bootstrap.
+1. Done: add build selection to lrose-core (see "Build selection",
+   step A). Check each preset's targets against the matching
+   `build/checklists` entry, then keep the checklists per preset in
+   bootstrap.
 2. Switch bootstrap to the new layout, on its branch: preset chosen by
    `--package`, no trimming, `deprecated/` removed, its own copies of
    the check and runtime-lib scripts and checklists, `git archive`
@@ -892,12 +924,12 @@ From the checked-in CMakeLists.txt files:
   `qtplot`'s `X11ColorMap.cc` holds X11 color names, not X11 calls.
 - Lucid linked `rapplot`, unused, and was tagged `REQUIRES QT X11`.
   Since 2026-12-14 it is `REQUIRES QT` and builds with X11 off (see
-  "Done"). Only `Lucid/old/`, which is not compiled, still includes
-  `rapplot` and X11 headers.
+  "Done"). Its old CIDD code, which includes `rapplot` and X11
+  headers, is now `deprecated/apps/radar/src/Lucid_old`.
 
 ### Lucid X11 cleanup
 
-Done (2026-12-14), steps 1-3 and 5; step 4 is open. Lucid's direct X11
+Done (2026-12-14). Lucid's direct X11
 dependencies are removed, so that it builds without X11 (for example
 in `mamba-macos`):
 
@@ -910,8 +942,8 @@ in `mamba-macos`):
 3. Check that Lucid builds and links with `-DLROSE_ENABLE_X11=OFF`, and
    still runs.
 4. Decide what to do with `Lucid/old/` (CIDD code kept for reference,
-   with the `rapplot` and X11 includes). Delete it, or move it to
-   `deprecated/`.
+   with the `rapplot` and X11 includes). Done: moved to
+   `deprecated/apps/radar/src/Lucid_old`.
 5. Check the remaining X11 references in the built sources, e.g. the
    `#define None` comment in `GuiManager.cc`, and the X11 color names
    used as defaults in `VertView.cc` and `WorldPlot.cc` (those are
@@ -1055,7 +1087,7 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
 3. Remove the `Makefile` entries from `.gitignore`.
 4. Rename the tracked `build/` directory (see Decisions), then restore
    `/build/` to `.gitignore`.
-5. `deprecated/` has 736 `Makefile.legacy` files and 35 `CMakeLists.txt`
+5. `deprecated/` has 736 `Makefile.legacy` files and 34 `CMakeLists.txt`
    files, none of them built. Decide whether to keep them as an archive
    or delete them.
 

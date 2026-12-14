@@ -25,7 +25,7 @@ def write_pkgconfig_file(prefix, version, cc, cpp, libs):
         os.makedirs(dirname)
     filename = os.path.join(dirname,  'lrose.pc')
     with open(filename, 'w') as f:
-        f.write("prefix=${" + prefix + "}\n")
+        f.write("prefix=" + prefix + "\n")
         f.write("exec_prefix=${prefix}\n")
         f.write("libdir=${exec_prefix}/lib\n")
         f.write("includedir=${prefix}/include\n")
@@ -36,13 +36,29 @@ def write_pkgconfig_file(prefix, version, cc, cpp, libs):
         f.write("Description: LROSE Core Library for C++\n")
         f.write("URL: https://github.com/NCAR/lrose-core\n")
         f.write("Version: " + version + "\n")
-        # What should libs be?  Because there are so many lrose libs.
-        # Do we list them all here?
-        f.write("Libs:  -L${libdir} " + libs + "\n") # -lnetcdf\n")
+        f.write("Libs: -L${libdir} " + libs + "\n")
         f.write("Cflags: -I${includedir}\n")
         f.write("\n")
 
         print("==>> writing file: " + filename, file=sys.stderr)
+
+# Libs for lrose.pc: every LROSE library installed in prefix/lib, then
+# the system libraries they use, in the link order of
+# lrose_libs_order.txt. The legacy build installs static libraries, so
+# a pkg-config user needs the system libraries as well. Qt (for
+# qtplot) is not included.
+
+def pkgconfig_libs(prefix, lrose_lib_names):
+    libdir = os.path.join(prefix, 'lib')
+    installed = set()
+    for name in lrose_lib_names:
+        if glob.glob(os.path.join(libdir, 'lib' + name + '.*')):
+            installed.add('-l' + name)
+    system = ['-lnetcdf', '-lhdf5_hl', '-lhdf5', '-lfftw3', '-lpng',
+              '-lbz2', '-lz', '-lpthread', '-lm']
+    if ('-lrapplot' in installed) or ('-lcidd' in installed):
+        system += ['-lX11', '-lXext']
+    return " ".join(ordered(installed.union(system)))
 
 # write to lrose-config.flags 
 def write_common_flags(prefix, lib_info, app_info, combining_apps_libs):
@@ -544,7 +560,7 @@ if __name__ == "__main__":
         print("  Environment variables not set: LROSE_INSTALL_DIR and HOST_OS", file=sys.stdout)
     else:
         version = "version"
-        libs = ""
+        libs = pkgconfig_libs(prefix, idict_libs.keys())
         host_vars = variable_defs[host_architecture]
         cc_list = host_vars['CC']
         cpp_list = host_vars['CPPC']
