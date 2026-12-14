@@ -6,7 +6,8 @@ left to do. Update it as work lands.
 
 Background and longer-term design notes:
 
-- [cmake_transition_plan.txt](./cmake_transition_plan.txt) - original cutover plan
+- [cmake_transition_plan.md](./cmake_transition_plan.md) - the plan after go-live: next steps, in order
+- [cmake_transition_plan.txt](./cmake_transition_plan.txt) - original cutover plan (complete)
 - [prepare_for_cmake.txt](./prepare_for_cmake.txt) - bootstrap migration notes and Makefile inventory
 - [cmake_cleanup.txt](./cmake_cleanup.txt) - target-based CMake modernization ideas
 - [cmake_enhancements.md](./cmake_enhancements.md) - review of the CMake configuration (2026-12): bugs fixed, improvements still open
@@ -29,8 +30,10 @@ repositories are tagged `pre-cmake-only` at the last commit before
 the merge. Details are in the sections referenced.
 
 1. Tell contributors (go-live step 5).
-2. After go-live work: see the end of "Go-live", "Retiring the legacy
-   build", and "Deferred: CMake work".
+2. After go-live work, in order: retire the legacy build, rename
+   `build/`, clean up lrose-bootstrap, modernize the CMake
+   configuration. See [cmake_transition_plan.md](./cmake_transition_plan.md),
+   which also lists the decisions needed first.
 
 How the Linux tests were run: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;
