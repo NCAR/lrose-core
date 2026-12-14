@@ -358,8 +358,8 @@ def ordered(set_or_list):
     try:
         fp = open(libsOrderPath, 'r')
     except IOError as e:
-        print >>sys.stdout, "ERROR - ", thisScriptName
-        print >>sys.stdout, "  Cannot open file:", libsOrderPath
+        print("ERROR - ", thisScriptName, file=sys.stdout)
+        print("  Cannot open file:", libsOrderPath, file=sys.stdout)
         return orderedList
 
     lines = fp.readlines()
@@ -377,8 +377,8 @@ def ordered(set_or_list):
             idx = order.index(lib)
             votes[idx] = 1
         except ValueError as e:        
-            print >> sys.stderr, "WARNING - ", thisScriptName
-            print >> sys.stderr, "  Library not found in expected list:" , lib
+            print("WARNING - ", thisScriptName, file=sys.stderr)
+            print("  Library not found in expected list:" , lib, file=sys.stderr)
 
     for idx, val in enumerate(votes):
         if (val > 0):
@@ -400,8 +400,8 @@ def getValueListForKey(path, key):
     try:
         fp = open(path, 'r')
     except IOError as e:
-        print >>sys.stdout, "ERROR - ", thisScriptName
-        print >>sys.stdout, "  Cannot open file:", path
+        print("ERROR - ", thisScriptName, file=sys.stdout)
+        print("  Cannot open file:", path, file=sys.stdout)
         return valueList
 
     lines = fp.readlines()
@@ -474,8 +474,8 @@ def getKeyValuesFromFile(path, keys):
     try:
         fp = open(path, 'r')
     except IOError as e:
-        print >>sys.stdout, "ERROR - ", thisScriptName
-        print >>sys.stdout, "  Cannot open file:", path
+        print("ERROR - ", thisScriptName, file=sys.stdout)
+        print("  Cannot open file:", path, file=sys.stdout)
         return valueList
 
     lines = fp.readlines()
@@ -540,8 +540,8 @@ if __name__ == "__main__":
     prefix  = os.environ['LROSE_INSTALL_DIR']
     host_architecture = os.environ['HOST_OS']
     if (len(prefix) <= 0) or (len(host_architecture) <= 0):
-        print >>sys.stdout, "ERROR - ", thisScriptName
-        print >>sys.stdout, "  Environment variables not set: LROSE_INSTALL_DIR and HOST_OS"
+        print("ERROR - ", thisScriptName, file=sys.stdout)
+        print("  Environment variables not set: LROSE_INSTALL_DIR and HOST_OS", file=sys.stdout)
     else:
         version = "version"
         libs = ""

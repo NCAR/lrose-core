@@ -27,11 +27,10 @@ Before go-live. Details are in the sections referenced.
 
 1. **Linux tests: all done** (see "Done"): bootstrap packages, source
    release, branch builds and release packaging on all 13 Docker
-   images, minimal samurai containers, and Qt and X11 off. Optional:
-   legacy comparison build (`restoreLegacyMakefiles.py --restore`,
-   then `build_lrose_manual.py`).
-2. Optional: clean up Lucid's X11 link ("To do: clean up Lucid"); add
-   the 68 unlisted programs to the lrose-core checklist.
+   images, minimal samurai containers, Qt and X11 off, and the legacy
+   comparison build.
+2. Optional: decide what to do with `Lucid/old/` ("Lucid X11
+   cleanup", step 4).
 3. Go-live (see "Go-live"; step 1 there was revised).
 
 How the Linux tests were run: a git worktree of bootstrap's
@@ -95,8 +94,8 @@ Branch `cmake-legacy-makefiles`:
   - Tagged `REQUIRES QT`: qtplot, HawkEye, HawkEdit, IpsEye, Sprite.
     `REQUIRES X11`: cidd, rapplot, Rview, TimeHist, shapefile2Mapfile,
     mdvWindRose, wrfFreezingLevel, wrfLtgPotential, ASCII2Sounding.
-    `REQUIRES QT X11`: Lucid, because it links `rapplot`; see "To do:
-    clean up Lucid".
+    `REQUIRES QT X11`: Lucid, because it linked `rapplot`; now
+    `REQUIRES QT` (see "Lucid no longer needs X11").
   - `codebase/CMakeLists.txt` looks for X11 only if `LROSE_ENABLE_X11`
     is ON, and for Qt and pkg-config only if `LROSE_ENABLE_QT` is ON.
     pkg-config is no longer required unless Qt is used. The
@@ -262,6 +261,48 @@ lrose-bootstrap:
     missing. This host has the Qt and X11 headers, so the source of
     every untagged library and app was also searched: none includes
     an X11, Motif or Qt header.
+  - Lucid no longer needs X11 (2026-12-14). Removed from Lucid's
+    `CMakeLists.txt`: `link_libraries (rapplot)`, the `rapplot`
+    include directory, and the X11 include and link directories; from
+    `Makefile.legacy`: `-lrapplot`; from `qmake.pro`: `-lrapplot`,
+    `-lXext`, `-lX11`. Manifest entry now `lrose_add_app(Lucid
+    REQUIRES QT)`, and a stale `#define None` comment removed from
+    `GuiManager.cc`. With Qt on and X11 off, configure selects 29
+    libraries and 528 apps, leaving out the 9 X11 targets; Lucid
+    builds, needs no lrose X11 library and has no undefined X11
+    symbols (libX11 is loaded only by the system's libQt6Gui), and
+    runs (`-h`, `-print_params`, offscreen). `Lucid/old/`,
+    `guide/` and the CIDD scripts in `scripts/` are left as they are.
+  - lrose-bootstrap: the 68 installed programs missing from
+    `checklists/apps_check_list.lrose-core` added (57 programs, 6
+    scripts, 5 X11-tagged apps), so the checklist lists all 589
+    programs and scripts of a full `default` install. Run against the
+    Qt- and X11-off install, `checkApps.py` reports exactly the 12
+    left-out apps missing. lrose-core's own copy in
+    `build/checklists/` (for the legacy comparison build) is
+    unchanged.
+  - Legacy comparison build (2026-12-14, this host), from lrose-core
+    3399fcd9e, in a separate worktree: `restoreLegacyMakefiles.py
+    --restore` (1686 Makefiles), then `build_lrose_manual.py`. No
+    `make` errors; 31 static libraries; the same 534 executables and
+    589 programs and scripts as the CMake `default` build, plus
+    `lrose-config`; `checkLibs.py` and `checkApps.py` (lrose-core's
+    copies) pass; `RadxPrint -h` runs. Two notes:
+    - `build_lrose_manual.py` stopped after the install, in
+      `createPkgConfig.py` (writes `lrose-config` flags): `-lSolo` was
+      not in its library order list, and the warning it then printed
+      used Python 2 `print >>` syntax, which raised a TypeError. The
+      checks were run by hand. Fixed: `Solo` and `FiltAlgVirtVol`
+      added to `build/templates/lrose_libs_order.txt` (the other 29
+      libraries were listed), and the 10 live `print >>` lines
+      converted. Rerun on the legacy install, the script exits 0 and
+      writes `lrose-config`, `lrose-config.flags` and `lrose.pc`.
+      Still wrong in `lrose.pc`, not fixed (legacy only):
+      `prefix=${<dir>}` instead of `prefix=<dir>`, and an empty
+      `Libs:` line.
+    - The legacy build rewrites 101 tracked `Params.cc` /
+      `HeaderParams.cc` files (older tdrp_gen output in git; see
+      "TDRP: tracked Params files" in `cmake_enhancements.md`).
   - Docker (2026-12-13, this host): new script
     `docker/run_branch_build_test` runs a branch build in a named
     container (`docker run`, not `docker build`): it checks out the
@@ -849,18 +890,16 @@ From the checked-in CMakeLists.txt files:
   `qtplot` and `grib2` only add the X11 include path when it is defined,
   so they are not tagged X11 (`qtplot` is tagged `REQUIRES QT`).
   `qtplot`'s `X11ColorMap.cc` holds X11 color names, not X11 calls.
-- Lucid links `rapplot` (`CMakeLists.txt` and `Makefile.legacy`), so it
-  is tagged `REQUIRES QT X11` and is left out of `mamba-macos`. But the
-  sources Lucid builds include no `rapplot` or X11 headers: only
-  `Lucid/old/`, which is not compiled, does. The Lucid binary from
-  the `default` build has no undefined X11 symbols and does not link
-  libX11, so the `rapplot` link is unused. See "To do: clean up
-  Lucid".
+- Lucid linked `rapplot`, unused, and was tagged `REQUIRES QT X11`.
+  Since 2026-12-14 it is `REQUIRES QT` and builds with X11 off (see
+  "Done"). Only `Lucid/old/`, which is not compiled, still includes
+  `rapplot` and X11 headers.
 
-### To do: clean up Lucid
+### Lucid X11 cleanup
 
-Remove Lucid's direct X11 dependencies, so that it builds without X11
-(for example in `mamba-macos`):
+Done (2026-12-14), steps 1-3 and 5; step 4 is open. Lucid's direct X11
+dependencies are removed, so that it builds without X11 (for example
+in `mamba-macos`):
 
 1. Remove `rapplot` from Lucid's link libraries, in `CMakeLists.txt`
    (`link_libraries (rapplot)`) and `Makefile.legacy` (`-lrapplot`),
@@ -876,7 +915,9 @@ Remove Lucid's direct X11 dependencies, so that it builds without X11
 5. Check the remaining X11 references in the built sources, e.g. the
    `#define None` comment in `GuiManager.cc`, and the X11 color names
    used as defaults in `VertView.cc` and `WorldPlot.cc` (those are
-   only names, not X11 calls).
+   only names, not X11 calls). Done: the `GuiManager.cc` comment was
+   stale (`GlobalData.hh` includes no X11 header) and is removed; the
+   color-name comments stay.
 
 ### TerrainHtServer (later, if wanted)
 
@@ -927,8 +968,8 @@ A. Short term:
      has all 521 apps in `apps_check_list.lrose-core` and all its
      libraries. It also installs 68 programs, executables and scripts,
      that the checklist does not list: newer apps (e.g. HcrTs2Moments, Mpd2Radx, RadxSim) and
-     scripts (e.g. ProcmapListCheck.py). Add them to the checklist if
-     the check should cover them.
+     scripts (e.g. ProcmapListCheck.py). Done (2026-12-14): added to
+     bootstrap's `checklists/apps_check_list.lrose-core` (see "Done").
    - Done (samurai c1fb394, 2025-08-11; checked 2026-12-14): samurai's
      `CMakeLists.txt` and `src/CMakeLists.txt` require CMake 3.20, so
      CMake 4 accepts them (it rejects minimums below 3.5). Keep the

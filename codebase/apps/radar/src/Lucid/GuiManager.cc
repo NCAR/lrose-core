@@ -109,8 +109,6 @@
 #include "WindManager.hh"
 #include "ZoomMenuItem.hh"
 
-// GlobalData.hh must be included AFTER qt includes because of #define None in X11/X.h
-
 #include "GlobalData.hh"
 
 using namespace std;

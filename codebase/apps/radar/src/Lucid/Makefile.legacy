@@ -40,7 +40,7 @@ LOC_INCLUDES = $(QT_INCLUDES) $(NETCDF4_INCS)
 LOC_LIBS = \
 	-ldsdata -lradar -lMdv -lSpdb \
 	-lFmq -lrapformats -ldsserver -ldidss \
-	-leuclid -lrapmath -lrapplot -lqtplot -ltoolsa \
+	-leuclid -lrapmath -lqtplot -ltoolsa \
 	-ldataport -ltdrp -lRadx -lNcxx \
 	-lphysics -lshapelib \
 	$(QT_LIBS) $(QJSENGINE) $(NETCDF4_LIBS) \
