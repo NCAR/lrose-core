@@ -231,7 +231,11 @@ lrose-bootstrap:
     `--preset samurai` builds and installs 9 libraries and 2 apps
     without pkg-config and passes `checkLibs.py` and `checkApps.py`
     for the samurai package; samurai (5ba120e) then builds and
-    installs, and `ldd` resolves all its libraries. Next: Derecho.
+    installs, and `ldd` resolves all its libraries.
+    `opensuse/leap:15.6` (closest to Derecho's SLES 15; gcc 12.3 from
+    `gcc12-c++` via CC/CXX, as a module would provide; cmake 3.28,
+    netCDF 4.7.4, HDF5 1.10.8, Python 3.6), lrose-core at 93ddcc87: the
+    same results, without pkg-config, Qt or X11. Next: Derecho.
   - Docker (2026-12-13, this host): new script
     `docker/run_branch_build_test` runs a branch build in a named
     container (`docker run`, not `docker build`): it checks out the
