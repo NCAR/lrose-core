@@ -32,10 +32,9 @@ Before go-live. Details are in the sections referenced.
      HDF5, zlib, bzip2; no pkg-config, Qt or X11), then build the
      samurai repository against the install (see "Build selection",
      "Steps"). Needs podman or docker.
-   - Docker: rerun Debian 12 and 13 and Ubuntu 24.04 and 26.04 after
-     the library-dependency change is pushed (see "Done"), and one
-     `make_packages` / `install_and_test_packages` cycle, which still
-     use `docker build` and bootstrap main.
+   - Docker: one `make_packages` / `install_and_test_packages` cycle,
+     which still use `docker build` and bootstrap main. (Branch builds
+     pass on all 13 images; see "Done".)
    - Configure and build with `-DLROSE_ENABLE_QT=OFF
      -DLROSE_ENABLE_X11=OFF`: exactly the 15 tagged targets are left
      out, with reasons (passed on macOS).
@@ -255,8 +254,10 @@ lrose-bootstrap:
     `libtdrp` as a dependency, and vortrac and samurai list `tdrp`
     before `Radx`, so `--as-needed` drops it. First fix: Radx links
     `tdrp`. Then generalised to every library (see "Libraries record
-    their dependencies" below). To do: rerun the four Debian-family
-    images from the pushed change.
+    their dependencies" below). Rerun from 6c2ab7fcd (2026-12-13):
+    Debian 12 and 13 and Ubuntu 24.04 and 26.04 pass, 10-11 minutes
+    each, with lrose-core passing both checklists and fractl, vortrac
+    and samurai built and installed. All 13 images now pass.
   - Libraries record their dependencies (2026-12-13). No library
     recorded the libraries it calls, so a program outside lrose-core
     had to list them all in an order that `--as-needed` accepts. Each
