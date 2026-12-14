@@ -28,9 +28,6 @@ Before go-live. Details are in the sections referenced.
 1. **Linux tests still to run.** Done so far (see "Done"): the
    bootstrap `lrose-core` and `samurai` packages, the source
    release, and `do_build_all_cmake.py` in a Rocky Linux 9 container.
-   - Docker: one `make_packages` / `install_and_test_packages` cycle,
-     which still use `docker build` and bootstrap main. (Branch builds
-     pass on all 13 images; see "Done".)
    - Configure and build with `-DLROSE_ENABLE_QT=OFF
      -DLROSE_ENABLE_X11=OFF`: exactly the 15 tagged targets are left
      out, with reasons (passed on macOS).
@@ -236,6 +233,25 @@ lrose-bootstrap:
     `gcc12-c++` via CC/CXX, as a module would provide; cmake 3.28,
     netCDF 4.7.4, HDF5 1.10.8, Python 3.6), lrose-core at 93ddcc87: the
     same results, without pkg-config, Qt or X11. Next: Derecho.
+  - Release packaging (2026-12-14, this host), all 13 OSs, from
+    lrose-core 0ff003bc9: the release chain, with the bootstrap
+    scripts unchanged except two lines of each Dockerfile, edited in a
+    copy: check out bootstrap's `cmake-legacy-makefiles` instead of
+    `git pull` on main, and `--tag cmake-legacy-makefiles` instead of
+    `--releaseDate`. For each OS: `docker build` of the build image,
+    `make_package.<family>`, `install_pkg_and_test.<family>` (install
+    into a fresh docker.io image, `RadxPrint -h`), then a second
+    install in a fresh image and `ldd` on every installed program and
+    library, with no `LD_LIBRARY_PATH`. All 13 passed every step:
+    AlmaLinux 10/9, Rocky 10/9, Oracle 10/9, Fedora 45/44/43 (rpm,
+    37-38 MB), Debian 13/12, Ubuntu 26.04/24.04 (deb, 36-38 MB);
+    567-568 ELF files each, none with a missing library; 13-18 min
+    per OS. The 567 builds have no `vortrac`: the `rhel9`, `rocky10`
+    and `oracle` Dockerfiles do not pass `--vortrac` (unchanged from
+    main). The run used `HOME` set to a scratch directory, so
+    `~/releases/lrose-core` was not touched. After go-live the release
+    Dockerfiles work unchanged, since they pull bootstrap main; the
+    packaging scripts need no change.
   - Docker (2026-12-13, this host): new script
     `docker/run_branch_build_test` runs a branch build in a named
     container (`docker run`, not `docker build`): it checks out the
@@ -363,7 +379,9 @@ The release Docker builds (`do_lrose_build.*`) `git pull` bootstrap's
 main inside the image, so they are not run from the branch. Branch
 builds in the same images are tested with bootstrap's
 `docker/run_branch_build_test` instead (see "Done"). Packaging
-(`make_packages`) is fixed after go-live. The
+(`make_packages`, `install_and_test_packages`) was tested from the
+branch with edited copies of the Dockerfiles, and passes on all 13
+OSs (see "Done"). The
 bootstrap script that the user docs point to,
 `install_linux_packages.py`, installs OS packages and does not depend on
 the lrose-core layout.
