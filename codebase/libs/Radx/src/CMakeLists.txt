@@ -179,6 +179,9 @@ else(APPLE)
   add_library (Radx SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (Radx PRIVATE Ncxx tdrp toolsa netcdf hdf5 z bz2)
+
 # install
 
 install(

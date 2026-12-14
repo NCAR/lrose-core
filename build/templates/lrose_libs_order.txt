@@ -1,6 +1,7 @@
  -lmm5
  -lRefract
  -lFiltAlg
+ -lFiltAlgVirtVol
  -ldsdata
  -lradar
  -lhydro
@@ -9,12 +10,13 @@
  -lSpdb
  -lMdv
  -ladvect
- -lphysics
  -lrapplot  (X11/Xlib.h, X11/Xutil.h, X11/Xatom.h, X11/Xresource.h, X11/Xos.h)
+ -lcidd (X11/Xlib.h, X11/Xutil.h, X11/Xatom.h, X11/Xresource.h, X11/Xos.h)
  -lqtplot
  -lRadx
  -lNcxx
  -lrapformats
+ -lphysics
  -ldsserver
  -ldidss
  -lgrib
@@ -26,7 +28,7 @@
  -ldataport
  -ltdrp
  -lshapelib
- -lcidd (X11/Xlib.h, X11/Xutil.h, X11/Xatom.h, X11/Xresource.h, X11/Xos.h)
+ -lSolo
  -ldevguide
  -lxview
  -lolgx
@@ -43,6 +45,7 @@
  -lX11
  -lXext
  -lbz2
+ -lpng
  -lz
  -lpthread
  -lm

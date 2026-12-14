@@ -198,6 +198,9 @@ else(APPLE)
   add_library (Mdv SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (Mdv PRIVATE Ncxx Radx dataport didss dsserver euclid rapformats toolsa netcdf)
+
 # install
 
 install(

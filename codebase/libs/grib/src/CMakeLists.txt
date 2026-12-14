@@ -97,6 +97,9 @@ else(APPLE)
   add_library (grib SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (grib PRIVATE euclid toolsa)
+
 # install
 
 install(

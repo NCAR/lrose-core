@@ -84,10 +84,6 @@ def main():
                       dest='m32', default=False,
                       action="store_true",
                       help='Build with 32-bit emulation, for CIDD')
-    parser.add_option('--renewTemplates',
-                      dest='renewTemplates', default=False,
-                      action="store_true",
-                      help='Copy Makefile to __makefile.template for all directories used')
     parser.add_option('--verboseMake',
                       dest='verboseMake', default=False,
                       action="store_true",
@@ -122,6 +118,11 @@ def main():
     dependDirs = []
     if (len(options.dependDirs) > 0):
         dependDirs = options.dependDirs.split(",")
+
+    # The legacy Makefiles are stored as Makefile.legacy.
+    # This script reads Makefiles, so they must be restored first.
+
+    checkLegacyMakefilesRestored(codebaseDir)
 
     if (options.debug):
         print("=============================================", file=sys.stderr)
@@ -202,6 +203,39 @@ def main():
     assert not (options.iscray and options.isfujitsu), "iscray and isfujitsu could not be both True..."
         
     sys.exit(0)
+
+########################################################################
+# Check that the legacy Makefiles have been restored.
+# The Makefiles are stored in git as Makefile.legacy. This script
+# reads Makefiles, so if any Makefile.legacy has no sibling Makefile,
+# the CMakeLists.txt files would be generated from an incomplete tree.
+
+def checkLegacyMakefilesRestored(codebaseDir):
+
+    missing = []
+    for root, dirs, files in os.walk(codebaseDir):
+        if ('Makefile.legacy' in files and
+            'Makefile' not in files and 'makefile' not in files):
+            missing.append(root)
+
+    if (len(missing) == 0):
+        return
+
+    print("ERROR - %s" % thisScriptName, file=sys.stderr)
+    print("  %d directories have a Makefile.legacy but no Makefile, e.g.:" %
+          len(missing), file=sys.stderr)
+    for path in missing[:5]:
+        print("    %s" % path, file=sys.stderr)
+    print("", file=sys.stderr)
+    print("  The checked-in CMakeLists.txt files are now maintained by hand.",
+          file=sys.stderr)
+    print("  Regenerating them will overwrite those edits.", file=sys.stderr)
+    print("  If you still need to run this script, first restore the",
+          file=sys.stderr)
+    print("  legacy Makefiles with:", file=sys.stderr)
+    print("    build/cmake/restoreLegacyMakefiles.py --restore",
+          file=sys.stderr)
+    sys.exit(1)
 
 ########################################################################
 # search libs directory to compile libs list
@@ -344,44 +378,12 @@ def getSubdirList(dir):
 
 def getMakefilePath(dir):
 
-    # get Makefile and template
-    
-    templateMakefilePath = os.path.join(dir, '__makefile.template')
+    # Note: the __makefile.template copies have been retired.
+    # The legacy Makefiles are stored as Makefile.legacy, and are
+    # restored with build/cmake/restoreLegacyMakefiles.py.
+
     upperMakefilePath = os.path.join(dir, 'Makefile')
     lowerMakefilePath = os.path.join(dir, 'makefile')
-
-    # read the upper-case Makefile and template
-    # file contents as strings
-
-    templateContents = ""
-    upperContents = ""
-    try:
-        templateFp = open(templateMakefilePath, 'r')
-        templateContents = templateFp.read()
-        templateFp.close()
-    except IOError as e:
-        print("  no __makefileTemplate, dir: ", dir, file=sys.stderr)
-    try:
-        upperMakefileFp = open(upperMakefilePath, 'r')
-        upperContents = upperMakefileFp.read()
-        upperMakefileFp.close()
-    except IOError as e:
-        print("  no Makefile, dir: ", dir, file=sys.stderr)
-        
-    # update the template from Makefile if needed
-    # or vice versa
-    
-    if (upperContents.find("lrose_make_macros") > 0):
-        if (templateContents != upperContents):
-            shutil.copy(upperMakefilePath, templateMakefilePath)
-            print("  copying Makefile to template, dir: ", dir, file=sys.stderr)
-            print("  upperMakefilePath: ", upperMakefilePath, file=sys.stderr)
-            print("  templateMakefilePath: ", templateMakefilePath, file=sys.stderr)
-    elif (templateContents.find("lrose_make_macros") > 0):
-        shutil.copy(templateMakefilePath, upperMakefilePath)
-        print("  copying template to Makefile, dir: ", dir, file=sys.stderr)
-        print("  templateMakefilePath: ", templateMakefilePath, file=sys.stderr)
-        print("  upperMakefilePath: ", upperMakefilePath, file=sys.stderr)
 
     # use lower case makefile if it exists
     
@@ -559,11 +561,30 @@ def writeCMakeListsTop(dir):
     fo.write('\n')
     fo.write('cmake_minimum_required(VERSION 3.7)\n')
     fo.write('\n')
+    writeInSourceBuildGuard(fo)
     fo.write('project (lrose-core)\n')
     fo.write('\n')
     fo.write('add_subdirectory(codebase)\n')
     fo.write('\n')
     fo.close
+
+########################################################################
+# Write the in-source build guard.
+# An in-source build writes a Makefile into every source directory,
+# overwriting any restored legacy Makefiles.
+
+def writeInSourceBuildGuard(fo):
+
+    fo.write('# In-source builds are not supported: they write a Makefile into\n')
+    fo.write('# every source directory, overwriting the legacy Makefiles.\n')
+    fo.write('\n')
+    fo.write('if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)\n')
+    fo.write('  message(FATAL_ERROR\n')
+    fo.write('    "In-source builds are not supported. Configure out of source, e.g.:\\n"\n')
+    fo.write('    "  cmake -S . -B _build\\n"\n')
+    fo.write('    "Then remove CMakeCache.txt and CMakeFiles/ from this directory.")\n')
+    fo.write('endif()\n')
+    fo.write('\n')
 
 ########################################################################
 # Write out codebase level CMakeLists.txt
@@ -590,6 +611,7 @@ def writeCMakeListsCodebase(dir):
     fo.write('\n')
     fo.write('cmake_minimum_required(VERSION 3.7)\n')
     fo.write('\n')
+    writeInSourceBuildGuard(fo)
 
     # Default to Release build type unless explicitly specified
 

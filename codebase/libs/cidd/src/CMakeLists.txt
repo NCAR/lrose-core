@@ -97,6 +97,9 @@ else(APPLE)
   add_library (cidd SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (cidd PRIVATE dataport didss dsserver toolsa X11 png)
+
 # install
 
 install(

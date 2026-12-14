@@ -12,10 +12,10 @@ project (lrose-core)
 
 # subdirectories
 
-add_subdirectory (BasinGenPt2Symprod)
-add_subdirectory (BasinPrecip)
-add_subdirectory (BasinPrecipSpdb2Xml)
-add_subdirectory (PrecipAccum)
-add_subdirectory (RainGage)
-add_subdirectory (RateAccum)
+lrose_add_app(BasinGenPt2Symprod)
+lrose_add_app(BasinPrecip)
+lrose_add_app(BasinPrecipSpdb2Xml)
+lrose_add_app(PrecipAccum)
+lrose_add_app(RainGage)
+lrose_add_app(RateAccum)
 

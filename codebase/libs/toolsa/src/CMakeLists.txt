@@ -250,6 +250,9 @@ else(APPLE)
   add_library (toolsa SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (toolsa PRIVATE dataport z bz2)
+
 # install
 
 install(

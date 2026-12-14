@@ -14,7 +14,7 @@ $ docker-compose down
 
 
 ### Source Install
-- Linux flavors: [Centos](centos_source/README.md) [Ubuntu](ubuntu_source.md) [Debian]() [SUSE]()
+- Linux flavors: [Ubuntu](ubuntu_source.md) [Debian]() [SUSE]()
 - Mac OSX (This is difficult to do, since there is no mac osx docker base image; I've tried linuxbrew/linuxbrew, centos + install llvm and clang, darwink/ci-mysql, rsmmr/clang, python, ruby.  Nothing seems to work.  The closest is with installing llvm and clang, but the package installer hangs after cmake ... make; need a docker base image that provides uname -a with a response containing darwin.)
 ### Package Install
 - brew (lrose-blaze.rb) 

@@ -1,3 +1,7 @@
+NOTE: This file predates the work recorded in
+build/cmake/cmake_transition_status.md, which is current. Where they
+disagree, the status file is right.
+
 Yes. The recursive layout itself is reasonable: explicit directory manifests and one target file per application/library are maintainable. The main problem is not the number of CMakeLists.txt files; it is that configuration, dependencies, and target details are currently mixed together and rely on directory-global state.
 
 I would do one structural cleanup before declaring the files authoritative. It can be incremental and does not require rewriting all 629 files immediately.

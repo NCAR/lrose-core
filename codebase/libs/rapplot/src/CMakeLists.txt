@@ -94,6 +94,9 @@ else(APPLE)
   add_library (rapplot SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (rapplot PRIVATE toolsa X11)
+
 # install
 
 install(

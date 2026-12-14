@@ -105,6 +105,9 @@ else(APPLE)
   add_library (FiltAlgVirtVol SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (FiltAlgVirtVol PRIVATE Mdv Spdb dsdata euclid rapformats rapmath tdrp toolsa)
+
 # install
 
 install(

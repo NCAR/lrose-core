@@ -170,6 +170,9 @@ else(APPLE)
   add_library (radar SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (radar PRIVATE Fmq Mdv Ncxx Radx Spdb dataport didss euclid physics rapformats rapmath tdrp toolsa fftw3)
+
 # install
 
 install(

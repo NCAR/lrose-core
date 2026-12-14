@@ -123,6 +123,9 @@ else(APPLE)
   add_library (dsdata SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (dsdata PRIVATE Fmq Mdv Spdb dataport didss dsserver euclid rapformats toolsa)
+
 # install
 
 install(

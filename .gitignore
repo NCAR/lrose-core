@@ -32,6 +32,12 @@ gmon.out
 _build/
 cmake-build-*/
 
+# Legacy Makefiles. These are stored in git as Makefile.legacy,
+# and are restored for testing by build/cmake/restoreLegacyMakefiles.py
+
+/codebase/**/Makefile
+/deprecated/**/Makefile
+
 # emacs
 
 ~*

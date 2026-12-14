@@ -1,12 +1,68 @@
 <html>
 
 <head>
-<title>TDRP Makefiles</title>
+<title>TDRP Makefiles and CMake</title>
 </head>
 
 <body>
 
-<h3>TDRP Makefiles</h3>
+<h3>TDRP Makefiles and CMake</h3>
+
+<h4>CMake, inside lrose-core</h4>
+
+lrose-core is built with CMake. An app's CMakeLists.txt calls
+makeTdrpParams(), which is defined in codebase/CMakeLists.txt. It runs
+the tdrp_gen built in the same build tree (not one from the install
+directory or the PATH) to generate Params.hh and Params.cc in the source
+directory, and regenerates them whenever paramdef.&lt;app&gt; changes.
+For example:<p>
+
+<pre>
+project (TdrpTest)
+
+set (SRCS
+      Params.cc
+      Args.cc
+      Main.cc
+      TdrpTest.cc
+    )
+
+makeTdrpParams()
+
+add_executable (TdrpTest ${SRCS})
+add_dependencies(${PROJECT_NAME} tdrp_gen)
+</pre>
+
+The app name comes from project(), so the paramdef file must be named
+paramdef.TdrpTest. add_dependencies() makes sure tdrp_gen is built
+first. makeTdrpSingleton() is the same, but adds -singleton.<p>
+
+<h4>CMake, outside lrose-core</h4>
+
+For code built against an installed LROSE, find the installed tdrp_gen
+and add a custom command, then list Params.cc in the target's sources:<p>
+
+<pre>
+find_program(TDRP_EXECUTABLE tdrp_gen PATHS ${LROSE_PREFIX}/bin)
+
+add_custom_command (
+  OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/Params.hh ${CMAKE_CURRENT_SOURCE_DIR}/Params.cc
+  DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/paramdef.${PROJECT_NAME}
+  COMMAND cd ${CMAKE_CURRENT_SOURCE_DIR} &amp;&amp; ${TDRP_EXECUTABLE}
+          -f paramdef.${PROJECT_NAME} -c++ -prog ${PROJECT_NAME}
+  COMMENT "Generating Params.hh and Params.cc for ${PROJECT_NAME}"
+)
+</pre>
+
+For C modules or multiple classes, add one custom command per module or
+class, using the same tdrp_gen arguments as in the Makefile fragments
+below.<p>
+
+<h4>Makefiles</h4>
+
+The Makefile fragments below are for make-based projects. The Makefiles
+in lrose-core are legacy: they are kept as Makefile.legacy for comparison
+builds only.<p>
 
 <h4>Makefile for single TDRP C module</h4>
 

@@ -119,6 +119,9 @@ else(APPLE)
   add_library (titan SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (titan PRIVATE Mdv Ncxx dataport didss dsserver rapformats rapmath toolsa)
+
 # install
 
 install(

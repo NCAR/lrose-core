@@ -14,7 +14,7 @@ project (libqtplot)
 if(APPLE)
   if (DEFINED MAMBA_BUILD)
     set(Qt6_NO_OPENGL TRUE)
-    set(CMAKE_DISABLE_FINE_PACKAGE_OpenGL TRUE)
+    set(CMAKE_DISABLE_FIND_PACKAGE_OpenGL TRUE)
   endif(DEFINED MAMBA_BUILD)
 endif(APPLE)
 #Finding Qt
@@ -26,8 +26,6 @@ if (Qt5_FOUND)
   message(STATUS "Found Qt5: ${Qt5_VERSION}")
 elseif (Qt6_FOUND)
     message(STATUS "Found Qt6: ${Qt6_VERSION}")
-else ()
-  message(FATAL_ERROR, "Qt not found.")
 endif(Qt5_FOUND)
 if(APPLE)
   if (DEFINED MAMBA_BUILD)
@@ -166,6 +164,13 @@ else(APPLE)
 # build shared library
   add_library (qtplot SHARED ${SRCS})
 endif(APPLE)
+
+# libraries this library calls; see ../../CMakeLists.txt
+if (Qt5_FOUND)
+  target_link_libraries (qtplot PRIVATE toolsa ${Qt5Core_LIBRARIES} ${Qt5Gui_LIBRARIES})
+else()
+  target_link_libraries (qtplot PRIVATE toolsa ${Qt6Core_LIBRARIES} ${Qt6Gui_LIBRARIES})
+endif(Qt5_FOUND)
 
 # install
 

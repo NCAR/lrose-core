@@ -228,6 +228,9 @@ else(APPLE)
   add_library (rapformats SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (rapformats PRIVATE dataport didss euclid physics toolsa)
+
 # install
 
 install(

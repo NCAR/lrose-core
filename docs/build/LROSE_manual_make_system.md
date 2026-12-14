@@ -1,5 +1,20 @@
 # The LROSE manual make system
 
+> **Legacy.** This describes the legacy make build, kept only for
+> comparison builds while the move to cmake is completed. It will be
+> removed. To build LROSE, see
+> [LROSE_cmake_build.manual.md](./LROSE_cmake_build.manual.md).
+>
+> The Makefiles are stored in git as `Makefile.legacy`. Before a legacy
+> build, restore them, from the top of lrose-core:
+>
+> ```
+>   build/cmake/restoreLegacyMakefiles.py --restore
+> ```
+>
+> and remove them again afterwards with `--clean`. Restored `Makefile`s
+> are ignored by git; never commit them.
+
 ## Introduction
 
 LROSE depends on ```make``` and the associated ```Makefiles```.
@@ -13,7 +28,7 @@ On Unix-type systems (LINUX, OSX) running the compiler is most commonly managed 
 
 If both ```Makefile``` and ```makefile``` are present, the lower-case version takes precedence.
 
-In LROSE, ```Makefile``` is the primary name, and these files are checked in permanently in git. Various procedures you can run will cause a ```makefile``` to be written to a directory, which will then override the ```Makefile```.
+In LROSE, ```Makefile``` is the primary name. These files are stored in git as ```Makefile.legacy```, and copied to ```Makefile``` by ```build/cmake/restoreLegacyMakefiles.py --restore```. Various procedures you can run will cause a ```makefile``` to be written to a directory, which will then override the ```Makefile```.
 
 There are many tutorials on-line for Makefiles. For example see:
 
@@ -110,9 +125,9 @@ The following template is for a library code subdirectory:
 
 For library code examples, see:
 
-* [codebase/libs/dataport/src/bigend/Makefile](../../codebase/libs/dataport/src/bigend/Makefile)
-* [codebase/libs/toolsa/src/pjg/Makefile](../../codebase/libs/toolsa/src/pjg/Makefile)
-* [codebase/libs/Mdv/src/Mdvx/Makefile](../../codebase/libs/Mdv/src/Mdvx/Makefile)
+* [codebase/libs/dataport/src/bigend/Makefile.legacy](../../codebase/libs/dataport/src/bigend/Makefile.legacy)
+* [codebase/libs/toolsa/src/pjg/Makefile.legacy](../../codebase/libs/toolsa/src/pjg/Makefile.legacy)
+* [codebase/libs/Mdv/src/Mdvx/Makefile.legacy](../../codebase/libs/Mdv/src/Mdvx/Makefile.legacy)
 
 The following template is for an application code directory:
 
@@ -144,9 +159,9 @@ The following template is for an application code directory:
 
 For application examples, see:
 
-* [codebase/apps/Radx/src/RadxConvert/Makefile](../../codebase/apps/Radx/src/RadxConvert/Makefile)
-* [codebase/apps/mdv_utils/src/PrintMdv/Makefile](../../codebase/apps/mdv_utils/src/PrintMdv/Makefile)
-* [codebase/apps/radar/src/HawkEye/Makefile](../../codebase/apps/radar/src/HawkEye/Makefile)
+* [codebase/apps/Radx/src/RadxConvert/Makefile.legacy](../../codebase/apps/Radx/src/RadxConvert/Makefile.legacy)
+* [codebase/apps/mdv_utils/src/PrintMdv/Makefile.legacy](../../codebase/apps/mdv_utils/src/PrintMdv/Makefile.legacy)
+* [codebase/apps/radar/src/HawkEye/Makefile.legacy](../../codebase/apps/radar/src/HawkEye/Makefile.legacy)
 
 The HawkEye example is more complicated, because it is a QT application, so we need to handle the QT complexities.
 
@@ -157,17 +172,17 @@ Except for the lowest level, where the actual code files reside, the Makefiles h
 
 As an example, for the dataport library, we have the following, from the top level to the bottom level:
 
-* [codebase/libs/Makefile](../../codebase/libs/Makefile)
-* [codebase/libs/dataport/Makefile](../../codebase/libs/dataport/Makefile)
-* [codebase/libs/dataport/src/Makefile](../../codebase/libs/dataport/src/Makefile)
-* [codebase/libs/dataport/src/bigend/Makefile](../../codebase/libs/dataport/src/bigend/Makefile)
+* [codebase/libs/Makefile.legacy](../../codebase/libs/Makefile.legacy)
+* [codebase/libs/dataport/Makefile.legacy](../../codebase/libs/dataport/Makefile.legacy)
+* [codebase/libs/dataport/src/Makefile.legacy](../../codebase/libs/dataport/src/Makefile.legacy)
+* [codebase/libs/dataport/src/bigend/Makefile.legacy](../../codebase/libs/dataport/src/bigend/Makefile.legacy)
 
 Similarly, for the RadxConvert application, we have the following, from the top level to the bottom level:
 
-* [codebase/apps/Makefile](../../codebase/apps/Makefile)
-* [codebase/apps/Radx/Makefile](../../codebase/apps/Radx/Makefile)
-* [codebase/apps/Radx/src/Makefile](../../codebase/apps/Radx/src/Makefile)
-* [codebase/apps/Radx/src/RadxConvert/Makefile](../../codebase/apps/Radx/src/RadxConvert/Makefile)
+* [codebase/apps/Makefile.legacy](../../codebase/apps/Makefile.legacy)
+* [codebase/apps/Radx/Makefile.legacy](../../codebase/apps/Radx/Makefile.legacy)
+* [codebase/apps/Radx/src/Makefile.legacy](../../codebase/apps/Radx/src/Makefile.legacy)
+* [codebase/apps/Radx/src/RadxConvert/Makefile.legacy](../../codebase/apps/Radx/src/RadxConvert/Makefile.legacy)
 
 ## Installing package-specific makefiles
 

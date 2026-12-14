@@ -94,6 +94,9 @@ else(APPLE)
   add_library (contour SHARED ${SRCS})
 endif(APPLE)
 
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (contour PRIVATE euclid)
+
 # install
 
 install(

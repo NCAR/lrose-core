@@ -3,7 +3,9 @@
 1. [overview](#overview)
 2. [prepare](#prepare)
 3. [build](#build)
-4. [verify](#verify)
+4. [choosing what to build](#select)
+5. [verify](#verify)
+6. [notes for developers](#developers)
 
 <a name="overview"/>
 
@@ -11,13 +13,17 @@
 
 This documents the manual build of lrose-core, using cmake.
 
-This is the most hands-on cmake method.
+This is the most hands-on cmake method. It allows you to see all of the
+actions as they are carried out.
 
-It allows you to see all of the actions as they are carried out.
+The checked-in `CMakeLists.txt` files are the build. There is no step
+to generate them.
 
-The default install prefix is ```~/lrose```.
+You need cmake 3.21 or later to use the presets described below. With
+an older cmake, use the plain `cmake -S . -B _build` form.
 
-The default directories for installation are:
+The default install prefix is `~/lrose`. The default directories for
+installation are:
 
 ```
   ~/lrose/include
@@ -25,7 +31,7 @@ The default directories for installation are:
   ~/lrose/bin
 ```
 
-This can be changed using the ```--prefix``` argument on the scripts.
+This can be changed with `-DCMAKE_INSTALL_PREFIX`.
 
 <a name="prepare"/>
 
@@ -46,105 +52,121 @@ See:
 
 <a name="build"/>
 
-## 3. Build manually
+## 3. Build
 
 ### Clone lrose-core
 
 ```
   cd ~/git
   git clone https://github.com/ncar/lrose-core
+  cd lrose-core
 ```
 
-### Install the required package makefiles
+### Configure
 
-This step is not needed if you are building the full core.
+Always build out of source, in a separate build directory. Use
+`_build`, not `build`: `build/` is a tracked directory of build tools.
+cmake refuses to configure in the source directory itself.
 
-```
-  cd ~/git/lrose-core/build/scripts
-  ./installPackageMakefiles.py --help
-```
-
-The usage is:
+To build everything whose dependencies are found, installing in
+`~/lrose`:
 
 ```
-  Usage: installPackageMakefiles.py [options]
-  Options:
-    -h, --help         show this help message and exit
-    --debug            Set debugging on
-    --package=PACKAGE  Package name.
-                       lrose-core (default), lrose-radx, lrose-cidd, samurai
+  cmake --preset default
 ```
 
-Select the package you want with ```--package```.
-
-### Generate the CMakeLists.txt files for cmake
-
-This step is not needed if you are building the full core, and do not want extra debugging.
+This configures into `_build/default`. To install somewhere else:
 
 ```
-  cd ~/git/lrose-core/build/cmake
-  ./createCMakeLists.py --help
+  cmake --preset default -DCMAKE_INSTALL_PREFIX=/my/install/dir
 ```
 
-The usage is:
+Without presets (any cmake 3.7 or later):
 
 ```
-  Usage: createCMakeLists.py [options]
-  Options:
-    -h, --help            show this help message and exit
-    --debug               Set debugging on
-    --verbose             Set verbose debugging on
-    --silent              Set debugging off
-    --coreDir=COREDIR     Path of lrose-core top level directory, default is:
-                          /data/mdtest/git/lrose-core/build/cmake/../..
-    --prefix=PREFIX
-                          Path of lrose install dir, default is ~/lrose
-    --static              Create static lib objects. Default is shared
-    --verboseMake         Verbose output for make, default is summary
-    --withJasper          Set if jasper library is installed. This provides
-                          support for jpeg compression in grib files.
+  cmake -S . -B _build -DCMAKE_INSTALL_PREFIX=/my/install/dir
 ```
 
-To install in ```~/lrose```:
+The build type defaults to `Release`. For a debug build, use a separate
+build directory, for example:
 
 ```
-  cd ~/git/lrose-core/build/cmake
-  ./createCMakeLists.py
+  cmake -S . -B _build/debug -DCMAKE_BUILD_TYPE=Debug
 ```
 
-To set the install directory:
+On macOS, keep debug build directories out of `/tmp`: the debug
+information stays in the object files, and `/tmp` is cleaned
+periodically.
+
+At the end of configure, cmake prints a summary of what will be built,
+and of anything left out, with the reason:
 
 ```
-  ./createCMakeLists.py --prefix /my/install/dir
+  -- LROSE build selection: 31 libraries, 535 apps, 0 left out
 ```
 
-### Make build directory and run cmake
+### Build and install
+
+Use the build directory from the configure step, e.g. `_build/default`
+for the preset, or `_build`:
 
 ```
-  cd ~/git/lrose-core/codebase
-  mkdir build
-  cd build
-  cmake ..
+  cmake --build _build/default -j 8
+  cmake --install _build/default
 ```
 
-### Perform the build
+`tdrp_gen` is built before the apps that need it, so a single build
+command is enough.
 
-Note: we have to build ```tdrp_gen``` before the apps, since it is a dependency.
+<a name="select"/>
 
-Run the following commands:
+## 4. Choosing what to build
+
+### Presets
+
+| Preset | Builds |
+|---|---|
+| `default` | Every library and app whose dependencies are found. |
+| `samurai` | Only the libraries samurai links, plus `tdrp_gen` and `TdrpTest`. Needs only netCDF, HDF5, zlib and bzip2. |
+| `mamba-macos` | A build against a miniforge (mamba) environment on macOS, without X11. |
+
+Each preset builds into `_build/<preset>`. Use `-B` to choose another
+directory.
+
+### Options
+
+These can be set with `-D` on the configure command, with or without a
+preset.
+
+| Option | Effect |
+|---|---|
+| `LROSE_ENABLE_QT` | Build the libraries and apps that need Qt (HawkEye, HawkEdit, Lucid, ...). Default ON: they are built if Qt is found. |
+| `LROSE_ENABLE_X11` | Build the libraries and apps that need X11 (Rview, TimeHist, ...). Default ON, except for `MAMBA_BUILD` on macOS. |
+| `LROSE_LIBS` | Build only these libraries (semicolon-separated). Empty: all. |
+| `LROSE_APPS` | Build only these apps (semicolon-separated). Empty: all. |
+| `LROSE_EXCLUDE_APPS` | Leave out these apps. |
+| `LROSE_SELECTION_VERBOSE` | List every target an allowlist leaves out, instead of a count. |
+| `MAMBA_BUILD` | Build against a miniforge environment (see `MINIFORGE_DIR`). |
+
+For example, to build everything except the Qt displays:
 
 ```
-  cd ~/git/lrose-core/codebase/build/libs
-  make -j 8 install
-  cd ~/git/lrose-core/codebase/build/apps/tdrp/src/tdrp_gen
-  make -j 8 install
-  cd ~/git/lrose-core/codebase/build/apps
-  make -j 8 install
+  cmake --preset default -DLROSE_ENABLE_QT=OFF
 ```
+
+or to leave out two apps:
+
+```
+  cmake --preset default -DLROSE_EXCLUDE_APPS="HawkEdit;Sprite"
+```
+
+`LROSE_LIBS` must name every library the selected apps link: library
+dependencies are not worked out automatically. A name in `LROSE_LIBS`
+or `LROSE_APPS` that does not match a library or app stops configure.
 
 <a name="verify"/>
 
-## 4. Verify
+## 5. Verify
 
 Try the commands:
 ```
@@ -154,3 +176,22 @@ Try the commands:
   ~/lrose/bin/HawkEye
 ```
 
+<a name="developers"/>
+
+## 6. Notes for developers
+
+* Edit the `CMakeLists.txt` files directly.
+* To add a library or app, add it to its manifest with
+  `lrose_add_lib()` (in `codebase/libs/CMakeLists.txt`) or
+  `lrose_add_app()` (in `codebase/apps/<category>/src/CMakeLists.txt`).
+  Add `REQUIRES QT` and/or `REQUIRES X11` if it, or a library it links,
+  needs them. See `cmake/LroseSelect.cmake`.
+* To build a single app and the libraries it needs:
+
+  ```
+    cmake --build _build/default --target RadxConvert
+  ```
+
+* The legacy Makefiles are kept as `Makefile.legacy`, only for
+  comparison builds during the move to cmake. See
+  [the legacy make system](./LROSE_manual_make_system.md).

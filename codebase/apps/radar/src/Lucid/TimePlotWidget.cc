@@ -365,9 +365,22 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
   }
 }
 
+// Event position in widget coordinates. QMouseEvent::position() is
+// Qt 6 only; localPos() is the Qt 5 equivalent (both QPointF), so
+// Lucid still builds against Qt 5.
+
+static QPointF _eventPos(const QMouseEvent *event)
+{
+#if QT_VERSION >= 0x060000
+  return event->position();
+#else
+  return event->localPos();
+#endif
+}
+
 void TimePlotWidget::mousePressEvent(QMouseEvent *event)
 {
-  if (!_plotRect().contains(event->position())) {
+  if (!_plotRect().contains(_eventPos(event))) {
     return;
   }
   if (event->button() == Qt::RightButton &&
@@ -405,7 +418,7 @@ void TimePlotWidget::mousePressEvent(QMouseEvent *event)
   } else {
     return;
   }
-  _dragStart = event->position().toPoint();
+  _dragStart = _eventPos(event).toPoint();
   _dragCurrent = _dragStart;
   _pressViewStart = _viewStart;
   _pressViewEnd = _viewEnd;
@@ -417,7 +430,7 @@ void TimePlotWidget::mouseMoveEvent(QMouseEvent *event)
   if (_dragMode == DragMode::None) {
     return;
   }
-  _dragCurrent = event->position().toPoint();
+  _dragCurrent = _eventPos(event).toPoint();
   if (_dragMode == DragMode::Pan) {
     const QRectF plot = _plotRect();
     const double delta = -(_dragCurrent.x() - _dragStart.x()) *
@@ -435,7 +448,7 @@ void TimePlotWidget::mouseReleaseEvent(QMouseEvent *event)
   if (_dragMode == DragMode::None) {
     return;
   }
-  _dragCurrent = event->position().toPoint();
+  _dragCurrent = _eventPos(event).toPoint();
   const DragMode completedMode = _dragMode;
   _dragMode = DragMode::None;
   unsetCursor();
