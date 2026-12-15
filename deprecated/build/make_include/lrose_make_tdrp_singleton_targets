@@ -21,6 +21,15 @@
 
 $(PARAMS_HH): $(PARAMS_CC)
 
+# Every object waits for Params.hh, so it is generated before any source
+# that includes it is compiled, whatever the order of the sources. Only
+# for apps that build Params.o: some include this file without using
+# TDRP, and have no paramdef to generate from.
+
+ifneq ($(filter $(PARAMS_CC:.cc=.o),$(OBJS)),)
+$(filter-out $(PARAMS_CC:.cc=.o),$(OBJS)): $(PARAMS_HH)
+endif
+
 $(PARAMS_CC): paramdef.$(TARGET_FILE)
 	tdrp_gen -f paramdef.$(TARGET_FILE) -c++ -singleton -prog $(TARGET_FILE) -add_ncar_copyright
 
