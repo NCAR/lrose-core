@@ -162,9 +162,10 @@ in the status file.
 **Done** (2026-12-14), merged into bootstrap main (b724601): CIDD,
 old platforms and tools, the conda choice (miniforge kept) and `--rm`;
 tested on the branch first. Details in the status file. Still open:
-the `qmake` symlinks (after step 1), the first real release from main,
-and deleting the `cmake-legacy-makefiles` and `bootstrap-cleanup`
-branches (kept for now).
+the `qmake` symlinks (after step 1) and the first real release from
+main. The `cmake-legacy-makefiles` branches (both repositories) and
+`bootstrap-cleanup` were deleted, locally and on GitHub, on
+2026-12-14; the `pre-cmake-only` tags remain.
 
 - Delete CIDD: `scripts/build_cidd.py`, `docker/cidd/`,
   `docker/redhat/Dockerfile.redhat.build.cidd`,
@@ -189,8 +190,8 @@ branches (kept for now).
   stopped containers per OS (26 for a full run).
 - Check the first real release from main (the Docker builds pull
   bootstrap main, which now has the new layout).
-- Delete the `cmake-legacy-makefiles` branches in both repositories
-  when no longer needed.
+- Done (2026-12-14): delete the `cmake-legacy-makefiles` branches in
+  both repositories.
 
 ## Step 4: modernize the CMake configuration (lrose-core)
 

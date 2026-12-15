@@ -456,8 +456,11 @@ Master, after go-live:
     Dockerfiles (the legacy build still uses them), `docker/solo3`
     (CentOS 7 image), `singularity/custom.centos.8.def`,
     `os-release.debian9/10` and `docs/README_LINUX_SETUP.md` (CentOS
-    workstation notes). The branches `cmake-legacy-makefiles` (both
-    repositories) and `bootstrap-cleanup` are kept for now.
+    workstation notes).
+  - Branches deleted (2026-12-14), locally and on GitHub, after
+    checking each was fully merged: `cmake-legacy-makefiles` in both
+    repositories, and `bootstrap-cleanup`. The `pre-cmake-only` tags
+    remain.
   - Tested on the branch before the merge:
     - Branch build (`docker/run_branch_build_test -b
       bootstrap-cleanup`), Rocky Linux 9 and Debian 13: lrose-core
@@ -630,8 +633,8 @@ and retire the legacy build (see "Retiring the legacy build"). The
 release Docker builds should now work unchanged: they pull bootstrap
 main, which has the new layout (tested from the branch with edited
 Dockerfiles; see "Done", release packaging). The
-`cmake-legacy-makefiles` branches still exist in both repositories;
-delete them when no longer needed.
+`cmake-legacy-makefiles` branches were deleted in both repositories on
+2026-12-14; the `pre-cmake-only` tags remain.
 
 ## Repository responsibilities
 
