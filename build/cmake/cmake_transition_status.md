@@ -428,7 +428,11 @@ Master, after go-live:
   installed the six tdrp apps recursively. The legacy library build is
   not safe with `make -j` (`ar` race in toolsa); it never was.
 - **lrose-bootstrap cleanup (plan step 3)** (2026-12-14, bootstrap
-  main):
+  branch `bootstrap-cleanup`, 47aaad2, for testing before merging into
+  main; `docker/run_branch_build_test -b bootstrap-cleanup`.
+  `make_custom_image.*` clones bootstrap main, so the
+  `install_linux_packages.py` changes are not in a custom image until
+  the merge):
   - CIDD deleted: `scripts/build_cidd.py`, `docker/cidd/`, the CIDD
     Dockerfiles and `rpm.spec.body.cidd` (redhat, suse), the DockerHub
     doc, the `cidd` branches in `do_lrose_build.*`, `build_rpm.*` and

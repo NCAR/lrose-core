@@ -159,8 +159,9 @@ them. Mention the move in the release notes.
 Independent of steps 1 and 2. From "Clean up inside lrose-bootstrap"
 in the status file.
 
-Done (2026-12-14): CIDD, old platforms and tools, the conda choice
-(miniforge kept) and `--rm`; details in the status file. Still open:
+Done (2026-12-14) on bootstrap branch `bootstrap-cleanup`, to be
+tested and then merged into main: CIDD, old platforms and tools, the
+conda choice (miniforge kept) and `--rm`; details in the status file. Still open:
 the `qmake` symlinks (after step 1), the first real release from main,
 and deleting the `cmake-legacy-makefiles` branches (kept for now).
 
