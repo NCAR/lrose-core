@@ -56,7 +56,6 @@ SUB_DIRS = \
 	UpdateStormFields \
 	UpdateStormSpeeds \
 	VerifyTracks \
-	bearing2latlon \
 	grid_forecast \
 	latlon2xy \
 	storms_to_ascii \
@@ -66,7 +65,6 @@ SUB_DIRS = \
 	track_print \
 	tstorm_refl_fcst \
 	verify_day \
-	verify_grid \
 	verify_tracks
 
 include ../../../../deprecated/build/make_include/lrose_make_recursive_dir_targets

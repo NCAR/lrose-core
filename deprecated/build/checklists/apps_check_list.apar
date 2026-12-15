@@ -348,7 +348,6 @@ superResNexradII2Dsr
 superResNexradLdmUnzip
 sync2files
 tdrp_gen
-tdrp_test
 test_procmap
 toggle_proc_in_auto_restart.pl
 ugen2validtime.pl

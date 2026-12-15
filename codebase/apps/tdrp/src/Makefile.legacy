@@ -12,6 +12,5 @@ SUB_DIRS = \
 	TdrpTest \
 	TdrpThreaded \
 	tdrp_gen \
-	tdrp_test \
 
 include ../../../../deprecated/build/make_include/lrose_make_recursive_dir_targets

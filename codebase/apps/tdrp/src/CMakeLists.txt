@@ -17,5 +17,4 @@ lrose_add_app(TdrpSingleton)
 lrose_add_app(TdrpTest)
 lrose_add_app(TdrpThreaded)
 lrose_add_app(tdrp_gen)
-lrose_add_app(tdrp_test)
 

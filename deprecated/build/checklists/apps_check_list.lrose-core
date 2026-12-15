@@ -428,7 +428,6 @@ ZdrCalSimHv
 ascii2mdv
 auto_restart
 auto_restart_stats
-bearing2latlon
 classIngest
 combine_ltg_radar
 copyright_prepend
@@ -508,7 +507,6 @@ superResNexradII2Dsr
 superResNexradLdmUnzip
 sync2files
 tdrp_gen
-tdrp_test
 test_procmap
 test_tserver
 titan_print
@@ -519,7 +517,6 @@ tstorm_refl_fcst
 update_mdv_times
 utime_decode
 verify_day
-verify_grid
 verify_tracks
 wsi_ingest
 wsim2mdv

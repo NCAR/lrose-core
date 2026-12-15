@@ -349,7 +349,6 @@ acmg_acpos_filter
 ascii_to_xgraph
 auto_restart
 auto_restart_stats
-bearing2latlon
 cart_convert
 combine_ltg_radar
 ctrec
@@ -371,7 +370,6 @@ superResNexradII2Dsr
 superResNexradLdmUnzip
 surf_interp
 tdrp_gen
-tdrp_test
 titan_print
 tops_filter
 track_grid_stats
@@ -382,5 +380,4 @@ ugen2validtime.pl
 update_mdv_times
 utime_decode
 verify_day
-verify_grid
 verify_tracks

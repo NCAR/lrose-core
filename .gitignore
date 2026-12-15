@@ -730,7 +730,6 @@ codebase/apps/titan/src/Tstorms2Xml/Tstorms2Xml
 codebase/apps/titan/src/UpdateStormFields/UpdateStormFields
 codebase/apps/titan/src/UpdateStormSpeeds/UpdateStormSpeeds
 codebase/apps/titan/src/acmg_acpos_filter/acmg_acpos_filter
-codebase/apps/titan/src/bearing2latlon/bearing2latlon
 codebase/apps/titan/src/forecast_monitor/forecast_monitor
 codebase/apps/titan/src/suncal/suncal
 codebase/apps/titan/src/titan_print/titan_print
@@ -759,7 +758,6 @@ codebase/apps/titan/src/track_grid_stats/track_grid_stats
 codebase/apps/titan/src/track_print/track_print
 codebase/apps/titan/src/tracks_to_ascii/tracks_to_ascii
 codebase/apps/titan/src/verify_day/verify_day
-codebase/apps/titan/src/verify_grid/verify_grid
 codebase/apps/titan/src/verify_tracks/verify_tracks
 
 codebase/apps/trec/src/GridForecast/GridForecast
@@ -818,7 +816,6 @@ codebase/apps/tdrp/src/TdrpSingleton/TdrpSingleton
 codebase/apps/tdrp/src/TdrpRecurse/TdrpRecurse
 codebase/apps/tdrp/src/TdrpThreaded/TdrpThreaded
 codebase/apps/tdrp/src/tdrp_gen/tdrp_gen
-codebase/apps/tdrp/src/tdrp_test/tdrp_test
 
 codebase/apps/cidd/src/AsciiSelect/AsciiSelect
 codebase/apps/cidd/src/CIDD/CIDD
