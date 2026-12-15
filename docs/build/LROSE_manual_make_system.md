@@ -190,73 +190,20 @@ Similarly, for the RadxConvert application, we have the following, from the top 
 * [codebase/apps/Radx/src/Makefile.legacy](../../codebase/apps/Radx/src/Makefile.legacy)
 * [codebase/apps/Radx/src/RadxConvert/Makefile.legacy](../../codebase/apps/Radx/src/RadxConvert/Makefile.legacy)
 
-## Installing package-specific makefiles
+## Package-specific makefiles (no longer supported)
 
-The Makefiles checked in under the LROSE code tree are applicable for the standard lrose-core build. We refer to this as the **lrose-core** package.
+The legacy build used to support package (partial) builds, such as
+**lrose-cidd** or **samurai**, through package-specific makefiles in
+```_makefiles``` directories, installed by ```installPackageMakefiles.py```.
+These are no longer supported: the legacy build now builds the full
+lrose-core set only, using the ```Makefile``` in each directory (see
+```build/scripts/build_lrose_legacy.py```). For partial builds, use the
+CMake presets.
 
-For some purposes, it is desirable to build a different package. For example, we need to be able to build the **lrose-cidd** package, which includes the ```CIDD``` display and other display utilities that depend on the xview library, which only works properly in 32-bit mode.
+The ```_makefiles``` directories are archived in
+```deprecated/build/package_makefiles```, and
+```installPackageMakefiles.py``` in ```deprecated/build/scripts```.
 
-To support package-specific builds, we have a series of special-purpose directories nameed ```_makefiles```. These contain package-specific lower-case ```makefiles```.
-
-As an example, for the **lrose-cidd** package, the following makefiles reside in the code tree:
-
-```
-  codebase/libs/_makefiles/makefile.lrose-cidd
-  codebase/apps/dsserver/src/_makefiles/makefile.lrose-cidd
-  codebase/apps/_makefiles/makefile.lrose-cidd
-  codebase/apps/tdrp/src/_makefiles/makefile.lrose-cidd
-  codebase/apps/scripts/src/_makefiles/makefile.lrose-cidd
-  codebase/apps/procmap/src/_makefiles/makefile.lrose-cidd
-  codebase/apps/radar/src/_makefiles/makefile.lrose-cidd
-  codebase/apps/cidd/src/_makefiles/makefile.lrose-cidd
-```
-
-If we wish to build a specific package, we first run the ```installPackageMakefiles.py``` script.
-
-This script resides in ```lrose-core/build/scripts```.
-
-The usage is:
-
-```
-  installPackageMakefiles.py --help
-  Usage: installPackageMakefiles.py [options]
-  Options:
-    -h, --help         show this help message and exit
-    --debug            Set debugging on
-    --osx              Configure for MAC OSX
-    --package=PACKAGE  Name of distribution for which we are building
-```
-
-To set up the build for the **lrose-cidd** package, we would run:
-
-```
-  installPackageMakefiles.py --package lrose-cidd --debug
-```
-
-That will copy the various instances of ```makefile.lrose-cidd``` up one directory to the parent level, and change the name to the lower-case ```makefile```.
-  
-The effect would be as follows:
-
-```
-  cp codebase/libs/_makefiles/makefile.lrose-cidd codebase/libs/makefile
-  cp codebase/apps/dsserver/src/_makefiles/makefile.lrose-cidd codebase/apps/dsserver/src/makefile.lrose-cidd
-  cp codebase/apps/_makefiles/makefile.lrose-cidd codebase/apps/makefile
-  cp codebase/apps/tdrp/src/_makefiles/makefile.lrose-cidd codebase/apps/tdrp/src/makefile
-  cp codebase/apps/scripts/src/_makefiles/makefile.lrose-cidd codebase/apps/scripts/src/makefile
-  cp codebase/apps/procmap/src/_makefiles/makefile.lrose-cidd codebase/apps/procmap/src/makefile
-  cp codebase/apps/radar/src/_makefiles/makefile.lrose-cidd codebase/apps/radar/src/makefile
-  cp codebase/apps/cidd/src/_makefiles/makefile.lrose-cidd codebase/apps/cidd/src/makefile
-```
-
-These lower-case ```makefiles``` will then take precedence over the uppercase ```Makefiles``` that exist at those locations. The build will use these lower-case versions instead.
-
-The exception is on Mac OSX, which for odd reasons has a filesystem that is not properly case-sensitive. On OSX, ```installPackageMakefiles.py --osx```
-will copy to upper-case ```Makefiles``` instead, overwriting the Makefiles that already exist at those parent locations. So if you run this procedure on OSX, make sure you do not check the resulting files into git, otherwise you will overwrite the **lrose-core** Makefiles.
-
-To revert to the correct makefiles for **lrose-core**, you can always run:
-
-```
-  installPackageMakefiles.py --package lrose-core --debug
-```
-
-
+A lower-case ```makefile``` left in the code tree by an old package
+build takes precedence over the ```Makefile``` in the same directory.
+Remove any such files before building.

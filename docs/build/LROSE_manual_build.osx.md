@@ -171,24 +171,30 @@ Note: if there are errors related to Qt, try setting this variable
 You can choose to build manually from the command line, or you
 can use the python script provided.
 
-The script ```build_lrose_manual.py``` is in ```lrose-core/build/scripts```.
+The script ```build_lrose_legacy.py``` is in ```lrose-core/build/scripts```.
+It builds the full lrose-core set of libraries and apps. Package
+(partial) builds are no longer supported by the legacy build; use the
+CMake presets for those.
 
 The usage is:
 ```
-  build_lrose_manual.py --help
-  Usage: build_lrose_manual.py [options]
+  build_lrose_legacy.py --help
+  Usage: build_lrose_legacy.py [options]
   Options:
-    -h, --help         show this help message and exit
-    --debug            Set debugging on
-    --verbose          Set verbose debugging on
-    --package=PACKAGE  Package name. Options are: lrose-core (default), lrose-
-                       blaze, lrose-cyclone, lrose-cidd
-    --prefix=PREFIX    Prefix name for install location
-    --scripts          Install scripts as well as binaries
+    -h, --help       show this help message and exit
+    --debug          Set debugging on
+    --verbose        Set verbose debugging on
+    --prefix=PREFIX  Prefix name for install location
+    --scripts        Install scripts as well as binaries
 
 ```
 
-If you run using the defaults, it will install the lrose-core package into $HOME/lrose.
+If you run using the defaults, it will install lrose-core into $HOME/lrose.
+
+The script stops if it finds a lower-case ```makefile``` anywhere under
+```codebase/``` (on Linux). Such files were written by the old package
+builds, and would take precedence over the ```Makefile``` in the same
+directory. Remove them before building.
 
 If you want to install the real-time runtime scripts, use ```--scripts```.
 
@@ -196,39 +202,6 @@ If you want to install the real-time runtime scripts, use ```--scripts```.
 <a name="build-manually"/>
 
 ## 5. Build manually
-
-### First install the makefiles if not building lrose-core
-
-The `make` application can use makefiles named either `Makefile` or `makefile`.
-The lower-case version takes preference.
-
-The codebase contains upper-case Makefiles appropriate for building **lrose-core**.
-If you are building lrose-core, you do not need this step.
-
-If you are building a different version - for example **samurai**, you will need to install the makefiles for that version.
-
-For the **samurai** distribtion, run the following:
-
-```
-  cd $LROSE_CORE_DIR
-  ./build/scripts/installPackageMakefiles.py --package samurai
-```
-
-For the **lrose-radx** distribtion, run the following:
-
-```
-  cd $LROSE_CORE_DIR
-  ./build/scripts/installPackageMakefiles.py --package lrose-radx
-```
-
-To re-install the **lrose-core** standard package Makefiles, perform the following:
-
-```
-  cd $LROSE_CORE_DIR
-  ./build/scripts/installPackageMakefiles.py
-```
-
-since lrose-core is the default package.
 
 ### Perform the build
 
@@ -299,8 +272,6 @@ The following is the full list of commands to run, in order.
 You can cut-and-paste these into a terminal window to run the full procedure.
 
 ```
-  cd $LROSE_CORE_DIR
-  ./build/scripts/installPackageMakefiles.py
   cd $LROSE_CORE_DIR/codebase/libs/tdrp/src
   make install
   cd $LROSE_CORE_DIR/codebase/apps/tdrp/src/tdrp_gen

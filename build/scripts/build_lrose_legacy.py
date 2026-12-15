@@ -5,9 +5,17 @@
 # Building LROSE and required libraries
 # =====================================
 #
-# This is the manual build, using the LROSE make system.
+# This is the legacy build, using the LROSE make system
+# (Makefile.legacy files and deprecated/build/make_include).
+# It builds the full lrose-core set of libraries and apps only:
+# package (partial) builds are no longer supported; use the CMake
+# presets for those.
 #
-# This script will be executed from the top level of lrose-core.
+# Before running this, restore the Makefiles:
+#
+#   build/cmake/restoreLegacyMakefiles.py --restore
+#
+# and afterwards remove them again with --clean.
 # 
 # By default the libraries and applications will be installed in:
 #
@@ -20,7 +28,7 @@
 #
 # For example:
 #
-#   build_lrose_manual.py --prefix /usr/local/lrose
+#   build_lrose_legacy.py --prefix /usr/local/lrose
 #
 # will install in:
 #
@@ -61,7 +69,6 @@ def main():
     global dateStr
     global timeStr
     global debugStr
-    global package
     global prefix
 
     # parse the command line
@@ -78,10 +85,6 @@ def main():
                       dest='verbose', default=False,
                       action="store_true",
                       help='Set verbose debugging on')
-    parser.add_option('--package',
-                      dest='package', default='lrose-core',
-                      help='Package name. Options are: ' + \
-                      'lrose-core (default), lrose-radx, lrose-cidd')
     parser.add_option('--prefix',
                       dest='prefix', default=prefixDefault,
                       help='Prefix name for install location')
@@ -101,7 +104,6 @@ def main():
     elif (options.debug):
         debugStr = " --debug "
 
-    package = options.package
     prefix = options.prefix
 
     # runtime
@@ -150,24 +152,21 @@ def main():
     os.environ["HOST_OS"] = "LINUX_LROSE"
     if (isOsx):
         os.environ["HOST_OS"] = "OSX_LROSE"
-    elif (package == "lrose-cidd"):
-        os.environ["HOST_OS"] = "LINUX_64_CIDD32"
 
     print("=========================================", file=sys.stderr)
     shellCmd("env")
     print("=========================================", file=sys.stderr)
 
-    # install makefiles for this package
+    # The restored Makefile in each directory drives the full build.
+    # Stray lowercase 'makefile' files, written by the old package
+    # builds (installPackageMakefiles.py), take precedence over
+    # 'Makefile' in GNU make and would silently restrict the build,
+    # so refuse to run while any exist. On macOS the file system is
+    # case-insensitive, so there 'makefile' and 'Makefile' are the
+    # same file and the check is skipped.
 
-    print("==== installing package makefiles =======", file=sys.stderr)
-    if (isOsx):
-        shellCmd("./build/scripts/installPackageMakefiles.py --package " +
-                 package + " --osx")
-    else:
-        shellCmd("./build/scripts/installPackageMakefiles.py --package " +
-                 package)
-
-    print("==== finished installing makefiles ======", file=sys.stderr)
+    if (not isOsx):
+        checkNoLowercaseMakefiles()
 
     # build and install tdrp lib
 
@@ -248,21 +247,40 @@ def main():
 def checkInstall():
 
     os.chdir(coreDir)
-    print(("============= Checking libs for " + package + " ============="))
+    print("============= Checking libs for lrose-core =============")
     shellCmd("./build/scripts/checkLibs.py" + \
              " --prefix " + prefix + \
-             " --package " + package)
+             " --package lrose-core")
     print("====================================================")
-    print(("============= Checking apps for " + package + " ============="))
+    print("============= Checking apps for lrose-core =============")
     shellCmd("./build/scripts/checkApps.py" + \
              " --prefix " + prefix + \
-             " --package " + package)
+             " --package lrose-core")
     print("====================================================")
     
     print("**************************************************")
-    print(("*** Done building package: " + package))
+    print("*** Done building lrose-core (legacy build)")
     print(("*** Installed in dir: " + prefix + " ***"))
     print("**************************************************")
+
+########################################################################
+# Exit if any lowercase 'makefile' exists under codebase/
+
+def checkNoLowercaseMakefiles():
+
+    stray = []
+    for root, dirs, files in os.walk(codebaseDir):
+        if ("makefile" in files):
+            stray.append(os.path.join(root, "makefile"))
+    if (len(stray) > 0):
+        print("ERROR - script: ", thisScriptName, file=sys.stderr)
+        print("  Found lowercase 'makefile' files, left by an old package",
+              file=sys.stderr)
+        print("  build. They override 'Makefile'. Remove them first:",
+              file=sys.stderr)
+        for path in stray:
+            print("    " + path, file=sys.stderr)
+        sys.exit(1)
 
 ########################################################################
 # Run qmake for QT apps such as HawkEye to create _moc files

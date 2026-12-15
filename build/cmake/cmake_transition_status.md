@@ -427,6 +427,40 @@ Master, after go-live:
   `codebase/libs`, built tdrp, dataport and toolsa, and built and
   installed the six tdrp apps recursively. The legacy library build is
   not safe with `make -j` (`ar` race in toolsa); it never was.
+- **Legacy build simplified to the full build only** (2026-12-15).
+  Package (partial) builds of the legacy make system are no longer
+  supported; use the CMake presets for those.
+  - `build/scripts/build_lrose_manual.py` renamed
+    `build_lrose_legacy.py`. `--package` removed, with the CIDD
+    `HOST_OS` case and the `installPackageMakefiles.py` call; the
+    checks run for `lrose-core`. It now stops if any lowercase
+    `makefile` exists under `codebase/` (Linux only; on macOS
+    `makefile` and `Makefile` are the same file), because one left by
+    an old package build would override `Makefile` and silently
+    restrict the build.
+  - `installPackageMakefiles.py` moved to `deprecated/build/scripts/`,
+    with a header saying it is archived and no longer works as is.
+  - All 33 `_makefiles/` directories under `codebase/` (91 files)
+    moved to `deprecated/build/package_makefiles/`, under their paths
+    below `codebase/`. The full build never used them: for
+    `lrose-core`, `installPackageMakefiles.py` only replaced
+    `codebase/{apps,libs}/Makefile` with `makefile.lrose-core` files
+    that match the `Makefile.legacy` files (whitespace only); the
+    other 31 directories had no `lrose-core` makefile.
+  - Docs updated: `LROSE_manual_build.{linux,osx}.md` (no package
+    step, new script name), `LROSE_manual_make_system.md` (package
+    makefiles section replaced by a short note),
+    `deprecated/build/README.md`; comments in
+    `restoreLegacyMakefiles.py` and `renameLegacyMakefiles.py`.
+  - Not changed: `build/scripts/deprecate/createDeprecatedMoveScript.py`
+    reads package profiles from `_makefiles/`; it now falls back to each
+    directory's `Makefile`, so every profile is the full set.
+  - Checked, in a scratch git worktree with these changes, with
+    `LROSE_CORE_DIR` unset: `restoreLegacyMakefiles.py --restore`,
+    then a full `build_lrose_legacy.py` build. No make errors;
+    `checkLibs.py` and `checkApps.py` report all lrose-core libraries
+    and apps installed (32 files in `lib`, 592 in `bin`). A stray
+    `codebase/apps/makefile` stops the script with an error naming it.
 - **lrose-bootstrap cleanup (plan step 3)** (2026-12-14). Made on
   bootstrap branch `bootstrap-cleanup` (47aaad2), tested, and merged
   into main (b724601). 536f16d then removed `scripts/__pycache__`,
@@ -1196,15 +1230,17 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
 1. Tag the last revision with a working legacy build, e.g.
    `pre-cmake-only`, and record the tag in the build docs.
 2. Delete (the one list of files kept only for the legacy build):
-   - All `Makefile.legacy` files and all `_makefiles/` directories.
+   - All `Makefile.legacy` files, `deprecated/build/package_makefiles/`
+     (the `_makefiles/` directories, archived 2026-12-15) and the
+     `_makefiles/` directories in the deprecated code tree.
    - `deprecated/build/make_include/`, `build/set_build_env/`, `build/templates/`,
      `build/checklists/`.
    - `build/cmake/`: `createCMakeLists.py`, `rm_CMakeLists.py`,
      `renameLegacyMakefiles.py`, `restoreLegacyMakefiles.py`.
-   - `build/scripts/`: `installPackageMakefiles.py`,
-     `build_lrose_manual.py`, `createPkgConfig.py`, `checkApps.py`,
-     `checkLibs.py` (bootstrap has its own copies of the last two and
-     the checklists).
+   - `build/scripts/`: `build_lrose_legacy.py`, `createPkgConfig.py`,
+     `checkApps.py`, `checkLibs.py` (bootstrap has its own copies of the
+     last two and the checklists); and
+     `deprecated/build/scripts/installPackageMakefiles.py`.
    - Docs: `docs/build/LROSE_manual_build.linux.md`,
      `LROSE_manual_build.osx.md`, `LROSE_manual_make_system.md`; update
      the links to them.
@@ -1221,9 +1257,12 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
 - On macOS, the `Testing/` rule in `.gitignore` also matches the
   `testing/` directories that hold Makefiles, because the file system
   ignores case. `renameLegacyMakefiles.py` uses `git add -f` for this.
-- On macOS, `installPackageMakefiles.py` writes a lowercase `makefile`,
-  which can't coexist with `Makefile`. `restoreLegacyMakefiles.py`
-  reports these directories and leaves them alone.
+- A lowercase `makefile` left by an old package build
+  (`installPackageMakefiles.py`, removed 2026-12-15) overrides
+  `Makefile` in GNU make; on macOS it can't coexist with `Makefile`.
+  `restoreLegacyMakefiles.py` reports these on macOS and leaves them
+  alone; `build_lrose_legacy.py` refuses to run on Linux while any
+  exist.
 - On Apple Silicon, an x86_64 Python (for example an Intel miniconda
   copied from an older Mac) runs under Rosetta. Every process it starts
   (cmake, make, clang) then builds for x86_64. The link fails with

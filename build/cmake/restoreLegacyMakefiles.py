@@ -83,8 +83,9 @@ def main():
         rel = os.path.relpath(target, coreDir)
         if not exact and os.path.lexists(target):
             # case-insensitive file system, and a file differing only
-            # in case exists, e.g. a 'makefile' installed by
-            # installPackageMakefiles.py. Never touch it.
+            # in case exists, e.g. a 'makefile' left by the old
+            # package builds (installPackageMakefiles.py, now in
+            # deprecated/build/scripts). Never touch it.
             caseConflicts.append(rel)
             continue
         if not exact:

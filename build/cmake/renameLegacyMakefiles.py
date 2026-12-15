@@ -14,8 +14,9 @@
 # history of each Makefile.
 #
 # Package makefiles in _makefiles directories (e.g. makefile.lrose-radx)
-# are not renamed - they are still used by installPackageMakefiles.py
-# for legacy package builds.
+# were not renamed. Package builds are no longer supported, and the
+# _makefiles directories are now archived in
+# deprecated/build/package_makefiles.
 #
 # To recreate the Makefiles for testing the legacy build, use:
 #   build/cmake/restoreLegacyMakefiles.py --restore

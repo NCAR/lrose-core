@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
 
 #===========================================================================
+# ARCHIVED. Package (partial) builds of the legacy make system are no
+# longer supported; build_lrose_legacy.py builds the full set only.
+# The _makefiles directories this script copied from are archived in
+# deprecated/build/package_makefiles, and the paths below assume the
+# old location (build/scripts), so this script no longer works as is.
+# For partial builds, use the CMake presets.
+#===========================================================================
+
+#===========================================================================
 #
 # install the makefiles for a given package
 #
