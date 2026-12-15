@@ -91,9 +91,7 @@ In rough order. The plan file orders the larger steps.
    in the history file) into `deprecated/`, so source tarballs drop
    them.
 10. Found broken, not changed: lrose-bootstrap
-    `singularity/lrose_build.def` (wrong script path and options), and
-    the `ubuntu_source.md` link in
-    `docs/tests/system_tests_with_docker.md` (the file never existed).
+    `singularity/lrose_build.def` (wrong script path and options).
 
 ## Scripts
 

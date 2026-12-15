@@ -598,6 +598,12 @@ Master, after go-live:
       same command succeeds. openSUSE packaging is disabled.
     - `make_custom_image.*` clones bootstrap main, so a custom image
       gets these changes only now that they are merged.
+- **Broken link fixed** (2026-12-15):
+  `docs/tests/system_tests_with_docker.md` linked to `ubuntu_source.md`,
+  which never existed, and had empty Debian and SUSE links. The line
+  now points to bootstrap's Docker tests, `docker/run_branch_build_test`
+  and `docker/run_samurai_minimal_test`, and its
+  `docs/README_DOCKER_DEBUGGING.md` (all on bootstrap main).
 
 How the Linux tests were run before go-live: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;

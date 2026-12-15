@@ -14,7 +14,11 @@ $ docker-compose down
 
 
 ### Source Install
-- Linux flavors: [Ubuntu](ubuntu_source.md) [Debian]() [SUSE]()
+- Linux flavors: source builds in Docker, for each supported OS, are run from
+  [lrose-bootstrap](https://github.com/NCAR/lrose-bootstrap):
+  `docker/run_branch_build_test` (full build) and `docker/run_samurai_minimal_test`
+  (`samurai` preset in a minimal image). See
+  [README_DOCKER_DEBUGGING.md](https://github.com/NCAR/lrose-bootstrap/blob/main/docs/README_DOCKER_DEBUGGING.md).
 - Mac OSX (This is difficult to do, since there is no mac osx docker base image; I've tried linuxbrew/linuxbrew, centos + install llvm and clang, darwink/ci-mysql, rsmmr/clang, python, ruby.  Nothing seems to work.  The closest is with installing llvm and clang, but the package installer hangs after cmake ... make; need a docker base image that provides uname -a with a response containing darwin.)
 ### Package Install
 - brew (lrose-blaze.rb) 
