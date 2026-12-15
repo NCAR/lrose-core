@@ -9,7 +9,7 @@
 > build, restore them, from the top of lrose-core:
 >
 > ```
->   deprecated/build/scripts/restoreLegacyMakefiles.py --restore
+>   tools/restoreLegacyMakefiles.py --restore
 > ```
 >
 > and remove them again afterwards with `--clean`. Restored `Makefile`s
@@ -113,7 +113,7 @@ Restore the legacy Makefiles:
 
 ```
   cd lrose-core
-  deprecated/build/scripts/restoreLegacyMakefiles.py --restore
+  tools/restoreLegacyMakefiles.py --restore
   cd ..
 ```
 
@@ -197,7 +197,7 @@ leaves them in place afterwards. If a ```Makefile``` differs from its
 and lists it. Remove the restored Makefiles when you are done with:
 
 ```
-  deprecated/build/scripts/restoreLegacyMakefiles.py --clean
+  tools/restoreLegacyMakefiles.py --clean
 ```
 
 The script stops if it finds a lower-case ```makefile``` anywhere under

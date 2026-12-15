@@ -18,13 +18,13 @@ To run it, from the lrose-core top directory:
 
 ```
   tools/build_lrose_legacy.py --prefix ~/lrose
-  deprecated/build/scripts/restoreLegacyMakefiles.py --clean   # when done
+  tools/restoreLegacyMakefiles.py --clean   # when done
 ```
 
 | Path | Purpose |
 |---|---|
 | [`tools/build_lrose_legacy.py`](../../tools/build_lrose_legacy.py) | Runs the full legacy build: restores the Makefiles, builds, installs, checks the install. It is in `tools/`, outside this directory, so it is easy to find; it uses the files below. |
-| `scripts/restoreLegacyMakefiles.py` | Copies each `Makefile.legacy` to `Makefile` (`--restore`), removes them again (`--clean`), or reports (`--status`). |
+| [`tools/restoreLegacyMakefiles.py`](../../tools/restoreLegacyMakefiles.py) | In `tools/`, beside `build_lrose_legacy.py`. Copies each `Makefile.legacy` to `Makefile` (`--restore`), removes them again (`--clean`), or reports (`--status`). |
 | `scripts/checkLibs.py`, `scripts/checkApps.py` | Check that every library and app in the checklist was installed. |
 | `checklists/` | The lists those checks read. The build uses the `lrose-core` lists; the others are from the old package builds. |
 | `scripts/createPkgConfig.py`, `templates/` | Write `lrose-config` and `lrose.pc` into the install. |

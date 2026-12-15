@@ -20,7 +20,7 @@
 # codebase/), and leaves them in place afterwards, so individual
 # apps can be rebuilt with make. Remove them when done with:
 #
-#   deprecated/build/scripts/restoreLegacyMakefiles.py --clean
+#   tools/restoreLegacyMakefiles.py --clean
 # 
 # By default the libraries and applications will be installed in:
 #
@@ -292,7 +292,7 @@ def checkInstall():
     print(("*** Installed in dir: " + prefix + " ***"))
     print("**************************************************")
     print("The restored Makefiles are left in place. To remove them:")
-    print("  " + scriptsRel + "/restoreLegacyMakefiles.py --clean")
+    print("  tools/restoreLegacyMakefiles.py --clean")
 
 ########################################################################
 # Exit if any lowercase 'makefile' exists under codebase/

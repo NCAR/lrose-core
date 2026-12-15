@@ -18,7 +18,7 @@ Rules:
 - The legacy Makefiles are stored as `Makefile.legacy`, for the legacy
   fall-back build (`tools/build_lrose_legacy.py`).
   Restore them with
-  `deprecated/build/scripts/restoreLegacyMakefiles.py --restore`, and
+  `tools/restoreLegacyMakefiles.py --restore`, and
   remove them with `--clean`. Restored `Makefile`s are ignored by git;
   never commit them.
 - Build out of source, e.g. into `_build/` or `build/`:

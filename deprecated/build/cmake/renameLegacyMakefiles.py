@@ -19,7 +19,7 @@
 # deprecated/build/package_makefiles.
 #
 # To recreate the Makefiles for testing the legacy build, use:
-#   build/cmake/restoreLegacyMakefiles.py --restore
+#   tools/restoreLegacyMakefiles.py --restore
 #
 #===========================================================================
 
@@ -164,7 +164,7 @@ def main():
     print("  git status --short | cut -c1-2 | sort | uniq -c")
     print("  git diff --cached -M --summary | head")
     print("To recreate the Makefiles for the legacy build:")
-    print("  build/cmake/restoreLegacyMakefiles.py --restore")
+    print("  tools/restoreLegacyMakefiles.py --restore")
     return 0
 
 ########################################################################

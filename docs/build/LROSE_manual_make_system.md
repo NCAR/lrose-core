@@ -9,7 +9,7 @@
 > build, restore them, from the top of lrose-core:
 >
 > ```
->   deprecated/build/scripts/restoreLegacyMakefiles.py --restore
+>   tools/restoreLegacyMakefiles.py --restore
 > ```
 >
 > and remove them again afterwards with `--clean`. Restored `Makefile`s
@@ -28,7 +28,7 @@ On Unix-type systems (LINUX, OSX) running the compiler is most commonly managed 
 
 If both ```Makefile``` and ```makefile``` are present, the lower-case version takes precedence.
 
-In LROSE, ```Makefile``` is the primary name. These files are stored in git as ```Makefile.legacy```, and copied to ```Makefile``` by ```deprecated/build/scripts/restoreLegacyMakefiles.py --restore```. Various procedures you can run will cause a ```makefile``` to be written to a directory, which will then override the ```Makefile```.
+In LROSE, ```Makefile``` is the primary name. These files are stored in git as ```Makefile.legacy```, and copied to ```Makefile``` by ```tools/restoreLegacyMakefiles.py --restore```. Various procedures you can run will cause a ```makefile``` to be written to a directory, which will then override the ```Makefile```.
 
 There are many tutorials on-line for Makefiles. For example see:
 

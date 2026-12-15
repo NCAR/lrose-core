@@ -20,7 +20,7 @@
 
   ```
   tools/build_lrose_legacy.py --prefix ~/lrose
-  deprecated/build/scripts/restoreLegacyMakefiles.py --clean   # when done
+  tools/restoreLegacyMakefiles.py --clean   # when done
   ```
 
   Package (partial) builds of the legacy system have been removed; use the CMake presets instead. The legacy build will be retired in a future release. The tag `pre-cmake-only` marks the last revision before the move to CMake.

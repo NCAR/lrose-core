@@ -35,7 +35,7 @@ cmake-build-*/
 
 # Legacy Makefiles. These are stored in git as Makefile.legacy,
 # and are restored for the legacy build by
-# deprecated/build/scripts/restoreLegacyMakefiles.py
+# tools/restoreLegacyMakefiles.py
 
 /codebase/**/Makefile
 /deprecated/**/Makefile

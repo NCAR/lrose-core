@@ -484,6 +484,14 @@ Master, after go-live:
   - Archived in `deprecated/build/cmake/`: `createCMakeLists.py` (header
     marks it archived), `rm_CMakeLists.py`, `renameLegacyMakefiles.py`
     and the three older `.txt` notes.
+  - Later the same day (20afc5258), `restoreLegacyMakefiles.py` moved
+    on from `deprecated/build/scripts/` to `tools/`, beside
+    `build_lrose_legacy.py`, which calls it. Its top directory is now
+    `..` from its own location. References updated in `CLAUDE.md`,
+    `.gitignore`, `tools/README.md`, `deprecated/build/README.md`,
+    `docs/build/LROSE_manual_*.md`, the release notes, these documents,
+    and the messages printed by `build_lrose_legacy.py` and the
+    archived `createCMakeLists.py` and `renameLegacyMakefiles.py`.
   - `build/scripts/deprecate/` -> `tools/deprecate/`, listed in
     `tools/README.md`.
   - `build/README.md` deleted; the `README.md` repository table lists
@@ -630,9 +638,9 @@ Master, after go-live:
 | Script | Purpose |
 |---|---|
 | `tools/build_lrose_legacy.py` | Full legacy build: restores the Makefiles, builds, installs and checks |
-| `deprecated/build/scripts/restoreLegacyMakefiles.py --restore` | Copy each `Makefile.legacy` to `Makefile`, for a legacy build |
-| `deprecated/build/scripts/restoreLegacyMakefiles.py --clean` | Delete each `Makefile` identical to its `.legacy` copy. Lists any that differ, and leaves them. |
-| `deprecated/build/scripts/restoreLegacyMakefiles.py --status` | Report restored, missing and differing Makefiles |
+| `tools/restoreLegacyMakefiles.py --restore` | Copy each `Makefile.legacy` to `Makefile`, for a legacy build |
+| `tools/restoreLegacyMakefiles.py --clean` | Delete each `Makefile` identical to its `.legacy` copy. Lists any that differ, and leaves them. |
+| `tools/restoreLegacyMakefiles.py --status` | Report restored, missing and differing Makefiles |
 | `deprecated/build/cmake/renameLegacyMakefiles.py` | One-time rename, already run (archived). |
 | `deprecated/build/cmake/createCMakeLists.py` | Archived legacy generator. Do not run it: it overwrites hand edits to `CMakeLists.txt`. |
 
@@ -660,7 +668,7 @@ Legacy make (fall-back):
 
 ```
 tools/build_lrose_legacy.py --prefix $HOME/lrose
-deprecated/build/scripts/restoreLegacyMakefiles.py --clean
+tools/restoreLegacyMakefiles.py --clean
 ```
 
 The legacy build compiles in the source tree. Run `--clean` when done,
@@ -831,7 +839,8 @@ this (see "Done").
 - The legacy build, until it is retired: `tools/build_lrose_legacy.py`
   and `deprecated/build/`.
 - Code-maintenance tools that are not build tools, in `tools/`
-  (`deprecate/`, `linecount.py`).
+  (`deprecate/`, `linecount.py`), and the legacy build's two
+  entry points, `build_lrose_legacy.py` and `restoreLegacyMakefiles.py`.
 - One CMake build guide in `docs/build/`, and user-facing install docs.
 - `.gitattributes` `export-ignore` entries, so `git archive` leaves
   `deprecated/` and `Makefile.legacy` files out of source tarballs.
@@ -1356,8 +1365,8 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
    - `deprecated/build/`: `make_include/`, `set_build_env/`,
      `templates/`, `checklists/`, and `cmake/` (`createCMakeLists.py`,
      `rm_CMakeLists.py`, `renameLegacyMakefiles.py`).
-   - `tools/build_lrose_legacy.py`; `deprecated/build/scripts/`:
-     `restoreLegacyMakefiles.py`, `createPkgConfig.py`,
+   - `tools/build_lrose_legacy.py` and `tools/restoreLegacyMakefiles.py`;
+     `deprecated/build/scripts/`: `createPkgConfig.py`,
      `checkApps.py`, `checkLibs.py` (bootstrap has its own copies of the
      last two and the checklists); and
      `deprecated/build/scripts/installPackageMakefiles.py`.

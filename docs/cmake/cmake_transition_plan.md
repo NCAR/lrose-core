@@ -81,9 +81,9 @@ Delete:
   `lrose-config.template` and `lrose_libs_order.txt`), `checklists/`
   (20; bootstrap has its own copies of the two it uses), `cmake/`
   (the archived generator and notes), and `scripts/`
-  (`restoreLegacyMakefiles.py`, `createPkgConfig.py`, `checkApps.py`,
-  `checkLibs.py`).
-- `tools/build_lrose_legacy.py`, and its row in `tools/README.md`.
+  (`createPkgConfig.py`, `checkApps.py`, `checkLibs.py`).
+- `tools/build_lrose_legacy.py` and `tools/restoreLegacyMakefiles.py`,
+  and their rows in `tools/README.md`.
 - `lrose-config` and `lrose.pc` go with `createPkgConfig.py`. Nothing
   uses them: fractl, vortrac and samurai each have their own
   `cmake/modules/lrose-config.cmake`, which reads
@@ -141,7 +141,8 @@ that the legacy build is gone from master and is available at the
 | `build/cmake/*.md` | `docs/cmake/` |
 | `build/cmake/*.txt` (3 older notes), `createCMakeLists.py`, `rm_CMakeLists.py`, `renameLegacyMakefiles.py` | archived in `deprecated/build/cmake/` |
 | `build/scripts/build_lrose_legacy.py` | `tools/`, so it is easy to find |
-| `build/cmake/restoreLegacyMakefiles.py`, `build/scripts/{createPkgConfig,checkApps,checkLibs}.py` | `deprecated/build/scripts/` |
+| `build/cmake/restoreLegacyMakefiles.py` | `deprecated/build/scripts/`; moved on to `tools/` on 2026-12-15 (20afc5258), beside `build_lrose_legacy.py` |
+| `build/scripts/{createPkgConfig,checkApps,checkLibs}.py` | `deprecated/build/scripts/` |
 | `build/checklists/`, `templates/`, `set_build_env/` | `deprecated/build/`, beside the scripts that read them |
 | `build/scripts/deprecate/` | `tools/deprecate/`, listed in `tools/README.md` |
 | `build/README.md` | deleted; the `README.md` table lists `cmake/`, `tools/`, `docs/` and `deprecated/` |

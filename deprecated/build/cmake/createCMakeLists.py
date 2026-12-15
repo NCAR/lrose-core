@@ -240,7 +240,7 @@ def checkLegacyMakefilesRestored(codebaseDir):
     print("  If you still need to run this script, first restore the",
           file=sys.stderr)
     print("  legacy Makefiles with:", file=sys.stderr)
-    print("    build/cmake/restoreLegacyMakefiles.py --restore",
+    print("    tools/restoreLegacyMakefiles.py --restore",
           file=sys.stderr)
     sys.exit(1)
 
@@ -387,7 +387,7 @@ def getMakefilePath(dir):
 
     # Note: the __makefile.template copies have been retired.
     # The legacy Makefiles are stored as Makefile.legacy, and are
-    # restored with build/cmake/restoreLegacyMakefiles.py.
+    # restored with tools/restoreLegacyMakefiles.py.
 
     upperMakefilePath = os.path.join(dir, 'Makefile')
     lowerMakefilePath = os.path.join(dir, 'makefile')
