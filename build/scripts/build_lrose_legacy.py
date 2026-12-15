@@ -11,11 +11,12 @@
 # package (partial) builds are no longer supported; use the CMake
 # presets for those.
 #
-# Before running this, restore the Makefiles:
+# The Makefiles are stored in git as Makefile.legacy. This script
+# restores them first (build/cmake/restoreLegacyMakefiles.py --restore,
+# for codebase/), and leaves them in place afterwards, so individual
+# apps can be rebuilt with make. Remove them when done with:
 #
-#   build/cmake/restoreLegacyMakefiles.py --restore
-#
-# and afterwards remove them again with --clean.
+#   build/cmake/restoreLegacyMakefiles.py --clean
 # 
 # By default the libraries and applications will be installed in:
 #
@@ -168,6 +169,16 @@ def main():
     if (not isOsx):
         checkNoLowercaseMakefiles()
 
+    # Restore the Makefiles from Makefile.legacy. The restore script
+    # never overwrites a Makefile that differs from its .legacy copy
+    # (it may hold local edits): it lists them and exits non-zero,
+    # which stops the build here rather than building with them.
+
+    print("==== restoring legacy Makefiles ==========", file=sys.stderr)
+    os.chdir(coreDir)
+    shellCmd("./build/cmake/restoreLegacyMakefiles.py --restore --dirs codebase")
+    print("==== finished restoring Makefiles ========", file=sys.stderr)
+
     # build and install tdrp lib
 
     print("==== installing tdrp lib =================", file=sys.stderr)
@@ -262,6 +273,8 @@ def checkInstall():
     print("*** Done building lrose-core (legacy build)")
     print(("*** Installed in dir: " + prefix + " ***"))
     print("**************************************************")
+    print("The restored Makefiles are left in place. To remove them:")
+    print("  build/cmake/restoreLegacyMakefiles.py --clean")
 
 ########################################################################
 # Exit if any lowercase 'makefile' exists under codebase/
@@ -314,6 +327,14 @@ def shellCmd(cmd):
         else:
             if (options.verbose):
                 print("Child returned code: ", retcode, file=sys.stderr)
+    except subprocess.CalledProcessError as e:
+        # check_call raises on a non-zero exit; report it without a
+        # traceback, so the command's own error output stays visible
+        print("ERROR - " + thisScriptName + ": command failed, exit code " +
+              str(e.returncode) + ":", file=sys.stderr)
+        print("  " + cmd, file=sys.stderr)
+        print("  in dir: " + os.getcwd(), file=sys.stderr)
+        sys.exit(1)
     except OSError as e:
         print("Execution failed:", e, file=sys.stderr)
         sys.exit(1)

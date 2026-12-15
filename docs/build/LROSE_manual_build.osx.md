@@ -191,6 +191,15 @@ The usage is:
 
 If you run using the defaults, it will install lrose-core into $HOME/lrose.
 
+The script restores the Makefiles from ```Makefile.legacy``` first, and
+leaves them in place afterwards. If a ```Makefile``` differs from its
+```Makefile.legacy``` (for example, one you have edited), the script stops
+and lists it. Remove the restored Makefiles when you are done with:
+
+```
+  build/cmake/restoreLegacyMakefiles.py --clean
+```
+
 The script stops if it finds a lower-case ```makefile``` anywhere under
 ```codebase/``` (on Linux). Such files were written by the old package
 builds, and would take precedence over the ```Makefile``` in the same
