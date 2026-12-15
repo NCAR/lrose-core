@@ -566,7 +566,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("RadxSim is intended to simulate Radx-type files in a realtime scenario.");
-    tt->comment_text = tdrpStrDup("");
+    tt->comment_text = tdrpStrDup("RadxSim loops through a set of polar CfRadial files,  modifies the ray times to wall-clock time, and writes modified files to an output dir.");
     tt++;
     
     // Parameter 'Comment 1'
