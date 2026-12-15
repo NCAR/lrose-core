@@ -12,7 +12,8 @@ was done and why, see
 [cmake_transition_status.md](./cmake_transition_status.md); for the
 CMake review, see [cmake_enhancements.md](./cmake_enhancements.md).
 The original cutover plan, now complete, is
-[cmake_transition_plan.txt](./cmake_transition_plan.txt).
+[cmake_transition_plan.txt](../../deprecated/build/cmake/cmake_transition_plan.txt)
+(archived).
 
 The steps are in dependency order. Step 3 is independent of the
 others. Step 4 is easier after steps 1 and 2, because the generator and
@@ -36,10 +37,8 @@ and has no `--package` option; `installPackageMakefiles.py` moved to
 `codebase/` moved to `deprecated/build/package_makefiles/`. For partial
 builds, use the CMake presets.
 
-This removes the main reason step 2 needed step 1. What still ties
-`build/` to the legacy build are the tools that use it. To do step 2
-before step 1, move those to `deprecated/build/` as well; see step 2
-for the list, the proposed layout and the open choices.
+This removed the main reason step 2 needed step 1, so step 2 was done
+first (2026-12-15), with the legacy tools moved to `deprecated/build/`.
 
 ## Decisions needed before step 1
 
@@ -77,14 +76,14 @@ Delete:
   `deprecated/build/scripts/installPackageMakefiles.py`. The 25
   `_makefiles/` directories in the deprecated code tree (112 files) go
   per decision 1.
-- `deprecated/build/make_include/` (49 files), `build/set_build_env/` (5),
-  `build/templates/` (3, including `lrose-config.template` and
-  `lrose_libs_order.txt`), `build/checklists/` (20; bootstrap has its
-  own copies of the two it uses).
-- `build/cmake/`: `createCMakeLists.py`, `rm_CMakeLists.py`,
-  `renameLegacyMakefiles.py`, `restoreLegacyMakefiles.py`.
-- `build/scripts/`: `build_lrose_legacy.py`, `createPkgConfig.py`,
-  `checkApps.py`, `checkLibs.py`.
+- In `deprecated/build/` (since step 2): `make_include/` (49 files),
+  `set_build_env/` (5), `templates/` (3, including
+  `lrose-config.template` and `lrose_libs_order.txt`), `checklists/`
+  (20; bootstrap has its own copies of the two it uses), `cmake/`
+  (the archived generator and notes), and `scripts/`
+  (`restoreLegacyMakefiles.py`, `createPkgConfig.py`, `checkApps.py`,
+  `checkLibs.py`).
+- `tools/build_lrose_legacy.py`, and its row in `tools/README.md`.
 - `lrose-config` and `lrose.pc` go with `createPkgConfig.py`. Nothing
   uses them: fractl, vortrac and samurai each have their own
   `cmake/modules/lrose-config.cmake`, which reads
@@ -118,7 +117,7 @@ Edit:
   `LROSE_build_overview.md` and `LROSE_cmake_build.manual.md`: remove
   the links to the deleted docs; say the legacy build is available at
   the `pre-cmake-only` tag.
-- `build/README.md`: drop the legacy rows.
+- `deprecated/build/README.md`: drop the legacy build section.
 
 Check: `--preset default` and `--preset samurai` configure, build and
 install on Linux and macOS; bootstrap's `do_build_all_cmake.py` and
@@ -132,121 +131,34 @@ Announce it: a short note in the release notes and the build docs
 that the legacy build is gone from master and is available at the
 `pre-cmake-only` tag.
 
-## Step 2: rename `build/` (lrose-core)
+## Step 2: remove `build/` (lrose-core)
 
-Reviewed 2026-12-14; the choices below are open. Step 2 can now be
-done before step 1, if the legacy tools move to `deprecated/build/`
-first.
+**Done** (2026-12-15). The top-level `build/` directory is gone:
 
-### What is in `build/` now
-
-| Path | Files | Used by |
-|---|---|---|
-| `build/README.md` | 1 | the `README.md` repository table |
-| `build/cmake/*.md`, `*.txt` | 5 documents (`cmake_transition_status.md`, `cmake_enhancements.md`, this file, and the older `cmake_transition_plan.txt`, `prepare_for_cmake.txt`, `cmake_cleanup.txt`) | people; `CLAUDE.md` and `codebase/CMakeLists.txt` line 181 link to them |
-| `build/cmake/restoreLegacyMakefiles.py`, `renameLegacyMakefiles.py` | 2 | the legacy build |
-| `build/cmake/createCMakeLists.py`, `rm_CMakeLists.py` | 2 | nothing; `CLAUDE.md` forbids running the generator, which overwrites hand edits |
-| `build/scripts/build_lrose_legacy.py` (renamed from `build_lrose_manual.py`, 2026-12-15) | 1 | the legacy build docs, `docs/build/LROSE_manual_build.{linux,osx}.md` |
-| `build/scripts/createPkgConfig.py` | 1 | `build_lrose_legacy.py` |
-| `build/scripts/checkApps.py`, `checkLibs.py` | 2 | `build_lrose_legacy.py`, and two old scripts in `deprecated/build/` |
-| `build/checklists/` | 20 | `checkApps.py`, `checkLibs.py` |
-| `build/templates/` | 3 | `build_lrose_legacy.py`, `createPkgConfig.py` |
-| `build/set_build_env/` | 5 | people, for the legacy build |
-| `build/scripts/deprecate/` | 5 | people: tools that move unused code into `deprecated/` (`deprecate_apps.py` added 2026-11-22). Nothing calls them automatically. |
-
-Nothing in the CMake build, the release process or lrose-bootstrap
-uses `build/scripts`. Bootstrap runs its own copies of `checkApps.py`
-and `checkLibs.py`, from its own `scripts/` directory.
-
-### Corrections to the earlier plans
-
-The earlier plans (the status file: Decisions table, "Stays in
-lrose-core", "Delete from lrose-core") were written when `build/`
-still held CMake modules, release tools and `make_include`:
-
-- "CMake modules move to a top-level `cmake/`": already done. `cmake/`
-  holds the only module, `LroseSelect.cmake`; `build/` has no
-  `.cmake` files.
-- "Scripts and release tools to `tools/`": the release tools are gone
-  (moved to lrose-bootstrap or deleted). Only the 5 deprecation tools
-  are candidates for `tools/`.
-- "`build/` holds only CMake modules and maintenance tools, and splits
-  into `cmake/` and `tools/`": no longer true. Most of `build/` now
-  belongs to the legacy build, which is kept for a while.
-
-### Proposed layout (not yet decided)
-
-| Now | Proposed |
+| Was | Now |
 |---|---|
-| `cmake/LroseSelect.cmake` | unchanged; keep `cmake/` for `.cmake` modules only, the usual convention, not for documents or scripts |
-| `build/cmake/*.md`, `*.txt` | `docs/cmake/` (decision 3); optionally the three `.txt` files in `docs/cmake/history/`, or delete them |
-| `build/cmake/restoreLegacyMakefiles.py`, `renameLegacyMakefiles.py` | `deprecated/build/cmake/` |
-| `build/cmake/createCMakeLists.py`, `rm_CMakeLists.py` | delete now (nothing needs them, legacy build included), or `deprecated/build/cmake/` |
-| `build/scripts/{build_lrose_legacy,createPkgConfig,checkApps,checkLibs}.py` | `deprecated/build/scripts/` (`installPackageMakefiles.py` is already there) |
-| `build/checklists/`, `templates/`, `set_build_env/` | `deprecated/build/`, with the scripts that read them |
-| `build/scripts/deprecate/` | `tools/deprecate/` with a short `tools/README.md` (recommended: they are current maintenance tools, and under `deprecated/` they would look retired), or `deprecated/build/scripts/deprecate/` |
-| `build/README.md` | delete; list `cmake/`, `tools/` and `docs/cmake/` in the `README.md` table |
+| `cmake/LroseSelect.cmake` | unchanged; `cmake/` holds `.cmake` modules only |
+| `build/cmake/*.md` | `docs/cmake/` |
+| `build/cmake/*.txt` (3 older notes), `createCMakeLists.py`, `rm_CMakeLists.py`, `renameLegacyMakefiles.py` | archived in `deprecated/build/cmake/` |
+| `build/scripts/build_lrose_legacy.py` | `tools/`, so it is easy to find |
+| `build/cmake/restoreLegacyMakefiles.py`, `build/scripts/{createPkgConfig,checkApps,checkLibs}.py` | `deprecated/build/scripts/` |
+| `build/checklists/`, `templates/`, `set_build_env/` | `deprecated/build/`, beside the scripts that read them |
+| `build/scripts/deprecate/` | `tools/deprecate/`, listed in `tools/README.md` |
+| `build/README.md` | deleted; the `README.md` table lists `cmake/`, `tools/`, `docs/` and `deprecated/` |
 
-Retiring the legacy build (step 1) then means deleting
-`deprecated/build/` legacy content and the `Makefile.legacy` files.
+`/build/` is now in `.gitignore`, so `cmake -B build` is safe.
+`deprecated/build/README.md` says which of its contents still work
+(the legacy make build) and which are kept for reference only. Path
+fixes and checks are in the status file, under "Master, after
+go-live".
 
-### Open choices
+Still to do: check NCAR/lrose-docs for links to `lrose-core/build/...`
+and to the deleted manual-build docs, and mention the move in the
+release notes. lrose-bootstrap uses nothing from lrose-core's `build/`
+(only historical mentions in `conda-forge/conda_packaging/Notes`).
 
-1. Move the legacy scripts, with `checklists/`, `templates/` and
-   `set_build_env/`, to `deprecated/build/`?
-2. `build/scripts/deprecate/`: `tools/deprecate/` or under
-   `deprecated/build/`?
-3. `createCMakeLists.py` and `rm_CMakeLists.py`: delete, or archive in
-   `deprecated/build/cmake/`?
-4. The transition documents: `docs/cmake/` (decision 3), and keep,
-   archive or delete the three older `.txt` files?
-
-### Path fixes the moves need
-
-The scripts find files relative to their own location or the repo
-root, so each move needs edits:
-
-- `restoreLegacyMakefiles.py`, `renameLegacyMakefiles.py`,
-  `rm_CMakeLists.py`: repo root as `../..` from the script.
-- `checkApps.py`, `checkLibs.py`: `checklists/` at `..` from the
-  script (fine if `checklists/` moves alongside, to
-  `deprecated/build/checklists/`).
-- `build_lrose_legacy.py`: repo root as `../..` from the script; runs
-  `./build/scripts/...` and reads `build/templates/...` from the repo
-  root.
-- `deprecate_apps.py`: repo root as `../../..`; becomes `../..` in
-  `tools/deprecate/`. `createDeprecatedMoveScript.py` writes
-  `../../..` into the shell script it generates.
-- Docs that name the old paths: `CLAUDE.md`,
-  `docs/build/LROSE_manual_build.{linux,osx}.md`,
-  `LROSE_manual_make_system.md`, `deprecated/build/README.md`.
-
-After the move, repeat the legacy build check used for the
-`make_include` move (restore the Makefiles, build tdrp, dataport,
-toolsa and the tdrp apps with `LROSE_CORE_DIR` unset), and run
-a full `build_lrose_legacy.py` build, as on 2026-12-15 (see the
-status file).
-
-### Then
-
-- Add a short note to `deprecated/build/README.md` saying which of
-  its contents still work (the legacy make build) and which are kept
-  only for reference (`autoconf/`, `docker/`, `singularity/`, old
-  checkout scripts).
-- Delete `build/`, then restore `/build/` to `.gitignore`, so
-  `cmake -B build` is safe. `_build/` and the in-source build guard
-  keep working.
-- Update the references: `README.md` line 65 (the `build` row),
-  `codebase/CMakeLists.txt` line 181 (comment pointing to
-  `cmake_enhancements.md`), `CLAUDE.md` (the links, the Layout
-  section, and the rule that `build/` is tracked and must not be
-  deleted), and the links between the moved documents.
-
-lrose-bootstrap uses nothing in lrose-core's `build/` (the only
-mentions are historical, in `conda-forge/conda_packaging/Notes`), so it
-needs no change. Check NCAR/lrose-docs for links to
-`lrose-core/.../build/` and to the deleted manual-build docs, and fix
-them. Mention the move in the release notes.
+Retiring the legacy build (step 1) now means deleting the legacy
+content of `deprecated/build/` and the `Makefile.legacy` files.
 
 ## Step 3: clean up lrose-bootstrap (main)
 

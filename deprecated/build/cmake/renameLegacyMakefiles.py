@@ -35,7 +35,7 @@ legacySuffix = ".legacy"
 def main():
 
     thisScriptDir = os.path.dirname(os.path.abspath(__file__))
-    coreDirDefault = os.path.abspath(os.path.join(thisScriptDir, "../.."))
+    coreDirDefault = os.path.abspath(os.path.join(thisScriptDir, "../../.."))
 
     parser = argparse.ArgumentParser(
         description="Rename all tracked Makefiles to Makefile.legacy, "

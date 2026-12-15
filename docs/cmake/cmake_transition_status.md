@@ -7,13 +7,19 @@ left to do. Update it as work lands.
 Background and longer-term design notes:
 
 - [cmake_transition_plan.md](./cmake_transition_plan.md) - the plan after go-live: next steps, in order
-- [cmake_transition_plan.txt](./cmake_transition_plan.txt) - original cutover plan (complete)
-- [prepare_for_cmake.txt](./prepare_for_cmake.txt) - bootstrap migration notes and Makefile inventory
-- [cmake_cleanup.txt](./cmake_cleanup.txt) - target-based CMake modernization ideas
+- [cmake_transition_plan.txt](../../deprecated/build/cmake/cmake_transition_plan.txt) - original cutover plan (complete)
+- [prepare_for_cmake.txt](../../deprecated/build/cmake/prepare_for_cmake.txt) - bootstrap migration notes and Makefile inventory
+- [cmake_cleanup.txt](../../deprecated/build/cmake/cmake_cleanup.txt) - target-based CMake modernization ideas
 - [cmake_enhancements.md](./cmake_enhancements.md) - review of the CMake configuration (2026-12): bugs fixed, improvements still open
 
 Those files predate the work below. Where they disagree with this file,
-this file is current.
+this file is current. The three `.txt` files are archived in
+`deprecated/build/cmake/`.
+
+Paths: on 2026-12-15 the top-level `build/` directory was removed (see
+Done). Entries dated before then use the old paths: `build/cmake/*.md`
+is now `docs/cmake/`, `build/scripts/deprecate/` is now
+`tools/deprecate/`, and the rest of `build/` is in `deprecated/build/`.
 
 ## Goal
 
@@ -31,9 +37,9 @@ the merge. Details are in the sections referenced.
 
 1. Tell contributors (go-live step 5).
 2. After go-live work, in order: retire the legacy build (deferred:
-   it is kept as an option for a while, see Done), rename
-   `build/`, clean up lrose-bootstrap (done, apart from the items in
-   Done), modernize the CMake configuration. See [cmake_transition_plan.md](./cmake_transition_plan.md),
+   it is kept as an option for a while, see Done), remove
+   `build/` (done 2026-12-15), clean up lrose-bootstrap (done, apart
+   from the items in Done), modernize the CMake configuration. See [cmake_transition_plan.md](./cmake_transition_plan.md),
    which also lists the decisions needed first.
 
 How the Linux tests were run: a git worktree of bootstrap's
@@ -407,6 +413,50 @@ lrose-bootstrap:
 
 Master, after go-live:
 
+- **Top-level `build/` removed (plan step 2)** (2026-12-15). The
+  layout is now: `cmake/` (CMake modules, unchanged), `tools/`
+  (maintenance tools), `docs/cmake/` (transition documents) and
+  `deprecated/build/` (the legacy build and archived files). All
+  moves are `git mv`, so history follows.
+  - `build/cmake/*.md` -> `docs/cmake/`.
+  - `build/scripts/build_lrose_legacy.py` -> `tools/`, so the one
+    script users run is easy to find.
+  - Rest of the legacy build -> `deprecated/build/`: `scripts/` gets
+    `restoreLegacyMakefiles.py`, `checkApps.py`, `checkLibs.py`, `createPkgConfig.py`; plus
+    `checklists/`, `templates/`, `set_build_env/`. The checklists stay
+    beside `checkApps.py`/`checkLibs.py`, which find them relative to
+    themselves.
+  - Archived in `deprecated/build/cmake/`: `createCMakeLists.py` (header
+    marks it archived), `rm_CMakeLists.py`, `renameLegacyMakefiles.py`
+    and the three older `.txt` notes.
+  - `build/scripts/deprecate/` -> `tools/deprecate/`, listed in
+    `tools/README.md`.
+  - `build/README.md` deleted; the `README.md` repository table lists
+    `cmake/`, `tools/`, `docs/` and `deprecated/`.
+    `deprecated/build/README.md` describes the legacy build and what is
+    kept for reference only.
+  - Path fixes: each moved script finds the top directory from its own
+    location (`../../..` from `deprecated/build/scripts`, `..` from
+    `tools`, `../..` from `tools/deprecate`); `build_lrose_legacy.py`
+    calls the scripts in `deprecated/build/scripts` and reads `deprecated/build/templates`;
+    `createDeprecatedMoveScript.py` writes a `repo_root` relative to
+    the output file. References updated in `CLAUDE.md`, `README.md`,
+    `codebase/CMakeLists.txt` (comment), `.gitattributes`,
+    `.gitignore` (now also ignores `/build/`, so it can be a build
+    directory) and `docs/build/`.
+  - Checked, in a scratch git worktree with these changes: CMake
+    configures. With `LROSE_CORE_DIR` unset, `build_lrose_legacy.py`
+    run from outside the repository restored the Makefiles, built and
+    installed (32 files in `lib`, `lrose-config`, `lrose.pc`), and
+    `checkLibs.py`/`checkApps.py` found their checklists. All relative
+    links in the moved documents resolve.
+  - Bug found and fixed: `ltgSpdb2GenPt/Makefile.legacy` had a trailing
+    space in `TARGET_FILE`, so `install_bin` ran
+    `rm -f .../bin/ltgSpdb2GenPt .bak` and deleted the installed binary
+    whenever it was already present (a repeat install into the same
+    prefix). The test above reused a prefix and reported it missing.
+    No other `Makefile.legacy` has a trailing space there.
+
 - **Legacy build kept as an option; `make_include` moved**
   (2026-12-14). Some users may still want the legacy build, so it
   stays for a while. `build/make_include/` moved to
@@ -520,11 +570,12 @@ Master, after go-live:
 
 | Script | Purpose |
 |---|---|
-| `build/cmake/restoreLegacyMakefiles.py --restore` | Copy each `Makefile.legacy` to `Makefile`, for a legacy build |
-| `build/cmake/restoreLegacyMakefiles.py --clean` | Delete each `Makefile` identical to its `.legacy` copy. Lists any that differ, and leaves them. |
-| `build/cmake/restoreLegacyMakefiles.py --status` | Report restored, missing and differing Makefiles |
-| `build/cmake/renameLegacyMakefiles.py` | One-time rename, already run. Safe to rerun: it renames any `Makefile` added to git since. |
-| `build/cmake/createCMakeLists.py` | Legacy generator. Do not run it: it overwrites hand edits to `CMakeLists.txt`. It refuses to run until the Makefiles are restored. |
+| `tools/build_lrose_legacy.py` | Full legacy build: restores the Makefiles, builds, installs and checks |
+| `deprecated/build/scripts/restoreLegacyMakefiles.py --restore` | Copy each `Makefile.legacy` to `Makefile`, for a legacy build |
+| `deprecated/build/scripts/restoreLegacyMakefiles.py --clean` | Delete each `Makefile` identical to its `.legacy` copy. Lists any that differ, and leaves them. |
+| `deprecated/build/scripts/restoreLegacyMakefiles.py --status` | Report restored, missing and differing Makefiles |
+| `deprecated/build/cmake/renameLegacyMakefiles.py` | One-time rename, already run (archived). |
+| `deprecated/build/cmake/createCMakeLists.py` | Archived legacy generator. Do not run it: it overwrites hand edits to `CMakeLists.txt`. |
 
 ## How to build
 
@@ -543,9 +594,8 @@ debug info stays in the object files, and `/tmp` is cleaned periodically.
 Legacy make, for comparison:
 
 ```
-build/cmake/restoreLegacyMakefiles.py --restore
-# ... legacy build as before ...
-build/cmake/restoreLegacyMakefiles.py --clean
+tools/build_lrose_legacy.py --prefix $HOME/lrose
+deprecated/build/scripts/restoreLegacyMakefiles.py --clean
 ```
 
 Run `--clean` before switching to a branch where `Makefile`s are still
@@ -1233,11 +1283,11 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
    - All `Makefile.legacy` files, `deprecated/build/package_makefiles/`
      (the `_makefiles/` directories, archived 2026-12-15) and the
      `_makefiles/` directories in the deprecated code tree.
-   - `deprecated/build/make_include/`, `build/set_build_env/`, `build/templates/`,
-     `build/checklists/`.
-   - `build/cmake/`: `createCMakeLists.py`, `rm_CMakeLists.py`,
-     `renameLegacyMakefiles.py`, `restoreLegacyMakefiles.py`.
-   - `build/scripts/`: `build_lrose_legacy.py`, `createPkgConfig.py`,
+   - `deprecated/build/`: `make_include/`, `set_build_env/`,
+     `templates/`, `checklists/`, and `cmake/` (`createCMakeLists.py`,
+     `rm_CMakeLists.py`, `renameLegacyMakefiles.py`).
+   - `tools/build_lrose_legacy.py`; `deprecated/build/scripts/`:
+     `restoreLegacyMakefiles.py`, `createPkgConfig.py`,
      `checkApps.py`, `checkLibs.py` (bootstrap has its own copies of the
      last two and the checklists); and
      `deprecated/build/scripts/installPackageMakefiles.py`.

@@ -11,12 +11,16 @@
 # package (partial) builds are no longer supported; use the CMake
 # presets for those.
 #
+# This script is in tools/, so it is easy to find. The rest of the
+# legacy build lives in deprecated/build (make_include, scripts,
+# checklists, templates), out of the way of the CMake build.
+#
 # The Makefiles are stored in git as Makefile.legacy. This script
-# restores them first (build/cmake/restoreLegacyMakefiles.py --restore,
-# for codebase/), and leaves them in place afterwards, so individual
+# restores them first (restoreLegacyMakefiles.py --restore, for
+# codebase/), and leaves them in place afterwards, so individual
 # apps can be rebuilt with make. Remove them when done with:
 #
-#   build/cmake/restoreLegacyMakefiles.py --clean
+#   deprecated/build/scripts/restoreLegacyMakefiles.py --clean
 # 
 # By default the libraries and applications will be installed in:
 #
@@ -116,7 +120,7 @@ def main():
     timeStr = nowTime.strftime("%Y%m%d%H%M%S")
     dateTimeStr = nowTime.strftime("%Y/%m/%d-%H:%M:%S")
     
-    # script is in lrose-core/build
+    # script is in lrose-core/tools
     
     global thisScriptDir
     thisScriptDir = os.path.dirname(__file__)
@@ -124,9 +128,14 @@ def main():
     # compute core dir relative to script dir
 
     global coreDir
-    coreDir = os.path.join(thisScriptDir, "../..")
+    coreDir = os.path.join(thisScriptDir, "..")
     os.chdir(coreDir)
     coreDir = os.getcwd()
+
+    # the legacy build scripts, relative to coreDir (commands run there)
+
+    global scriptsRel
+    scriptsRel = "./deprecated/build/scripts"
     
     # check we are in the correct place
 
@@ -176,7 +185,7 @@ def main():
 
     print("==== restoring legacy Makefiles ==========", file=sys.stderr)
     os.chdir(coreDir)
-    shellCmd("./build/cmake/restoreLegacyMakefiles.py --restore --dirs codebase")
+    shellCmd(scriptsRel + "/restoreLegacyMakefiles.py --restore --dirs codebase")
     print("==== finished restoring Makefiles ========", file=sys.stderr)
 
     # build and install tdrp lib
@@ -218,8 +227,8 @@ def main():
 
     print("==== installing pkgconfig ================", file=sys.stderr)
     os.chdir(coreDir)
-    shellCmd("./build/scripts/createPkgConfig.py " + prefix)
-    shellCmd("rsync -av " + coreDir + "/build/templates/lrose-config.template " + prefix + "/bin")
+    shellCmd(scriptsRel + "/createPkgConfig.py " + prefix)
+    shellCmd("rsync -av " + coreDir + "/deprecated/build/templates/lrose-config.template " + prefix + "/bin")
     shellCmd("chmod u+x " + prefix + "/bin/lrose-config")
     print("==== finished installing pkgconfig =======", file=sys.stderr)
     
@@ -259,12 +268,12 @@ def checkInstall():
 
     os.chdir(coreDir)
     print("============= Checking libs for lrose-core =============")
-    shellCmd("./build/scripts/checkLibs.py" + \
+    shellCmd(scriptsRel + "/checkLibs.py" + \
              " --prefix " + prefix + \
              " --package lrose-core")
     print("====================================================")
     print("============= Checking apps for lrose-core =============")
-    shellCmd("./build/scripts/checkApps.py" + \
+    shellCmd(scriptsRel + "/checkApps.py" + \
              " --prefix " + prefix + \
              " --package lrose-core")
     print("====================================================")
@@ -274,7 +283,7 @@ def checkInstall():
     print(("*** Installed in dir: " + prefix + " ***"))
     print("**************************************************")
     print("The restored Makefiles are left in place. To remove them:")
-    print("  build/cmake/restoreLegacyMakefiles.py --clean")
+    print("  " + scriptsRel + "/restoreLegacyMakefiles.py --clean")
 
 ########################################################################
 # Exit if any lowercase 'makefile' exists under codebase/

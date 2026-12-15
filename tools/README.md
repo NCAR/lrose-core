@@ -4,4 +4,6 @@ Code-maintenance tools for lrose-core. These are not part of the build.
 
 | Tool | Purpose |
 |---|---|
+| [build_lrose_legacy.py](./build_lrose_legacy.py) | The legacy make build (fall-back to CMake): builds and installs the full lrose-core set, then checks the install. Usage: `tools/build_lrose_legacy.py --prefix ~/lrose`. Uses the files in [deprecated/build](../deprecated/build/README.md). |
+| [deprecate/](./deprecate) | Find code no longer selected by any build (`createDeprecatedMoveScript.py`, `deprecate_apps.py`) and generate a script that moves it to `deprecated/`. Review the generated script before running it. |
 | [linecount.py](./linecount.py) | Count source lines by tree and language, from tracked files. TDRP-generated parameter classes are counted separately. Used for [docs/linecount.md](../docs/linecount.md). |

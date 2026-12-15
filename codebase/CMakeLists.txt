@@ -178,7 +178,7 @@ message(STATUS "CMAKE_INSTALL_PREFIX is ${CMAKE_INSTALL_PREFIX}")
 # tdrp_gen (it is built first), but not a file-level one: a rebuilt
 # tdrp_gen does not regenerate Params.*. That is intended for now,
 # because Params.* are tracked in git and many were written by an
-# older tdrp_gen. See build/cmake/cmake_enhancements.md.
+# older tdrp_gen. See docs/cmake/cmake_enhancements.md.
 
 function(_lrose_tdrp_gen)
   add_custom_command (

@@ -2,33 +2,35 @@
 
 ## Build system
 
-lrose-core is moving from the legacy make system to CMake only. For the
-current status, decisions and remaining work, read
-[build/cmake/cmake_transition_status.md](build/cmake/cmake_transition_status.md)
-before changing anything under `build/`, any `CMakeLists.txt`, or any
-`Makefile.legacy`. Update that file when transition work lands.
+lrose-core builds with CMake. The legacy make system is kept as a
+fall-back, in `deprecated/build/`. For the current status, decisions and
+remaining work, read
+[docs/cmake/cmake_transition_status.md](docs/cmake/cmake_transition_status.md)
+before changing anything under `cmake/`, any `CMakeLists.txt`, or
+anything for the legacy build (`Makefile.legacy`, `deprecated/build/`).
+Update that file when transition work lands.
 
 Rules:
 
 - The checked-in `CMakeLists.txt` files are the build. Edit them directly.
-- Do not run `build/cmake/createCMakeLists.py`. It overwrites hand edits
-  to `CMakeLists.txt`.
-- The legacy Makefiles are stored as `Makefile.legacy`, for comparison
-  builds only. Restore them with
-  `build/cmake/restoreLegacyMakefiles.py --restore`, and remove them with
-  `--clean`. Restored `Makefile`s are ignored by git; never commit them.
-- Build out of source, into `_build/`:
-  `cmake -S . -B _build`. In-source builds are blocked, because they
-  write a `Makefile` into every source directory.
-- `build/` is a tracked directory of build tooling, not a build output
-  directory. Never delete it or build into it.
+- Do not run `deprecated/build/cmake/createCMakeLists.py` (archived).
+  It overwrites hand edits to `CMakeLists.txt`.
+- The legacy Makefiles are stored as `Makefile.legacy`, for the legacy
+  fall-back build (`tools/build_lrose_legacy.py`).
+  Restore them with
+  `deprecated/build/scripts/restoreLegacyMakefiles.py --restore`, and
+  remove them with `--clean`. Restored `Makefile`s are ignored by git;
+  never commit them.
+- Build out of source, e.g. into `_build/` or `build/`:
+  `cmake -S . -B _build`. Both are ignored by git. In-source builds are
+  blocked, because they write a `Makefile` into every source directory.
 - To add a library or app, list it in its manifest with
   `lrose_add_lib()` or `lrose_add_app()` (see `cmake/LroseSelect.cmake`),
   not `add_subdirectory()`. Tag it `REQUIRES QT` and/or `REQUIRES X11`
   if it, or a library it links, needs them.
 - When changing link libraries or sources for a target, change its
-  `CMakeLists.txt`. During the transition, make the matching change in
-  its `Makefile.legacy` too, so the legacy comparison build still
+  `CMakeLists.txt`. While the legacy build is kept, make the matching
+  change in its `Makefile.legacy` too, so the legacy build still
   matches.
 
 ## Code comments
@@ -46,12 +48,14 @@ Rules:
 
 - `codebase/libs/<lib>/src/` - libraries; one `CMakeLists.txt` per library
 - `codebase/apps/<category>/src/<app>/` - applications; one `CMakeLists.txt` each
+- `cmake/` - CMake modules (`LroseSelect.cmake`)
 - `deprecated/` - code no longer built; not reached from the root `CMakeLists.txt`.
-  Exception: `deprecated/build/make_include/` holds the include files for
-  the legacy build, which every `Makefile.legacy` includes by relative path.
-- `build/` - build, release and packaging scripts
+  Exception: `deprecated/build/` holds the legacy make build (its
+  `make_include/`, scripts and checklists), which every
+  `Makefile.legacy` uses by relative path.
 - `tools/` - code-maintenance tools, not part of the build
 - `docs/` - documentation, including `docs/build/` build instructions
+  and `docs/cmake/` (the CMake transition status, plan and notes)
 
 Related repositories: NCAR/lrose-bootstrap (checkout, build and release
 scripts) and NCAR/lrose-docs (user documentation).

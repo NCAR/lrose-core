@@ -528,9 +528,9 @@ if __name__ == "__main__":
     global makeIncludePath, templatesPath
     thisScriptName = os.path.basename(__file__)
     thisScriptDir = os.path.dirname(__file__)
-    libsPath = os.path.join(thisScriptDir, "../../codebase/libs")
-    appsPath = os.path.join(thisScriptDir, "../../codebase/apps")
-    makeIncludePath = os.path.join(thisScriptDir, "../../deprecated/build/make_include")
+    libsPath = os.path.join(thisScriptDir, "../../../codebase/libs")
+    appsPath = os.path.join(thisScriptDir, "../../../codebase/apps")
+    makeIncludePath = os.path.join(thisScriptDir, "../make_include")
     templatesPath = os.path.join(thisScriptDir, "../templates")
     
     using_apps = False

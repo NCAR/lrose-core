@@ -4,20 +4,20 @@
 
 ## Auto-installing packages using python script
 
-You can install the required packages using a python script provided by the lrose-core.
+You can install the required packages using a python script provided by lrose-bootstrap.
 This script detects the OS version from the ```/etc/os-release``` file.
 It then installs the packages appropriate for the OS version.
 
-Check out lrose-core:
+Check out lrose-bootstrap:
 
 ```
-  git clone https://github.com/ncar/lrose-core
+  git clone https://github.com/ncar/lrose-bootstrap
 ```
 
 Then run:
 
 ```
-  lrose-core/build/install_linux_packages.py
+  lrose-bootstrap/scripts/install_linux_packages.py
 ```
 
 ## Manually install packages for CENTOS-6, RHEL-6

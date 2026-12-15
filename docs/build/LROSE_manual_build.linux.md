@@ -9,7 +9,7 @@
 > build, restore them, from the top of lrose-core:
 >
 > ```
->   build/cmake/restoreLegacyMakefiles.py --restore
+>   deprecated/build/scripts/restoreLegacyMakefiles.py --restore
 > ```
 >
 > and remove them again afterwards with `--clean`. Restored `Makefile`s
@@ -67,7 +67,7 @@ Restore the legacy Makefiles:
 
 ```
   cd lrose-core
-  build/cmake/restoreLegacyMakefiles.py --restore
+  deprecated/build/scripts/restoreLegacyMakefiles.py --restore
   cd ..
 ```
 
@@ -120,7 +120,7 @@ LROSE will be installed in:
 You can choose to build manually from the command line, or you
 can use the python script provided.
 
-The script ```build_lrose_legacy.py``` is in ```lrose-core/build/scripts```.
+The script ```build_lrose_legacy.py``` is in ```lrose-core/tools```.
 It builds the full lrose-core set of libraries and apps. Package
 (partial) builds are no longer supported by the legacy build; use the
 CMake presets for those.
@@ -146,7 +146,7 @@ leaves them in place afterwards. If a ```Makefile``` differs from its
 and lists it. Remove the restored Makefiles when you are done with:
 
 ```
-  build/cmake/restoreLegacyMakefiles.py --clean
+  deprecated/build/scripts/restoreLegacyMakefiles.py --clean
 ```
 
 The script stops if it finds a lower-case ```makefile``` anywhere under

@@ -9,7 +9,7 @@
 > build, restore them, from the top of lrose-core:
 >
 > ```
->   build/cmake/restoreLegacyMakefiles.py --restore
+>   deprecated/build/scripts/restoreLegacyMakefiles.py --restore
 > ```
 >
 > and remove them again afterwards with `--clean`. Restored `Makefile`s
@@ -28,7 +28,7 @@ On Unix-type systems (LINUX, OSX) running the compiler is most commonly managed 
 
 If both ```Makefile``` and ```makefile``` are present, the lower-case version takes precedence.
 
-In LROSE, ```Makefile``` is the primary name. These files are stored in git as ```Makefile.legacy```, and copied to ```Makefile``` by ```build/cmake/restoreLegacyMakefiles.py --restore```. Various procedures you can run will cause a ```makefile``` to be written to a directory, which will then override the ```Makefile```.
+In LROSE, ```Makefile``` is the primary name. These files are stored in git as ```Makefile.legacy```, and copied to ```Makefile``` by ```deprecated/build/scripts/restoreLegacyMakefiles.py --restore```. Various procedures you can run will cause a ```makefile``` to be written to a directory, which will then override the ```Makefile```.
 
 There are many tutorials on-line for Makefiles. For example see:
 
@@ -197,7 +197,7 @@ The legacy build used to support package (partial) builds, such as
 ```_makefiles``` directories, installed by ```installPackageMakefiles.py```.
 These are no longer supported: the legacy build now builds the full
 lrose-core set only, using the ```Makefile``` in each directory (see
-```build/scripts/build_lrose_legacy.py```). For partial builds, use the
+```tools/build_lrose_legacy.py```). For partial builds, use the
 CMake presets.
 
 The ```_makefiles``` directories are archived in

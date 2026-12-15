@@ -62,7 +62,10 @@ For details on builds and the code development environment, see:
 
 | Location      | Description   |
 | ------------- |:-------------:|
-| [build](./build/README.md) | build scripts, release scripts and associated files |
+| [cmake](./cmake) | CMake modules for the build |
+| [tools](./tools/README.md) | code-maintenance tools |
+| [docs](./docs) | documentation; [docs/build](./docs/build/LROSE_build_main_page.md) has the build instructions |
+| [deprecated](./deprecated) | code no longer built, and the legacy make build ([deprecated/build](./deprecated/build/README.md)) |
 | [codebase/libs](./docs/libs/lrose-libs-summary.pdf) | list of libraries |
 | [codebase/apps](./docs/apps/lrose_app_table.md) | table of primary applications |
 | [codebase/apps](./docs/apps/lrose-apps-summary.pdf) | directory list of app code |

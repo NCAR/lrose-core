@@ -1,27 +1,46 @@
-# Deprecated content
+# deprecated/build
 
-The deprecated content has been moved to:
+lrose-core builds with CMake (see
+[docs/build](../../docs/build/LROSE_build_main_page.md)). This directory
+holds the legacy make build, kept as a fall-back, and older build files
+kept for reference only.
 
-  https://github.com/ncar/lrose-bootstrap
+## The legacy make build (still works)
 
-
-## make_include
-
-`make_include/` holds the include files for the legacy make build
-(`Makefile.legacy`), which is kept as an option during the move to
-CMake. Each `Makefile.legacy` includes these files with a path
-relative to its own directory, so they must stay here. See
+It builds the full lrose-core set of libraries and apps. Package
+(partial) builds are no longer supported; use the CMake presets for
+those. See
+[docs/build/LROSE_manual_build.linux.md](../../docs/build/LROSE_manual_build.linux.md)
+and
 [docs/build/LROSE_manual_make_system.md](../../docs/build/LROSE_manual_make_system.md).
 
-## package_makefiles and scripts
+To run it, from the lrose-core top directory:
 
-`package_makefiles/` holds the `_makefiles/` directories moved out of
-`codebase/` on 2026-12-15, under their original paths below
-`codebase/` (e.g. `package_makefiles/libs/toolsa/src/_makefiles`).
-They held the per-package makefiles (e.g. `makefile.samurai`,
-`makefile.lrose-cidd`) and older project variants, used by the legacy
-package (partial) builds. `scripts/installPackageMakefiles.py` copied
-them into place. Package builds are no longer supported, so both are
-kept for reference only and do not work as they are. The legacy build
-(`build/scripts/build_lrose_legacy.py`) builds the full set; for
-partial builds, use the CMake presets.
+```
+  tools/build_lrose_legacy.py --prefix ~/lrose
+  deprecated/build/scripts/restoreLegacyMakefiles.py --clean   # when done
+```
+
+| Path | Purpose |
+|---|---|
+| [`tools/build_lrose_legacy.py`](../../tools/build_lrose_legacy.py) | Runs the full legacy build: restores the Makefiles, builds, installs, checks the install. It is in `tools/`, outside this directory, so it is easy to find; it uses the files below. |
+| `scripts/restoreLegacyMakefiles.py` | Copies each `Makefile.legacy` to `Makefile` (`--restore`), removes them again (`--clean`), or reports (`--status`). |
+| `scripts/checkLibs.py`, `scripts/checkApps.py` | Check that every library and app in the checklist was installed. |
+| `checklists/` | The lists those checks read. The build uses the `lrose-core` lists; the others are from the old package builds. |
+| `scripts/createPkgConfig.py`, `templates/` | Write `lrose-config` and `lrose.pc` into the install. |
+| `make_include/` | Include files for the Makefiles. Each `Makefile.legacy` includes these by a path relative to its own directory, so they must stay here. |
+| `set_build_env/` | Example environment settings for the legacy build. |
+
+The scripts find the lrose-core top directory from their own location,
+so they can be run from any directory.
+
+## Kept for reference only (does not work as is)
+
+| Path | What it was |
+|---|---|
+| `package_makefiles/` | The `_makefiles/` directories, moved out of `codebase/` on 2026-12-15, under their original paths below `codebase/` (e.g. `package_makefiles/libs/toolsa/src/_makefiles`). They held the per-package makefiles (e.g. `makefile.samurai`) for the old package builds. |
+| `scripts/installPackageMakefiles.py` | Copied those package makefiles into place. |
+| `cmake/createCMakeLists.py`, `cmake/rm_CMakeLists.py` | The generator that wrote the first `CMakeLists.txt` files from the Makefiles. The checked-in `CMakeLists.txt` files are now edited by hand: do not run it, it overwrites them. |
+| `cmake/renameLegacyMakefiles.py` | One-time rename of every `Makefile` to `Makefile.legacy`. |
+| `cmake/*.txt` | Early notes on the move to CMake, superseded by [docs/cmake](../../docs/cmake/cmake_transition_status.md). |
+| `autoconf/`, `docker/`, `singularity/`, `build_cidd.py`, `checkout_and_build_*.py` | Older build and release files. Current checkout, build and release scripts are in [lrose-bootstrap](https://github.com/ncar/lrose-bootstrap). |

@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 
 #===========================================================================
+# ARCHIVED. This generator wrote the first CMakeLists.txt files from the
+# legacy Makefiles. The checked-in CMakeLists.txt files are now edited by
+# hand: do not run this, it overwrites them. Its paths assume its old
+# location (build/cmake).
+#===========================================================================
+
+#===========================================================================
 #
 # Create CMakeLists from LROSE Makefiles
 #

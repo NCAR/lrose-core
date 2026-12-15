@@ -30,10 +30,12 @@ gmon.out
 # Conventional out-of-source build directories
 
 _build/
+/build/
 cmake-build-*/
 
 # Legacy Makefiles. These are stored in git as Makefile.legacy,
-# and are restored for testing by build/cmake/restoreLegacyMakefiles.py
+# and are restored for the legacy build by
+# deprecated/build/scripts/restoreLegacyMakefiles.py
 
 /codebase/**/Makefile
 /deprecated/**/Makefile

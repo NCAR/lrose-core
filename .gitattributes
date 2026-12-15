@@ -4,6 +4,6 @@
 # Code that is not built.
 /deprecated export-ignore
 
-# Legacy Makefiles, kept only for comparison builds during the move
-# to CMake. See build/cmake/cmake_transition_status.md.
+# Legacy Makefiles, kept for the legacy fall-back build. See
+# docs/cmake/cmake_transition_status.md.
 Makefile.legacy export-ignore

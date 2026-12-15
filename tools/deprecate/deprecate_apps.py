@@ -31,7 +31,7 @@ def main():
 
     usage = "usage: %prog [options]"
     homeDir = os.environ['HOME']
-    coreDirDefault = os.path.join(thisScriptDir, "../../..")
+    coreDirDefault = os.path.join(thisScriptDir, "../..")
     parser = OptionParser(usage)
     parser.add_option('--debug',
                       dest='debug', default=False,
