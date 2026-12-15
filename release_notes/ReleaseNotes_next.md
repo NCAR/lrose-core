@@ -1,0 +1,50 @@
+# Build system: CMake
+
+* **CMake is now the build for lrose-core.** The checked-in `CMakeLists.txt` files are the build, and are edited directly. The script that used to generate them from the Makefiles (`createCMakeLists.py`) is retired. Builds must be out of source; CMake stops if asked to build in the source tree.
+
+* **Quick build** - `./run_cmake_build`, at the top of lrose-core, configures into `build/`, builds with one job per CPU and installs into `~/lrose`. For other choices, see `docs/build/LROSE_cmake_build.manual.md`.
+
+* **Presets** - `cmake --preset default` (everything whose dependencies are found), `samurai` (the libraries and apps needed by samurai, without Qt or X11, e.g. for supercomputers) and `mamba-macos`. Presets need CMake 3.21; plain `cmake -S . -B _build` needs 3.16.
+
+* **Choosing what to build** - `LROSE_ENABLE_QT`, `LROSE_ENABLE_X11`, `LROSE_LIBS`, `LROSE_APPS` and `LROSE_EXCLUDE_APPS`. Configure prints a summary of what will be built, and the reason for anything left out. pkg-config is now needed only for Qt builds.
+
+* **C++17** for all targets, with Qt 5 or Qt 6.
+
+* **Shared libraries record their dependencies**, and find the other LROSE libraries beside them (`$ORIGIN`). Programs built outside lrose-core (fractl, vortrac, samurai) now link on Debian and Ubuntu, which link with `--as-needed`.
+
+* **Repository layout** - the top-level `build/` directory has been removed. CMake modules are in `cmake/`, code-maintenance tools in `tools/`, the CMake transition notes in `docs/cmake/`, and the legacy make build in `deprecated/build/`. `build/` and `_build/` are both ignored by git, and either can be used as a build directory.
+
+# Legacy make build (fall-back)
+
+* The Makefiles are now stored as `Makefile.legacy`. The legacy make build is kept for a while as a fall-back, for the full lrose-core build only:
+
+  ```
+  tools/build_lrose_legacy.py --prefix ~/lrose
+  deprecated/build/scripts/restoreLegacyMakefiles.py --clean   # when done
+  ```
+
+  Package (partial) builds of the legacy system have been removed; use the CMake presets instead. The legacy build will be retired in a future release. The tag `pre-cmake-only` marks the last revision before the move to CMake.
+
+* `lrose-config` and `lib/pkgconfig/lrose.pc` are installed only by the legacy build.
+
+* Fixes: the legacy build no longer needs an earlier LROSE install on `PATH` (it uses the `tdrp_gen` it has just built), and `Params.hh` is now generated before any source that includes it.
+
+# TDRP
+
+* **All generated TDRP classes regenerated** with the current `tdrp_gen` (`Params.cc`/`Params.hh` in every app, and the other TDRP classes such as `HeaderParams` and the library parameter classes). Changes from the newer generator: the copy constructor and assignment operator no longer call `sync()` on the source object, so several threads can copy the same object safely; a `virtual` destructor; `isArgValidN()`; and the usage text shows the `--params` style options. No parameter definitions changed. Builds no longer rewrite these checked-in files.
+
+* The generated files stay checked in, so that an app's parameters can be read without building. After editing a `paramdef` file, regenerate and commit the generated files with it.
+
+* **apps/Radx/RadxSim, apps/mdv_utils/MdvSim and apps/spdb_utils/SpdbSim** - fixed a syntax error in the `paramdef` files, which left the program description empty.
+
+# Deprecated applications
+
+* **apps/tdrp/tdrp_test, apps/titan/bearing2latlon and apps/titan/verify_grid** - moved to `deprecated/`. They used the old C version of TDRP.
+
+# Packaging and releases
+
+* Binary releases are RPM, DEB, Homebrew and conda packages; binary tarballs are no longer produced. Source tarballs no longer include `deprecated/`.
+
+* The CIDD display has been dropped from the packages and build scripts (Lucid replaces it); the utility apps in `apps/cidd` remain. CentOS is no longer supported by the package scripts.
+
+* Build, packaging and release scripts are in [lrose-bootstrap](https://github.com/NCAR/lrose-bootstrap).
