@@ -157,7 +157,12 @@ them. Mention the move in the release notes.
 ## Step 3: clean up lrose-bootstrap (main)
 
 Independent of steps 1 and 2. From "Clean up inside lrose-bootstrap"
-in the status file:
+in the status file.
+
+Done (2026-12-14): CIDD, old platforms and tools, the conda choice
+(miniforge kept) and `--rm`; details in the status file. Still open:
+the `qmake` symlinks (after step 1), the first real release from main,
+and deleting the `cmake-legacy-makefiles` branches (kept for now).
 
 - Delete CIDD: `scripts/build_cidd.py`, `docker/cidd/`,
   `docker/redhat/Dockerfile.redhat.build.cidd`,

@@ -427,6 +427,34 @@ Master, after go-live:
   `codebase/libs`, built tdrp, dataport and toolsa, and built and
   installed the six tdrp apps recursively. The legacy library build is
   not safe with `make -j` (`ar` race in toolsa); it never was.
+- **lrose-bootstrap cleanup (plan step 3)** (2026-12-14, bootstrap
+  main):
+  - CIDD deleted: `scripts/build_cidd.py`, `docker/cidd/`, the CIDD
+    Dockerfiles and `rpm.spec.body.cidd` (redhat, suse), the DockerHub
+    doc, the `cidd` branches in `do_lrose_build.*`, `build_rpm.*` and
+    `perform_install.*`, the CIDD sections in the custom Dockerfiles
+    (including a live 32-bit `RUN` in `Dockerfile.almalinux8.custom`),
+    and `install_linux_packages.py --cidd32` (9 blocks).
+  - Old platforms and tools deleted: CentOS 6/7/8 Dockerfiles and their
+    branches in the redhat scripts; `installPackagesCentos6/7` and
+    CentOS detection in `install_linux_packages.py` (CentOS now reports
+    an unsupported OS); `os-release.*` for CentOS 7/8, Fedora 29-31 and
+    Ubuntu 16.04/18.04 (unreferenced copies); `docker/soloii`;
+    `scripts/build_into_usr_local_lrose`,
+    `run_lrose_checkout_and_build_cmake`,
+    `deprecated/lrose_checkout_and_build_auto.py`; and
+    `docker/{redhat,oracle}/test_lrose_build.*`, which ran that
+    autoconf script (`docker/run_branch_build_test` replaces them).
+    The redhat scripts default to `rockylinux` 9, not `centos` 7.
+  - Conda: miniforge is the route. `conda-forge/conda_packaging` keeps
+    only `README` and `Notes`, marked historical.
+  - `docker run --rm` in `make_package.*` and `install_pkg_and_test.*`.
+  - Left: the `qmake` symlinks in the Debian and Oracle custom
+    Dockerfiles (the legacy build still uses them), `docker/solo3`
+    (CentOS 7 image), `singularity/custom.centos.8.def`,
+    `os-release.debian9/10` and `docs/README_LINUX_SETUP.md` (CentOS
+    workstation notes). The branches `cmake-legacy-makefiles` are kept
+    for now.
 
 ## Scripts
 
