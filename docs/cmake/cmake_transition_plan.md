@@ -152,9 +152,12 @@ that the legacy build is gone from master and is available at the
 fixes and checks are in the status file, under "Master, after
 go-live".
 
-Still to do: check NCAR/lrose-docs for links to `lrose-core/build/...`
-and to the deleted manual-build docs, and mention the move in the
-release notes. lrose-bootstrap uses nothing from lrose-core's `build/`
+NCAR/lrose-docs checked (2026-12-15): no links to `lrose-core/build/`,
+and all 23 links into lrose-core resolve. Two passages that called the
+Makefiles "for comparison builds only" now describe the legacy build as
+a fall-back (`tools/build_lrose_legacy.py`); lrose-docs ca741f8.
+
+Still to do: mention the move in the release notes. lrose-bootstrap uses nothing from lrose-core's `build/`
 (only historical mentions in `conda-forge/conda_packaging/Notes`).
 
 Retiring the legacy build (step 1) now means deleting the legacy

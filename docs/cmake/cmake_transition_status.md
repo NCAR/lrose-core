@@ -450,6 +450,10 @@ Master, after go-live:
     installed (32 files in `lib`, `lrose-config`, `lrose.pc`), and
     `checkLibs.py`/`checkApps.py` found their checklists. All relative
     links in the moved documents resolve.
+  - NCAR/lrose-docs: no links to `lrose-core/build/`; all 23 links
+    into lrose-core resolve. `lrose-core/lrose-parameters.md` and
+    `tdrp/TDRP.md` now describe the legacy build as a fall-back
+    (lrose-docs ca741f8).
   - Bug found and fixed: `ltgSpdb2GenPt/Makefile.legacy` had a trailing
     space in `TARGET_FILE`, so `install_bin` ran
     `rm -f .../bin/ltgSpdb2GenPt .bak` and deleted the installed binary
