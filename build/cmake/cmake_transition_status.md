@@ -525,7 +525,7 @@ tracked, such as master before this branch is merged.
 | Visible `.legacy` names, not hidden dot files | The files are kept for reference. Dot files are hidden from `ls`, editors, ripgrep and fd. |
 | Keep the `.legacy` files only during the transition | When CMake is final, tag the last revision with the legacy build (e.g. `pre-cmake-only`) and delete them. `git show pre-cmake-only:<path>/Makefile` reads any of them. |
 | Build into `_build/`, not `build/` | `build/` is a tracked directory of build tooling. `rm -rf build` would delete it. |
-| Rename the tracked `build/` directory later | The legacy Makefiles used to include `$(LROSE_CORE_DIR)/build/make_include/...`; they now use relative paths to `deprecated/build/make_include`. Proposed split: CMake modules to `cmake/`, scripts and release tools to `tools/`, the generator deleted. |
+| Rename the tracked `build/` directory later | The legacy Makefiles used to include `$(LROSE_CORE_DIR)/build/make_include/...`; they now use relative paths to `deprecated/build/make_include`. The earlier proposed split (CMake modules to `cmake/`, scripts and release tools to `tools/`) is out of date; see step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md) for the current layout proposal (reviewed 2026-12-14). |
 | Keep the legacy build as an option for a while after go-live, with its includes in `deprecated/build/make_include` | Some users may still want it. Relative include paths make it independent of `LROSE_CORE_DIR` and of `build/`. |
 | Retire the Makefiles before modernizing CMake | The checked-in CMakeLists.txt files already build everything. TDRP, imported targets and the other `cmake_cleanup.txt` items do not block retirement. |
 | lrose-bootstrap owns build supervision, packaging and releases. lrose-core holds only what its own CMake build needs. | One place for orchestration, no duplicated scripts. See "Repository responsibilities". |
@@ -671,8 +671,8 @@ this (see "Done").
 
 ### Stays in lrose-core
 
-- The CMake tree. CMake modules move to a top-level `cmake/` when
-  `build/` is renamed.
+- The CMake tree. CMake modules are in the top-level `cmake/`
+  (`LroseSelect.cmake`); `build/` holds none.
 - Build selection: the `lrose_add_lib()` and `lrose_add_app()` helpers,
   the `LROSE_ENABLE_*`, `LROSE_LIBS`, `LROSE_APPS` and
   `LROSE_EXCLUDE_APPS` options, and `CMakePresets.json`. These name source directories, so they stay with
@@ -723,8 +723,9 @@ bullet.
 - At legacy retirement: the files listed in "Retiring the legacy
   build", step 2.
 
-Then `build/` holds only CMake modules and maintenance tools, and splits
-into `cmake/` and `tools/`.
+`build/` now holds the transition documents, the legacy-build tools
+and the deprecation tools. Where each goes when `build/` is renamed is
+in step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md).
 
 ### `lrose-config`
 
