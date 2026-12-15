@@ -32,8 +32,8 @@ the merge. Details are in the sections referenced.
 1. Tell contributors (go-live step 5).
 2. After go-live work, in order: retire the legacy build (deferred:
    it is kept as an option for a while, see Done), rename
-   `build/`, clean up lrose-bootstrap, modernize the CMake
-   configuration. See [cmake_transition_plan.md](./cmake_transition_plan.md),
+   `build/`, clean up lrose-bootstrap (done, apart from the items in
+   Done), modernize the CMake configuration. See [cmake_transition_plan.md](./cmake_transition_plan.md),
    which also lists the decisions needed first.
 
 How the Linux tests were run: a git worktree of bootstrap's
@@ -427,12 +427,11 @@ Master, after go-live:
   `codebase/libs`, built tdrp, dataport and toolsa, and built and
   installed the six tdrp apps recursively. The legacy library build is
   not safe with `make -j` (`ar` race in toolsa); it never was.
-- **lrose-bootstrap cleanup (plan step 3)** (2026-12-14, bootstrap
-  branch `bootstrap-cleanup`, 47aaad2, for testing before merging into
-  main; `docker/run_branch_build_test -b bootstrap-cleanup`.
-  `make_custom_image.*` clones bootstrap main, so the
-  `install_linux_packages.py` changes are not in a custom image until
-  the merge):
+- **lrose-bootstrap cleanup (plan step 3)** (2026-12-14). Made on
+  bootstrap branch `bootstrap-cleanup` (47aaad2), tested, and merged
+  into main (b724601). 536f16d then removed `scripts/__pycache__`,
+  committed by mistake in 47aaad2, and added Python bytecode to
+  `.gitignore`.
   - CIDD deleted: `scripts/build_cidd.py`, `docker/cidd/`, the CIDD
     Dockerfiles and `rpm.spec.body.cidd` (redhat, suse), the DockerHub
     doc, the `cidd` branches in `do_lrose_build.*`, `build_rpm.*` and
@@ -457,8 +456,28 @@ Master, after go-live:
     Dockerfiles (the legacy build still uses them), `docker/solo3`
     (CentOS 7 image), `singularity/custom.centos.8.def`,
     `os-release.debian9/10` and `docs/README_LINUX_SETUP.md` (CentOS
-    workstation notes). The branches `cmake-legacy-makefiles` are kept
-    for now.
+    workstation notes). The branches `cmake-legacy-makefiles` (both
+    repositories) and `bootstrap-cleanup` are kept for now.
+  - Tested on the branch before the merge:
+    - Branch build (`docker/run_branch_build_test -b
+      bootstrap-cleanup`), Rocky Linux 9 and Debian 13: lrose-core
+      master, fractl and samurai built and installed; `checkLibs.py`
+      and `checkApps.py` report all lrose-core libraries and apps
+      installed. Vortrac was not part of this run.
+    - Packaging, Rocky Linux 9 and Debian 13: `make_package.*` built
+      the RPM (`rpm.spec.body.rh9` chosen) and the DEB from the
+      existing build images; `install_pkg_and_test.*` installed each
+      in a clean stock image and ran `RadxPrint -h`. No stopped
+      containers were left (`--rm`).
+    - `install_linux_packages.py` in clean stock images: Rocky 9,
+      Alma 10, Fedora 45, Oracle 9, Debian 13 and Ubuntu 24.04 pass. A
+      CentOS 7 `os-release` is rejected as unsupported, with nothing
+      installed (exit 0, as before for any unsupported OS). openSUSE
+      Leap 15.6 failed once on mirror download errors, in a
+      `zypper install` this change did not touch; rerun alone, the
+      same command succeeds. openSUSE packaging is disabled.
+    - `make_custom_image.*` clones bootstrap main, so a custom image
+      gets these changes only now that they are merged.
 
 ## Scripts
 
@@ -768,8 +787,8 @@ unused code out of builds and releases. It does two different jobs:
 
 ### Clean up inside lrose-bootstrap
 
-The first two items are done on the bootstrap branch (see "Done").
-The rest are after go-live (see "Sequence", step 7).
+All items are done (the last four on 2026-12-14, after go-live; see
+"lrose-bootstrap cleanup (plan step 3)" under "Done").
 
 - Done: `scripts/lrose_checkout_and_build_cmake.py`: drop
   `installPackageMakefiles`, `trimToMakefiles` and `createCMakeLists`;
@@ -780,16 +799,16 @@ The rest are after go-live (see "Sequence", step 7).
 - Done: `scripts/create_core_src_release.py`: build the tarball with
   `git archive` of a tag plus `ReleaseInfo.txt`; stop copying lrose-core
   helper scripts into it.
-- Delete CIDD: `scripts/build_cidd.py`, `docker/cidd/`,
+- Done: Delete CIDD: `scripts/build_cidd.py`, `docker/cidd/`,
   `docker/redhat/Dockerfile.redhat.build.cidd`,
   `docker/suse/Dockerfile.suse.build.cidd`, `rpm.spec.body.cidd`
   (redhat and suse), `docker/docs/create_cidd_image_and_push_to_dockerhub.md`.
-- Delete old platforms and tools: CentOS 6/7/8 Dockerfiles, `os-release.*`
+- Done: Delete old platforms and tools: CentOS 6/7/8 Dockerfiles, `os-release.*`
   for Fedora 29-31 and Ubuntu 16/18, `docker/soloii` (CentOS 5),
   `scripts/build_into_usr_local_lrose`, `run_lrose_checkout_and_build_cmake`,
   `deprecated/lrose_checkout_and_build_auto.py`.
-- Choose one conda route: `miniforge/meta.yaml` (2025) or
-  `conda-forge/conda_packaging` (2024). Keep the other only as notes.
+- Done: chose miniforge (`miniforge/meta.yaml`); `conda-forge/conda_packaging`
+  keeps only its historical README and Notes.
 
 ### Sequence
 
@@ -840,7 +859,7 @@ After go-live:
 
 6. Switch the release Docker builds to the new layout; test one
    package per platform.
-7. Remove CIDD and old platforms from bootstrap.
+7. Done (2026-12-14): remove CIDD and old platforms from bootstrap.
 8. Retire the legacy build (below).
 9. Ask the users who build on Derecho to test the `samurai` preset
    with their compilers, now that `--iscray` and `--isfujitsu` are gone
