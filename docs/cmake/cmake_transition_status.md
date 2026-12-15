@@ -24,9 +24,10 @@ is now `docs/cmake/`, `build/scripts/deprecate/` is now
 ## Goal
 
 The checked-in `CMakeLists.txt` files are the build. The legacy
-Makefiles are kept, renamed to `Makefile.legacy`, only so that the legacy
-build can be compared with the CMake build during the transition. Once
-CMake is finalized, the legacy files are deleted.
+Makefiles are kept, renamed to `Makefile.legacy`, as a fall-back for
+users who still want the make build (`tools/build_lrose_legacy.py`,
+full build only). They will be deleted when the legacy build is
+retired (see "Retiring the legacy build").
 
 ## Next
 
@@ -35,14 +36,19 @@ lrose-core master (9e523961d) and lrose-bootstrap main (d83c4e9). Both
 repositories are tagged `pre-cmake-only` at the last commit before
 the merge. Details are in the sections referenced.
 
-1. Tell contributors (go-live step 5).
+1. Tell contributors and users (go-live step 5), with the docs
+   tidy-up. Mention in the release notes: the CMake build
+   (`run_cmake_build` for a quick build), the legacy build as a
+   fall-back (`tools/build_lrose_legacy.py`), and the removal of the
+   top-level `build/` directory.
 2. After go-live work, in order: retire the legacy build (deferred:
-   it is kept as an option for a while, see Done), remove
+   it is kept as a fall-back for a while, see Done), remove
    `build/` (done 2026-12-15), clean up lrose-bootstrap (done, apart
    from the items in Done), modernize the CMake configuration. See [cmake_transition_plan.md](./cmake_transition_plan.md),
-   which also lists the decisions needed first.
+   which also lists the decisions needed first. TDRP generated files
+   stay checked in (decided 2026-12-15; see Decisions).
 
-How the Linux tests were run: a git worktree of bootstrap's
+How the Linux tests were run before go-live: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;
 `--tag cmake-legacy-makefiles`; and `--prefix`, `--buildDir`,
 `--logDir` (or `--releaseDir`) pointing at a scratch directory, so an
@@ -413,6 +419,20 @@ lrose-bootstrap:
 
 Master, after go-live:
 
+- **`run_cmake_build`** (2026-12-15, b4a204625): a top-level script
+  that configures into `build/`, builds with one job per CPU and
+  installs into `$HOME/lrose`. Listed in `README.md` and in the quick
+  build section of `docs/build/LROSE_cmake_build.manual.md`. Checked:
+  run from outside the repository, it built and installed everything.
+- **Legacy build fixes** (2026-12-15): `build_lrose_legacy.py` puts
+  `<prefix>/bin` first on `PATH` (4965ee784), so the Makefiles find the
+  `tdrp_gen` it just installed; before, a user without an earlier
+  install on `PATH` got `tdrp_gen: command not found`. The TDRP make
+  rules generate `Params.hh` before any object of an app that builds
+  `Params.o` (943e1cce5). `ltgSpdb2GenPt`: trailing space in
+  `TARGET_FILE` removed (a repeat install deleted the binary).
+  `RadxSim`, `MdvSim`, `SpdbSim`: missing `;` in the `paramdef`.
+
 - **TDRP generated files regenerated; kept checked in** (2026-12-15).
   Many checked-in `Params.cc`/`Params.hh` files came from an older
   `tdrp_gen`, so a build reran `tdrp_gen` and rewrote them in the
@@ -618,7 +638,13 @@ Master, after go-live:
 
 ## How to build
 
-CMake, always out of source:
+Quick build, into `build/`, installing in `$HOME/lrose`:
+
+```
+./run_cmake_build
+```
+
+CMake by hand, always out of source:
 
 ```
 cmake -S . -B _build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/lrose
@@ -630,15 +656,16 @@ Use one build directory per build type, e.g. `_build/debug` with
 `-DCMAKE_BUILD_TYPE=Debug`. Keep debug builds out of `/tmp`: on macOS the
 debug info stays in the object files, and `/tmp` is cleaned periodically.
 
-Legacy make, for comparison:
+Legacy make (fall-back):
 
 ```
 tools/build_lrose_legacy.py --prefix $HOME/lrose
 deprecated/build/scripts/restoreLegacyMakefiles.py --clean
 ```
 
-Run `--clean` before switching to a branch where `Makefile`s are still
-tracked, such as master before this branch is merged.
+The legacy build compiles in the source tree. Run `--clean` when done,
+and before checking out an older revision where `Makefile`s are still
+tracked (e.g. `pre-cmake-only`).
 
 ## Decisions
 
@@ -646,9 +673,10 @@ tracked, such as master before this branch is merged.
 |---|---|
 | Rename the Makefiles themselves to `Makefile.legacy`, and delete the templates | The templates did not cover every Makefile. Renaming keeps each Makefile's git history. |
 | Visible `.legacy` names, not hidden dot files | The files are kept for reference. Dot files are hidden from `ls`, editors, ripgrep and fd. |
-| Keep the `.legacy` files only during the transition | When CMake is final, tag the last revision with the legacy build (e.g. `pre-cmake-only`) and delete them. `git show pre-cmake-only:<path>/Makefile` reads any of them. |
+| Keep the `.legacy` files as a fall-back for a while, then delete them | When the legacy build is retired, tag the last revision that has it and delete them. `git show <tag>:<path>/Makefile.legacy` then reads any of them. |
 | Build into `_build/` or `build/` | Until 2026-12-15 `build/` was a tracked directory of build tooling, so builds went to `_build/`. It is gone, and both are ignored by git. `run_cmake_build` (top level) uses `build/`. |
-| Rename the tracked `build/` directory later | The legacy Makefiles used to include `$(LROSE_CORE_DIR)/build/make_include/...`; they now use relative paths to `deprecated/build/make_include`. The earlier proposed split (CMake modules to `cmake/`, scripts and release tools to `tools/`) is out of date; see step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md) for the current layout proposal (reviewed 2026-12-14). |
+| Remove the top-level `build/` directory (done 2026-12-15) | Transition documents to `docs/cmake/`, maintenance tools and `build_lrose_legacy.py` to `tools/`, the rest of the legacy build to `deprecated/build/`. See step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md). |
+| Keep the TDRP generated files (`Params.cc`, `Params.hh` and the other TDRP classes) checked in (2026-12-15) | They are the easiest place to read an app's parameters, without building. Both builds would work without them (tested). Edit the `paramdef`, regenerate, and commit both; after a change to `tdrp_gen` output, regenerate and commit them all. |
 | Keep the legacy build as an option for a while after go-live, with its includes in `deprecated/build/make_include` | Some users may still want it. Relative include paths make it independent of `LROSE_CORE_DIR` and of `build/`. |
 | Retire the Makefiles before modernizing CMake | The checked-in CMakeLists.txt files already build everything. TDRP, imported targets and the other `cmake_cleanup.txt` items do not block retirement. |
 | lrose-bootstrap owns build supervision, packaging and releases. lrose-core holds only what its own CMake build needs. | One place for orchestration, no duplicated scripts. See "Repository responsibilities". |
@@ -795,14 +823,15 @@ this (see "Done").
 ### Stays in lrose-core
 
 - The CMake tree. CMake modules are in the top-level `cmake/`
-  (`LroseSelect.cmake`); `build/` holds none.
+  (`LroseSelect.cmake`), and `run_cmake_build` for a quick build.
 - Build selection: the `lrose_add_lib()` and `lrose_add_app()` helpers,
   the `LROSE_ENABLE_*`, `LROSE_LIBS`, `LROSE_APPS` and
   `LROSE_EXCLUDE_APPS` options, and `CMakePresets.json`. These name source directories, so they stay with
   the source. See "Build selection".
-- The transition scripts, until the legacy build is retired.
-- Code-maintenance tools that are not build tools, e.g.
-  `build/scripts/deprecate/`. These go to `tools/`.
+- The legacy build, until it is retired: `tools/build_lrose_legacy.py`
+  and `deprecated/build/`.
+- Code-maintenance tools that are not build tools, in `tools/`
+  (`deprecate/`, `linecount.py`).
 - One CMake build guide in `docs/build/`, and user-facing install docs.
 - `.gitattributes` `export-ignore` entries, so `git archive` leaves
   `deprecated/` and `Makefile.legacy` files out of source tarballs.
@@ -813,7 +842,7 @@ Done, on the bootstrap branch.
 
 | From lrose-core | Why | Status |
 |---|---|---|
-| `build/scripts/checkApps.py`, `checkLibs.py`, `build/checklists/` | Post-build install checks. Only bootstrap calls them. | Copied. lrose-core copies kept until legacy retirement, for `build_lrose_manual.py`. |
+| `build/scripts/checkApps.py`, `checkLibs.py`, `build/checklists/` | Post-build install checks. Only bootstrap calls them. | Copied. lrose-core copies kept until legacy retirement, for the legacy build (now in `deprecated/build/`). |
 | `build/scripts/installOriginLibFiles.py`, `installOriginLroseLibs.py` | Bundle runtime libraries for packages. Only bootstrap calls them. | Copied; deleted from lrose-core. |
 | `docs/releases/README_CREATE_RELEASE.md` | Describes the release process. | Rewritten as bootstrap `docs/README_CREATE_RELEASE.md`; deleted from lrose-core. |
 
@@ -846,15 +875,15 @@ bullet.
 - At legacy retirement: the files listed in "Retiring the legacy
   build", step 2.
 
-`build/` now holds the transition documents, the legacy-build tools
-and the deprecation tools. Where each goes when `build/` is renamed is
-in step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md).
+The rest of `build/` was moved on 2026-12-15 and `build/` removed; see
+step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md).
 
 ### `lrose-config`
 
 `lrose-config` (and `lib/pkgconfig/lrose.pc`) is generated by
-`build/scripts/createPkgConfig.py` from `build/templates/lrose-config.template`
-and `lrose_libs_order.txt`. Only the legacy `build_lrose_manual.py`
+`deprecated/build/scripts/createPkgConfig.py` from
+`deprecated/build/templates/lrose-config.template` and
+`lrose_libs_order.txt`. Only the legacy build (`tools/build_lrose_legacy.py`)
 installs it. The CMake build does not. `build/cmake/lrose-config.cmake`
 (2022) was unused, and was deleted in step 3. Nothing in lrose-bootstrap, lrose-displays, lrose-titan,
 lrose-devel or homebrew-lrose references it. The homebrew formulas pass
@@ -1302,12 +1331,13 @@ In rough order. See `cmake_cleanup.txt` for detail.
    and `--iscray` is not needed. After go-live, the Derecho users test
    a `samurai` build with their compilers (see "Sequence", after
    go-live).
-3. **TDRP.** Generate `Params.cc`/`Params.hh` in the build tree using
-   `$<TARGET_FILE:tdrp_gen>`, with an explicit target argument instead of
-   `${PROJECT_NAME}`. Until then, the legacy and CMake builds both write
-   `Params.*` into the source tree, so compare them in separate checkouts.
-   `CMAKE_RUNTIME_OUTPUT_DIRECTORY` also breaks the current hard-coded
-   `tdrp_gen` path.
+3. **TDRP.** The generated files stay checked in (see Decisions), and
+   were all regenerated on 2026-12-15. `makeTdrpParams()` runs
+   `$<TARGET_FILE:tdrp_gen>` and writes into the source directory when
+   a `paramdef` is newer; the output then matches the checked-in file.
+   Still open: pass an explicit target name instead of
+   `${PROJECT_NAME}`, and make a `TDRP_ERROR` from `tdrp_gen` fail the
+   build (today it prints the error and writes incomplete files).
 4. Remove nested `project()` calls (after TDRP), central dependency
    discovery with imported targets, per-library usage requirements, and a
    thin executable helper, per `cmake_cleanup.txt`.
@@ -1316,8 +1346,9 @@ In rough order. See `cmake_cleanup.txt` for detail.
 
 When the CMake build is final and bootstrap no longer needs Makefiles:
 
-1. Tag the last revision with a working legacy build, e.g.
-   `pre-cmake-only`, and record the tag in the build docs.
+1. Tag the last revision with a working legacy build, and record the
+   tag in the build docs. (`pre-cmake-only` marks the layout before
+   go-live; the legacy build kept since then is newer.)
 2. Delete (the one list of files kept only for the legacy build):
    - All `Makefile.legacy` files, `deprecated/build/package_makefiles/`
      (the `_makefiles/` directories, archived 2026-12-15) and the
@@ -1334,10 +1365,10 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
      `LROSE_manual_build.osx.md`, `LROSE_manual_make_system.md`; update
      the links to them.
    - Possibly `lrose-config` (see "`lrose-config`").
+   - The legacy rows in `tools/README.md`, and the legacy section of
+     `deprecated/build/README.md`.
 3. Remove the `Makefile` entries from `.gitignore`.
-4. Rename the tracked `build/` directory (see Decisions), then restore
-   `/build/` to `.gitignore`.
-5. `deprecated/` has 736 `Makefile.legacy` files and 34 `CMakeLists.txt`
+4. `deprecated/` has 739 `Makefile.legacy` files and 37 `CMakeLists.txt`
    files, none of them built. Decide whether to keep them as an archive
    or delete them.
 

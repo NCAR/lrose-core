@@ -44,11 +44,11 @@ first (2026-12-15), with the legacy tools moved to `deprecated/build/`.
 
 1. **`deprecated/`**: does step 1 touch it at all? Nothing in it is
    built (apart from `deprecated/build/make_include/`, used by the
-   legacy build until step 1). It holds 736 of the 1,686
+   legacy build until step 1). It holds 739 of the 1,686
    `Makefile.legacy` files, all 58 `_makefiles/` directories (25 in
    the deprecated code tree, 33 archived in
-   `deprecated/build/package_makefiles/`), 7 of the 15 `.pro` files, 251 of the 741
-   tracked `Params.cc` files, and 34 `CMakeLists.txt` files. Either
+   `deprecated/build/package_makefiles/`), 7 of the 15 `.pro` files, 252 of the 741
+   tracked `Params.cc` files, and 37 `CMakeLists.txt` files. Either
    clean all of these out of `deprecated/` too, or leave `deprecated/`
    untouched as an archive; cleaning only some of them leaves it
    half-cleaned. Recommended: clean them all; nothing builds
@@ -69,7 +69,7 @@ One commit, almost all deletions.
 
 Delete:
 
-- All `Makefile.legacy` files: 950 under `codebase/` (and 736 under
+- All `Makefile.legacy` files: 947 under `codebase/` (and 739 under
   `deprecated/`, per decision 1).
 - `deprecated/build/package_makefiles/` (the 33 `_makefiles/`
   directories moved out of `codebase/` on 2026-12-15, 91 files), and
@@ -229,7 +229,7 @@ the status file, in rough order of payoff:
    `tdrp_gen`, so builds no longer rewrite them. Rule: edit the
    `paramdef` file, regenerate, and commit the generated files with
    it; after a change to `tdrp_gen` output, regenerate and commit them
-   all. The 251 `Params.cc` files in `deprecated/` are not built; see
+   all. The 252 `Params.cc` files in `deprecated/` are not built; see
    decision 1.
 4. **Central dependency discovery.** Imported targets (`HDF5::HDF5`,
    `netCDF::netcdf`, `ZLIB::ZLIB`, `BZip2::BZip2`, FFTW, `X11::X11`) in
