@@ -27,7 +27,7 @@ the legacy build stays available on master for a while. Done
 `deprecated/build/make_include/`, and every `Makefile.legacy` and
 `_makefiles/makefile.<pkg>` includes it by a path relative to its own
 directory instead of `$(LROSE_CORE_DIR)/build/make_include`. Details
-are under "Master, after go-live" in the status file.
+are under "Master, after go-live" in [cmake_transition_history.md](./cmake_transition_history.md).
 
 Simplified (2026-12-15): the legacy build now builds the full
 lrose-core set only. Package (partial) builds are gone:
@@ -150,7 +150,7 @@ that the legacy build is gone from master and is available at the
 `/build/` is now in `.gitignore`, so `cmake -B build` is safe.
 `deprecated/build/README.md` says which of its contents still work
 (the legacy make build) and which are kept for reference only. Path
-fixes and checks are in the status file, under "Master, after
+fixes and checks are in the history file, under "Master, after
 go-live".
 
 NCAR/lrose-docs checked (2026-12-15): no links to `lrose-core/build/`,
@@ -167,11 +167,11 @@ content of `deprecated/build/` and the `Makefile.legacy` files.
 ## Step 3: clean up lrose-bootstrap (main)
 
 Independent of steps 1 and 2. From "Clean up inside lrose-bootstrap"
-in the status file.
+in the history file.
 
 **Done** (2026-12-14), merged into bootstrap main (b724601): CIDD,
 old platforms and tools, the conda choice (miniforge kept) and `--rm`;
-tested on the branch first. Details in the status file. Still open:
+tested on the branch first. Details in the history file. Still open:
 the `qmake` symlinks (after step 1) and the first real release from
 main. The `cmake-legacy-makefiles` branches (both repositories) and
 `bootstrap-cleanup` were deleted, locally and on GitHub, on
@@ -224,7 +224,7 @@ the status file, in rough order of payoff:
    released.
 3. **TDRP generated files: decided to keep them checked in**
    (2026-12-15). Removing them was tested and works in both builds
-   (see the status file), but the generated `Params.hh` is the
+   (see the history file), but the generated `Params.hh` is the
    easiest place to read an app's parameters, on GitHub or in a fresh
    clone. Instead they were all regenerated with the current
    `tdrp_gen`, so builds no longer rewrite them. Rule: edit the
@@ -255,5 +255,6 @@ build and the bootstrap packages after each.
 ## Also
 
 - Derecho: the users there test a `samurai` build with their compilers.
-- Once steps 1 and 2 are done, trim `cmake_transition_status.md` to a
-  short record, since most of it describes the transition itself.
+- Done (2026-12-15): `cmake_transition_status.md` trimmed to the
+  current state, open items and reference; the record of the
+  transition moved to [cmake_transition_history.md](./cmake_transition_history.md).

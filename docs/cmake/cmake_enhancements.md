@@ -93,7 +93,8 @@ Matches deferred item 4 of the status file. In order of payoff:
    `target_link_libraries(toolsa PUBLIC didss ...)`; each app then
    needs only `target_link_libraries(RadxConvert PRIVATE dsdata Radx)`.
    - Started (2026-12-13): each library links its dependencies, but
-     PRIVATE, to record them in its `.so` (see the status file). Making
+     PRIVATE, to record them in its `.so` (see "Libraries record their
+     dependencies" in [cmake_transition_history.md](./cmake_transition_history.md)). Making
      them PUBLIC, with include directories, is what remains.
    - Then install a CMake package (`install(EXPORT ...)` plus
      `LROSEConfig.cmake`), so projects outside lrose-core (vortrac,

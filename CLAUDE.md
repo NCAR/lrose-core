@@ -8,7 +8,8 @@ remaining work, read
 [docs/cmake/cmake_transition_status.md](docs/cmake/cmake_transition_status.md)
 before changing anything under `cmake/`, any `CMakeLists.txt`, or
 anything for the legacy build (`Makefile.legacy`, `deprecated/build/`).
-Update that file when transition work lands.
+Update that file when transition work lands, and record finished work,
+dated, in `docs/cmake/cmake_transition_history.md`.
 
 Rules:
 
