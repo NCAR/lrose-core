@@ -20,7 +20,10 @@
 # system-dependent macros
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make.$(HOST_OS)
+# Directory holding this file; the includes below are relative to
+# it, because make resolves relative includes against the cwd.
+LROSE_MAKE_INC_DIR := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+include $(LROSE_MAKE_INC_DIR)/lrose_make.$(HOST_OS)
 
 #
 # flags

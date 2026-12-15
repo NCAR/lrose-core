@@ -530,7 +530,7 @@ if __name__ == "__main__":
     thisScriptDir = os.path.dirname(__file__)
     libsPath = os.path.join(thisScriptDir, "../../codebase/libs")
     appsPath = os.path.join(thisScriptDir, "../../codebase/apps")
-    makeIncludePath = os.path.join(thisScriptDir, "../make_include")
+    makeIncludePath = os.path.join(thisScriptDir, "../../deprecated/build/make_include")
     templatesPath = os.path.join(thisScriptDir, "../templates")
     
     using_apps = False

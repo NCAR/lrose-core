@@ -8,7 +8,7 @@
 # *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
 ##########################################################################
 #
-# Makefile targets for C programs
+# Makefile targets for C++ programs
 #
 # Mike Dixon
 #
@@ -22,14 +22,17 @@
 
 all: opt
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_cf_recursive_targets
+# Directory holding this file; the includes below are relative to
+# it, because make resolves relative includes against the cwd.
+LROSE_MAKE_INC_DIR := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+include $(LROSE_MAKE_INC_DIR)/lrose_make_cf_recursive_targets
 
 #
 # compile target
 #
 
 target:
-	echo Making C program ... ; \
+	echo Making C++ program ... ; \
 	$(MAKE) _CC="$(_CC)" _CPPC="$(_CPPC)" _FC="$(_FC)" DBUG_OPT_FLAGS="$(DBUG_OPT_FLAGS)" DEBUG_CFLAGS="$(DEBUG_CFLAGS)" DEBUG_LIBS="$(DEBUG_LIBS)" DEBUG_LDFLAGS="$(DEBUG_LDFLAGS)" SYS_LIBS="$(SYS_LIBS)" SYS_CFLAGS="$(SYS_CFLAGS)" $(TARGET_FILE);
 
 #
@@ -37,23 +40,23 @@ target:
 #
 
 $(TARGET_FILE): $(OBJS)
-	echo Linking C program ...
+	echo Linking C++ program ...
 	LD_LIBRARY_PATH=$(LD_LIBRARY_PATH):$(LOC_LD_LIBRARY_PATH):$(SYS_LD_LIBRARY_PATH)
 	$(RM) $(TARGET_FILE)
-	$(_CC) $(DBUG_OPT_FLAGS) -o $(TARGET_FILE) \
+	$(_CPPC) $(DBUG_OPT_FLAGS) -o $(TARGET_FILE) \
 	 	$(OBJS) $(DEBUG_LDFLAGS) $(LDFLAGS) $(LIBS)
 
 #
 # Include the bin targets for C, C++ and FORTRAN
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_cf_bin_targets
+include $(LROSE_MAKE_INC_DIR)/lrose_make_cf_bin_targets
 
 #
 # miscellaneous targets
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_misc_targets
+include $(LROSE_MAKE_INC_DIR)/lrose_make_misc_targets
 
 clean_all: clean clean_bin
 
@@ -61,5 +64,5 @@ clean_all: clean clean_bin
 # Include the suffixes
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_suffixes
+include $(LROSE_MAKE_INC_DIR)/lrose_make_suffixes
 

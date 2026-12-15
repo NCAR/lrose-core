@@ -31,7 +31,7 @@
 #
 ###########################################################################
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+include ../../../../../deprecated/build/make_include/lrose_make_macros
 
 TARGET_FILE = RadxSim
 
@@ -61,9 +61,9 @@ CPPC_SRCS = \
 	Main.cc \
 	RadxSim.cc
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_macros
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_c++_targets
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_c++_targets
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_macros
+include ../../../../../deprecated/build/make_include/lrose_make_c++_targets
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_c++_targets
 
 depend: depend_generic
 

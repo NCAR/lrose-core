@@ -32,7 +32,7 @@
 #
 ###########################################################################
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+include ../../../../build/make_include/lrose_make_macros
 
 TARGET_FILE = satWinds2Spdb
 
@@ -64,7 +64,7 @@ CPPC_SRCS = \
 # standard targets
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_targets
+include ../../../../build/make_include/lrose_make_targets
 
 #
 # tdrp

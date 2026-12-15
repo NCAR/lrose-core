@@ -29,7 +29,7 @@
 #
 ###########################################################################
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+include ../../../../../deprecated/build/make_include/lrose_make_macros
 
 TARGET_FILE = Lucid
 
@@ -176,20 +176,20 @@ CPP_SRCS = $(MOC_OUTPUT)
 # tdrp macros
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_macros
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_macros
 
 #
 # QT C++ targets
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_qt_targets
+include ../../../../../deprecated/build/make_include/lrose_make_qt_targets
 
 #
 # tdrp targets
 #
 
-#include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_c++_targets
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_singleton_targets
+#include ../../../../../deprecated/build/make_include/lrose_make_tdrp_c++_targets
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_singleton_targets
 
 #
 # local targets

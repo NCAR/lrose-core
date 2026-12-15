@@ -2,7 +2,7 @@
 # Recursive make - makes the subdirectory code
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+include ../../../build/make_include/lrose_make_macros
 
 TARGETS = $(GENERAL_TARGETS)
 
@@ -48,7 +48,7 @@ SUB_DIRS = \
 	window \
 	wmgr
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_recursive_dir_targets
+include ../../../build/make_include/lrose_make_recursive_dir_targets
 
 install_include: FORCE
 	if $(TEST) -d $(LROSE_INSTALL_DIR)/include/xview; then :; else \
@@ -58,4 +58,4 @@ install_include: FORCE
 		$(MKDIR) $(LROSE_INSTALL_DIR)/include/pixrect; fi
 	$(CP) include/pixrect/*.h $(LROSE_INSTALL_DIR)/include/pixrect
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_lib_targets
+include ../../../build/make_include/lrose_make_lib_targets

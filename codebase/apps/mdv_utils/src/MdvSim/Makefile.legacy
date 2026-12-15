@@ -31,7 +31,7 @@
 #
 ###########################################################################
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+include ../../../../../deprecated/build/make_include/lrose_make_macros
 
 TARGET_FILE = MdvSim
 
@@ -56,9 +56,9 @@ CPPC_SRCS = \
 	Args.cc \
 	Main.cc
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_macros
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_c++_targets
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_c++_targets
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_macros
+include ../../../../../deprecated/build/make_include/lrose_make_c++_targets
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_c++_targets
 
 # Parallel builds must finish generating Params.hh before compiling sources
 # that include it; the generic TDRP rules only express this for Params.o.

@@ -30,7 +30,8 @@ repositories are tagged `pre-cmake-only` at the last commit before
 the merge. Details are in the sections referenced.
 
 1. Tell contributors (go-live step 5).
-2. After go-live work, in order: retire the legacy build, rename
+2. After go-live work, in order: retire the legacy build (deferred:
+   it is kept as an option for a while, see Done), rename
    `build/`, clean up lrose-bootstrap, modernize the CMake
    configuration. See [cmake_transition_plan.md](./cmake_transition_plan.md),
    which also lists the decisions needed first.
@@ -404,6 +405,29 @@ lrose-bootstrap:
     libraries, with no `LD_LIBRARY_PATH`, resolves every symbol;
     vortrac and samurai link; `checkLibs.py` and `checkApps.py` pass.
 
+Master, after go-live:
+
+- **Legacy build kept as an option; `make_include` moved**
+  (2026-12-14). Some users may still want the legacy build, so it
+  stays for a while. `build/make_include/` moved to
+  `deprecated/build/make_include/`. Every `Makefile.legacy` (1,591
+  files: `codebase/` and `deprecated/`) now includes it by a path
+  relative to its own directory (e.g.
+  `../../../deprecated/build/make_include/lrose_make_macros` from
+  `codebase/apps/titan`), not `$(LROSE_CORE_DIR)/build/make_include`.
+  The 128 `_makefiles/makefile.<pkg>` files use a path relative to the
+  parent of `_makefiles/`, where `installPackageMakefiles.py` copies
+  them. Inside the include files, which are included from Makefiles at
+  any depth, `LROSE_MAKE_INC_DIR` is set from `$(MAKEFILE_LIST)` to the
+  include file's own directory and used for the includes between them.
+  `createPkgConfig.py` reads the new location. Not changed: the
+  deprecated autoconf `Makefile.top` and `LUCID_shiva/myTestMakefile`.
+  Checked: all 3,026 relative includes resolve; with `LROSE_CORE_DIR`
+  unset, the legacy build ran `install_include` recursively from
+  `codebase/libs`, built tdrp, dataport and toolsa, and built and
+  installed the six tdrp apps recursively. The legacy library build is
+  not safe with `make -j` (`ar` race in toolsa); it never was.
+
 ## Scripts
 
 | Script | Purpose |
@@ -447,7 +471,8 @@ tracked, such as master before this branch is merged.
 | Visible `.legacy` names, not hidden dot files | The files are kept for reference. Dot files are hidden from `ls`, editors, ripgrep and fd. |
 | Keep the `.legacy` files only during the transition | When CMake is final, tag the last revision with the legacy build (e.g. `pre-cmake-only`) and delete them. `git show pre-cmake-only:<path>/Makefile` reads any of them. |
 | Build into `_build/`, not `build/` | `build/` is a tracked directory of build tooling. `rm -rf build` would delete it. |
-| Rename the tracked `build/` directory later, at legacy retirement | Every legacy Makefile includes `$(LROSE_CORE_DIR)/build/make_include/...`. Proposed split: CMake modules to `cmake/`, scripts and release tools to `tools/`, `make_include` and the generator deleted. |
+| Rename the tracked `build/` directory later | The legacy Makefiles used to include `$(LROSE_CORE_DIR)/build/make_include/...`; they now use relative paths to `deprecated/build/make_include`. Proposed split: CMake modules to `cmake/`, scripts and release tools to `tools/`, the generator deleted. |
+| Keep the legacy build as an option for a while after go-live, with its includes in `deprecated/build/make_include` | Some users may still want it. Relative include paths make it independent of `LROSE_CORE_DIR` and of `build/`. |
 | Retire the Makefiles before modernizing CMake | The checked-in CMakeLists.txt files already build everything. TDRP, imported targets and the other `cmake_cleanup.txt` items do not block retirement. |
 | lrose-bootstrap owns build supervision, packaging and releases. lrose-core holds only what its own CMake build needs. | One place for orchestration, no duplicated scripts. See "Repository responsibilities". |
 | Drop CIDD (the display) completely, including its Docker image, RPM spec files and 32-bit build | Lucid replaces CIDD. The utility apps in `codebase/apps/cidd/src` stay. |
@@ -1117,7 +1142,7 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
    `pre-cmake-only`, and record the tag in the build docs.
 2. Delete (the one list of files kept only for the legacy build):
    - All `Makefile.legacy` files and all `_makefiles/` directories.
-   - `build/make_include/`, `build/set_build_env/`, `build/templates/`,
+   - `deprecated/build/make_include/`, `build/set_build_env/`, `build/templates/`,
      `build/checklists/`.
    - `build/cmake/`: `createCMakeLists.py`, `rm_CMakeLists.py`,
      `renameLegacyMakefiles.py`, `restoreLegacyMakefiles.py`.

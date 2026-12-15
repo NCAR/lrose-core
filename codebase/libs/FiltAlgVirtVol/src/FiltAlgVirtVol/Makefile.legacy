@@ -4,7 +4,7 @@
 #
 ###########################################################################
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+include ../../../../../deprecated/build/make_include/lrose_make_macros
 
 LOC_INCLUDES = $(NETCDF4_INCS)
 LOC_INC_DIR = ../include
@@ -47,7 +47,7 @@ CPPC_SRCS = \
 # general targets
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_lib_module_targets
+include ../../../../../deprecated/build/make_include/lrose_make_lib_module_targets
 
 # local targets
 

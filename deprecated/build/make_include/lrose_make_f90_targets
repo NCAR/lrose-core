@@ -22,7 +22,10 @@
 
 all: opt
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_cf_recursive_targets
+# Directory holding this file; the includes below are relative to
+# it, because make resolves relative includes against the cwd.
+LROSE_MAKE_INC_DIR := $(patsubst %/,%,$(dir $(lastword $(MAKEFILE_LIST))))
+include $(LROSE_MAKE_INC_DIR)/lrose_make_cf_recursive_targets
 
 #
 # compile target
@@ -46,13 +49,13 @@ $(TARGET_FILE): $(OBJS)
 # Include the bin targets for C, C++ and FORTRAN
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_cf_bin_targets
+include $(LROSE_MAKE_INC_DIR)/lrose_make_cf_bin_targets
 
 #
 # miscellaneous targets
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_misc_targets
+include $(LROSE_MAKE_INC_DIR)/lrose_make_misc_targets
 
 clean_all: clean clean_bin
 
@@ -60,5 +63,5 @@ clean_all: clean clean_bin
 # Include the suffixes
 #
 
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make_suffixes
+include $(LROSE_MAKE_INC_DIR)/lrose_make_suffixes
 

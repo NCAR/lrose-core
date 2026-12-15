@@ -14,11 +14,27 @@ CMake review, see [cmake_enhancements.md](./cmake_enhancements.md).
 The original cutover plan, now complete, is
 [cmake_transition_plan.txt](./cmake_transition_plan.txt).
 
-The steps are in dependency order. Step 2 needs step 1: every
-`Makefile.legacy` includes `build/make_include/...`, so `build/` cannot
-be renamed while the legacy build exists. Step 3 is independent of the
+The steps are in dependency order. Step 3 is independent of the
 others. Step 4 is easier after steps 1 and 2, because the generator and
 legacy files no longer need to be kept in step.
+
+## Change: keep the legacy build for a while
+
+Some users may still want the legacy build, so step 1 is deferred and
+the legacy build stays available on master for a while. Done
+(2026-12-14): `build/make_include/` moved to
+`deprecated/build/make_include/`, and every `Makefile.legacy` and
+`_makefiles/makefile.<pkg>` includes it by a path relative to its own
+directory instead of `$(LROSE_CORE_DIR)/build/make_include`. Details
+are under "Master, after go-live" in the status file.
+
+This removes the main reason step 2 needed step 1. What still ties
+`build/` to the legacy build are the tools that use it:
+`build/cmake/restoreLegacyMakefiles.py`,
+`build/scripts/installPackageMakefiles.py`,
+`build/scripts/build_lrose_manual.py`, `build/set_build_env/` and
+`build/templates/`. To do step 2 before step 1, move those to
+`deprecated/build/` as well, and update the docs that name them.
 
 ## Decisions needed before step 1
 
@@ -35,7 +51,7 @@ legacy files no longer need to be kept in step.
    user build docs) or `tools/cmake/` (with the maintenance tools).
    Recommended: `docs/cmake/`.
 
-## Step 1: retire the legacy build (lrose-core)
+## Step 1: retire the legacy build (lrose-core; deferred)
 
 One commit, almost all deletions.
 
@@ -45,7 +61,7 @@ Delete:
   `deprecated/`, per decision 1).
 - All `_makefiles/` directories: 58 directories, 203 files (the
   per-package lists, e.g. `codebase/apps/_makefiles/makefile.samurai`).
-- `build/make_include/` (49 files), `build/set_build_env/` (5),
+- `deprecated/build/make_include/` (49 files), `build/set_build_env/` (5),
   `build/templates/` (3, including `lrose-config.template` and
   `lrose_libs_order.txt`), `build/checklists/` (20; bootstrap has its
   own copies of the two it uses).
@@ -87,7 +103,8 @@ source tarball builds.
 
 ## Step 2: rename `build/` (lrose-core)
 
-After step 1, `build/` holds only `README.md`, the documents in
+After step 1 (or after moving the legacy tools to `deprecated/build/`),
+`build/` holds only `README.md`, the documents in
 `build/cmake/` (`cmake_transition_status.md`, `cmake_enhancements.md`,
 this file, and the older `cmake_transition_plan.txt`,
 `prepare_for_cmake.txt`, `cmake_cleanup.txt`), and the deprecation

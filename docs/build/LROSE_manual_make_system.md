@@ -61,26 +61,32 @@ The LROSE Makefiles are relatively short. The complexity is added by including p
 
 These partial makefiles reside in the directory:
 
-* [lrose-core/build/make_include](../../build/make_include)
+* [lrose-core/deprecated/build/make_include](../../deprecated/build/make_include)
+
+Each Makefile includes them with a path relative to its own directory,
+for example `../../../../../deprecated/build/make_include/lrose_make_macros`
+from `codebase/apps/tdrp/src/tdrp_gen`, so `LROSE_CORE_DIR` does not need
+to be set. Inside the include files, `LROSE_MAKE_INC_DIR` is set to the
+directory of the include file itself, and is used to include the others.
 
 The following table lists the common top-level includes:
 
 | Include file  | Purpose      |
 | ------------- |:-------------:|
-| [lrose_make_macros](../../build/make_include/lrose_make_macros) | main macro definitions |
-| [lrose_make_targets](../../build/make_include/lrose_make_targets) | general target rules |
-| [lrose_make_suffixes](../../build/make_include/lrose_make_suffixes) | suffix rules |
-| [lrose_make_lib_targets](../../build/make_include/lrose_make_lib_targets) | targets for C libraries |
-| [lrose_make_c_targets](../../build/make_include/lrose_make_c_targets) | targets for C apps |
-| [lrose_make_c++_targets](../../build/make_include/lrose_make_c_targets) | targets for C++ apps |
-| [lrose_make_qt_targets](../../build/make_include/lrose_make_qt_targets) | extra targets for QT apps |
+| [lrose_make_macros](../../deprecated/build/make_include/lrose_make_macros) | main macro definitions |
+| [lrose_make_targets](../../deprecated/build/make_include/lrose_make_targets) | general target rules |
+| [lrose_make_suffixes](../../deprecated/build/make_include/lrose_make_suffixes) | suffix rules |
+| [lrose_make_lib_targets](../../deprecated/build/make_include/lrose_make_lib_targets) | targets for C libraries |
+| [lrose_make_c_targets](../../deprecated/build/make_include/lrose_make_c_targets) | targets for C apps |
+| [lrose_make_c++_targets](../../deprecated/build/make_include/lrose_make_c_targets) | targets for C++ apps |
+| [lrose_make_qt_targets](../../deprecated/build/make_include/lrose_make_qt_targets) | extra targets for QT apps |
 
 ### Macros for specific OS versions
 
-In [lrose_make_macros](../../build/make_include/lrose_make_macros), you will see the following line:
+In [lrose_make_macros](../../deprecated/build/make_include/lrose_make_macros), you will see the following line:
 
 ```
-include $(LROSE_CORE_DIR)/build/make_include/lrose_make.$(HOST_OS)
+include $(LROSE_MAKE_INC_DIR)/lrose_make.$(HOST_OS)
 ```
 
 This includes a file that defines macros specific to the OS you are running. For this to work, you need to set the **HOST_OS** environment variable.
@@ -91,9 +97,9 @@ The common OS versions supported, along with the include files, are listed in th
 
 | HOST_OS  | Include file       | Comments |
 | ------------- |:-------------:|:--------:|
-| LINUX_LROSE | [lrose_make.LINUX_LROSE](../../build/make_include/lrose_make.LINUX_LROSE) | normal LINUX build |
-| OSX_LROSE | [lrose_make.OSX_LROSE](../../build/make_include/lrose_make.OSX_LROSE) | build on Mac OSX |
-| CIDD_32 | [lrose_make.CIDD_32](../../build/make_include/lrose_make.CIDD_32) | 32-bit build for CIDD on LINUX |
+| LINUX_LROSE | [lrose_make.LINUX_LROSE](../../deprecated/build/make_include/lrose_make.LINUX_LROSE) | normal LINUX build |
+| OSX_LROSE | [lrose_make.OSX_LROSE](../../deprecated/build/make_include/lrose_make.OSX_LROSE) | build on Mac OSX |
+| CIDD_32 | [lrose_make.CIDD_32](../../deprecated/build/make_include/lrose_make.CIDD_32) | 32-bit build for CIDD on LINUX |
 
 The ```CIDD``` display application is dependent on the ```xview``` library, which will only work properly if built in 32-bit mode.
 
@@ -105,7 +111,7 @@ The following template is for a library code subdirectory:
 
 ```
   # main macros
-  include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+  include ../../../../../deprecated/build/make_include/lrose_make_macros
   # local macros
   LOC_INCLUDES =
   LOC_CFLAGS =
@@ -120,7 +126,7 @@ The following template is for a library code subdirectory:
   # list of FORTRAN sources
   F_SRCS =
   # general targets
-  include $(LROSE_CORE_DIR)/build/make_include/lrose_make_lib_module_targets
+  include ../../../../../deprecated/build/make_include/lrose_make_lib_module_targets
 ```
 
 For library code examples, see:
@@ -133,7 +139,7 @@ The following template is for an application code directory:
 
 ```
   # include main macros
-  include $(LROSE_CORE_DIR)/build/make_include/lrose_make_macros
+  include ../../../../../deprecated/build/make_include/lrose_make_macros
   # main target - application name
   TARGET_FILE =
   # local macros
@@ -150,11 +156,11 @@ The following template is for an application code directory:
   # list of FORTRAN sources
   F_SRCS =
   # tdrp macros
-  include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_macros
+  include ../../../../../deprecated/build/make_include/lrose_make_tdrp_macros
   # C++ targets
-  include $(LROSE_CORE_DIR)/build/make_include/lrose_make_c++_targets
+  include ../../../../../deprecated/build/make_include/lrose_make_c++_targets
   # tdrp targets
-  include $(LROSE_CORE_DIR)/build/make_include/lrose_make_tdrp_c++_targets
+  include ../../../../../deprecated/build/make_include/lrose_make_tdrp_c++_targets
 ```
 
 For application examples, see:

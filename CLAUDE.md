@@ -46,7 +46,9 @@ Rules:
 
 - `codebase/libs/<lib>/src/` - libraries; one `CMakeLists.txt` per library
 - `codebase/apps/<category>/src/<app>/` - applications; one `CMakeLists.txt` each
-- `deprecated/` - code no longer built; not reached from the root `CMakeLists.txt`
+- `deprecated/` - code no longer built; not reached from the root `CMakeLists.txt`.
+  Exception: `deprecated/build/make_include/` holds the include files for
+  the legacy build, which every `Makefile.legacy` includes by relative path.
 - `build/` - build, release and packaging scripts
 - `docs/` - documentation, including `docs/build/` build instructions
 
