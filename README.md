@@ -57,6 +57,7 @@ For details on builds and the code development environment, see:
 | ------------- |:-------------:|
 | [Prepare for build](./docs/build/prepare_for_build.md) | Prepare your OS for building LROSE |
 | [Build overview](./docs/build/LROSE_build_main_page.md) | Building and code development |
+| [run_cmake_build](./run_cmake_build) | Quick build: configure, build and install in `~/lrose` |
 
 ### REPOSITORY ORGANIZATION
 

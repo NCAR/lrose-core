@@ -62,11 +62,25 @@ See:
   cd lrose-core
 ```
 
+### Quick build
+
+To build everything with the defaults and install in `~/lrose`, run
+the script at the top of lrose-core:
+
+```
+  ./run_cmake_build
+```
+
+It configures into `build/`, builds with one job per CPU, and
+installs. Run it again after changes: only what changed is rebuilt.
+For other choices (install location, presets, debug builds), use the
+steps below.
+
 ### Configure
 
-Always build out of source, in a separate build directory. Use
-`_build`, not `build`: `build/` is a tracked directory of build tools.
-cmake refuses to configure in the source directory itself.
+Always build out of source, in a separate build directory, such as
+`_build` or `build` (both are ignored by git). cmake refuses to
+configure in the source directory itself.
 
 To build everything whose dependencies are found, installing in
 `~/lrose`:

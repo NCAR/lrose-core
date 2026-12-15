@@ -1,0 +1,19 @@
+#!/bin/bash
+#
+# Build and install lrose-core with CMake, into $HOME/lrose.
+#
+# Configures into ./build (ignored by git), builds, and installs.
+# Run it again after changes: CMake rebuilds only what changed.
+# The build type defaults to Release (set in codebase/CMakeLists.txt).
+
+set -e
+
+# run from the top of lrose-core, wherever this script is called from
+cd "$(dirname "$0")"
+
+# parallel jobs: one per CPU (Linux, then macOS, else 4)
+jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+
+cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/lrose
+cmake --build build -j "$jobs"
+cmake --install build
