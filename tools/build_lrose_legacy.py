@@ -159,6 +159,15 @@ def main():
     os.environ["LROSE_CORE_DIR"] = coreDir
     os.environ["LROSE_INSTALL_DIR"] = prefix
 
+    # The Makefiles run tdrp_gen from PATH, to regenerate Params.cc etc.
+    # whenever a paramdef file is newer (as it can be in a fresh clone).
+    # tdrp_gen is installed into prefix/bin first, so put that ahead of
+    # PATH: the build then works without an earlier install on PATH,
+    # and does not pick up an older tdrp_gen from one.
+
+    os.environ["PATH"] = os.path.join(os.path.abspath(prefix), "bin") + \
+        os.pathsep + os.environ.get("PATH", "")
+
     os.environ["HOST_OS"] = "LINUX_LROSE"
     if (isOsx):
         os.environ["HOST_OS"] = "OSX_LROSE"
