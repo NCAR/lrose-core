@@ -4,6 +4,9 @@ Snapshot of 2026-12-15, at commit `be143655f` on master.
 
 ## Method
 
+Counted with [tools/linecount.py](../tools/linecount.py); run it
+again to compare with this snapshot.
+
 - Tracked files only (`git ls-files`), in `codebase/libs`,
   `codebase/apps` and `deprecated`.
 - Source files by extension: C/C++ (`.c .h .cc .hh .cpp .hpp .cxx .C`),

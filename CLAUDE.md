@@ -50,6 +50,7 @@ Rules:
   Exception: `deprecated/build/make_include/` holds the include files for
   the legacy build, which every `Makefile.legacy` includes by relative path.
 - `build/` - build, release and packaging scripts
+- `tools/` - code-maintenance tools, not part of the build
 - `docs/` - documentation, including `docs/build/` build instructions
 
 Related repositories: NCAR/lrose-bootstrap (checkout, build and release
