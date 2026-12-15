@@ -38,8 +38,8 @@ The latest release can be found at:
 | [Jade](https://github.com/NCAR/lrose-core/releases/tag/lrose-core-20230814) | LROSE final Jade release |
 | [Colette final](https://github.com/NCAR/lrose-core/releases/tag/lrose-core-20250105) | LROSE Colette final spring 2025 release |
 | [Laguna initial](https://github.com/NCAR/lrose-core/releases/tag/lrose-core-20250811) | LROSE Laguna Fall 2025 release |
-| [Laguna interim](https://github.com/NCAR/lrose-core/releases/tag/lrose-core-20260425) | LROSE Laguna interim 2026 release |
-
+| [Laguna interim](https://github.com/NCAR/lrose-core/releases/tag/lrose-core-20260425) | LROSE Laguna Spring 2026 release |
+| [Laguna interim](https://github.com/NCAR/lrose-core/releases/tag/lrose-core-20261006) | LROSE Laguna Fall 2026 release |
 
 ### INSTALLING FROM DOWNLOADS
 
