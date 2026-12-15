@@ -50,20 +50,37 @@ problems come mostly from the generated boilerplate in each
 | `makeTdrpParams()` / `makeTdrpSingleton()` hard-coded `${CMAKE_BINARY_DIR}/codebase/apps/tdrp/src/tdrp_gen/tdrp_gen`, which breaks with `CMAKE_RUNTIME_OUTPUT_DIRECTORY` or a multi-config generator, and used shell syntax (`export ... && cd ... &&`). | Fixed: `$<TARGET_FILE:tdrp_gen>`, `WORKING_DIRECTORY`, `cmake -E env`, one shared helper. |
 | A library left out of a partial build was linked silently from an earlier install: targets link LROSE libraries by bare name (`link_libraries(toolsa)`), with `${CMAKE_INSTALL_PREFIX}/lib` on the link path. | Fixed: configure now fails, listing each target and the LROSE library it links that is not in the build (`_lrose_check_lib_links()` in `LroseSelect.cmake`). The install-prefix include and link paths remain; see section 3. |
 
-### TDRP: tracked Params files (open)
+### TDRP: tracked Params files (decided: keep them)
 
-- 741 `Params.cc` files are tracked in git, and `makeTdrpParams()`
-  writes `Params.cc` / `Params.hh` into the source tree.
-- The custom command does not depend on the `tdrp_gen` file, so a
-  rebuilt `tdrp_gen` does not regenerate them. Adding that dependency
-  was considered and not done: tdrp_gen output is deterministic, but in
-  a sample of 5 apps, 3 tracked `Params.cc` (HawkEye, Titan,
-  MdvConvert) were written by an older tdrp_gen (they still call
-  `source.sync()`). With the dependency, every clean build would
-  rewrite many tracked files.
-- Fix, as in deferred item 3 of the status file: generate `Params.*`
-  into the build tree, add `DEPENDS tdrp_gen`, and remove the tracked
-  copies from git.
+- **Decision (2026-12-15): the generated TDRP classes stay checked
+  in**: `Params.cc` / `Params.hh` (489 pairs under `codebase/`, and 252
+  `Params.cc` in `deprecated/`, which is not built) and the other
+  classes with a generation rule (`HeaderParams`, `FiltAlgParams`, the
+  library parameter classes). They are the easiest place to read an
+  app's parameters, on GitHub or in a fresh clone, without building.
+  See "Decisions" in the status file.
+- **Done (2026-12-15, fcb3094f7)**: all of them regenerated with the
+  current `tdrp_gen`. The differences were generator changes only (for
+  example, the copy constructor no longer calls `source.sync()`); no
+  parameter definitions changed. Builds no longer rewrite tracked
+  files. Not regenerated: the 6 Lucid `C*_P` classes, whose rules are
+  commented out, so they still have older output.
+- `makeTdrpParams()` writes `Params.cc` / `Params.hh` into the source
+  tree when the `paramdef` is newer; the output matches the checked-in
+  files.
+- Rule: edit the `paramdef`, regenerate, and commit the generated
+  files with it. After a change to `tdrp_gen` output, regenerate and
+  commit them all.
+- Not added, on purpose: a dependency on the `tdrp_gen` file. It would
+  rerun `tdrp_gen` and recompile `Params` for every app whenever
+  `tdrp_gen` is rebuilt. With the checked-in files kept current, the
+  rule above covers the only case it would catch.
+- Considered and rejected: generating `Params.*` into the build tree
+  and removing the tracked copies. Both builds were tested and work
+  that way (see the history file), but it loses the readable copies.
+- Still open (status file, "Deferred: CMake work", item 3): pass an
+  explicit target name instead of `${PROJECT_NAME}`, and make a
+  `TDRP_ERROR` from `tdrp_gen` fail the build.
 
 ## 2. Mamba build isolation (open)
 
