@@ -194,7 +194,7 @@ def main():
 
     print("==== restoring legacy Makefiles ==========", file=sys.stderr)
     os.chdir(coreDir)
-    shellCmd(scriptsRel + "/restoreLegacyMakefiles.py --restore --dirs codebase")
+    shellCmd("tools/restoreLegacyMakefiles.py --restore --dirs codebase")
     print("==== finished restoring Makefiles ========", file=sys.stderr)
 
     # build and install tdrp lib

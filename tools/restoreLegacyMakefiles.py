@@ -35,7 +35,7 @@ skipDirs = [".git", "_build", "CMakeFiles"]
 def main():
 
     thisScriptDir = os.path.dirname(os.path.abspath(__file__))
-    coreDirDefault = os.path.abspath(os.path.join(thisScriptDir, "../../.."))
+    coreDirDefault = os.path.abspath(os.path.join(thisScriptDir, ".."))
 
     parser = argparse.ArgumentParser(
         description="Restore (copy Makefile.legacy to Makefile) or clean "
