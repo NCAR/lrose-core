@@ -140,6 +140,10 @@ link_libraries (bz2)
 link_libraries (z)
 link_libraries (m)
 
+# generate TDRP Params.cc and Params.hh from paramdef.<app>
+
+makeTdrpParams()
+
 # application
 
 add_executable (GenPolyStats2Ascii ${SRCS})

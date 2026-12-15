@@ -413,6 +413,31 @@ lrose-bootstrap:
 
 Master, after go-live:
 
+- **TDRP generated files regenerated; kept checked in** (2026-12-15).
+  Many checked-in `Params.cc`/`Params.hh` files came from an older
+  `tdrp_gen`, so a build reran `tdrp_gen` and rewrote them in the
+  user's checkout. All 489 `Params` pairs and the 21 other-named
+  classes with a Makefile rule (`HeaderParams`, `FiltAlgParams`,
+  library classes, whose headers are in `include/<lib>/`) were
+  regenerated with the current `tdrp_gen` (451 files changed). The
+  differences were generator changes only (copy constructor without
+  `sync()`, `virtual` destructor, `isArgValidN()`, usage text,
+  copyright header); no parameter definitions changed, and nothing had
+  been edited by hand. Not regenerated: the 6 `Lucid` `C*_P` classes,
+  whose rules are commented out.
+  - `MdvSim`, `SpdbSim`: missing `;` after `p_text` in the `paramdef`
+    (as RadxSim earlier); their descriptions were empty.
+  - `Hrrr15minNcf2Mdv`, `GenPolyStats2Ascii`: `makeTdrpParams()` added
+    to `CMakeLists.txt`, `-add_ncar_copyright` to their legacy rule.
+  - Removing the generated files instead was tested first: both builds
+    work without them, after the `PATH` fix in
+    `tools/build_lrose_legacy.py` (4965ee784) and a make rule that
+    generates `Params.hh` before any object (943e1cce5). Kept checked
+    in so they can be read without building.
+  - Checked, in worktrees with the regenerated files: full CMake build
+    (532 apps) and full legacy build (no lrose directory on `PATH`),
+    all installed, and neither build modified any tracked file.
+
 - **Three old TDRP apps deprecated** (2026-12-15): `tdrp_test`,
   `bearing2latlon` and `verify_grid` moved from `codebase/apps/` to
   `deprecated/apps/`. `tdrp_test` and `verify_grid` used C TDRP

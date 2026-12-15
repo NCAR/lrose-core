@@ -122,9 +122,13 @@ public:
 
   static Params *Inst();
 
+  // Get singleton instance reference
+
+  static Params &Instance();
+
 private:
 
-    // Singleton instance pointer is private
+    // Singleton instance is private
     static Params *_instance;
 
     // Constructor is private
@@ -142,7 +146,7 @@ public:
   // Destructor
   //
 
-  ~Params ();
+  virtual ~Params ();
 
   ////////////////////////////////////////////
   // Assignment

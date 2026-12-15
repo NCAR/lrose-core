@@ -144,6 +144,10 @@ link_libraries (z)
 link_libraries (pthread)
 link_libraries (m)
 
+# generate TDRP Params.cc and Params.hh from paramdef.<app>
+
+makeTdrpParams()
+
 # application
 
 add_executable (Hrrr15minNcf2Mdv ${SRCS})

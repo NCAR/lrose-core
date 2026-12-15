@@ -221,13 +221,16 @@ the status file, in rough order of payoff:
    hand-written `LROSE_LIBRARIES` lists in their
    `lrose-config.cmake`. Change those three repositories once it is
    released.
-3. **TDRP in the build tree.** Generate `Params.cc` / `Params.hh` into
-   the build tree with `DEPENDS tdrp_gen` (they are generated into the
-   source directory now), and remove the tracked generated files under
-   `codebase/`: 490 `Params.cc` / `Params.hh` pairs, many written by an
-   older `tdrp_gen`, plus 21 TDRP classes with other names (e.g.
-   `HeaderParams.cc`, `GridsParams.cc`). The 251 `Params.cc` files in
-   `deprecated/` are not built; see decision 1.
+3. **TDRP generated files: decided to keep them checked in**
+   (2026-12-15). Removing them was tested and works in both builds
+   (see the status file), but the generated `Params.hh` is the
+   easiest place to read an app's parameters, on GitHub or in a fresh
+   clone. Instead they were all regenerated with the current
+   `tdrp_gen`, so builds no longer rewrite them. Rule: edit the
+   `paramdef` file, regenerate, and commit the generated files with
+   it; after a change to `tdrp_gen` output, regenerate and commit them
+   all. The 251 `Params.cc` files in `deprecated/` are not built; see
+   decision 1.
 4. **Central dependency discovery.** Imported targets (`HDF5::HDF5`,
    `netCDF::netcdf`, `ZLIB::ZLIB`, `BZip2::BZip2`, FFTW, `X11::X11`) in
    one `cmake/LroseDeps.cmake`, replacing the ~50-line block copied
