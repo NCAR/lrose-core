@@ -867,3 +867,8 @@ codebase/libtool
 codebase/ltmain.sh
 codebase/m4/
 /Build (GNU)/
+
+# Python bytecode
+
+__pycache__/
+*.py[cod]
