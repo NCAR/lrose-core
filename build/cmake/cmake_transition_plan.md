@@ -38,15 +38,22 @@ This removes the main reason step 2 needed step 1. What still ties
 
 ## Decisions needed before step 1
 
-1. **`deprecated/`**: it holds 736 of the 1,686 `Makefile.legacy`
-   files, and 34 `CMakeLists.txt` files, none of them built. Delete the
-   `Makefile.legacy` files there too, or keep `deprecated/` untouched as
-   an archive? Recommended: delete them; nothing builds `deprecated/`,
-   and `pre-cmake-only` keeps them.
-2. **qmake project files**: 15 tracked `.pro` files (e.g.
-   `Lucid/qmake.pro`). The legacy build used them to generate Qt moc
-   files; CMake uses `AUTOMOC`. Delete them, or keep them for people
-   who build a Qt app with qmake by hand? Recommended: delete.
+1. **`deprecated/`**: does step 1 touch it at all? Nothing in it is
+   built (apart from `deprecated/build/make_include/`, used by the
+   legacy build until step 1). It holds 736 of the 1,686
+   `Makefile.legacy` files, 25 of the 58 `_makefiles/` directories
+   (112 of 203 files), 7 of the 15 `.pro` files, 251 of the 741
+   tracked `Params.cc` files, and 34 `CMakeLists.txt` files. Either
+   clean all of these out of `deprecated/` too, or leave `deprecated/`
+   untouched as an archive; cleaning only some of them leaves it
+   half-cleaned. Recommended: clean them all; nothing builds
+   `deprecated/`, and `pre-cmake-only` keeps them.
+2. **qmake project files**: 15 tracked `.pro` files, 8 under
+   `codebase/` (e.g. `Lucid/qmake.pro`) and 7 under `deprecated/`. The
+   legacy build used them to generate Qt moc files; CMake uses
+   `AUTOMOC`. Delete them, or keep them for people who build a Qt app
+   with qmake by hand? Recommended: delete. Nothing in bootstrap uses
+   them.
 3. **Where the CMake documents go in step 2**: `docs/cmake/` (with the
    user build docs) or `tools/cmake/` (with the maintenance tools).
    Recommended: `docs/cmake/`.
@@ -59,8 +66,10 @@ Delete:
 
 - All `Makefile.legacy` files: 950 under `codebase/` (and 736 under
   `deprecated/`, per decision 1).
-- All `_makefiles/` directories: 58 directories, 203 files (the
-  per-package lists, e.g. `codebase/apps/_makefiles/makefile.samurai`).
+- All `_makefiles/` directories (the per-package lists, e.g.
+  `codebase/apps/_makefiles/makefile.samurai`): 33 directories and 91
+  files under `codebase/` (and 25 directories and 112 files under
+  `deprecated/`, per decision 1).
 - `deprecated/build/make_include/` (49 files), `build/set_build_env/` (5),
   `build/templates/` (3, including `lrose-config.template` and
   `lrose_libs_order.txt`), `build/checklists/` (20; bootstrap has its
@@ -77,7 +86,15 @@ Delete:
   (step 4).
 - Docs: `docs/build/LROSE_manual_build.linux.md`,
   `LROSE_manual_build.osx.md`, `LROSE_manual_make_system.md`.
-- The `.pro` files, per decision 2.
+- The `.pro` files, per decision 2 (8 under `codebase/`, 7 under
+  `deprecated/`).
+- The other makefile-like files under `codebase/` (47), or record that
+  they are left on purpose: `Makefile.wsddm`, `Makefile.dsadmin`,
+  `Makefile.ThorRemote`, `_makefile.metvault`, `_makefile.nojasperlib`,
+  `Makefile.dmg`, `Makefile_mac_dmg`, `makefile.vc`, `Makefile.orig`,
+  `Makefiles.html` and others. None of them includes `make_include`, so
+  they are already dead, but `RadxPrint/Makefile.dmg` and
+  `HawkEdit/Makefile_mac_dmg` still refer to qmake.
 
 Edit:
 
@@ -85,7 +102,8 @@ Edit:
   (`/codebase/**/Makefile`, `/deprecated/**/Makefile`) and the old
   `makefile` / `makefile.am` / per-directory `makefile` entries that
   only applied to the legacy and automake builds. Check each before
-  removing it.
+  removing it. With the `.pro` files, also remove the 7
+  `Makefile.qmake` entries.
 - `.gitattributes`: remove the `Makefile.legacy export-ignore` line.
 - `CLAUDE.md`: remove the rules about `Makefile.legacy`, the restore
   script, the generator, and making matching changes in
@@ -99,7 +117,14 @@ Edit:
 Check: `--preset default` and `--preset samurai` configure, build and
 install on Linux and macOS; bootstrap's `do_build_all_cmake.py` and
 `create_core_src_release.py` (from main, without `--tag`) pass; the
-source tarball builds.
+source tarball builds. Then grep the tree, outside `deprecated/` and
+`release_notes/`, for `make_include`, `Makefile.legacy`,
+`restoreLegacyMakefiles`, `installPackageMakefiles` and
+`build_lrose_manual`; nothing should remain.
+
+Announce it: a short note in the release notes and the build docs
+that the legacy build is gone from master and is available at the
+`pre-cmake-only` tag.
 
 ## Step 2: rename `build/` (lrose-core)
 
@@ -123,8 +148,11 @@ tools in `build/scripts/deprecate/` (5 files).
   `build/` is tracked and must not be deleted), and the links between
   the moved documents.
 
-lrose-bootstrap uses nothing in lrose-core's `build/`, so it needs no
-change.
+lrose-bootstrap uses nothing in lrose-core's `build/` (the only
+mentions are historical, in `conda-forge/conda_packaging/Notes`), so it
+needs no change. Check NCAR/lrose-docs for links to
+`lrose-core/.../build/` and to the deleted manual-build docs, and fix
+them. Mention the move in the release notes.
 
 ## Step 3: clean up lrose-bootstrap (main)
 
@@ -143,6 +171,12 @@ in the status file:
   `deprecated/lrose_checkout_and_build_auto.py`.
 - Choose one conda route: `miniforge/meta.yaml` (2025) or
   `conda-forge/conda_packaging` (2024). Keep the other only as notes.
+- Remove the `qmake` / `qmake-qt5` symlinks created in
+  `docker/debian/Dockerfile.debian.custom`,
+  `docker/debian/Dockerfile.debian12Plus.custom` and
+  `docker/oracle/Dockerfile.oracle.custom`. Only the legacy build
+  needed them, so do this after step 1 if the Docker images are still
+  meant to support the legacy build.
 - Add `--rm` to the `docker run` calls in `make_package.*` and
   `install_pkg_and_test.*`. Without it, every packaging run leaves two
   stopped containers per OS (26 for a full run).
@@ -160,7 +194,9 @@ the status file, in rough order of payoff:
    `target_link_libraries` PUBLIC (they are PRIVATE now) and add
    `target_include_directories(<lib> PUBLIC include)`. Apps then link
    only the libraries they call directly, and the 31
-   `include_directories` lines in every app go away.
+   `include_directories` lines in every app go away. Also remove
+   `include_directories(${CMAKE_INSTALL_PREFIX}/include)` from every
+   app: headers from an earlier install can shadow the source tree.
 2. **Installed CMake package.** `install(EXPORT ...)` and
    `LROSEConfig.cmake`, so fractl, vortrac and samurai use
    `find_package(LROSE)` and `LROSE::Radx`, with a deterministic link
@@ -169,8 +205,12 @@ the status file, in rough order of payoff:
    `lrose-config.cmake`. Change those three repositories once it is
    released.
 3. **TDRP in the build tree.** Generate `Params.cc` / `Params.hh` into
-   the build tree with `DEPENDS tdrp_gen`, and remove the 741 tracked
-   `Params.cc` files (many written by an older `tdrp_gen`).
+   the build tree with `DEPENDS tdrp_gen` (they are generated into the
+   source directory now), and remove the tracked generated files under
+   `codebase/`: 490 `Params.cc` / `Params.hh` pairs, many written by an
+   older `tdrp_gen`, plus 21 TDRP classes with other names (e.g.
+   `HeaderParams.cc`, `GridsParams.cc`). The 251 `Params.cc` files in
+   `deprecated/` are not built; see decision 1.
 4. **Central dependency discovery.** Imported targets (`HDF5::HDF5`,
    `netCDF::netcdf`, `ZLIB::ZLIB`, `BZip2::BZip2`, FFTW, `X11::X11`) in
    one `cmake/LroseDeps.cmake`, replacing the ~50-line block copied
