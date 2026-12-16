@@ -128,7 +128,6 @@ include_directories (../../../../libs/shapelib/src/include)
 include_directories (../../../../libs/tdrp/src/include)
 include_directories (../../../../libs/titan/src/include)
 include_directories (../../../../libs/toolsa/src/include)
-include_directories (${CMAKE_INSTALL_PREFIX}/include)
 if (DEFINED MAMBA_BUILD)
 # MAMBA builds ignore system libs, use mamba libs
   include_directories (${MAMBA_INCLUDE_PATH})
@@ -174,7 +173,6 @@ endif(Qt5_FOUND)
 set(CMAKE_INSTALL_RPATH "$ORIGIN/../lib")
 # link directories
 
-link_directories(${CMAKE_INSTALL_PREFIX}/lib)
 if (DEFINED MAMBA_BUILD)
 # MAMBA builds ignore system libs, use mamba libs
   link_directories (${MAMBA_LIBRARY_PATH})
@@ -205,9 +203,6 @@ else()
   endif()
 
 endif(DEFINED MAMBA_BUILD)
-if(${CMAKE_VERSION} VERSION_GREATER "3.13.0")
-  add_link_options( -L${CMAKE_INSTALL_PREFIX}/lib )
-endif()
 
 # link libs
 

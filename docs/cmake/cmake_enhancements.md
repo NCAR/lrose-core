@@ -48,7 +48,7 @@ problems come mostly from the generated boilerplate in each
 | `FETCHCONTENT_QUIET` set, but FetchContent is not used. | Fixed: removed. |
 | `cmake_minimum_required(VERSION 3.7)` in `CMakeLists.txt` and `codebase/CMakeLists.txt`: CMake 4 warns, and every policy since 3.7 used the old behaviour. | Fixed: 3.16 (Ubuntu 20.04's CMake, and what the Qt targets already required). Not higher, so older Linux hosts can still configure without a preset. The presets need 3.21 anyway. The CMP0071 setting is now implied; CMP0100 is set with `if(POLICY ...)`. |
 | `makeTdrpParams()` / `makeTdrpSingleton()` hard-coded `${CMAKE_BINARY_DIR}/codebase/apps/tdrp/src/tdrp_gen/tdrp_gen`, which breaks with `CMAKE_RUNTIME_OUTPUT_DIRECTORY` or a multi-config generator, and used shell syntax (`export ... && cd ... &&`). | Fixed: `$<TARGET_FILE:tdrp_gen>`, `WORKING_DIRECTORY`, `cmake -E env`, one shared helper. |
-| A library left out of a partial build was linked silently from an earlier install: targets link LROSE libraries by bare name (`link_libraries(toolsa)`), with `${CMAKE_INSTALL_PREFIX}/lib` on the link path. | Fixed: configure now fails, listing each target and the LROSE library it links that is not in the build (`_lrose_check_lib_links()` in `LroseSelect.cmake`). The install-prefix include and link paths remain; see section 3. |
+| A library left out of a partial build was linked silently from an earlier install: targets link LROSE libraries by bare name (`link_libraries(toolsa)`), with `${CMAKE_INSTALL_PREFIX}/lib` on the link path. | Fixed: configure now fails, listing each target and the LROSE library it links that is not in the build (`_lrose_check_lib_links()` in `LroseSelect.cmake`). The install-prefix include and link paths were removed on 2026-12-15 (see section 3). |
 
 ### TDRP: tracked Params files (decided: keep them)
 
@@ -131,10 +131,12 @@ Matches deferred item 4 of the status file. In order of payoff:
      (the cause of the MdvCreateConstantFile and ShapeAscii2Map fixes).
    - Lets `LROSE_LIBS` resolve library dependencies, so the samurai
      allowlist shrinks to what samurai links directly.
-   - Allows dropping `include_directories(${CMAKE_INSTALL_PREFIX}/include)`,
+   - Done separately (2026-12-15): `include_directories(${CMAKE_INSTALL_PREFIX}/include)`,
      `link_directories(${CMAKE_INSTALL_PREFIX}/lib)` and
-     `-L${CMAKE_INSTALL_PREFIX}/lib`, which can pick up stale headers and
-     libraries from an earlier install.
+     `-L${CMAKE_INSTALL_PREFIX}/lib` removed from every target. They
+     could pick up stale headers from an earlier install, and put the
+     install directory first on a build-tree program's RUNPATH, so it
+     loaded the installed libraries instead of the ones just built.
 2. **Central dependency discovery with imported targets.**
    `HDF5::HDF5`, `netCDF::netcdf`, `ZLIB::ZLIB`, `BZip2::BZip2`, FFTW,
    `X11::X11`, in one `cmake/LroseDeps.cmake`. Removes the ~50-line

@@ -8,6 +8,8 @@
 
 * **Choosing what to build** - `LROSE_ENABLE_QT`, `LROSE_ENABLE_X11`, `LROSE_LIBS`, `LROSE_APPS` and `LROSE_EXCLUDE_APPS`. Configure prints a summary of what will be built, and the reason for anything left out. pkg-config is now needed only for Qt builds.
 
+* **Development from the build directory** - programs in a build directory now load the libraries built there, not those in the install directory, so a changed library can be tested and debugged without installing. Builds no longer search the install directory for headers or libraries, so an earlier install cannot hide changes in the source tree. See "Developing and debugging" in `docs/build/LROSE_cmake_build.manual.md`.
+
 * **C++17** for all targets, with Qt 5 or Qt 6.
 
 * **Shared libraries record their dependencies**, and find the other LROSE libraries beside them (`$ORIGIN`). Programs built outside lrose-core (fractl, vortrac, samurai) now link on Debian and Ubuntu, which link with `--as-needed`.

@@ -55,7 +55,6 @@ include_directories (../../../../libs/shapelib/src/include)
 include_directories (../../../../libs/tdrp/src/include)
 include_directories (../../../../libs/titan/src/include)
 include_directories (../../../../libs/toolsa/src/include)
-include_directories (${CMAKE_INSTALL_PREFIX}/include)
 if (DEFINED X11_X11_INCLUDE_PATH)
   include_directories (${X11_X11_INCLUDE_PATH})
 endif()
@@ -74,7 +73,6 @@ endif()
 
 # link directories
 
-link_directories(${CMAKE_INSTALL_PREFIX}/lib)
 if (DEFINED X11_LIB_DIR)
   link_directories (${X11_LIB_DIR})
 endif()
@@ -93,9 +91,6 @@ if(IS_DIRECTORY /usr/lib/x86_64-linux-gnu/hdf5/serial)
 endif()
 if(IS_DIRECTORY /usr/local/lib)
   link_directories (/usr/local/lib)
-endif()
-if(${CMAKE_VERSION} VERSION_GREATER "3.13.0")
-  add_link_options( -L${CMAKE_INSTALL_PREFIX}/lib )
 endif()
 
 # link libs

@@ -79,18 +79,25 @@ In rough order. The plan file orders the larger steps.
    "Deferred: CMake work" below; the open sections of
    `cmake_enhancements.md` (mamba build isolation, smaller items).
 6. **Build selection, step B**, as needed (see "Build selection").
-7. **`lrose-config`**: confirm that fractl and vortrac don't use it
+7. **System link directories**: every app still adds `/usr/local/lib`
+   (and the netCDF, HDF5 and X11 directories) with
+   `link_directories()`, so these come before the build-tree library
+   directories on a build-tree program's RUNPATH. An LROSE library left
+   in `/usr/local/lib` by an old install would be loaded instead of the
+   one just built. Goes away with central dependency discovery
+   (imported targets; "Deferred: CMake work", item 4).
+8. **`lrose-config`**: confirm that fractl and vortrac don't use it
    (see "`lrose-config`"), then drop it with the legacy build, or
    replace it with an installed CMake package.
-8. **CIDD utility apps**: check whether the four apps outside
+9. **CIDD utility apps**: check whether the four apps outside
    `cidd/src` that link `libcidd` use it, before removing `libs/cidd`;
    consider renaming the `cidd` category (see "CIDD").
-9. Optional: move the unbuilt code directories with no
+10. Optional: move the unbuilt code directories with no
    `CMakeLists.txt` (`libs/forayRal`, `libs/rdi`, `libs/trmm_rsl`,
    `apps/radar/src/TerrainHtServer`, ...; list under "Source trimming"
    in the history file) into `deprecated/`, so source tarballs drop
    them.
-10. Found broken, not changed: lrose-bootstrap
+11. Found broken, not changed: lrose-bootstrap
     `singularity/lrose_build.def` (wrong script path and options).
 
 ## Scripts
@@ -479,6 +486,13 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
    or delete them.
 
 ## Gotchas
+
+- `LD_LIBRARY_PATH` set to the install directory (e.g. `setenv
+  LD_LIBRARY_PATH $LROSE_INSTALL_DIR/lib` in `.cshrc`, common from
+  older setups) overrides each program's RUNPATH. Programs in a build
+  directory then load the installed libraries, not the ones just
+  built. Installed programs do not need it (RUNPATH `$ORIGIN/../lib`),
+  nor does the legacy build (static libraries). Unset it.
 
 - On macOS, the `Testing/` rule in `.gitignore` also matches the
   `testing/` directories that hold Makefiles, because the file system

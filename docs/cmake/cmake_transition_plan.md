@@ -212,9 +212,8 @@ the status file, in rough order of payoff:
    `target_link_libraries` PUBLIC (they are PRIVATE now) and add
    `target_include_directories(<lib> PUBLIC include)`. Apps then link
    only the libraries they call directly, and the 31
-   `include_directories` lines in every app go away. Also remove
-   `include_directories(${CMAKE_INSTALL_PREFIX}/include)` from every
-   app: headers from an earlier install can shadow the source tree.
+   `include_directories` lines in every app go away. (The install
+   prefix include and link paths were removed on 2026-12-15.)
 2. **Installed CMake package.** `install(EXPORT ...)` and
    `LROSEConfig.cmake`, so fractl, vortrac and samurai use
    `find_package(LROSE)` and `LROSE::Radx`, with a deterministic link
