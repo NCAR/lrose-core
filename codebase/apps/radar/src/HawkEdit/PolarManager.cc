@@ -659,10 +659,14 @@ void PolarManager::_createActions()
   connect(_refreshAct, SIGNAL(triggered()), this, SLOT(_refresh()));
 
   // clear display
+  // Not connected: PolarWidget has no clear() slot, and the RHI widget
+  // is not created, so these connects
+  // only produced Qt warnings at startup. The action is kept but not
+  // added to the menu bar.
   _clearAct = new QAction(tr("Clear"), this);
   _clearAct->setStatusTip(tr("Clear data"));
-  connect(_clearAct, SIGNAL(triggered()), _ppi, SLOT(clear()));
-  connect(_clearAct, SIGNAL(triggered()), _rhi, SLOT(clear()));
+  //connect(_clearAct, SIGNAL(triggered()), _ppi, SLOT(clear()));
+  //connect(_clearAct, SIGNAL(triggered()), _rhi, SLOT(clear()));
 
   // exit app
   _exitAct = new QAction(tr("Q&uit"), this);
@@ -712,10 +716,13 @@ void PolarManager::_createActions()
 	  _ppi, SLOT(setAngleLines(bool)));
 
   // show RHI window
+  // Not connected: _rhiWindow is not created while RHI display is
+  // disabled, so connecting to it only produced a Qt warning. The action
+  // is kept but not added to the Overlays menu.
 
   _showRhiAct = new QAction(tr("Show RHI Window"), this);
   _showRhiAct->setStatusTip(tr("Show the RHI Window"));
-  connect(_showRhiAct, SIGNAL(triggered()), _rhiWindow, SLOT(show()));
+  //connect(_showRhiAct, SIGNAL(triggered()), _rhiWindow, SLOT(show()));
 
   // howto and about
   
@@ -790,8 +797,8 @@ void PolarManager::_createMenus()
   _overlaysMenu->addAction(_ringsAct);
   _overlaysMenu->addAction(_gridsAct);
   _overlaysMenu->addAction(_azLinesAct);
-  _overlaysMenu->addSeparator();
-  _overlaysMenu->addAction(_showRhiAct);
+  //_overlaysMenu->addSeparator();
+  //_overlaysMenu->addAction(_showRhiAct);
 
   //menuBar()->addAction(_freezeAct);
   menuBar()->addAction(_showClickAct);
@@ -800,7 +807,7 @@ void PolarManager::_createMenus()
   _boundaryMenu->addAction(_showBoundaryEditorAct);
   
   menuBar()->addAction(_unzoomAct);
-  menuBar()->addAction(_clearAct);
+  //menuBar()->addAction(_clearAct);
 
   _editMenu = menuBar()->addMenu(tr("&Edit"));
   _editMenu->addSeparator();
