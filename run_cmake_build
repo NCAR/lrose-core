@@ -2,7 +2,8 @@
 #
 # Build and install lrose-core with CMake, into $HOME/lrose.
 #
-# Configures into ./build (ignored by git), builds, and installs.
+# Configures into ./build/default (ignored by git), builds, and installs.
+# That is the same build tree as 'cmake --preset default'.
 # Run it again after changes: CMake rebuilds only what changed.
 # The build type defaults to Release (set in codebase/CMakeLists.txt).
 
@@ -14,6 +15,6 @@ cd "$(dirname "$0")"
 # parallel jobs: one per CPU (Linux, then macOS, else 4)
 jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
 
-cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/lrose
-cmake --build build -j "$jobs"
-cmake --install build
+cmake -S . -B build/default -DCMAKE_INSTALL_PREFIX=$HOME/lrose
+cmake --build build/default -j "$jobs"
+cmake --install build/default

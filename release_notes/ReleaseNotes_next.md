@@ -2,9 +2,9 @@
 
 * **CMake is now the build for lrose-core.** The checked-in `CMakeLists.txt` files are the build, and are edited directly. The script that used to generate them from the Makefiles (`createCMakeLists.py`) is retired. Builds must be out of source; CMake stops if asked to build in the source tree.
 
-* **Quick build** - `./run_cmake_build`, at the top of lrose-core, configures into `build/`, builds with one job per CPU and installs into `~/lrose`. For other choices, see `docs/build/LROSE_cmake_build.manual.md`.
+* **Quick build** - `./run_cmake_build`, at the top of lrose-core, configures into `build/default`, builds with one job per CPU and installs into `~/lrose`. For other choices, see `docs/build/LROSE_cmake_build.manual.md`.
 
-* **Presets** - `cmake --preset default` (everything whose dependencies are found), `samurai` (the libraries and apps needed by samurai, without Qt or X11, e.g. for supercomputers) and `mamba-macos`. Presets need CMake 3.21; plain `cmake -S . -B _build` needs 3.16.
+* **Presets** - `cmake --preset default` (everything whose dependencies are found), `samurai` (the libraries and apps needed by samurai, without Qt or X11, e.g. for supercomputers) and `mamba-macos`. Presets need CMake 3.21; plain `cmake -S . -B build/default` needs 3.16.
 
 * **Choosing what to build** - `LROSE_ENABLE_QT`, `LROSE_ENABLE_X11`, `LROSE_LIBS`, `LROSE_APPS` and `LROSE_EXCLUDE_APPS`. Configure prints a summary of what will be built, and the reason for anything left out. pkg-config is now needed only for Qt builds.
 
@@ -12,7 +12,7 @@
 
 * **Shared libraries record their dependencies**, and find the other LROSE libraries beside them (`$ORIGIN`). Programs built outside lrose-core (fractl, vortrac, samurai) now link on Debian and Ubuntu, which link with `--as-needed`.
 
-* **Repository layout** - the top-level `build/` directory has been removed. CMake modules are in `cmake/`, code-maintenance tools in `tools/`, the CMake transition notes in `docs/cmake/`, and the legacy make build in `deprecated/build/`. `build/` and `_build/` are both ignored by git, and either can be used as a build directory.
+* **Repository layout** - the top-level `build/` directory has been removed. CMake modules are in `cmake/`, code-maintenance tools in `tools/`, the CMake transition notes in `docs/cmake/`, and the legacy make build in `deprecated/build/`. Builds go in subdirectories of `build/`, which is ignored by git: each preset uses `build/<preset>`, and `run_cmake_build` uses `build/default`.
 
 # Legacy make build (fall-back)
 

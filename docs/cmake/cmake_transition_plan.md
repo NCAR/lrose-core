@@ -147,7 +147,7 @@ that the legacy build is gone from master and is available at the
 | `build/scripts/deprecate/` | `tools/deprecate/`, listed in `tools/README.md` |
 | `build/README.md` | deleted; the `README.md` table lists `cmake/`, `tools/`, `docs/` and `deprecated/` |
 
-`/build/` is now in `.gitignore`, so `cmake -B build` is safe.
+`/build/` is now in `.gitignore`; builds go in its subdirectories, `build/<name>` (2026-12-15).
 `deprecated/build/README.md` says which of its contents still work
 (the legacy make build) and which are kept for reference only. Path
 fixes and checks are in the history file, under "Master, after

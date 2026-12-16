@@ -20,7 +20,7 @@ The checked-in `CMakeLists.txt` files are the build. There is no step
 to generate them.
 
 You need cmake 3.21 or later to use the presets described below. With
-an older cmake, use the plain `cmake -S . -B _build` form.
+an older cmake, use the plain `cmake -S . -B build/default` form.
 
 The default install prefix is `~/lrose`. The default directories for
 installation are:
@@ -71,7 +71,7 @@ the script at the top of lrose-core:
   ./run_cmake_build
 ```
 
-It configures into `build/`, builds with one job per CPU, and
+It configures into `build/default`, builds with one job per CPU, and
 installs. Run it again after changes: only what changed is rebuilt.
 For other choices (install location, presets, debug builds), use the
 steps below.
@@ -79,7 +79,7 @@ steps below.
 ### Configure
 
 Always build out of source, in a separate build directory, such as
-`_build` or `build` (both are ignored by git). cmake refuses to
+a subdirectory of `build` (ignored by git). cmake refuses to
 configure in the source directory itself.
 
 To build everything whose dependencies are found, installing in
@@ -89,7 +89,7 @@ To build everything whose dependencies are found, installing in
   cmake --preset default
 ```
 
-This configures into `_build/default`. To install somewhere else:
+This configures into `build/default`. To install somewhere else:
 
 ```
   cmake --preset default -DCMAKE_INSTALL_PREFIX=/my/install/dir
@@ -98,14 +98,14 @@ This configures into `_build/default`. To install somewhere else:
 Without presets (any cmake 3.7 or later):
 
 ```
-  cmake -S . -B _build -DCMAKE_INSTALL_PREFIX=/my/install/dir
+  cmake -S . -B build/default -DCMAKE_INSTALL_PREFIX=/my/install/dir
 ```
 
 The build type defaults to `Release`. For a debug build, use a separate
 build directory, for example:
 
 ```
-  cmake -S . -B _build/debug -DCMAKE_BUILD_TYPE=Debug
+  cmake -S . -B build/debug -DCMAKE_BUILD_TYPE=Debug
 ```
 
 On macOS, keep debug build directories out of `/tmp`: the debug
@@ -121,12 +121,12 @@ and of anything left out, with the reason:
 
 ### Build and install
 
-Use the build directory from the configure step, e.g. `_build/default`
-for the preset, or `_build`:
+Use the build directory from the configure step, e.g. `build/default`
+for the preset:
 
 ```
-  cmake --build _build/default -j 8
-  cmake --install _build/default
+  cmake --build build/default -j 8
+  cmake --install build/default
 ```
 
 `tdrp_gen` is built before the apps that need it, so a single build
@@ -144,7 +144,7 @@ command is enough.
 | `samurai` | Only the libraries samurai links, plus `tdrp_gen` and `TdrpTest`. Needs only netCDF, HDF5, zlib and bzip2. |
 | `mamba-macos` | A build against a miniforge (mamba) environment on macOS, without X11. |
 
-Each preset builds into `_build/<preset>`. Use `-B` to choose another
+Each preset builds into `build/<preset>`. Use `-B` to choose another
 directory.
 
 ### Options
@@ -203,7 +203,7 @@ Try the commands:
 * To build a single app and the libraries it needs:
 
   ```
-    cmake --build _build/default --target RadxConvert
+    cmake --build build/default --target RadxConvert
   ```
 
 * The legacy Makefiles are kept as `Makefile.legacy`, only for

@@ -68,9 +68,9 @@ build uses only the miniforge packages:
 
 ```
   cd lrose-core
-  cmake -S . -B _build -DMAMBA_BUILD=1 -DCMAKE_INSTALL_PREFIX=/tmp/lrose_mamba_build
-  cmake --build _build -j 8
-  cmake --install _build
+  cmake -S . -B build/mamba-macos -DMAMBA_BUILD=1 -DCMAKE_INSTALL_PREFIX=/tmp/lrose_mamba_build
+  cmake --build build/mamba-macos -j 8
+  cmake --install build/mamba-macos
 ```
 
 If miniforge is not installed in ```$HOME/miniforge3```, add
@@ -83,8 +83,8 @@ cmake 3.21 or later, the preset does the same:
 ```
   cd lrose-core
   cmake --preset mamba-macos -DCMAKE_INSTALL_PREFIX=/tmp/lrose_mamba_build
-  cmake --build _build/mamba-macos -j 8
-  cmake --install _build/mamba-macos
+  cmake --build build/mamba-macos -j 8
+  cmake --install build/mamba-macos
 ```
 
 The resulting libraries and apps should be installed in:

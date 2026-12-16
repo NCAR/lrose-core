@@ -32,7 +32,7 @@ retired (see "Retiring the legacy build").
   and `mamba-macos`; Qt and X11 are optional (see "Build selection").
   C++17. Shared libraries record their LROSE and external
   dependencies, with an `$ORIGIN` RPATH. `run_cmake_build` is the quick
-  build (into `build/`, installed in `$HOME/lrose`).
+  build (into `build/default`, installed in `$HOME/lrose`).
 - **Tested** (details in the history file): full builds on Linux
   (RHEL 9 compatible) and macOS; branch builds and release packaging
   on all 13 release OSs (2026-12-13/14); Qt and X11 off; `samurai` in
@@ -106,7 +106,7 @@ In rough order. The plan file orders the larger steps.
 
 ## How to build
 
-Quick build, into `build/`, installing in `$HOME/lrose`:
+Quick build, into `build/default`, installing in `$HOME/lrose`:
 
 ```
 ./run_cmake_build
@@ -115,12 +115,12 @@ Quick build, into `build/`, installing in `$HOME/lrose`:
 CMake by hand, always out of source:
 
 ```
-cmake -S . -B _build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/lrose
-cmake --build _build -j 8
-cmake --install _build
+cmake -S . -B build/default -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/lrose
+cmake --build build/default -j 8
+cmake --install build/default
 ```
 
-Use one build directory per build type, e.g. `_build/debug` with
+Use one build directory per build type, e.g. `build/debug` with
 `-DCMAKE_BUILD_TYPE=Debug`. Keep debug builds out of `/tmp`: on macOS the
 debug info stays in the object files, and `/tmp` is cleaned periodically.
 
@@ -142,7 +142,7 @@ tracked (e.g. `pre-cmake-only`).
 | Rename the Makefiles themselves to `Makefile.legacy`, and delete the templates | The templates did not cover every Makefile. Renaming keeps each Makefile's git history. |
 | Visible `.legacy` names, not hidden dot files | The files are kept for reference. Dot files are hidden from `ls`, editors, ripgrep and fd. |
 | Keep the `.legacy` files as a fall-back for a while, then delete them | When the legacy build is retired, tag the last revision that has it and delete them. `git show <tag>:<path>/Makefile.legacy` then reads any of them. |
-| Build into `_build/` or `build/` | Until 2026-12-15 `build/` was a tracked directory of build tooling, so builds went to `_build/`. It is gone, and both are ignored by git. `run_cmake_build` (top level) uses `build/`. |
+| Build into `build/<name>` (2026-12-15) | Until 2026-12-15 `build/` was a tracked directory of build tooling, so builds went to `_build/`. Now each build has its own subdirectory of `build/`: presets use `build/<preset>`, and `run_cmake_build` uses `build/default`, the same tree as the `default` preset. Subdirectories, so that no build tree sits inside another. `_build/` stays in `.gitignore` for older trees. |
 | Remove the top-level `build/` directory (done 2026-12-15) | Transition documents to `docs/cmake/`, maintenance tools and `build_lrose_legacy.py` to `tools/`, the rest of the legacy build to `deprecated/build/`. See step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md). |
 | Keep the TDRP generated files (`Params.cc`, `Params.hh` and the other TDRP classes) checked in (2026-12-15) | They are the easiest place to read an app's parameters, without building. Both builds would work without them (tested). Edit the `paramdef`, regenerate, and commit both; after a change to `tdrp_gen` output, regenerate and commit them all. |
 | Keep the legacy build as an option for a while after go-live, with its includes in `deprecated/build/make_include` | Some users may still want it. Relative include paths make it independent of `LROSE_CORE_DIR` and of `build/`. |
@@ -267,7 +267,8 @@ From the old `_makefiles/makefile.samurai` package lists and
   builds would quietly fall back from cuFFTW to FFTW. Raising it needs
   `find_package(CUDAToolkit)` and `CUDA::cufftw` first. Build samurai
   against a `samurai` preset install with
-  `env LROSE_INSTALL_DIR=<prefix> cmake -S . -B _build ...`.
+  `env LROSE_INSTALL_DIR=<prefix> cmake -S . -B build ...` (in the
+  samurai repository).
 
 ### Design
 

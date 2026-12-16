@@ -34,9 +34,9 @@ The first step is to create a **conda recipe** for your C++ package. The recipe 
    build:
      number: 0
      script: |
-       cmake -S . -B _build -DCMAKE_INSTALL_PREFIX=$PREFIX
-       cmake --build _build
-       cmake --install _build
+       cmake -S . -B build/default -DCMAKE_INSTALL_PREFIX=$PREFIX
+       cmake --build build/default
+       cmake --install build/default
 
    requirements:
      build:

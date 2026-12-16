@@ -16,7 +16,7 @@
 #
 # The restored Makefiles are ignored by git (see .gitignore).
 #
-# Build cmake out of source (e.g. cmake -S . -B _build). An in-source
+# Build cmake out of source (e.g. cmake -S . -B build/default). An in-source
 # cmake build writes its own Makefile into every source directory,
 # overwriting the legacy ones.
 #
@@ -30,7 +30,7 @@ import argparse
 
 legacySuffix = ".legacy"
 legacyNames = ["Makefile" + legacySuffix, "makefile" + legacySuffix]
-skipDirs = [".git", "_build", "CMakeFiles"]
+skipDirs = [".git", "build", "_build", "CMakeFiles"]
 
 def main():
 

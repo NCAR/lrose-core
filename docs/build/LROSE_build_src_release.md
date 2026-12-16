@@ -21,7 +21,7 @@ Recommended distributions are:
   * Fedora (based on RedHat)
 
 You need cmake 3.21 or later to use the presets below. With an older
-cmake, use the plain `cmake -S . -B _build` form.
+cmake, use the plain `cmake -S . -B build/default` form.
 
 First, you will need to install the required packages.
 
@@ -61,37 +61,37 @@ A typical source release would be:
 The distribution will be unpacked into a subdirectory:
 
 ```
-  cd ~/lrose_build/lrose-core-20260101.src
+  cd ~/lrosebuild/lrose-core-20260101.src
 ```
 
 <a name="build"/>
 
 ## 3. Build
 
-The release builds with cmake, out of source, into `_build`.
+The release builds with cmake, out of source, into a subdirectory of `build`.
 
 To build and install into the default directory: `~/lrose`
 
 ```
   cmake --preset default
-  cmake --build _build/default -j 8
-  cmake --install _build/default
+  cmake --build build/default -j 8
+  cmake --install build/default
 ```
 
 Or set an install directory:
 
 ```
   cmake --preset default -DCMAKE_INSTALL_PREFIX=/my/install/dir
-  cmake --build _build/default -j 8
-  cmake --install _build/default
+  cmake --build build/default -j 8
+  cmake --install build/default
 ```
 
 Without presets:
 
 ```
-  cmake -S . -B _build -DCMAKE_INSTALL_PREFIX=/my/install/dir
-  cmake --build _build -j 8
-  cmake --install _build
+  cmake -S . -B build/default -DCMAKE_INSTALL_PREFIX=/my/install/dir
+  cmake --build build/default -j 8
+  cmake --install build/default
 ```
 
 To install the color scales as well:
@@ -135,7 +135,7 @@ The very first errors in the build are the most important.
 To see them, run the build serially, saving the output:
 
 ```
-  cmake --build _build/default -j 1 > build.log 2>&1
+  cmake --build build/default -j 1 > build.log 2>&1
 ```
 
 and inspect build.log, searching for `error`.
@@ -143,7 +143,7 @@ and inspect build.log, searching for `error`.
 To rebuild just the target that fails, with the full compile commands:
 
 ```
-  cmake --build _build/default --target RadxConvert --verbose
+  cmake --build build/default --target RadxConvert --verbose
 ```
 
 <a name="update"/>

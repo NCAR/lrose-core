@@ -16,7 +16,7 @@ cmake_minimum_required(VERSION 3.16)
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_BINARY_DIR)
   message(FATAL_ERROR
     "In-source builds are not supported. Configure out of source, e.g.:\n"
-    "  cmake -S . -B _build\n"
+    "  cmake -S . -B build/default\n"
     "Then remove CMakeCache.txt and CMakeFiles/ from this directory.")
 endif()
 

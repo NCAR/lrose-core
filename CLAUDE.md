@@ -22,9 +22,10 @@ Rules:
   `tools/restoreLegacyMakefiles.py --restore`, and
   remove them with `--clean`. Restored `Makefile`s are ignored by git;
   never commit them.
-- Build out of source, e.g. into `_build/` or `build/`:
-  `cmake -S . -B _build`. Both are ignored by git. In-source builds are
-  blocked, because they write a `Makefile` into every source directory.
+- Build out of source, in a subdirectory of `build/` (ignored by git):
+  `cmake --preset <name>` uses `build/<name>`; by hand, e.g.
+  `cmake -S . -B build/debug`. In-source builds are blocked, because
+  they write a `Makefile` into every source directory.
 - To add a library or app, list it in its manifest with
   `lrose_add_lib()` or `lrose_add_app()` (see `cmake/LroseSelect.cmake`),
   not `add_subdirectory()`. Tag it `REQUIRES QT` and/or `REQUIRES X11`
