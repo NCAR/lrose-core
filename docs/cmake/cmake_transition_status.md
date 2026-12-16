@@ -448,9 +448,9 @@ In rough order. See `cmake_cleanup.txt` for detail.
    were all regenerated on 2026-12-15. `makeTdrpParams()` runs
    `$<TARGET_FILE:tdrp_gen>` and writes into the source directory when
    a `paramdef` is newer; the output then matches the checked-in file.
-   Still open: pass an explicit target name instead of
-   `${PROJECT_NAME}`, and make a `TDRP_ERROR` from `tdrp_gen` fail the
-   build (today it prints the error and writes incomplete files).
+   A syntax error in a `paramdef` now stops the build (2026-12-15; see
+   history). Still open: pass an explicit target name instead of
+   `${PROJECT_NAME}`.
 4. Remove nested `project()` calls (after TDRP), central dependency
    discovery with imported targets, per-library usage requirements, and a
    thin executable helper, per `cmake_cleanup.txt`.

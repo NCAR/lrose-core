@@ -78,9 +78,12 @@ problems come mostly from the generated boilerplate in each
 - Considered and rejected: generating `Params.*` into the build tree
   and removing the tracked copies. Both builds were tested and work
   that way (see the history file), but it loses the readable copies.
+- Done (2026-12-15): a malformed optional item in a `paramdef` (e.g.
+  no `;` after `p_descr`) now makes `tdrp_gen` fail, so the build
+  stops. Before, it printed a `TDRP_ERROR` but exited 0 and wrote the
+  class with that field empty.
 - Still open (status file, "Deferred: CMake work", item 3): pass an
-  explicit target name instead of `${PROJECT_NAME}`, and make a
-  `TDRP_ERROR` from `tdrp_gen` fail the build.
+  explicit target name instead of `${PROJECT_NAME}`.
 
 ## 2. Mamba build isolation (open)
 

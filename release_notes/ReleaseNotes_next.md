@@ -35,6 +35,8 @@
 
 * **All generated TDRP classes regenerated** with the current `tdrp_gen` (`Params.cc`/`Params.hh` in every app, and the other TDRP classes such as `HeaderParams` and the library parameter classes). Changes from the newer generator: the copy constructor and assignment operator no longer call `sync()` on the source object, so several threads can copy the same object safely; a `virtual` destructor; `isArgValidN()`; and the usage text shows the `--params` style options. No parameter definitions changed. Builds no longer rewrite these checked-in files.
 
+* **tdrp_gen** - a malformed optional item in a `paramdef` file (for example, no `;` after `p_descr`, `p_help`, `p_header` or `p_text`) is now an error, and stops the build. Before, `tdrp_gen` printed an error but still wrote the class with that field empty.
+
 * The generated files stay checked in, so that an app's parameters can be read without building. After editing a `paramdef` file, regenerate and commit the generated files with it.
 
 * **apps/Radx/RadxSim, apps/mdv_utils/MdvSim and apps/spdb_utils/SpdbSim** - fixed a syntax error in the `paramdef` files, which left the program description empty.
