@@ -267,3 +267,7 @@ When you edit a `paramdef` file, the build regenerates `Params.hh` and
 `Params.cc` in the source directory. Commit them with the `paramdef`.
 A syntax error in the `paramdef` stops the build, with the line
 number.
+
+For step-by-step instructions, a gdb quick reference, core dumps,
+valgrind and AddressSanitizer, see
+[docs/debug/debug_steps.md](../debug/debug_steps.md).

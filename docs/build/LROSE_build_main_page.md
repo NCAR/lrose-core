@@ -4,7 +4,7 @@
 
 cmake works well on both LINUX and MAC OSX.
 
-These are the recommended builds, if you just want working apps and cannot get the normal installs to work. The manual cmake build is also the build for code development.
+These are the recommended builds, if you just want working apps and cannot get the normal installs to work. The manual cmake build is also the build for code development. For debugging, see [debug_steps.md](../debug/debug_steps.md).
 
 | Target | Notes  |
 | ---------- |:------:|
