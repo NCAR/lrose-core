@@ -52,3 +52,7 @@
 * **New dependency: PROJ** - lrose-bootstrap's `scripts/install_linux_packages.py` now installs the PROJ library and headers (`proj` and `proj-devel`; `libproj-dev` and `proj-bin` on Debian and Ubuntu), ahead of moving the map projections in `libs/euclid` to PROJ. This release does not use PROJ yet; a future release will require it. If you install the dependencies yourself, add PROJ now.
   * RHEL 9 and later, and the distributions based on it (AlmaLinux, Rocky Linux, Oracle Linux): `proj-devel` is in CodeReady Builder, which the script enables for that install only.
   * SLES: PROJ is available only with SUSE Package Hub. If it is missing, the script prints a warning and installs everything else.
+
+* **conda (miniforge) package** - changes in lrose-bootstrap's `miniforge/meta.yaml` and `miniforge/install_mamba_packages.linux`:
+  * `qt6-wayland` is no longer a dependency on Linux: lrose-core does not need it to build. The Qt displays (HawkEye, HawkEdit, Lucid, ...) use X11, and on a Wayland desktop run through XWayland, which standard GNOME and KDE desktops provide. To run them natively on Wayland, install it in the environment: `mamba install -c conda-forge qt6-wayland`.
+  * The package's runtime dependencies were listed at the wrong level of `meta.yaml`, so conda-build ignored them. They are now under `requirements:`, without the build-only entries and the unused `numpy 1.26` pin, which would have held back numpy and Python in the environment. The only new runtime dependency is `xorg-xauth`, for X11 forwarding over ssh.
