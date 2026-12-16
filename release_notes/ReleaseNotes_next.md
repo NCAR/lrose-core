@@ -48,3 +48,7 @@
 * The CIDD display has been dropped from the packages and build scripts (Lucid replaces it); the utility apps in `apps/cidd` remain. CentOS is no longer supported by the package scripts.
 
 * Build, packaging and release scripts are in [lrose-bootstrap](https://github.com/NCAR/lrose-bootstrap).
+
+* **New dependency: PROJ** - lrose-bootstrap's `scripts/install_linux_packages.py` now installs the PROJ library and headers (`proj` and `proj-devel`; `libproj-dev` and `proj-bin` on Debian and Ubuntu), ahead of moving the map projections in `libs/euclid` to PROJ. This release does not use PROJ yet; a future release will require it. If you install the dependencies yourself, add PROJ now.
+  * RHEL 9 and later, and the distributions based on it (AlmaLinux, Rocky Linux, Oracle Linux): `proj-devel` is in CodeReady Builder, which the script enables for that install only.
+  * SLES: PROJ is available only with SUSE Package Hub. If it is missing, the script prints a warning and installs everything else.
