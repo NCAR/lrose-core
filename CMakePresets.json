@@ -17,6 +17,17 @@
       "description": "Every library and app whose dependencies are found"
     },
     {
+      "name": "debug",
+      "inherits": "base",
+      "displayName": "Debug build",
+      "description": "Full build with -g -O0, for development and gdb. Run programs from build/debug; installs into ~/lrose-debug, apart from a Release install.",
+      "installDir": "$env{HOME}/lrose-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
       "name": "samurai",
       "inherits": "base",
       "displayName": "samurai",

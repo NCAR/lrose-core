@@ -604,6 +604,84 @@ Master, after go-live:
   now points to bootstrap's Docker tests, `docker/run_branch_build_test`
   and `docker/run_samurai_minimal_test`, and its
   `docs/README_DOCKER_DEBUGGING.md` (all on bootstrap main).
+- **Builds go in `build/<name>`** (2026-12-15). `_build/` was used
+  only while `build/` was a tracked directory. Presets now build into
+  `build/<preset>` (`CMakePresets.json` `binaryDir`), and
+  `run_cmake_build` into `build/default`, the same tree as the
+  `default` preset: subdirectories, so that no build tree sits inside
+  another. Changed: `CMakePresets.json`, `run_cmake_build`, the
+  in-source guard messages in `CMakeLists.txt` and
+  `codebase/CMakeLists.txt`, `tools/restoreLegacyMakefiles.py` (also
+  skips `build/`), `CLAUDE.md`, the build docs, the status and plan
+  files and the release notes. `_build/` stays in `.gitignore`.
+  lrose-bootstrap: `lrose_checkout_and_build_cmake.py` (`build/<preset>`),
+  the Homebrew formula written by `create_core_src_release.py`
+  (`build/default`), the miniforge docs, and
+  `docker/run_samurai_minimal_test`, which now passes
+  `-B build/samurai` itself, so it works with lrose-core revisions
+  before and after the change. Checked: `cmake --preset samurai`
+  configures into `build/samurai`; bootstrap's
+  `lrose_checkout_and_build_cmake.py --package samurai` (lrose-core
+  master) builds into `build/samurai` and installs 9 libraries and
+  2 apps; `run_cmake_build` (with `HOME` set to a scratch directory)
+  builds and installs from `build/default` (below).
+- **No search of the install directory** (2026-12-15). Every library
+  and app had `include_directories(${CMAKE_INSTALL_PREFIX}/include)`
+  (564 files), and every app `link_directories(${CMAKE_INSTALL_PREFIX}/lib)`
+  and `add_link_options(-L${CMAKE_INSTALL_PREFIX}/lib)` (533 each).
+  The link directory put the install directory first on a build-tree
+  program's RUNPATH, so it loaded the installed libraries, not the
+  ones just built (seen: `build/RadxPrint` loaded `~/lrose/lib/libRadx.so`);
+  the include directory let an installed header stand in for one
+  renamed or deleted in the source. All three removed. The apps link
+  the LROSE libraries as targets, and `find_package` still searches
+  the install prefix for netCDF and HDF5. No `Makefile.legacy`
+  change (search paths only; the legacy build is static). Not
+  changed: the `/usr/local/lib` and dependency link directories, now
+  first on the build-tree RUNPATH (status file, open items).
+- **`debug` preset** (2026-12-15): Debug build into `build/debug`,
+  `CMAKE_EXPORT_COMPILE_COMMANDS` on, install directory
+  `~/lrose-debug`. Development workflow documented in
+  `docs/build/LROSE_cmake_build.manual.md` ("Developing and
+  debugging").
+- **`tdrp_gen`: malformed optional items are errors** (2026-12-15).
+  `set_descr`, `set_help`, `set_comment_text` (`p_header`, `p_text`)
+  and `set_private` in `tdrp_gen/set_item.c` treated any failure of
+  `tdrpFindSingleItem()` as "item absent", which it also returns for a
+  malformed item. So a missing `;` after `p_descr` printed a
+  `TDRP_ERROR`, but `tdrp_gen` exited 0 and wrote the class with an
+  empty description (the RadxSim, MdvSim and SpdbSim bug). New
+  `find_optional_item()` checks for the label first (`tdrpFindLabel()`)
+  and fails on a malformed item. The `tdrp` library is unchanged: its
+  runtime use (`read_single_val()`) already treats -1 as an error.
+  Other `paramdef` errors (unknown field, bad enum default, missing
+  brace, unterminated string) already failed with exit 255.
+- **Checked, all four changes together** (2026-12-15, this host,
+  AlmaLinux 9, GCC 11.5), in a scratch git worktree with every
+  `paramdef` touched first, so the build regenerated every TDRP class
+  with the new `tdrp_gen`:
+  - `run_cmake_build`: 31 libraries and 532 apps, none left out;
+    480 classes regenerated, none failed, none differ from the
+    checked-in files; 586 programs and scripts and 31 libraries
+    installed; lrose-core's `checkLibs.py` and `checkApps.py` pass.
+  - With `LD_LIBRARY_PATH` unset: all 531 ELF programs in the build
+    tree load the build-tree libraries, none from `~/lrose`, none
+    missing; all 562 installed ELF files find every library, and the
+    LROSE ones only in the install (`bin/../lib`). With
+    `LD_LIBRARY_PATH=~/lrose/lib`, as set by this user's `.cshrc`,
+    build-tree programs load the installed libraries instead (see
+    Gotchas in the status file).
+  - `cmake --preset samurai`: 9 libraries and 2 apps built and
+    installed.
+  - `cmake --preset debug`, then `--target RadxConvert`: built with
+    `-g` (no optimization), `compile_commands.json` written;
+    RadxConvert loads `libRadx` and `libtoolsa` from `build/debug`.
+    gdb, run from RadxConvert's source directory, stops in `main`
+    with the source listed, and sets breakpoints in `toolsa`
+    (`TaStr.cc`).
+  - A `paramdef` with no `;` after `p_descr` stops the build
+    (`No ';' found to end item p_descr`, the line number, make
+    error 255); the checked-in `Params` files are untouched.
 
 How the Linux tests were run before go-live: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;

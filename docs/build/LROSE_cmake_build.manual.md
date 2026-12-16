@@ -101,10 +101,12 @@ Without presets (any cmake 3.7 or later):
   cmake -S . -B build/default -DCMAKE_INSTALL_PREFIX=/my/install/dir
 ```
 
-The build type defaults to `Release`. For a debug build, use a separate
-build directory, for example:
+The build type defaults to `Release`. For a debug build, use the
+`debug` preset, or a separate build directory (see "Developing and
+debugging" below):
 
 ```
+  cmake --preset debug
   cmake -S . -B build/debug -DCMAKE_BUILD_TYPE=Debug
 ```
 
@@ -141,6 +143,7 @@ command is enough.
 | Preset | Builds |
 |---|---|
 | `default` | Every library and app whose dependencies are found. |
+| `debug` | The same, as a Debug build (`-g -O0`), for development and gdb. Also writes `compile_commands.json` for editors. Its install directory is `~/lrose-debug`, so it cannot overwrite a Release install. |
 | `samurai` | Only the libraries samurai links, plus `tdrp_gen` and `TdrpTest`. Needs only netCDF, HDF5, zlib and bzip2. |
 | `mamba-macos` | A build against a miniforge (mamba) environment on macOS, without X11. |
 
@@ -206,6 +209,61 @@ Try the commands:
     cmake --build build/default --target RadxConvert
   ```
 
-* The legacy Makefiles are kept as `Makefile.legacy`, only for
-  comparison builds during the move to cmake. See
+* The legacy Makefiles are kept as `Makefile.legacy`, for the legacy
+  make build, a fall-back for a while. See
   [the legacy make system](./LROSE_manual_make_system.md).
+
+### Developing and debugging
+
+The build happens in the build directory, which mirrors the source
+tree: the source of `codebase/apps/Radx/src/RadxConvert/` is built
+into `build/debug/codebase/apps/Radx/src/RadxConvert/RadxConvert`.
+Edit in the source tree as usual.
+
+Set up a debug build once:
+
+```
+  cmake --preset debug
+  cmake --build build/debug -j 8
+```
+
+Then, after each change, rebuild the app you are working on. This also
+rebuilds any library it uses that has changed:
+
+```
+  cmake --build build/debug --target RadxConvert -j 8
+```
+
+or, as with the old Makefiles, run `make` in its build directory:
+
+```
+  cd build/debug/codebase/apps/Radx/src/RadxConvert
+  make -j 8
+```
+
+Run and debug the program from the build directory. There is no need
+to install it: programs in a build directory load the libraries built
+in that directory, not those in an install directory. gdb can run from
+any directory, because the debug information holds the full source
+paths. For example, from the source directory, where test parameter
+files often live:
+
+```
+  cd codebase/apps/Radx/src/RadxConvert
+  gdb --args ../../../../../build/debug/codebase/apps/Radx/src/RadxConvert/RadxConvert -params Params.test
+```
+
+Use one build directory per build type, e.g. `build/default` (Release)
+and `build/debug`, and rebuild each with `cmake --build`. To check
+which libraries a program loads, run `ldd` on it (`otool -L` on macOS).
+
+Do not set `LD_LIBRARY_PATH` to the install directory (e.g. `setenv
+LD_LIBRARY_PATH ~/lrose/lib` in `.cshrc`). It overrides the library
+paths built into each program, so programs in a build directory would
+load the installed libraries instead of the ones just built. Installed
+programs do not need it: they find their libraries in `../lib`.
+
+When you edit a `paramdef` file, the build regenerates `Params.hh` and
+`Params.cc` in the source directory. Commit them with the `paramdef`.
+A syntax error in the `paramdef` stops the build, with the line
+number.

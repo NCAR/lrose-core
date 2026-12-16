@@ -28,11 +28,17 @@ retired (see "Retiring the legacy build").
   `cmake-legacy-makefiles` branches are deleted.
 - **CMake build.** 31 libraries (`codebase/libs/CMakeLists.txt`) and
   532 apps (22 category manifests, plus `scripts`), all added with
-  `lrose_add_lib()` / `lrose_add_app()`. Presets `default`, `samurai`
-  and `mamba-macos`; Qt and X11 are optional (see "Build selection").
+  `lrose_add_lib()` / `lrose_add_app()`. Presets `default`, `debug`,
+  `samurai` and `mamba-macos`, each building into `build/<preset>`;
+  Qt and X11 are optional (see "Build selection").
   C++17. Shared libraries record their LROSE and external
   dependencies, with an `$ORIGIN` RPATH. `run_cmake_build` is the quick
   build (into `build/default`, installed in `$HOME/lrose`).
+- **Development** (2026-12-15): no target searches the install
+  directory for headers or libraries, so programs in a build
+  directory load the libraries built there, and can be run and
+  debugged without installing. A syntax error in a `paramdef` stops
+  the build.
 - **Tested** (details in the history file): full builds on Linux
   (RHEL 9 compatible) and macOS; branch builds and release packaging
   on all 13 release OSs (2026-12-13/14); Qt and X11 off; `samurai` in
@@ -127,9 +133,14 @@ cmake --build build/default -j 8
 cmake --install build/default
 ```
 
-Use one build directory per build type, e.g. `build/debug` with
-`-DCMAKE_BUILD_TYPE=Debug`. Keep debug builds out of `/tmp`: on macOS the
-debug info stays in the object files, and `/tmp` is cleaned periodically.
+Use one build directory per build type. For development, `cmake
+--preset debug` (Debug, `build/debug`), then rebuild the app you are
+working on with `cmake --build build/debug --target <app>` and run or
+debug it from the build directory, without installing: programs in a
+build directory load that directory's libraries. Details in
+`docs/build/LROSE_cmake_build.manual.md`, "Developing and debugging".
+Keep debug builds out of `/tmp`: on macOS the debug info stays in the
+object files, and `/tmp` is cleaned periodically.
 
 Legacy make (fall-back):
 
@@ -346,6 +357,7 @@ lines and does not change any manifest:
 | `default` | Everything whose dependencies are found. |
 | `samurai` | `LROSE_LIBS` = the 9 libraries above; `LROSE_APPS` = `tdrp_gen;TdrpTest`; `LROSE_ENABLE_QT` and `LROSE_ENABLE_X11` off. |
 | `mamba-macos` | `MAMBA_BUILD=1`, `LROSE_ENABLE_X11` off. |
+| `debug` | Like `default`, with `CMAKE_BUILD_TYPE=Debug` and `CMAKE_EXPORT_COMPILE_COMMANDS=ON`; install directory `~/lrose-debug`, apart from a Release install. |
 
 Bootstrap's `--package` chooses the preset (`lrose-core` → `default`,
 `samurai` → `samurai`). The lrose-radx, apar and lrose-cidd packages

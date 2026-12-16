@@ -4,7 +4,7 @@
 
 * **Quick build** - `./run_cmake_build`, at the top of lrose-core, configures into `build/default`, builds with one job per CPU and installs into `~/lrose`. For other choices, see `docs/build/LROSE_cmake_build.manual.md`.
 
-* **Presets** - `cmake --preset default` (everything whose dependencies are found), `samurai` (the libraries and apps needed by samurai, without Qt or X11, e.g. for supercomputers) and `mamba-macos`. Presets need CMake 3.21; plain `cmake -S . -B build/default` needs 3.16.
+* **Presets** - `cmake --preset default` (everything whose dependencies are found), `debug` (the same as a Debug build, into `build/debug`, for development and gdb), `samurai` (the libraries and apps needed by samurai, without Qt or X11, e.g. for supercomputers) and `mamba-macos`. Presets need CMake 3.21; plain `cmake -S . -B build/default` needs 3.16.
 
 * **Choosing what to build** - `LROSE_ENABLE_QT`, `LROSE_ENABLE_X11`, `LROSE_LIBS`, `LROSE_APPS` and `LROSE_EXCLUDE_APPS`. Configure prints a summary of what will be built, and the reason for anything left out. pkg-config is now needed only for Qt builds.
 
