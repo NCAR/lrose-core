@@ -279,6 +279,29 @@ codebase/apps/titan/src/TitanDPRetrack/   M9
 codebase/apps/titan/src/TitanDPFinalize/  later (§4.7)
 ```
 
+App style (user's direction, 2026-12-17). New apps that are not small
+test apps (`PrintTitanDP`, `TitanDPRetrack`, `TitanDPFinalize`) follow
+the pattern of the existing LROSE apps, e.g. `apps/Radx/src/RadxCartDP`:
+
+- `Main.cc` only creates the principal class
+  (`new PrintTitanDP(argc, argv)`), checks `OK`, sets the signal
+  handlers (`SIGINT`, `SIGHUP`, `SIGTERM` to `tidy_and_exit`, `SIGPIPE`
+  ignored) and `set_new_handler(out_of_store)`, calls `Run()` and exits
+  via `tidy_and_exit()`.
+- The principal class (`PrintTitanDP.hh/.cc`) has a public `bool OK`
+  and `int Run()`. Its constructor sets `_progName`, calls
+  `ucopyright()`, then `_args.parse(argc, argv, _progName)`, then
+  `_params.loadFromArgs(argc, argv, _args.override.list, &_paramsPath)`,
+  then checks the params, setting `OK = false` on any error.
+- `Args.hh/.cc`: an `Args` class with `parse()`, `_usage()`, a
+  `tdrp_override_t override` and `tdrpDebug`. Command-line options
+  (`-d`/`-debug`, `-v`/`-verbose`, `-f`, `-start`/`-end`, ...) mostly
+  become TDRP overrides via `TDRP_add_override()`.
+- TDRP params from `paramdef.<App>` (`Params.hh/.cc` generated).
+
+`TitanDPTest` is exempt: it is a small test driver with its own
+option handling and no params file.
+
 Scripts (Python, for parity, M8):
 
 ```
@@ -567,6 +590,70 @@ boundaries and restarts on real data wait for the NEXRAD ingest (D6).
 | T5 non-compact arrays | hand-build a file whose dims are longer than the committed data and whose ragged lists have gaps; readers return the right rows |
 | T6 lock spike (R4) | a reader process holding the storms file open while the writer appends; record the behaviour, set the policy (D7) |
 | T7 include check | runs `check_includes.sh` |
+
+**Status, 2026-12-17: done.**
+
+- `codebase/apps/titan/src/TitanDPTest/`: `Main.cc` (options, test
+  runner, T7), `TestModel.cc` (T0, T3), `TestIo.cc` (T1, T2, T4-T6,
+  R1), `TestSupport.cc/.hh` (checks, row filling and comparison through
+  the field tables, the synthetic day, netCDF editing helpers),
+  `Tests.hh`. Listed in `apps/titan/src/CMakeLists.txt` with
+  `lrose_add_app()`, and in the legacy `SUB_DIRS`. No TDRP params.
+- Run: `TitanDPTest [-v] [-keep] [-dir d] [-src checkout]
+  [-titan_nc file] [T0 ... R1]`. It works in a fresh directory under
+  `$TMPDIR` (removed after a clean run, kept after a failure), and exits
+  non-zero if any check fails. All tests take about 8 s, most of it the
+  waits in T6. As for the parity script, run it with the build tree's
+  libraries first in `LD_LIBRARY_PATH`, if that holds an installed
+  lrose.
+- Tests, as planned plus two:
+  - **T0** (new) in-memory model: the M1 smoke test (detail window,
+    navigation, truncation, links, merges, entry order), plus
+    `Dataset::addScan()`/`setScanDetails()` and `TrackSet::setLinks()`.
+  - **T1** a synthetic day (6 scans: the §5.1 split and merge, a new
+    complex track, a storm with no runs, a scan with no storms, an
+    extension column starting mid-day; every field of every row set
+    to a distinct value) written one append per scan with a 2-scan
+    window, read back exact. Also: a no-op append, the tracks file
+    rewritten over itself and with a tag, reading details scan by
+    scan, restart from the window, commit scalars and file names, and
+    errors returned rather than thrown.
+  - **T2** a renamed variable: the old name reads as missing, the new
+    one becomes an extension column, and survives a read-modify-write.
+  - **T3** `static_assert` sizes, byte coverage (gaps, bytes claimed
+    twice, tail padding), unique variable names, embedded-field units,
+    and the v5 headers in the same file. Checked by removing one gprops
+    field from its table: T3 fails, while T1 still passes, as expected.
+  - **T4** the file after a crash in step 2 of an append
+    (`write_in_progress` set, rows past the committed counts): readers
+    see the committed scans; a restarted writer appends over the stale
+    rows.
+  - **T5** rows moved past gaps (a scan's gprops, one storm's layers and
+    runs, track 4's parents, complex track 5's simple-track list) and
+    stale rows past the counts: read back exact. A bad offset is
+    reported as an error.
+  - **T6** the lock test, now automatic: a reader process holding the
+    file makes two appends fail and keep their details, and the next
+    append writes both; a writer process holding it makes a reader with
+    a short wait fail, and one with a long wait succeed.
+  - **T7** runs `check_includes.sh` from the checkout the program was
+    built from (or `-src`).
+  - **R1** (new, optional) real data: with `-titan_nc`, a Tstorms2NetCDF
+    file is read, written as in real time, read back exact, and the
+    derived entry links checked against its v5 offsets. Passes on the
+    KFTG case.
+- Fixed while testing: `TracksFileReader` read only the first `n_simple`
+  values of `simples_per_complex`; it now reads the whole variable, so
+  a list relocated past them (as an in-place writer would do) is found.
+- netCDF 4.8.1 behaviour found in T5: after a write into the middle of
+  an unlimited dimension (`start + count` short of its length), the
+  library reports the dimension as ending at the write until the file
+  is closed. The length on disk is unchanged, and a later read past
+  that point in the same open fails with "Index exceeds dimension
+  bound". The current writers are not affected (they never read after
+  writing in one open; a restart rewrites mid-table, and T1 and T4
+  cover that). An in-place tracks writer (§4.4) must not read after
+  writing in one open, or must reopen.
 
 ### M4. `PrintTitanDP`
 

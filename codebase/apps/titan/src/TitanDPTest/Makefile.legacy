@@ -1,0 +1,50 @@
+###########################################################################
+#
+# Legacy Makefile for TitanDPTest: unit tests of the TitanDP classes
+# in libs/titan (docs/titan/TitanDP_implementation_plan.md, M3).
+#
+# Mike Dixon, EOL, NCAR, Boulder, CO, USA
+#
+# Dec 2026
+#
+###########################################################################
+
+include ../../../../../deprecated/build/make_include/lrose_make_macros
+
+TARGET_FILE = TitanDPTest
+
+LOC_INCLUDES =
+LOC_CFLAGS =
+# the checkout, so test T7 can find check_includes.sh
+LOC_CPPC_CFLAGS = -DTITANDP_TEST_SOURCE_TOP=\"$(abspath ../../../../..)\"
+LOC_LDFLAGS =
+
+LOC_LIBS = \
+	-ltitan -lMdv -lrapformats -ldsserver \
+	-ldidss -leuclid -lrapmath -ltoolsa \
+	-ldataport -ltdrp -lRadx -lNcxx \
+	-lphysics -lpthread -lbz2 -lz \
+	-lm $(NETCDF4_LIBS)
+
+HDRS = \
+	TestSupport.hh \
+	Tests.hh
+
+CPPC_SRCS = \
+	Main.cc \
+	TestIo.cc \
+	TestModel.cc \
+	TestSupport.cc
+
+#
+# Standard c++ targets
+#
+
+include ../../../../../deprecated/build/make_include/lrose_make_c++_targets
+
+#
+# local targets
+#
+
+# DO NOT DELETE THIS LINE -- make depend depends on it.
+

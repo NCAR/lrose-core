@@ -198,7 +198,10 @@ int TracksFileReader::read(const std::string &path, TrackSet &ts, double lockWai
     if (haveLists) {
       spcCounts = getColumn<int32_t>(simple, "n_simples_per_complex", nSimple);
       spcOffsets = getColumn<int64_t>(simple, "simples_per_complex_offsets", nSimple);
-      spcValues = getColumn<int32_t>(simple, "simples_per_complex", nSimple);
+      // the whole variable: an in-place writer may relocate a list
+      // past the first n_simple values (design doc §4.4)
+      spcValues = getColumn<int32_t>(simple, "simples_per_complex",
+                                     nc::dimLen(simple.grp, simple.rowDim));
     }
     for (int32_t num : nums) {
       if (num < 0 || num >= nSimple || (size_t) num >= nComplexRows) {
@@ -210,7 +213,7 @@ int TracksFileReader::read(const std::string &path, TrackSet &ts, double lockWai
       if (haveLists) {
         int64_t off = spcOffsets[num];
         int32_t cnt = spcCounts[num];
-        if (off < 0 || cnt < 0 || off + cnt > nSimple) {
+        if (off < 0 || cnt < 0 || off + cnt > (int64_t) spcValues.size()) {
           throw nc::Error("bad simples_per_complex for complex track " +
                           std::to_string(num));
         }
