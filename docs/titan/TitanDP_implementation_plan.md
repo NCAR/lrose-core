@@ -342,14 +342,12 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
   - `run_v5_baseline.sh`: runs Titan, PrintTitanFiles (`-full`) and
     Tstorms2NetCDF. It writes to `$TITANDP_PARITY_OUT` (default
     `~/data/TitanDP/titan/v5`), and deletes only a directory it made.
-- **Case 1: KFTG, 2015-06-26 00:03-00:52 UTC**, input
-  `~/data/TitanDP/mdv/radarCart/kftg`. 10 scans, 56 storms, 25 simple
-  tracks, 3 splits and 6 merges. Runs in about 10 s. Two runs give
+- **Case 1: KFTG, 2015-06-26 00:03-00:58 UTC**, input
+  `~/data/TitanDP/mdv/radarCart/kftg`. 11 scans, 62 storms, 27 simple
+  tracks, 10 complex tracks, 4 splits and 6 merges. Runs in about 15 s. Two runs give
   identical dumps apart from the file creation time. Not enough on its
   own for D6: it is one hour, with no restart and no range-limited
   storms.
-- The 00:58 volume in that directory is excluded. It comes from an
-  older processing run, with different fields (UVEL/VVEL/WVEL, no KDP).
 - **Model U/V added, 2026-12-16.** The 00:03-00:52 volumes were
   regenerated with RadxCartDP (`lrose-titan/projects/TitanDP`,
   `params/RadxCartDP.kftg`, `model_fields` UVEL/VVEL/WVEL set to
@@ -357,9 +355,11 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
   `UVEL`, `VVEL` and `WVEL` (m/s) on the full grid, with no missing
   values. The v5 baseline was regenerated from them and is identical to
   the first one apart from file creation times, as expected, since DBZ
-  is unchanged. The 00:58 volume was not regenerated (probably because
-  its radar volume ends at 01:02, after the RadxCartDP end time of
-  01:00), so it is still excluded.
+  is unchanged. The 00:58 volume, left over from an older processing
+  run, was at first excluded. After a further RadxCartDP rerun with a
+  later end time it matches the other volumes, and the baseline now
+  runs to 01:00 and includes it. The first 10 scans are unchanged by
+  that rerun.
 - Findings that affect later milestones:
   - The default `qpe_field_name = "QPE"` matches no field; the volumes
     have `QPE_HYBRID` and `QPE_ZR`.

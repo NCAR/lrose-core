@@ -15,7 +15,7 @@
 # Environment (defaults in brackets):
 #   TITANDP_PARITY_DATA  input data root  [$HOME/data/TitanDP]
 #   TITANDP_PARITY_OUT   output root      [$TITANDP_PARITY_DATA/titan/v5]
-#   PARITY_START, PARITY_END  time range  [2015 06 26 00 00 00 .. 00 55 00]
+#   PARITY_START, PARITY_END  time range  [2015 06 26 00 00 00 .. 01 00 00]
 
 set -euo pipefail
 
@@ -31,7 +31,7 @@ tonc=${bin_dir:+$bin_dir/Tstorms2NetCDF};         tonc=${tonc:-$apps/Tstorms2Net
 export TITANDP_PARITY_DATA=${TITANDP_PARITY_DATA:-$HOME/data/TitanDP}
 export TITANDP_PARITY_OUT=${TITANDP_PARITY_OUT:-$TITANDP_PARITY_DATA/titan/v5}
 start=${PARITY_START:-2015 06 26 00 00 00}
-end=${PARITY_END:-2015 06 26 00 55 00}
+end=${PARITY_END:-2015 06 26 01 00 00}
 
 # Start clean, so old scans never mix with a new baseline. Only a
 # directory this script made (it holds the marker file) is deleted, so
