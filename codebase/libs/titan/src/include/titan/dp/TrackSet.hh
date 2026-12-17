@@ -125,6 +125,15 @@ public:
   Span<const int32_t> parentsOf(int simpleNum) const;
   Span<const int32_t> childrenOf(int simpleNum) const;
 
+  // Replace all links (readers): parents[t] and children[t] are the
+  // lists of simple track t, in order. Both must have nSimple()
+  // entries, and agree with each other (p is a parent of c exactly
+  // when c is a child of p), with no repeats; throws
+  // std::logic_error if not.
+
+  void setLinks(std::vector<std::vector<int32_t>> parents,
+                std::vector<std::vector<int32_t>> children);
+
   // total links, for the ragged array sizes in the file
 
   int64_t nParentLinks() const;

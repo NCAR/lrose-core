@@ -134,6 +134,40 @@ void Dataset::endScan()
   _dropOldDetails();
 }
 
+int64_t Dataset::addScan(const ScanRow &hdr, const std::vector<GpropsRow> &storms)
+{
+  if (_inScan) {
+    throw std::logic_error("titandp::Dataset::addScan: scan in progress");
+  }
+  ScanRow scan = hdr;
+  scan.scan_num = (int32_t) _scans.size();
+  scan.gprops_offset = (int64_t) _gprops.size();
+  scan.nstorms = (int32_t) storms.size();
+  int64_t first = scan.gprops_offset;
+  for (size_t i = 0; i < storms.size(); i++) {
+    const GpropsRow &in = storms[i];
+    if (in.n_layers < 0 || in.n_dbz_intervals < 0 ||
+        in.n_runs < 0 || in.n_proj_runs < 0) {
+      throw std::logic_error("titandp::Dataset::addScan: negative detail count");
+    }
+    GpropsRow row = in;
+    row.storm_num = (int32_t) i;
+    row.layer_props_offset = _sumLayers;
+    row.dbz_hist_offset = _sumHist;
+    row.runs_offset = _sumRuns;
+    row.proj_runs_offset = _sumProjRuns;
+    _sumLayers += row.n_layers;
+    _sumHist += row.n_dbz_intervals;
+    _sumRuns += row.n_runs;
+    _sumProjRuns += row.n_proj_runs;
+    _gprops.push_back(row);
+    _stormScan.push_back(scan.scan_num);
+  }
+  _scans.push_back(scan);
+  _gpropsExt.resize(_gprops.size());
+  return first;
+}
+
 int Dataset::nScans() const
 {
   return (int) _scans.size() - (_inScan ? 1 : 0);

@@ -131,6 +131,15 @@ public:
 
   bool scanInProgress() const { return _inScan; }
 
+  // Add a completed scan read from a file (readers). The storms keep
+  // their detail counts; scan_num, storm_num, gprops_offset, nstorms
+  // and the detail offsets are set compact, as addStorm() would. No
+  // detail rows are held for the scan: load them with
+  // setScanDetails(). Extension columns get missing values for the new
+  // rows. Returns the index of the scan's first storm.
+
+  int64_t addScan(const ScanRow &hdr, const std::vector<GpropsRow> &storms);
+
   /////////////////////////////////////////////////////////
   // sizes
 

@@ -606,6 +606,10 @@ together (§4.5).
   successful open; the commit counts make a late append safe. A test
   early in Phase 1a confirms the locking behaviour with the HDF5 and
   netCDF versions on the target systems, and sets the retry time.
+  Result (plan M2, HDF5 1.12.1, netCDF 4.8.1): the lock works both
+  ways (a reader blocks the writer, and the writer blocks readers),
+  and a locked open fails with `NC_EHDFERR`. Writer and readers both
+  retry with backoff, for 30 s by default.
 - **Reader guidance.** Open, read, close: don't hold the live file
   open. In Python, open with `cache=False` in xarray, or use
   `netCDF4.Dataset` in a `with` block.

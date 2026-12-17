@@ -243,7 +243,7 @@ default is accepted.
 | D4 | Remaining keep/drop list (§6.1) | **Keep** for Phase 1: realtime/archive/restart modes, velocity props, Z remap, tops threshold, convectivity threshold, dual threshold, range/second-trip checks, precip modes and Z-R, sounding and model freezing level, hail metrics, store runs, forecast types, smoothing, speed-change limits. **Drop:** field-tracker override (already decided), lightning-count fields (not computed by Titan). **Later:** verification files, MDV output, `create_dual_threshold_files` (debug output) | M6 |
 | D5 | Parity tolerances (§6.2) | float props: relative 1e-5 or absolute 1e-3 in the property's units, whichever is larger; integer props and counts: exact; storm count per scan: exact | M8 |
 | D6 | Test days | 4 or 5 days with the cases listed in §6 Phase 1b item 3, at least one with a mid-day restart. Pick from existing Titan test data | M0 |
-| D7 | Writer lock policy (R4) | bounded retry, then carry over to the next scan | M2 (after T6) |
+| D7 | Writer lock policy (R4) | bounded retry, then carry over to the next scan (**done** in M2, 2026-12-17, after T6: readers retry too) | M2 (after T6) |
 | D8 | File names | `YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`, `YYYYMMDD.tracks.<tag>.nc` from `TitanDPRetrack`, under `storm_data_dir` | M2 |
 
 The open decisions in §7 (single vs split final files, raising the
@@ -455,6 +455,98 @@ and `nm` shows no new global symbols outside `titandp::`.
 5. Readers for both files, honouring committed counts, and using stored
    offsets and counts rather than assuming compact arrays.
 6. Writer lock policy (D7), after the T6 spike.
+
+**Status, 2026-12-17: done, tested on the one-hour KFTG case.** Day
+boundaries and restarts on real data wait for the NEXRAD ingest (D6).
+
+- Public headers in `include/titan/dp/`: `CommitInfo.hh`
+  (`CommitInfo`, `readCommitInfo()`, `dayString()`), `StormsFile.hh`
+  (`stormsFilePath()`, `StormsFileWriter`, `StormsFileReader`) and
+  `TracksFile.hh` (`tracksFilePath()`, `TracksFileWriter`,
+  `TracksFileReader`). Sources in `src/TitanDP/io/`: `NcSchemaIo.cc`,
+  `CommitInfo.cc`, the two writers and the two readers, plus two
+  private headers: `NcSchemaIo.hh` (the generic field-table IO) and
+  `FileLayout.hh` (group, dimension and scalar names, chunk sizes, file
+  attributes). Built by CMake `SRCS` and by `TitanDP/io/Makefile.legacy`.
+- Model additions: `Dataset::addScan()` adds a scan read from a file
+  (counts kept, offsets set compact, details loaded later with
+  `setScanDetails()`); `TrackSet::setLinks()` loads all parent and
+  child lists at once, checking that the two sides agree, so the
+  reader keeps their order exactly.
+- File layout, as TitanData.pdf (groups nested: `storms/gprops`,
+  `tracks/simple`, ...), plus:
+  - storms file root: `n_scans_committed`, `write_in_progress`,
+    `modify_code` (a counter, +1 per commit), `file_time`,
+    `start_time`, `end_time`, `n_scans`, `sum_*` (all int64);
+  - tracks file root: the same commit scalars, `file_time`,
+    `storms_n_scans_committed`, `storms_modify_code`; `tracks` group
+    scalars `n_simple_tracks`, `n_complex_tracks`, `n_entries`,
+    `last_scan_num`;
+  - global attributes `Conventions`, `titan_data_model_version`,
+    `file_type` (`storms` or `tracks`), `file_state = live`, `day`,
+    `source`, and `tag` for retracked tracks files;
+  - ragged `parents`/`children` (§5.1) and `simples_per_complex`, with
+    `sample_dimension`; derived int64 entry links and
+    `first_entry_offset`, -1 for none;
+  - row dimensions unlimited, chunked (scans 256, storms 1024,
+    layers/hist 8192, runs 64k, tracks 1024, entries 4096 rows),
+    deflate 4, shuffle for runs.
+- Lock spike (T6), HDF5 1.12.1 and netCDF 4.8.1 (file locking
+  "best-effort"): while a reader holds the file open, the writer's
+  `nc_open(NC_WRITE)` fails with `NC_EHDFERR`, and while the writer
+  holds it, a reader's open fails the same way. Other readers are not
+  blocked. `HDF5_USE_FILE_LOCKING=FALSE` removes the lock, but is not
+  used. Policy (D7): both writer and reader retry the open with
+  backoff (50 ms doubling to 2 s) for a bounded time (default 30 s,
+  `Options::lockWaitSecs`). If the writer gives up, `append()` returns
+  -1 with `lastFailureWasLock()`; the scans stay uncommitted in the
+  `Dataset`, keeping their details, and the next `append()` writes
+  them all.
+- Test (scratch program, not checked in; M3 makes it part of
+  `TitanDPTest`):
+  1. Read the Tstorms2NetCDF file of the v5 baseline (TitanData
+     layout) into a `Dataset` and `TrackSet`: 11 scans, 62 storms,
+     97227 runs, 27 simple and 10 complex tracks, 19 links.
+  2. Replay it scan by scan, as identification will, appending each
+     scan to a storms file with a 2-scan detail window; add a `zdr_mean`
+     extension column; write the tracks file (twice, to test the
+     rename over an existing file).
+  3. Read both back and compare every field of every row, all detail
+     rows, extension columns, links and complex lists: no differences.
+  4. Restart: read with the window, truncate to 8 scans, append scan 8
+     (a reader then sees 9 scans), then 9 and 10: identical again;
+     `modify_code` 13.
+  5. Locks: a child process holding the file makes `append()` fail
+     after 0.5 s and keep the details; it succeeds once released. A
+     reader waits out a writer holding the file.
+  6. The derived `prev`/`next`/`next_scan_entry_offset` and
+     `first_entry_offset` give the same links as the v5 byte offsets in
+     the Tstorms2NetCDF file.
+- Sizes for the hour: storms file 0.96 MB (the TitanFile file, storms
+  and tracks together, is 1.1 MB). The tracks file is 0.32 MB, nearly
+  all fixed HDF5 overhead per variable and chunk; M5 measures it at
+  full-day sizes.
+- Changes from the plan as written:
+  - The netCDF C API is used directly instead of Ncxx: typed
+    start/count calls for every model type, per-variable chunking and
+    deflate, and plain status codes, so a locked file can be told
+    apart and retried. Errors inside the serializer are exceptions;
+    the public classes return 0/-1 with `errStr()`.
+  - Identification and tracking params are scalars in the `storms`
+    and `tracks` groups, as in TitanData, not global attributes.
+  - "Print a row" is left to `PrintTitanDP` (M4), using
+    `visitFields()`.
+  - `TitanFile` writes every group at the root, although TitanData.pdf
+    (and `TitanFile::_setUpGroups()`) nest them: `TitanFile::_getGroup()`
+    ignores its `parent` argument. TitanDP files nest the groups as the
+    PDF does; the readers also accept the flat layout.
+  - The readers read a TitanData-layout file (int32 offsets, fixed
+    `parent[8]`/`child[8]`, no commit scalars). Its `ltg_count` gprops
+    variable, which TitanDP dropped (§6.1), loads as an extension
+    column, as the tolerant reader should.
+  - Still to do: a helper for the §4.5 reader pairing (use scans up to
+    the smaller `n_scans_committed` of the two files), with M4; T4
+    (interrupted write) and T5 (non-compact file) as unit tests in M3.
 
 ### M3. `TitanDPTest`
 

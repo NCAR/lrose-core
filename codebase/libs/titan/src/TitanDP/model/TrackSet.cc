@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <titan/dp/TrackSet.hh>
 
 namespace titandp {
@@ -185,6 +186,44 @@ Span<const int32_t> TrackSet::childrenOf(int simpleNum) const
   _checkSimple(simpleNum);
   const std::vector<int32_t> &list = _children[simpleNum];
   return Span<const int32_t>(list.data(), list.size());
+}
+
+void TrackSet::setLinks(std::vector<std::vector<int32_t>> parents,
+                        std::vector<std::vector<int32_t>> children)
+{
+  if (parents.size() != _simple.size() || children.size() != _simple.size()) {
+    throw std::logic_error("titandp::TrackSet::setLinks: one list per simple track needed");
+  }
+
+  // Check that the two sides agree, the invariant addLink() keeps:
+  // every (parent, child) pair listed once from each side. Sorting
+  // the pairs from each side makes it one comparison.
+  std::vector<std::pair<int32_t, int32_t>> fromParents, fromChildren;
+  for (size_t t = 0; t < _simple.size(); t++) {
+    for (int32_t p : parents[t]) {
+      _checkSimple(p);
+      fromParents.emplace_back(p, (int32_t) t);
+    }
+    for (int32_t c : children[t]) {
+      _checkSimple(c);
+      fromChildren.emplace_back((int32_t) t, c);
+    }
+  }
+  std::sort(fromParents.begin(), fromParents.end());
+  std::sort(fromChildren.begin(), fromChildren.end());
+  if (fromParents != fromChildren ||
+      std::adjacent_find(fromParents.begin(), fromParents.end()) != fromParents.end()) {
+    throw std::logic_error("titandp::TrackSet::setLinks: parent and child lists "
+                           "disagree, or repeat a link");
+  }
+  for (const auto &link : fromParents) {
+    if (link.first == link.second) {
+      throw std::logic_error("titandp::TrackSet::setLinks: a track can't be its own parent");
+    }
+  }
+
+  _parents = std::move(parents);
+  _children = std::move(children);
 }
 
 int64_t TrackSet::nParentLinks() const
