@@ -389,6 +389,49 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
 Done when: the library builds in `build/debug` and in the legacy build,
 and `nm` shows no new global symbols outside `titandp::`.
 
+**Status, 2026-12-16: done.**
+
+- Headers in `libs/titan/src/include/titan/dp/`: `Constants.hh`,
+  `Span.hh`, `Grid.hh`, `Rows.hh`, `Fields.hh`, `ExtColumns.hh`,
+  `Dataset.hh`, `TrackSet.hh`. Sources in `libs/titan/src/TitanDP/`:
+  `model/Dataset.cc`, `model/ExtColumns.cc`, `model/TrackSet.cc`,
+  `schema/Fields.cc`, and `check_includes.sh`. Added to the `SRCS` of
+  `libs/titan/src/CMakeLists.txt`, and to the legacy build as the
+  `TitanDP/model` and `TitanDP/schema` subdirectories, each with its
+  own `Makefile.legacy`.
+- Checked: builds in `build/debug` with no warnings; the legacy rules
+  build and archive the new objects (in a scratch copy, `-O2 -Wall`, no
+  warnings), and the top-level legacy recursion reaches both
+  directories; all strong symbols of the new objects are in
+  `titandp::`; Titan, TitanDP, PrintTitanFiles and Tstorms2NetCDF
+  still build, and the v5 baseline is unchanged. A throwaway smoke test
+  (not checked in; M3 turns it into `TitanDPTest`) compiled the
+  field-walking templates, checked byte coverage of every row type,
+  the detail window, the §5.1 link example and complex-track merges,
+  with v5 headers included in the same file.
+- Changes from the plan as written:
+  - Field tables are functions (`gpropsFields()`), not `inline`
+    variables; small embedded structs (`Grid`, `FcastProps`,
+    `Contingency`) have their own tables, included with a name prefix
+    (design doc §3.2).
+  - Rows may have tail padding (less than their alignment), not none:
+    some have an odd number of 4-byte members. No row has padding
+    between members, which is what the coverage check needs.
+  - v5 `track.h` defines `FORECAST_BY_TREND` etc. as macros, which
+    broke the TitanDP enum of the same names when both headers were
+    included. The enumerators are now `kForecastByTrend` etc. (and
+    `kPrecipFromColumnMax` etc.), and `check_includes.sh` now also
+    fails on any TitanDP identifier that a v5 header defines as a
+    macro.
+  - `Grid` is not set from `Mdvx::coord_t` in the library; the app
+    does that in M6, so the model does not depend on Mdv.
+  - Left out until needed: tracks-file-level verification results
+    (verification is deferred, D4), lightning fields (dropped), and
+    model U/V gprops columns (M6). Extension columns exist for gprops
+    only; layers get them with the per-field layer work (Phase 2).
+- Sizes: a track entry is 112 bytes (the design estimated about 150),
+  a gprops row 568 bytes.
+
 ### M2. Serializer and the two writers
 
 1. `NcSchemaIo`: from a field table, define variables (type, dims,

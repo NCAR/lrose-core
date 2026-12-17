@@ -108,6 +108,12 @@ set (SRCS
       ./tserver/TitanServer.cc
       ./tserver/TitanTrackEntry.cc
       ./xml/Titan2Xml.cc
+      # TitanDP data model, kept apart from the v5 code (see
+      # docs/titan/TitanDP_netcdf_io_design.md, section 3.0)
+      ./TitanDP/model/Dataset.cc
+      ./TitanDP/model/ExtColumns.cc
+      ./TitanDP/model/TrackSet.cc
+      ./TitanDP/schema/Fields.cc
    )
 
 if(APPLE)

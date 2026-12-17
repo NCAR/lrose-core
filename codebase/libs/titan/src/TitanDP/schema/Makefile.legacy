@@ -1,0 +1,37 @@
+###########################################################################
+#
+# Legacy Makefile for the TitanDP schema classes in libtitan.
+#
+# Mike Dixon, EOL, NCAR, Boulder, CO, USA
+#
+# Dec 2026
+#
+###########################################################################
+
+include ../../../../../../deprecated/build/make_include/lrose_make_macros
+
+TARGET_FILE = ../../libtitan.a
+
+LOC_INCLUDES = -I../../include
+LOC_CFLAGS =
+
+HDRS =
+
+SRCS =
+
+CPPC_SRCS = \
+	Fields.cc
+
+#
+# general targets
+#
+
+include ../../../../../../deprecated/build/make_include/lrose_make_lib_module_targets
+
+#
+# local targets
+#
+
+depend: depend_generic
+
+# DO NOT DELETE THIS LINE -- make depend depends on it.

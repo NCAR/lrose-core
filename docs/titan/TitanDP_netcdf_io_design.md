@@ -207,10 +207,16 @@ Library sources may be split further under `src/TitanDP/` (for example
     `TitanFile.hh` or any other v5 header, and TitanDP sources don't
     either. This rule matters most, because it keeps the v5 macros out
     of TitanDP translation units entirely.
-  - *Enforce it.* A small check script (grep over `src/TitanDP/` and
-    `include/titan/dp/` for `#include <titan/` lines that don't start
-    with `<titan/dp/`) runs as a test or CMake step, so a stray include
-    fails the build rather than going unnoticed.
+  - *Enforce it.* A check script,
+    `libs/titan/src/TitanDP/check_includes.sh`, run by the unit tests,
+    fails on three things in `src/TitanDP/` and `include/titan/dp/`:
+    an `#include` of a titan header outside `<titan/dp/...>`; a macro
+    not prefixed `TITANDP_`; and any identifier that a v5 header
+    defines as a macro. The last one matters while the TitanDP app
+    includes v5 and TitanDP headers together during the port: v5
+    `track.h` defines `FORECAST_BY_TREND`, for example, which would
+    silently rewrite a TitanDP enumerator of that name. So TitanDP
+    enumerators are named `kForecastByTrend` and so on.
   - *Retiring v5 later* then means deleting the old source directories
     and headers from `libs/titan`; the TitanDP code is unaffected.
 - **Link cost.** Apps that use only the DP classes still link the whole
@@ -353,6 +359,28 @@ inline const std::vector<GpropsField> gpropsFields = {
 };
 ```
 
+As implemented (M1, `include/titan/dp/Rows.hh`, `Fields.hh`, and
+`src/TitanDP/schema/Fields.cc`), the sketch above changes in a few
+ways:
+
+- Each table is returned by a function (`gpropsFields()`), built on
+  first use, rather than an `inline` variable, so there are no static
+  initialization order problems and the tables stay out of the headers.
+- Members are zero-initialized, like the v5 structs that Titan clears
+  with `memset`; missing values are set by the algorithms.
+- Small structs embedded in rows (`Grid` in scans, `FcastProps` for
+  `dval_dt` and the forecast bias and RMSE, `Contingency`) have their
+  own tables, and a row table includes them with an `Embed` entry and a
+  name prefix (`entry_dval_dt_`, `forecast_bias_`). Embedding is one
+  level deep. Embedded rates of change get per-hour units
+  automatically (`km` becomes `km/hr`, `m3/s` becomes `(m3/s)/hr`).
+- Units tokens are `@horiz` (km or deg) and `@speed` (km/hr or
+  deg/hr), resolved from the grid by `resolveUnits()`.
+- Generic code walks a table with `forEachField<Row>(f)`, which gives
+  `f` the field's name, units and long name, and an accessor that
+  returns a reference to the field in any row (for whole-column IO),
+  or with `visitFields(row, f)` for the values of one row.
+
 Each operation is one generic routine that loops over the table and
 uses `std::visit` to handle each member type:
 
@@ -379,15 +407,20 @@ written. Three things catch that quickly:
 
 - `PrintTitanDP` output is driven by the same table, so a missing field
   is visible in the first print of a file.
-- Row members are ordered so the structs have no padding
-  (`int64_t`/`double` first, then 4-byte types, then arrays), and the
-  unit tests `static_assert(sizeof(Row) == expected)`. Adding a member
-  then forces an edit in the test, next to the field table. (Comparing
-  `sizeof` against the sum of field sizes while allowing for padding
-  would not be enough: a missing 4-byte field can hide in the padding.)
+- Row members are ordered so the structs have no padding between
+  members (`int64_t`/`double` first, then 4-byte types, then arrays
+  and embedded structs of 4-byte types). The only padding allowed is
+  at the end of a struct, less than its alignment: some rows have an
+  odd number of 4-byte members, and filling that with a dummy member
+  would mean a dummy variable in the file. The unit tests
+  `static_assert(sizeof(Row) == expected)`, so adding a member forces
+  an edit in the test, next to the field table. (Comparing `sizeof`
+  against the sum of field sizes while allowing for padding would not
+  be enough: a missing 4-byte field can hide in the padding.)
 - A byte-coverage test fills a row with `0xAB` bytes, sets every field
-  to zero through the field table, and fails if any byte is still
-  `0xAB`. With padding-free structs this check is exact.
+  to zero through the field table, and fails if any byte before the
+  tail padding is still `0xAB`. Together with the `sizeof` check this
+  is exact.
 
 **Alternatives considered:**
 - *Column store with typed handles* (no struct; code writes
