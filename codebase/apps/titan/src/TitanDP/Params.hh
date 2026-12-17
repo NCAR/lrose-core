@@ -113,11 +113,6 @@ public:
   } restart_time_t;
 
   typedef struct {
-    char* name;
-    int num;
-  } field_t;
-
-  typedef struct {
     int nz;
     double minz;
     double dz;
@@ -461,21 +456,23 @@ public:
 
   int input_search_sleep_msecs;
 
-  field_t dbz_field;
-
-  tdrp_bool_t use_column_max_dbz;
-
-  double column_min_ht_km;
-
-  double column_max_ht_km;
+  char* dbz_field_name;
 
   tdrp_bool_t negate_dbz_field;
 
   tdrp_bool_t vel_available;
 
-  field_t vel_field;
+  char* vel_field_name;
 
   double vel_to_m_per_sec_scale;
+
+  char* zdr_field_name;
+
+  char* kdp_field_name;
+
+  char* pid_field_name;
+
+  char* qpe_field_name;
 
   tdrp_bool_t remap_z_to_constant_grid;
 
@@ -498,28 +495,6 @@ public:
   double low_convectivity_threshold;
 
   double high_convectivity_threshold;
-
-  tdrp_bool_t identify_convective_regions;
-
-  double convection_finder_min_valid_height;
-
-  double convection_finder_max_valid_height;
-
-  double convection_finder_min_valid_dbz;
-
-  double convection_finder_texture_radius_km;
-
-  double convection_finder_min_valid_fraction_for_texture;
-
-  double convection_finder_min_convectivity_for_convective;
-
-  double convection_finder_max_convectivity_for_stratiform;
-
-  int convection_finder_min_overlap_for_convective_clumps;
-
-  tdrp_bool_t convection_finder_write_debug_files;
-
-  char* convection_finder_output_url;
 
   tdrp_bool_t use_dual_threshold;
 
@@ -712,7 +687,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[161];
+  mutable TDRPtable _table[150];
 
   const char *_className;
 

@@ -40,7 +40,6 @@
 #include <Mdv/MdvxProj.hh>
 #include <rapformats/titan_grid.h>
 #include "Worker.hh"
-#include "ConvectionFinder.hh"
 using namespace std;
 
 #define N_BYTE_DATA_VALS 256
@@ -103,14 +102,11 @@ protected:
   
 private:
 
-  ConvectionFinder _convFinder;
-
   void _setFieldPointers();
   void _setDzConstant();
   void _copyCoord2Grid(const Mdvx::coord_t &coord,
 		       titan_grid_t &grid);
   void _computeDbzComposite();
-  void _removeStratiform();
   void _applyConvectivityThreshold();
 
 };

@@ -44,8 +44,7 @@ using namespace std;
 //
 
 InputMdv::InputMdv(const string &prog_name, const Params &params) :
-        Worker(prog_name, params),
-        _convFinder(prog_name, params)
+        Worker(prog_name, params)
 
 {
 
@@ -94,25 +93,32 @@ int InputMdv::read(time_t data_time)
 		    _params.input_url,
 		    0, data_time);
 
-  bool useFieldNames = false;
-  if (strlen(_params.dbz_field.name) > 0) {
-    useFieldNames = true;
-    mdvx.addReadField(_params.dbz_field.name);
-    if (_params.vel_available) {
-      mdvx.addReadField(_params.vel_field.name);
-    }
-  } else {
-    useFieldNames = false;
-    mdvx.addReadField(_params.dbz_field.num);
-    if (_params.vel_available) {
-      mdvx.addReadField(_params.vel_field.num);
-    }
+  if (strlen(_params.dbz_field_name) == 0) {
+    cerr << "ERROR - " << _progName << ": InputMdv::read" << endl;
+    cerr << "  parameter dbz_field_name is empty" << endl;
+    cerr << "  You must specify a valid dbz_field_name" << endl;
+    return -1;
+  }
+  mdvx.addReadField(_params.dbz_field_name);
+
+  if (strlen(_params.vel_field_name) > 0) {
+    mdvx.addReadField(_params.vel_field_name);
   }
 
-  if (!useFieldNames) {
-    cerr << "WARNING - InputMdv::read()" << endl;
-    cerr << "  Use of field numbers is deprecated." << endl;
-    cerr << "  Use field names instead" << endl;
+  if (strlen(_params.zdr_field_name) > 0) {
+    mdvx.addReadField(_params.zdr_field_name);
+  }
+
+  if (strlen(_params.kdp_field_name) > 0) {
+    mdvx.addReadField(_params.kdp_field_name);
+  }
+
+  if (strlen(_params.pid_field_name) > 0) {
+    mdvx.addReadField(_params.pid_field_name);
+  }
+
+  if (strlen(_params.qpe_field_name) > 0) {
+    mdvx.addReadField(_params.qpe_field_name);
   }
 
   if (_params.apply_convectivity_threshold) {
@@ -122,11 +128,6 @@ int InputMdv::read(time_t data_time)
   mdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
   mdvx.setReadCompressionType(Mdvx::COMPRESSION_NONE);
 
-  if (_params.use_column_max_dbz) {
-    mdvx.setReadVlevelLimits(_params.column_min_ht_km, _params.column_max_ht_km);
-    mdvx.setReadComposite();
-  }
-  
   if (_params.debug >= Params::DEBUG_EXTRA) {
     mdvx.printReadRequest(cerr);
   }
@@ -151,39 +152,26 @@ int InputMdv::read(time_t data_time)
   velField = nullptr;
   convField = nullptr;
 
-  if (useFieldNames) {
-    dbzField = mdvx.getField(_params.dbz_field.name);
-    if (_params.vel_available) {
-      velField = mdvx.getField(_params.vel_field.name);
-    }
-  } else {
-    dbzField = mdvx.getField(_params.dbz_field.num);
-    if (_params.vel_available) {
-      velField = mdvx.getField(_params.vel_field.num);
-    }
-  }
-
+  dbzField = mdvx.getField(_params.dbz_field_name);
+  velField = mdvx.getField(_params.vel_field_name);
+  
   // check for dbz field
   
   if (dbzField == nullptr) {
     cerr << "ERROR - InputMdv::read()" << endl;
-    cerr << "  Cannot find dbz field: " << _params.dbz_field.name << endl;
+    cerr << "  Cannot find dbz field: " << _params.dbz_field_name << endl;
     return -1;
   }
+
   // set the dbz volume to the start of the first valid plane
   // since this is where the clumping should start
   dbzVol = (fl32 *) dbzField->getVol();
   const Mdvx::field_header_t &dbzFhdr = dbzField->getFieldHeader();
   dbzMiss = dbzFhdr.missing_data_value;
-
+  
   // check for vel field
   
-  if (_params.vel_available) {
-    if (velField == nullptr) {
-      cerr << "ERROR - InputMdv::read()" << endl;
-      cerr << "  Cannot find vel field: " << _params.vel_field.name << endl;
-      return -1;
-    }
+  if (velField != nullptr) {
     velVol = (fl32 *) velField->getVol();
     const Mdvx::field_header_t &velFhdr = velField->getFieldHeader();
     velMiss = velFhdr.missing_data_value;
@@ -192,13 +180,7 @@ int InputMdv::read(time_t data_time)
   // check for convectivity field
 
   convField = mdvx.getField(_params.convectivity_field_name);
-  if (_params.apply_convectivity_threshold) {
-    if (convField == nullptr) {
-      cerr << "ERROR - InputMdv::read()" << endl;
-      cerr << "  Cannot find convectivity field: "
-           << _params.convectivity_field_name << endl;
-      return -1;
-    }
+  if (convField != nullptr) {
     convVol = (fl32 *) convField->getVol();
     const Mdvx::field_header_t &convFhdr = convField->getFieldHeader();
     convMiss = convFhdr.missing_data_value;
@@ -234,13 +216,6 @@ int InputMdv::read(time_t data_time)
 
   if (_params.apply_convectivity_threshold) {
     _applyConvectivityThreshold();
-  } else if (_params.identify_convective_regions) {
-    if (_convFinder.run(mdvx, *dbzField)) {
-      cerr << "WARNING - InputMdv" << endl;
-      cerr << "  Cannot identify convective regions - this will be disabled" << endl;
-    } else {
-      _removeStratiform();
-    }
   }
 
   // set up the projection coordinate grid
@@ -491,32 +466,6 @@ void InputMdv::_computeDbzComposite()
       } // ix
     } // iy
   } // iz
-
-}
-
-/////////////////////////////////////////////
-// remove stratiform regions
-
-void InputMdv::_removeStratiform()
-
-{
-
-  const Mdvx::field_header_t &fhdr = dbzField->getFieldHeader();
-  
-  fl32 *dbz = dbzVol;
-  const ui08 *partition = _convFinder.getConvStrat().getEchoType3D();
-  for (int iz = 0; iz < fhdr.nz; iz++) {
-    for (int iy = 0; iy < fhdr.ny; iy++) {
-      for (int ix = 0; ix < fhdr.nx; ix++, dbz++, partition++) {
-        int category = *partition;
-        if (category < ConvStratFinder::CATEGORY_CONVECTIVE_SHALLOW ||
-            category > ConvStratFinder::CATEGORY_CONVECTIVE_DEEP) {
-          *dbz = dbzMiss;
-        }
-      } // ix
-    } // iy
-  } // iz
-
 
 }
 

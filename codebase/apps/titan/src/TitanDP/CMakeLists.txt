@@ -18,7 +18,6 @@ set (SRCS
       Args.cc
       Area.cc
       Boundary.cc
-      ConvectionFinder.cc
       DataTimes.cc
       FileLock.cc
       Identify.cc

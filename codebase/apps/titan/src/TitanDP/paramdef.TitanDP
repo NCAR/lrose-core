@@ -75,7 +75,7 @@ paramdef int {
 } restart_overlap_period;
 
 commentdef {
-  p_header = "DATA INPUT.";
+  p_header = "DATA INPUT";
 }
 
 paramdef string {
@@ -102,34 +102,11 @@ commentdef {
   p_header = "DATA FIELDS IN INPUT FILES.";
 }
 
-typedef struct {
-  string name;
-  int num;
-} field_t;
-
-paramdef struct field_t {
-  p_default = { "DBZ", 0 };
-  p_descr = "Reflectivity field details.";
-  p_help = "Specify the field name. The use of the field num is deprecated.";
-} dbz_field;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Option to track column_max dbz instead of 3D field.";
-  p_help = "If true, create a column max dbz field using between column_min_ht and column_max_ht.";
-} use_column_max_dbz;
-
-paramdef double {
-  p_default = 0.0;
-  p_descr = "Min height for computing column max (km).";
-  p_help = "See use_column_max_dbz.";
-} column_min_ht_km;
-
-paramdef double {
-  p_default = 25.0;
-  p_descr = "Max height for computing column max (km).";
-  p_help = "See use_column_max_dbz.";
-} column_max_ht_km;
+paramdef string  {
+  p_default = "DBZ";
+  p_descr = "Reflectivity field name in input file.";
+  p_help = "This is a required field.";
+} dbz_field_name;
 
 paramdef boolean {
   p_default = FALSE;
@@ -143,17 +120,41 @@ paramdef boolean {
   p_help = "If this is set, velocity data is available in the radar volumes. Velocity-based computations will be carried out. If not, velocity-based computations will be omitted.";
 } vel_available;
 
-paramdef struct field_t {
-  p_default = { "VEL", 0 };
-  p_descr = "Velocity field details.";
-  p_help = "Specify the field name. The use of the field num is deprecated.";
-} vel_field;
+paramdef string {
+  p_default = "VEL";
+  p_descr = "Radial velocity field name in input file.";
+  p_help = "If velocity is not available, set this to an empty string.";
+} vel_field_name;
 
 paramdef double {
   p_default = 1.0;
   p_descr = "Factor to convert velocity field units to m/s.";
   p_help = "This is included in case the velocity is not in m/s units.";
 } vel_to_m_per_sec_scale;
+
+paramdef string {
+  p_default = "ZDR";
+  p_descr = "ZDR field name in input file.";
+  p_help = "If ZDR is not available, set this to an empty string.";
+} zdr_field_name;
+
+paramdef string {
+  p_default = "KDP";
+  p_descr = "KDP field name in input file.";
+  p_help = "If KDP is not available, set this to an empty string.";
+} kdp_field_name;
+
+paramdef string {
+  p_default = "PID";
+  p_descr = "PID field name in input file.";
+  p_help = "If PID is not available, set this to an empty string.";
+} pid_field_name;
+
+paramdef string {
+  p_default = "QPE";
+  p_descr = "QPE field name in input file.";
+  p_help = "If QPE is not available, set this to an empty string.";
+} qpe_field_name;
 
 commentdef {
   p_header = "REMAPPING THE VERTICAL LEVELS TO CONSTANT SPACING.";
@@ -226,7 +227,7 @@ paramdef boolean {
 paramdef string {
   p_default = "Convectivity3D";
   p_descr = "Name of convectivity field in the input data.";
-  p_help = "To compute this field, you must first run the Ecco application. Save out both the reflecivity convectivity fields.";
+  p_help = "This field is optionally computed by RadxCartDP.";
 } convectivity_field_name;
 
 paramdef double {
@@ -242,82 +243,11 @@ paramdef double {
 } high_convectivity_threshold;
 
 commentdef {
-  p_header = "OPTION TO IDENTIFY CONVECTIVE REGIONS IN PLACE.";
-  p_text = "The recommended alternative is to run Ecco, and then threshold Titan storms using both reflectivity and convectivity. See 'apply_convectivity_threshold' above.\n\nThis procedure uses the same method as Ecco, but has fewer options than running Ecco itself. For example it does not support the temperature profile option. Ecco has an option to read in model data from which to determine the temperature profile.";
-}
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Option to identify convective regions prior to storm identification.";
-  p_help = "If TRUE, an algorithm will be run to identify the convective regions first, and then remove the non-convective regions before we identify the storms. The parameters in this section control the algorithm that finds the convective regions.";
-} identify_convective_regions;
-
-paramdef double {
-  p_default = 0.0;
-  p_descr = "Min height used in analysis (km).";	
-  P_help = "Only data at or above this altitude is used.";
-} convection_finder_min_valid_height;
-
-paramdef double {
-  p_default = 25.0;
-  p_descr = "Max height used in analysis (km).";	
-  p_help = "Only data at or below this altitude is used.";
-} convection_finder_max_valid_height;
-
-paramdef double {
-  p_default = 10.0;
-  p_descr = "Minimum reflectivity threshold for this analysis (dBZ).";
-  p_help = "Reflectivity below this threshold is set to missing.";
-} convection_finder_min_valid_dbz;
-
-paramdef double {
-  p_default = 5.0;
-  p_descr = "Radius for texture analysis (km).";
-  p_help = "We determine the reflectivity 'texture' at a point by computing the standard deviation of the square of the reflectivity, for all grid points within this radius of the central point. We then compute the square root of that sdev.";
-} convection_finder_texture_radius_km;
-
-paramdef double {
-  p_default = 0.33;
-  p_descr = "Minimum fraction of surroundingpoints for texture computations.";
-  p_help = "For a valid computation of texture, we require at least this fraction of points around the central point to have reflectivity in excess of min_valid_dbz.";
-} convection_finder_min_valid_fraction_for_texture;
-
-paramdef double {
-  p_default = 0.5;
-  p_descr = "Minimum convectivity for convective at a point.";
-  p_help = "If the convectivity at a point exceeds this value, we set the convective flag at this point.";
-} convection_finder_min_convectivity_for_convective;
-
-paramdef double {
-  p_default = 0.4;
-  p_descr = "Maximum convectivity for stratiform at a point.";
-  p_help = "If the convectivity at a point is less than this value, we set the stratiform flag at this point. If it is above this but less than min_convectivity_for_convective we flag the point as MIXED.";
-} convection_finder_max_convectivity_for_stratiform;
-
-paramdef int {
-  p_default = 3;
-  p_descr = "Minimum grid overlap in convective regions.";
-  p_help = "A convective region is identified as a series of adjacent 'runs' of grid cells data in the EW direction. When testing for overlap, some minimum number of overlap grids must be used. This is that minimum overlap in grid units.";
-} convection_finder_min_overlap_for_convective_clumps;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Option to write out the gridded fields computed for the convective filter.";
-  p_help = "For debugging and analysis purposes it is useful to be able to write out and displa y the grids computed in this step.";
-} convection_finder_write_debug_files;
-
-paramdef string {
-  p_default = "mdv/convection";
-  p_descr = "Output URL.";
-  p_help = "Output files are written to this URL.";
-} convection_finder_output_url;
-
-commentdef {
   p_header = "OPTION TO USE DUAL THRESHOLDS.";
 }
 
 paramdef boolean {
-  p_default = FALSE;
+  p_default = TRUE;
   p_descr = "Option to perform identification using dual thresholds.";
   p_help = "If set, the identification is performed in multiple stages. First, an outer storm envelope is computed, using the low_dbz_threshold. This is the default method which has always been used in TITAN. Then, using the dual_threshold parameters, a search is performed for storms within the envelope exceeding the dbz_threshold. If there is only one region at the higher reflectivity, the entire outer envelope is used. If there are two or more regions which meet or exceed the required characteristics, these regions are grown back out to the original envelop, but stop growing where they meet between the higher-reflectivity areas. The final storms are computed by breaking the original storm into regions based upon these secondary areas.\n\nNOTE: work done in South Africa by the SAWS found the following parameter settings to be optimal for strong convection and squall lines:\n\tlow_dbz_threshold: 33 dBZ\n\tmin_storm_size: 100 km3\n\tdual dbz_threshold: 45 dBZ\n\tmin_fraction_all_parts: 0.10\n\tmin_fration_each_part: 0.005\n\tmin_area_each_part: 10 km2\n\n";
 } use_dual_threshold;
