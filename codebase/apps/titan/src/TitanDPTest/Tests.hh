@@ -48,6 +48,7 @@ void testInterruptedWrite(const Options &opts); // T4
 void testNonCompact(const Options &opts);       // T5
 void testLocking(const Options &opts);          // T6
 void testIncludes(const Options &opts);         // T7
+void testPairReader(const Options &opts);       // T8
 void testRealData(const Options &opts);         // R1
 
 } // namespace tdtest

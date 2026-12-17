@@ -98,6 +98,7 @@ const std::vector<Test> &allTests()
     {"T5", "non-compact files", tdtest::testNonCompact},
     {"T6", "file locking", tdtest::testLocking},
     {"T7", "include check", tdtest::testIncludes},
+    {"T8", "storms/tracks pair reader", tdtest::testPairReader},
     {"R1", "real data (needs -titan_nc)", tdtest::testRealData},
   };
   return tests;

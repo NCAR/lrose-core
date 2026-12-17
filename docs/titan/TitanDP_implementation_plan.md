@@ -762,9 +762,18 @@ Checks, once the test data is on the build machine:
   arrays by stored counts (`nweights_forecast`, `nparents`,
   `nchildren`); the v5 conversion clamps these, so a bad file can't
   crash the printer.
-- To do: the data checks above; a `PairReader` unit test in
-  `TitanDPTest` (consistent pair, tracks behind storms, restart in
-  progress, TitanFile file); and the baseline addition.
+- `PairReader` unit test: **T8** in `TitanDPTest` (`TestIo.cc`): a
+  tracks file behind the storms file (storms cut to its scans); a
+  consistent pair; a restart in progress of both kinds (storms
+  truncated below what the tracks were built from, and re-appended to
+  the same count with a new `modify_code`), which fails after the
+  retries and reads again once the tracks file is rewritten, also by
+  another process while the reader retries; a tracks file with zero
+  storms commit state (the TitanFile case), which is not checked; and
+  missing files. 43 checks; disabling the `modify_code` comparison in
+  `PairReader` makes 3 of them fail. A real TitanFile file (one path
+  for both) is left to the data checks.
+- To do: the data checks above, and the baseline addition.
 
 ### M5. Measurements (§4.8)
 

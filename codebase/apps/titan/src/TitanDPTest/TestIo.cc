@@ -26,7 +26,7 @@
 //
 // TitanDPTest tests of the storms and tracks files: T1 round trip,
 // T2 tolerant reader, T4 interrupted write, T5 non-compact files,
-// T6 file locking, and R1, a round trip of real data.
+// T6 file locking, T8 PairReader, and R1, a round trip of real data.
 //
 // T4 and T5 put files into states the writers don't produce, by
 // editing them with the netCDF API, rather than through test hooks in
@@ -43,6 +43,7 @@
 #include <chrono>
 #include <map>
 #include <stdexcept>
+#include <titan/dp/PairReader.hh>
 #include <titan/dp/StormsFile.hh>
 #include <titan/dp/TracksFile.hh>
 #include <netcdf.h>
@@ -589,6 +590,186 @@ void testLocking(const Options &opts)
   TDPT_CHECK(compareStorms(src, back, true) == 0);
   if (opts.verbose) {
     printf("    reader waited %.1f s for the writer\n", waited);
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// T8. PairReader (design §4.5): a tracks file behind the storms file;
+// a consistent pair; a restart in progress, both kinds (the storms
+// file now holds fewer scans than the tracks were built from, or the
+// same number rewritten), which fails after the retries and reads
+// again once the tracks file is rewritten, including by another
+// process while the reader retries; and a tracks file with no storms
+// commit state, as TitanFile writes, which is not checked.
+
+namespace {
+
+// A restart of the storms writer, as Titan does it: read the file, go
+// back to keepScans, and append scan keepScans of src again. rs is left
+// holding the result, for writing the tracks file from.
+CommitInfo restartStorms(const Dataset &src, const std::string &path,
+                         const std::string &dir, int keepScans, Dataset &rs)
+{
+  StormsFileReader sr;
+  rs.clear();
+  TDPT_CHECK_MSG(sr.read(path, rs) == 0, sr.errStr());
+  rs.truncateToScans(keepScans);
+  replay(src, rs, keepScans, keepScans + 1);
+  StormsFileWriter sw(dir);
+  TDPT_CHECK_MSG(sw.append(rs) == 0, sw.errStr());
+  return sw.commitInfo();
+}
+
+double secsSince(std::chrono::steady_clock::time_point t0)
+{
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+}
+
+} // namespace
+
+void testPairReader(const Options &opts)
+{
+  Dataset src(1000);
+  TrackSet ts;
+  buildSynthetic(src, ts);
+  std::string dir = testDir(opts, "T8");
+
+  // short retries, so the failing cases are quick
+  PairReader::Options popts;
+  popts.details = StormsFileReader::Details::kAll;
+  popts.maxTries = 3;
+  popts.retryWaitSecs = 0.05;
+  PairReader pr(popts);
+
+  // storms appended scan by scan; the tracks file written after scan 3
+  // only, so it ends 2 scans behind
+  Dataset rt(2);
+  rt.params() = src.params();
+  StormsFileWriter sw(dir);
+  TracksFileWriter tw(dir);
+  for (int iscan = 0; iscan < src.nScans(); iscan++) {
+    replay(src, rt, iscan, iscan + 1);
+    TDPT_CHECK_MSG(sw.append(rt) == 0, sw.errStr());
+    if (iscan == 3) {
+      TDPT_CHECK_MSG(tw.write(ts, rt, sw.commitInfo()) == 0, tw.errStr());
+    }
+  }
+  std::string spath = sw.path();
+  std::string tpath = tw.path();
+
+  // tracks behind: the storms are cut to the scans the tracks cover
+  {
+    Dataset ds(1000);
+    TrackSet tsBack;
+    TDPT_CHECK_MSG(pr.read(spath, tpath, ds, tsBack) == 0, pr.errStr());
+    TDPT_CHECK(ds.nScans() == 4 && pr.nScansInStormsFile() == 6);
+    TDPT_CHECK(pr.tracksCommitInfo().nScansCommitted == 4);
+    Dataset first4(1000);
+    first4.params() = src.params();
+    replay(src, first4, 0, 4);
+    TDPT_CHECK(compareStorms(first4, ds, true) == 0);
+    TDPT_CHECK(compareTracks(ts, tsBack) == 0);
+  }
+
+  // consistent: tracks rewritten from all 6 scans
+  TDPT_CHECK_MSG(tw.write(ts, rt, sw.commitInfo()) == 0, tw.errStr());
+  {
+    Dataset ds(1000);
+    TrackSet tsBack;
+    TDPT_CHECK_MSG(pr.read(spath, tpath, ds, tsBack) == 0, pr.errStr());
+    TDPT_CHECK(ds.nScans() == 6 && pr.nScansInStormsFile() == 6);
+    TDPT_CHECK(pr.stormsCommitInfo().modifyCode == sw.commitInfo().modifyCode);
+    TDPT_CHECK(compareStorms(src, ds, true) == 0);
+    TDPT_CHECK(compareTracks(ts, tsBack) == 0);
+  }
+
+  // restart in progress, storms truncated: 3 scans now, the tracks
+  // were built from 6. Fails after the retries.
+  Dataset rs(2);
+  CommitInfo restarted = restartStorms(src, spath, dir, 2, rs);
+  TDPT_CHECK(restarted.nScansCommitted == 3);
+  {
+    Dataset ds(1000);
+    TrackSet tsBack;
+    auto t0 = std::chrono::steady_clock::now();
+    TDPT_CHECK(pr.read(spath, tpath, ds, tsBack) == -1);
+    TDPT_CHECK_MSG(pr.errStr().find("restart") != std::string::npos, pr.errStr());
+    TDPT_CHECK(secsSince(t0) >= 0.09);   // two waits of 0.05 s
+  }
+
+  // the restarted writer rewrites the tracks file: consistent again
+  {
+    TracksFileWriter tw2(dir);
+    TDPT_CHECK_MSG(tw2.write(ts, rs, restarted) == 0, tw2.errStr());
+    Dataset ds(1000);
+    TrackSet tsBack;
+    TDPT_CHECK_MSG(pr.read(spath, tpath, ds, tsBack) == 0, pr.errStr());
+    TDPT_CHECK(ds.nScans() == 3);
+  }
+
+  // restart in progress, storms rewritten: back to 2 scans and scan 2
+  // appended again, so the count matches the tracks file but the
+  // modify code does not
+  restarted = restartStorms(src, spath, dir, 2, rs);
+  TDPT_CHECK(restarted.nScansCommitted == 3);
+  {
+    Dataset ds(1000);
+    TrackSet tsBack;
+    TDPT_CHECK(pr.read(spath, tpath, ds, tsBack) == -1);
+  }
+
+  // the same, with the tracks file rewritten by another process while
+  // the reader retries: the read succeeds on a later try
+  {
+    pid_t pid = fork();
+    if (pid == 0) {
+      usleep(300000);
+      TracksFileWriter twChild(dir);
+      _exit(twChild.write(ts, rs, restarted) == 0 ? 0 : 1);
+    }
+    PairReader::Options patient = popts;
+    patient.maxTries = 50;
+    patient.retryWaitSecs = 0.1;
+    PairReader prPatient(patient);
+    Dataset ds(1000);
+    TrackSet tsBack;
+    auto t0 = std::chrono::steady_clock::now();
+    TDPT_CHECK_MSG(prPatient.read(spath, tpath, ds, tsBack) == 0, prPatient.errStr());
+    double waited = secsSince(t0);
+    int status = -1;
+    waitpid(pid, &status, 0);
+    TDPT_CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    TDPT_CHECK(waited > 0.2);
+    TDPT_CHECK(ds.nScans() == 3 && prPatient.errStr().empty());
+    TDPT_CHECK(prPatient.stormsCommitInfo().modifyCode == restarted.modifyCode);
+    if (opts.verbose) {
+      printf("    reader waited %.1f s for the tracks file\n", waited);
+    }
+  }
+
+  // a tracks file with no storms commit state, as TitanFile writes: the
+  // pair is not checked, so an out-of-step pair is read
+  restartStorms(src, spath, dir, 2, rs);
+  {
+    Dataset ds(1000);
+    TrackSet tsBack;
+    TDPT_CHECK(pr.read(spath, tpath, ds, tsBack) == -1);
+    EditFile t(tpath);
+    putInt64(t.ncid, "storms_n_scans_committed", 0, 0);
+    putInt64(t.ncid, "storms_modify_code", 0, 0);
+    t.close();
+    TDPT_CHECK_MSG(pr.read(spath, tpath, ds, tsBack) == 0, pr.errStr());
+    TDPT_CHECK(ds.nScans() == 3);
+  }
+
+  // missing files are errors, not retried
+  {
+    Dataset ds(1000);
+    TrackSet tsBack;
+    TDPT_CHECK(pr.read(dir + "/no_such.storms.nc", tpath, ds, tsBack) == -1 &&
+               !pr.errStr().empty());
+    TDPT_CHECK(pr.read(spath, dir + "/no_such.tracks.nc", ds, tsBack) == -1 &&
+               !pr.errStr().empty());
   }
 }
 
