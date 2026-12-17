@@ -350,16 +350,23 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
   storms.
 - The 00:58 volume in that directory is excluded. It comes from an
   older processing run, with different fields (UVEL/VVEL/WVEL, no KDP).
+- **Model U/V added, 2026-12-16.** The 00:03-00:52 volumes were
+  regenerated with RadxCartDP (`lrose-titan/projects/TitanDP`,
+  `params/RadxCartDP.kftg`, `model_fields` UVEL/VVEL/WVEL set to
+  `do_write = TRUE`), from the RUC files in `mdv/ruc`. They now have
+  `UVEL`, `VVEL` and `WVEL` (m/s) on the full grid, with no missing
+  values. The v5 baseline was regenerated from them and is identical to
+  the first one apart from file creation times, as expected, since DBZ
+  is unchanged. The 00:58 volume was not regenerated (probably because
+  its radar volume ends at 01:02, after the RadxCartDP end time of
+  01:00), so it is still excluded.
 - Findings that affect later milestones:
-  - The current KFTG volumes have **no model U/V fields** (only the
-    excluded 00:58 volume has them). Model winds (§3.6) need input
-    regenerated with U/V before they can be tested.
   - The default `qpe_field_name = "QPE"` matches no field; the volumes
     have `QPE_HYBRID` and `QPE_ZR`.
 - D1-D3 confirmed 2026-12-16 (namespace `titandp`; entry offsets
   derived on write; detail tables for the current and previous scans).
-- Still open: more test cases for D6. A case with model U/V is being
-  chosen from `lrose-titan/projects/TitanDP`.
+- Still open: more test cases for D6. Case 1 now has model U/V, so it
+  can also be used for the model-wind columns (§3.6).
 
 ### M1. Model and schema
 
