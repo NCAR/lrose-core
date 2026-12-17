@@ -22,6 +22,7 @@ SRCS =
 CPPC_SRCS = \
 	CommitInfo.cc \
 	NcSchemaIo.cc \
+	PairReader.cc \
 	StormsFileReader.cc \
 	StormsFileWriter.cc \
 	TracksFileReader.cc \

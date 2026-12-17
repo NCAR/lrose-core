@@ -1,0 +1,64 @@
+###########################################################################
+#
+# Makefile for PrintTitanDP program
+#
+# Mike Dixon, EOL, NCAR, Boulder, CO, USA
+#
+# Dec 2026
+#
+###########################################################################
+
+include ../../../../../deprecated/build/make_include/lrose_make_macros
+
+TARGET_FILE = PrintTitanDP
+
+LOC_INCLUDES = $(NETCDF4_INCS)
+LOC_CFLAGS =
+LOC_LDFLAGS = $(NETCDF4_LDFLAGS)
+
+LOC_LIBS = \
+	-ltitan -lMdv -lrapformats -ldsserver \
+	-ldidss -leuclid -lrapmath -ltoolsa \
+	-ldataport -ltdrp -lRadx -lNcxx \
+	-lphysics -lpthread -lbz2 -lz \
+	-lm $(NETCDF4_LIBS)
+
+HDRS = \
+	Params.hh \
+	Args.hh \
+	FieldsPrint.hh \
+	PrintTitanDP.hh \
+	V5Printer.hh
+
+CPPC_SRCS = \
+	Params.cc \
+	Args.cc \
+	PrintTitanDP.cc \
+	V5Printer.cc \
+	Main.cc
+
+#
+# tdrp macros
+#
+
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_macros
+
+#
+# C++ targets
+#
+
+include ../../../../../deprecated/build/make_include/lrose_make_c++_targets
+
+#
+# tdrp targets
+#
+
+include ../../../../../deprecated/build/make_include/lrose_make_tdrp_c++_targets
+
+#
+# local targets
+#
+
+depend: depend_generic
+
+# DO NOT DELETE THIS LINE -- make depend depends on it.

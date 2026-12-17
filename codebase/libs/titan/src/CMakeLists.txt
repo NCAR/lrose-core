@@ -112,6 +112,7 @@ set (SRCS
       # docs/titan/TitanDP_netcdf_io_design.md, section 3.0)
       ./TitanDP/io/CommitInfo.cc
       ./TitanDP/io/NcSchemaIo.cc
+      ./TitanDP/io/PairReader.cc
       ./TitanDP/io/StormsFileReader.cc
       ./TitanDP/io/StormsFileWriter.cc
       ./TitanDP/io/TracksFileReader.cc

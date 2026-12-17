@@ -19,6 +19,7 @@ SUB_DIRS = \
 	HailKEswath \
 	OpticalFlow \
 	PartialProps \
+	PrintTitanDP \
 	PrintTitanFiles \
 	PrintTitanServer \
 	Radx2Esd \

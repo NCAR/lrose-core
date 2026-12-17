@@ -20,8 +20,14 @@ Starting point, checked on 2026-12-16 at commit `b330c82a9`
   friends name global classes (`StormTrack`, `TrTrack`, `Area`, `Props`,
   ...) that the copied app classes happen to share.
 - No TitanDP code exists yet in `libs/titan`.
-- The CMake build is live (since 2026-12-14). There is no unit-test
-  setup in the CMake build (no `enable_testing()` / `add_test()`).
+- The CMake build is live (since 2026-12-14). There are no unit tests
+  in the CMake build: `codebase/CMakeLists.txt` calls
+  `enable_testing()`, but no target calls `add_test()`.
+
+This block records the state when the plan was written. Since then
+M0-M3 have added the TitanDP library code in `libs/titan` and the
+`TitanDPTest` app; the status note under each milestone (Part 4) gives
+the current state.
 
 ---
 
@@ -262,11 +268,13 @@ codebase/libs/titan/src/TitanDP/
   schema/    Fields.cc (field tables), ExtColumns.cc
   io/        NcSchemaIo.cc (generic define/write/read by field table),
              StormsFileWriter.cc, StormsFileReader.cc,
-             TracksFileWriter.cc, TracksFileReader.cc, CommitInfo.cc
+             TracksFileWriter.cc, TracksFileReader.cc, CommitInfo.cc,
+             PairReader.cc (M4)
   check_includes.sh
 codebase/libs/titan/src/include/titan/dp/
   Constants.hh  Span.hh  Grid.hh  Rows.hh  Fields.hh  ExtColumns.hh
   Dataset.hh  TrackSet.hh  StormsFile.hh  TracksFile.hh  CommitInfo.hh
+  PairReader.hh (M4)
 ```
 
 Apps:
@@ -575,9 +583,10 @@ boundaries and restarts on real data wait for the NEXRAD ingest (D6).
     `parent[8]`/`child[8]`, no commit scalars). Its `ltg_count` gprops
     variable, which TitanDP dropped (§6.1), loads as an extension
     column, as the tolerant reader should.
-  - Still to do: a helper for the §4.5 reader pairing (use scans up to
-    the smaller `n_scans_committed` of the two files), with M4; T4
-    (interrupted write) and T5 (non-compact file) as unit tests in M3.
+  - Left for later milestones: T4 (interrupted write) and T5
+    (non-compact file) as unit tests (done in M3), and a helper for the
+    §4.5 reader pairing (use scans up to the smaller
+    `n_scans_committed` of the two files), moved to M4.
 
 ### M3. `TitanDPTest`
 
@@ -657,10 +666,105 @@ boundaries and restarts on real data wait for the NEXRAD ingest (D6).
 
 ### M4. `PrintTitanDP`
 
-Output generated from the field tables. A detailed mode follows
-PrintTitanFiles' labels, order and number formats for the carried-over
-properties, so the outputs line up in `diff`/`numdiff` (§6.2). Options
-for scan range, a single storm, a single track, and summary only.
+An app (Part 3 style: `Main`, `Args`, TDRP params) that prints a
+storms file, a tracks file, or both. Two output formats, because one
+code path cannot both follow the field tables and reproduce
+PrintTitanFiles' hand-written labels:
+
+1. **Fields format (default).** Generated entirely from the field
+   tables with `visitFields()`, so it needs no change when a column is
+   added. Each row is printed as `name = value units`, with the units
+   tokens resolved for the scan's grid and times also printed as UTC
+   date-times. The detail tables (layers, hist, runs, proj_runs) are
+   printed as one line per row under a header of field names.
+   Extension columns are printed after the compiled gprops fields.
+   This is the format for TitanDP's own use and for Phase 2.
+2. **v5 format.** Reproduces the output of `PrintTitanFiles` for a
+   TitanFile NetCDF file, for the parity checks (M6, M8). It converts
+   each TitanDP row to the matching `TitanData` class and calls that
+   class's own `print()`, in the order `PrintTitanFiles` uses
+   (`_printStormsNc()`, `_printTracksNc()`), so the labels and number
+   formats match by construction. Covers what PrintTitanFiles prints
+   with and without `-full`, and with `-summary`. Expected differences:
+   - file offsets (entry `prev/this/next_entry_offset`, the scan index
+     `first_entry_offset`, `simples_per_complex_offsets`) are TitanDP's
+     derived row indexes, not TitanFile's values
+   - values TitanDP does not hold print as zero: the storm header
+     `file_time`, the gprops `ltg_count` (unless the file has it, as
+     an extension column), the track header
+     verification block, `n_samples_for_forecast_stats` and
+     `max_*_track_num`
+   - simple tracks with more than 8 parents or children print only the
+     first 8, and `nparents`/`nchildren` at most 8
+     (`TitanData::SimpleTrackParams` has fixed arrays)
+   - `nweights_forecast` above 10 (only in a bad file) prints as 10
+
+   This mode is the only TitanDP code that includes a TitanData
+   header. It is meant for parity only, and can be deleted after M10.
+
+Selection options, for both formats: storms, tracks or both; summary,
+normal or full detail; a scan range; one storm (by number, within the
+scan range); one complex track (as `PrintTitanFiles -tn`, which in full
+mode also prints each entry's storm).
+
+Library addition: `titan/dp/PairReader.hh`, the §4.5 reader pairing.
+It reads the tracks file, then the storms file, and keeps only the
+scans up to the smaller `n_scans_committed` of the two. If the tracks
+file was built from storms data that has since been truncated or
+rewritten (a restart in progress: the tracks file's
+`storms_n_scans_committed` is larger than the storms file's, or equal
+with a different `modify_code`), it waits briefly and reads again,
+and gives up with an error after a few tries. A single TitanFile
+(Tstorms2NetCDF) file, which holds both groups, is read as both files.
+
+Memory: the storms file is read without details, and each scan's
+details are loaded with `readScanDetails()` as it is printed, so a
+large day is never held in memory at once (R5).
+
+Checks, once the test data is on the build machine:
+
+- Fields format: print the KFTG case (the Tstorms2NetCDF file, and the
+  TitanDP files written by `TitanDPTest -keep`, test R1) and read it
+  through.
+- v5 format: `PrintTitanDP` on the Tstorms2NetCDF file against
+  `PrintTitanFiles` on the same file, `-full`, storms and tracks. The
+  data are identical, so every difference must be on the expected
+  list above; anything else is a printing bug. This tests the v5
+  format before M6 has any TitanDP output to compare.
+- `run_v5_baseline.sh` currently prints the legacy `.sh5`/`.th5`
+  files, which use the older `RfPrint*` functions and may differ in
+  format from the NetCDF path. Add PrintTitanFiles dumps of the
+  Tstorms2NetCDF file to the baseline, for the v5-format comparisons
+  in M4, M6 and M8.
+
+**Status, 2026-12-17: in progress; builds, not yet checked on data.**
+
+- `codebase/apps/titan/src/PrintTitanDP/`: `Main.cc`, `Args.cc/.hh`,
+  `paramdef.PrintTitanDP` (`Params.cc/.hh` generated),
+  `PrintTitanDP.cc/.hh` (reading, selection, fields format),
+  `FieldsPrint.hh` (generic block and table printing from the field
+  tables), `V5Printer.cc/.hh` (v5 format). Registered with
+  `lrose_add_app()` and in the legacy `SUB_DIRS`. Options: `-f`,
+  `-tf`, `-storms|-tracks|-both`, `-summary|-full`, `-fields|-v5`,
+  `-no_runs`, `-scans first last`, `-storm n`, `-tn n`, `-lock_wait`.
+- `PairReader` added to the library (CMake `SRCS` and
+  `TitanDP/io/Makefile.legacy`).
+- Checked: builds in `build/debug`, no warnings with `-Wall -Wextra`;
+  the legacy rules compile it (`make -n`); `TitanDPTest` still passes.
+  A smoke run on the synthetic day written by `TitanDPTest -keep T1`
+  runs every mode to completion.
+- Found by the smoke run: T1 leaves its files as a restart in
+  progress (it truncates and re-appends the storms file after writing
+  the tracks file), and `PairReader` rejects that pair, as it should.
+  The smoke run used a copy with the tracks file's
+  `storms_modify_code` set to match.
+- Found by the smoke run: `TitanData`'s print functions index fixed
+  arrays by stored counts (`nweights_forecast`, `nparents`,
+  `nchildren`); the v5 conversion clamps these, so a bad file can't
+  crash the printer.
+- To do: the data checks above; a `PairReader` unit test in
+  `TitanDPTest` (consistent pair, tracks behind storms, restart in
+  progress, TitanFile file); and the baseline addition.
 
 ### M5. Measurements (§4.8)
 
@@ -697,8 +801,9 @@ milestone, so storm properties can be checked on their own.
    Phase 2. Either way, not part of parity.
 5. `_latest_data_info` written after the storms file is committed.
 
-Parity check: PrintTitanDP vs PrintTitanFiles storm dumps, and the M8
-script, scan by scan on the test days. Storm order within a scan is
+Parity check: PrintTitanDP (v5 format) vs PrintTitanFiles storm dumps
+of the Tstorms2NetCDF baseline file, and the M8 script, scan by scan
+on the test days. Storm order within a scan is
 unchanged, so differences should only be float noise.
 
 ### M7. Port the app: tracking
@@ -743,7 +848,8 @@ Porting map (from a count of the calls in the copied app):
 
 ### M8. Parity testing (§6.2)
 
-1. Print diffs: PrintTitanFiles (v5) vs PrintTitanDP on each test day;
+1. Print diffs: PrintTitanFiles on the Tstorms2NetCDF baseline file vs
+   PrintTitanDP (v5 format) on the TitanDP files, on each test day;
    `numdiff` with the D5 tolerances.
 2. `compare_titan_titandp.py`: Tstorms2NetCDF output vs TitanDP files.
    Matches storms per scan by time and centroid; compares every
