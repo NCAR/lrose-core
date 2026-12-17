@@ -37,7 +37,7 @@
 #include "FileLayout.hh"
 #include "NcSchemaIo.hh"
 
-namespace titandp {
+namespace titan_dp {
 
 namespace {
 
@@ -47,7 +47,7 @@ nc::Table findTable(int grp, const char *dimName)
   t.grp = grp;
   t.rowDim = nc::findDim(grp, dimName);
   if (t.rowDim < 0) {
-    throw nc::Error(std::string("titandp: no dimension ") + dimName + " in file");
+    throw nc::Error(std::string("titan_dp: no dimension ") + dimName + " in file");
   }
   return t;
 }
@@ -55,7 +55,7 @@ nc::Table findTable(int grp, const char *dimName)
 void checkRows(const nc::Table &t, int64_t end, const char *what)
 {
   if ((size_t) end > nc::dimLen(t.grp, t.rowDim)) {
-    throw nc::Error(std::string("titandp: ") + what +
+    throw nc::Error(std::string("titan_dp: ") + what +
                     " rows go past the end of the file's table");
   }
 }
@@ -65,7 +65,7 @@ std::vector<T> getColumn(const nc::Table &t, const std::string &name, size_t n)
 {
   std::vector<T> values(n);
   if (!nc::getValues<T>(t, name, 0, values.data(), n)) {
-    throw nc::Error("titandp: no variable " + name + " in file");
+    throw nc::Error("titan_dp: no variable " + name + " in file");
   }
   return values;
 }
@@ -87,7 +87,7 @@ std::vector<std::vector<int32_t>> readRagged(const nc::Table &tracks, size_t nTr
   for (size_t i = 0; i < nTracks; i++) {
     if (counts[i] < 0 || offsets[i] < 0 ||
         offsets[i] + counts[i] > (int64_t) values.size()) {
-      throw nc::Error(std::string("titandp: bad offset or count in ") + countName);
+      throw nc::Error(std::string("titan_dp: bad offset or count in ") + countName);
     }
     lists[i].assign(values.begin() + offsets[i],
                     values.begin() + offsets[i] + counts[i]);
@@ -108,7 +108,7 @@ std::vector<std::vector<int32_t>> readFixed(const nc::Table &tracks, size_t nTra
   nc::check(nc_inq_var(tracks.grp, varid, nullptr, nullptr, &ndims, dims, nullptr),
             std::string("inquiring ") + arrayName);
   if (ndims != 2) {
-    throw nc::Error(std::string("titandp: ") + arrayName + " is not 2-D");
+    throw nc::Error(std::string("titan_dp: ") + arrayName + " is not 2-D");
   }
   size_t width = nc::dimLen(tracks.grp, dims[1]);
   std::vector<int> values(nTracks * width);
@@ -121,7 +121,7 @@ std::vector<std::vector<int32_t>> readFixed(const nc::Table &tracks, size_t nTra
   std::vector<std::vector<int32_t>> lists(nTracks);
   for (size_t i = 0; i < nTracks; i++) {
     if (counts[i] < 0 || (size_t) counts[i] > width) {
-      throw nc::Error(std::string("titandp: bad count in ") + countName);
+      throw nc::Error(std::string("titan_dp: bad count in ") + countName);
     }
     lists[i].assign(values.begin() + i * width, values.begin() + i * width + counts[i]);
   }
@@ -251,13 +251,13 @@ int TracksFileReader::read(const std::string &path, TrackSet &ts, double lockWai
     file.close();
 
   } catch (const nc::Error &e) {
-    _errStr = std::string("titandp::TracksFileReader::read: ") + e.what();
+    _errStr = std::string("titan_dp::TracksFileReader::read: ") + e.what();
     return -1;
   } catch (const std::exception &e) {
-    _errStr = "titandp::TracksFileReader::read: bad data in " + path + ": " + e.what();
+    _errStr = "titan_dp::TracksFileReader::read: bad data in " + path + ": " + e.what();
     return -1;
   }
   return 0;
 }
 
-} // namespace titandp
+} // namespace titan_dp

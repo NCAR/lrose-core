@@ -41,7 +41,7 @@
 #include <algorithm>
 #include <unistd.h>
 
-namespace titandp {
+namespace titan_dp {
 
 std::string stormsFilePath(const std::string &dir, int64_t time)
 {
@@ -151,7 +151,7 @@ int StormsFileWriter::append(Dataset &ds)
   _lockFailure = false;
 
   if (ds.scanInProgress()) {
-    _errStr = "titandp::StormsFileWriter::append: a scan is in progress";
+    _errStr = "titan_dp::StormsFileWriter::append: a scan is in progress";
     return -1;
   }
   int nScans = ds.nScans();
@@ -160,7 +160,7 @@ int StormsFileWriter::append(Dataset &ds)
   }
   int64_t dayTime = ds.scan(0).time;
   if (dayString(ds.scan(nScans - 1).time) != dayString(dayTime)) {
-    _errStr = "titandp::StormsFileWriter::append: scans span more than one day";
+    _errStr = "titan_dp::StormsFileWriter::append: scans span more than one day";
     return -1;
   }
   _path = stormsFilePath(_dir, dayTime);
@@ -172,7 +172,7 @@ int StormsFileWriter::append(Dataset &ds)
     bool newFile = (access(_path.c_str(), F_OK) != 0);
     if (newFile) {
       if (ta_makedir_recurse(_dir.c_str())) {
-        _errStr = "titandp::StormsFileWriter::append: cannot make directory " + _dir;
+        _errStr = "titan_dp::StormsFileWriter::append: cannot make directory " + _dir;
         return -1;
       }
       file.create(_path);
@@ -195,7 +195,7 @@ int StormsFileWriter::append(Dataset &ds)
     int from = std::min(ds.nScansCommitted(), prev.nScansCommitted);
     for (int iscan = from; iscan < nScans; iscan++) {
       if (!ds.hasDetails(iscan)) {
-        _errStr = "titandp::StormsFileWriter::append: details of scan " +
+        _errStr = "titan_dp::StormsFileWriter::append: details of scan " +
           std::to_string(iscan) + " are no longer held, cannot write " + _path;
         return -1;
       }
@@ -270,7 +270,7 @@ int StormsFileWriter::append(Dataset &ds)
     _commit = commit;
 
   } catch (const nc::Error &e) {
-    _errStr = std::string("titandp::StormsFileWriter::append: ") + e.what();
+    _errStr = std::string("titan_dp::StormsFileWriter::append: ") + e.what();
     return -1;
   }
 
@@ -278,4 +278,4 @@ int StormsFileWriter::append(Dataset &ds)
   return 0;
 }
 
-} // namespace titandp
+} // namespace titan_dp

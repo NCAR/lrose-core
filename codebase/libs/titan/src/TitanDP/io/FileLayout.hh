@@ -40,7 +40,7 @@
 #include <string>
 #include <titan/dp/CommitInfo.hh>
 
-namespace titandp {
+namespace titan_dp {
 namespace layout {
 
 // groups (TitanData.pdf)
@@ -114,6 +114,6 @@ void putCommitScalars(int ncid, const CommitInfo &info);
 int64_t timeNow();
 
 } // namespace layout
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

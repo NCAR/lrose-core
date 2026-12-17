@@ -53,7 +53,7 @@
 #include <titan/dp/CommitInfo.hh>
 #include <titan/dp/Dataset.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 // dir/YYYYMMDD.storms.nc, for the UTC day of time
 
@@ -166,6 +166,6 @@ private:
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

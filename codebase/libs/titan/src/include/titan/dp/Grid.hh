@@ -50,7 +50,7 @@
 #include <cstdint>
 #include <string>
 
-namespace titandp {
+namespace titan_dp {
 
 struct Grid {
 
@@ -100,6 +100,6 @@ struct Grid {
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

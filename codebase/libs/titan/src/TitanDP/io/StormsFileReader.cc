@@ -40,7 +40,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace titandp {
+namespace titan_dp {
 
 namespace {
 
@@ -58,7 +58,7 @@ nc::Table findTable(int grp, const char *dimName)
   t.grp = grp;
   t.rowDim = nc::findDim(grp, dimName);
   if (t.rowDim < 0) {
-    throw nc::Error(std::string("titandp: no dimension ") + dimName + " in file");
+    throw nc::Error(std::string("titan_dp: no dimension ") + dimName + " in file");
   }
   return t;
 }
@@ -111,7 +111,7 @@ void readRanges(const nc::Table &t, const Ranges &ranges, std::vector<Row> &rows
 void checkRows(const nc::Table &t, int64_t end, const char *what)
 {
   if ((size_t) end > nc::dimLen(t.grp, t.rowDim)) {
-    throw nc::Error(std::string("titandp: committed ") + what +
+    throw nc::Error(std::string("titan_dp: committed ") + what +
                     " rows go past the end of the file's table");
   }
 }
@@ -240,11 +240,11 @@ int StormsFileReader::read(const std::string &path, Dataset &ds,
     file.close();
 
   } catch (const nc::Error &e) {
-    _errStr = std::string("titandp::StormsFileReader::read: ") + e.what();
+    _errStr = std::string("titan_dp::StormsFileReader::read: ") + e.what();
     return -1;
   } catch (const std::exception &e) {
     // the file's contents broke a Dataset invariant
-    _errStr = "titandp::StormsFileReader::read: bad data in " + path + ": " + e.what();
+    _errStr = "titan_dp::StormsFileReader::read: bad data in " + path + ": " + e.what();
     return -1;
   }
   return 0;
@@ -276,14 +276,14 @@ int StormsFileReader::readScanDetails(const std::string &path, Dataset &ds,
     loadDetails(t, ds, iscan, fileStorms.data(), fileStorms.size());
     file.close();
   } catch (const nc::Error &e) {
-    _errStr = std::string("titandp::StormsFileReader::readScanDetails: ") + e.what();
+    _errStr = std::string("titan_dp::StormsFileReader::readScanDetails: ") + e.what();
     return -1;
   } catch (const std::exception &e) {
-    _errStr = "titandp::StormsFileReader::readScanDetails: bad data in " +
+    _errStr = "titan_dp::StormsFileReader::readScanDetails: bad data in " +
       path + ": " + e.what();
     return -1;
   }
   return 0;
 }
 
-} // namespace titandp
+} // namespace titan_dp

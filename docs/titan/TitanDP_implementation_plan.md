@@ -56,12 +56,12 @@ library (§3.0) is a different entity with the same name in the same
 scope, so any app source that includes both `TitanDP.hh` and a
 `<titan/dp/...>` header fails to compile.
 
-**Recommendation:** name the namespace `titandp` (lower case). Lower
+**Recommendation:** name the namespace `titan_dp` (lower case). Lower
 case can never collide with LROSE class names, which are CamelCase and
 often named after the app (`TitanDP`, `PrintTitanDP`,
 `TitanDPRetrack`, ...). The other fix, renaming the app class, works
 too, but leaves the trap open for the next app.
-The design's `TitanDP::Dataset` becomes `titandp::Dataset`.
+The design's `TitanDP::Dataset` becomes `titan_dp::Dataset`.
 
 ### R2. Build text in §3.0 is out of date
 
@@ -216,7 +216,7 @@ when `TrForecast` is ported (M7).
 
 - **Grid and projection.** The storms file needs the grid (projection,
   origin, dx/dy/dz, nx/ny/nz) to resolve `UNITS_HORIZ` and to interpret
-  runs. Define a plain `titandp::Grid` struct in the model, set from
+  runs. Define a plain `titan_dp::Grid` struct in the model, set from
   the input `Mdvx` projection by the app. Don't use `titan_grid_t`
   (in `rapformats`), so the model stays free of C layout structs.
 - **`int64_t` with Ncxx.** On LP64 (Linux, macOS) `int64_t` is `long`.
@@ -237,7 +237,7 @@ default is accepted.
 
 | # | Decision | Recommended default | Needed by |
 |---|---|---|---|
-| D1 | Namespace name (R1) | `titandp` (**confirmed** 2026-12-16) | M1 |
+| D1 | Namespace name (R1) | `titan_dp` (**confirmed** 2026-12-16 as `titandp`; changed to `titan_dp` 2026-12-17) | M1 |
 | D2 | Entry offsets (R3) | derived on write, not stored in memory (**confirmed** 2026-12-16) | M1 |
 | D3 | Detail-table window (R5) | current + previous scan in memory (**confirmed** 2026-12-16) | M1 |
 | D4 | Remaining keep/drop list (§6.1) | **Keep** for Phase 1: realtime/archive/restart modes, velocity props, Z remap, tops threshold, convectivity threshold, dual threshold, range/second-trip checks, precip modes and Z-R, sounding and model freezing level, hail metrics, store runs, forecast types, smoothing, speed-change limits. **Drop:** field-tracker override (already decided), lightning-count fields (not computed by Titan). **Later:** verification files, MDV output, `create_dual_threshold_files` (debug output) | M6 |
@@ -363,7 +363,7 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
 - Findings that affect later milestones:
   - The default `qpe_field_name = "QPE"` matches no field; the volumes
     have `QPE_HYBRID` and `QPE_ZR`.
-- D1-D3 confirmed 2026-12-16 (namespace `titandp`; entry offsets
+- D1-D3 confirmed 2026-12-16 (namespace `titan_dp`; entry offsets
   derived on write; detail tables for the current and previous scans).
 - Still open: more test cases for D6. Case 1 now has model U/V, so it
   can also be used for the model-wind columns (§3.6).
@@ -387,7 +387,7 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
    unprefixed macro.
 
 Done when: the library builds in `build/debug` and in the legacy build,
-and `nm` shows no new global symbols outside `titandp::`.
+and `nm` shows no new global symbols outside `titan_dp::`.
 
 **Status, 2026-12-16: done.**
 
@@ -403,7 +403,7 @@ and `nm` shows no new global symbols outside `titandp::`.
   build and archive the new objects (in a scratch copy, `-O2 -Wall`, no
   warnings), and the top-level legacy recursion reaches both
   directories; all strong symbols of the new objects are in
-  `titandp::`; Titan, TitanDP, PrintTitanFiles and Tstorms2NetCDF
+  `titan_dp::`; Titan, TitanDP, PrintTitanFiles and Tstorms2NetCDF
   still build, and the v5 baseline is unchanged. (Correction,
   2026-12-17: that baseline run loaded the installed `~/lrose/lib`
   libraries, because `LD_LIBRARY_PATH` overrides the apps' RUNPATH. No
@@ -596,7 +596,7 @@ Tracking is switched off (`perform_tracking = FALSE`) during this
 milestone, so storm properties can be checked on their own.
 
 1. `StormIdent`, `Identify`, `Props`, `Area`: replace `TitanStormFile`
-   with `titandp::Dataset` and `StormsFileWriter`. `Props` and `Area`
+   with `titan_dp::Dataset` and `StormsFileWriter`. `Props` and `Area`
    fill rows in the current scan (`Dataset::addStorm()`) instead of
    `_sfile._gprops`, `_sfile._lprops`, `_sfile._runs`; `Identify`
    commits the scan once (`endScan()` + one append) instead of
@@ -715,7 +715,7 @@ Items 1-7 are in the design; item 8 waits for M5. R11 (grid struct,
 `int64` helper) and R8 (`TitanDPTest`) were also added, in §3.1, §2.6
 and §3.0.
 
-1. §3.0: namespace `titandp` (R1); current CMake build instructions
+1. §3.0: namespace `titan_dp` (R1); current CMake build instructions
    (R2).
 2. §4.1, §4.4, §5: entry offsets derived on write, not stored in memory
    (R3).

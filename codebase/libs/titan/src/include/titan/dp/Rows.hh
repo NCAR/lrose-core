@@ -75,7 +75,7 @@
 #include <titan/dp/Constants.hh>
 #include <titan/dp/Grid.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 using PolyArray = std::array<float, kNPolySides>;
 using WeightsArray = std::array<float, kMaxForecastWeights>;
@@ -453,6 +453,6 @@ struct ComplexTrackRow {
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

@@ -42,7 +42,7 @@
 
 #include <cstdint>
 
-namespace titandp {
+namespace titan_dp {
 
 // Version of the TitanDP NetCDF data model, written as the global
 // attribute titan_data_model_version. Readers key on which variables
@@ -81,6 +81,6 @@ inline constexpr int64_t kMissingInt64 = -999999;
 
 inline constexpr int kDetailWindowScansDefault = 2;
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

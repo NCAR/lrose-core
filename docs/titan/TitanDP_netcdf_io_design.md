@@ -185,7 +185,7 @@ Library sources may be split further under `src/TitanDP/` (for example
     existing directories (`file_io`, `include/titan/*.h[h]`, etc.), and
     no existing file is edited apart from adding the new directories to
     the library build.
-  - *Namespace.* Everything is in `namespace titandp { ... }`. The v5
+  - *Namespace.* Everything is in `namespace titan_dp { ... }`. The v5
     code defines `TitanData`, `TitanFile` and many C symbols
     (`storm_file_*`, `track_*`) in the global namespace; the namespace
     avoids clashes at link time. It is lower case on purpose: the
@@ -318,7 +318,7 @@ tables per scan from the file through the same API.
 **Grid.** The storms file needs the grid (projection, origin,
 dx/dy/dz, nx/ny/nz) to resolve units tokens such as `UNITS_HORIZ`
 (§3.2) and to interpret runs. The model defines a plain
-`titandp::Grid` struct, set by the app from the input `Mdvx`
+`titan_dp::Grid` struct, set by the app from the input `Mdvx`
 projection, rather than using `titan_grid_t` from `rapformats`.
 
 ### 3.2 [B] The schema: ordinary structs plus a field table
@@ -1042,7 +1042,7 @@ The file format is decided: the TitanData model with the changes in §5.
 1. **Copy, don't redesign.** Copy the Titan app's classes (`Identify`,
    `StormIdent`, `Props`, `Area`, `StormTrack`, `TrTrack`, `TrUpdate`,
    `TrConsolidate`, `TrMatch`, `TrOverlaps`, `TrForecast`, and the
-   rest) and change only their IO, to use `titandp::Dataset`. Keep the
+   rest) and change only their IO, to use `titan_dp::Dataset`. Keep the
    algorithms identical until parity is reached.
 2. **Port only the features on the keep list** (§6.1).
 3. **Run parity tests** (§6.2) on a set of test days: quiet, busy,

@@ -69,7 +69,7 @@
 #include <titan/dp/Fields.hh>
 #include <titan/dp/Grid.hh>
 
-namespace titandp {
+namespace titan_dp {
 namespace nc {
 
 /////////////////////////////////////////////////////////////
@@ -311,7 +311,7 @@ void writeColumns(const Table &t, int64_t start, const Row *rows, size_t n)
     return;
   }
   if (t.rowDim < 0 && n != 1) {
-    throw Error("titandp::nc::writeColumns: a scalars table has one row");
+    throw Error("titan_dp::nc::writeColumns: a scalars table has one row");
   }
   forEachField<Row>([&](const FieldInfo &info, auto acc) {
     using V = typename decltype(acc)::value_type;
@@ -319,7 +319,7 @@ void writeColumns(const Table &t, int64_t start, const Row *rows, size_t n)
     using TR = Traits<typename CT::Elem>;
     int varid = findVar(t.grp, info.name);
     if (varid < 0) {
-      throw Error("titandp::nc::writeColumns: no variable " + info.name);
+      throw Error("titan_dp::nc::writeColumns: no variable " + info.name);
     }
     size_t width = CT::len > 0 ? CT::len : 1;
     std::vector<typename TR::Buf> buf(n * width);
@@ -408,7 +408,7 @@ void putValues(const Table &t, const std::string &name, int64_t start,
   }
   int varid = findVar(t.grp, name);
   if (varid < 0) {
-    throw Error("titandp::nc::putValues: no variable " + name);
+    throw Error("titan_dp::nc::putValues: no variable " + name);
   }
   std::vector<typename Traits<T>::Buf> buf(values, values + n);
   size_t starts[1], counts[1];
@@ -476,6 +476,6 @@ void readExtColumns(const Table &t, const std::vector<std::string> &knownNames,
                     int64_t start, size_t n, ExtColumnSet &ext, size_t extStart);
 
 } // namespace nc
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

@@ -37,7 +37,7 @@
 #include <utility>
 #include <titan/dp/TrackSet.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 void TrackSet::clear()
 {
@@ -94,7 +94,7 @@ const SimpleTrackRow &TrackSet::simple(int simpleNum) const
 void TrackSet::setEntry(int64_t stormIndex, const EntryRow &entry)
 {
   if (stormIndex < 0) {
-    throw std::out_of_range("titandp::TrackSet::setEntry: negative storm index");
+    throw std::out_of_range("titan_dp::TrackSet::setEntry: negative storm index");
   }
   int simpleNum = entry.simple_track_num;
   _checkSimple(simpleNum);
@@ -103,7 +103,7 @@ void TrackSet::setEntry(int64_t stormIndex, const EntryRow &entry)
     // replacing an entry: it must stay in the same simple track, so
     // the track's entry list is unchanged
     if (_entries[stormIndex].simple_track_num != simpleNum) {
-      throw std::logic_error("titandp::TrackSet::setEntry: entry for storm " +
+      throw std::logic_error("titan_dp::TrackSet::setEntry: entry for storm " +
                              std::to_string(stormIndex) +
                              " already belongs to another simple track");
     }
@@ -116,7 +116,7 @@ void TrackSet::setEntry(int64_t stormIndex, const EntryRow &entry)
 
   std::vector<int64_t> &list = _simpleEntries[simpleNum];
   if (!list.empty() && _entries[list.back()].scan_num >= entry.scan_num) {
-    throw std::logic_error("titandp::TrackSet::setEntry: entries of simple track " +
+    throw std::logic_error("titan_dp::TrackSet::setEntry: entries of simple track " +
                            std::to_string(simpleNum) + " must be set in scan order");
   }
 
@@ -162,7 +162,7 @@ void TrackSet::addLink(int32_t parentSimple, int32_t childSimple)
   _checkSimple(parentSimple);
   _checkSimple(childSimple);
   if (parentSimple == childSimple) {
-    throw std::logic_error("titandp::TrackSet::addLink: a track can't be its own parent");
+    throw std::logic_error("titan_dp::TrackSet::addLink: a track can't be its own parent");
   }
   std::vector<int32_t> &children = _children[parentSimple];
   if (std::find(children.begin(), children.end(), childSimple) == children.end()) {
@@ -192,7 +192,7 @@ void TrackSet::setLinks(std::vector<std::vector<int32_t>> parents,
                         std::vector<std::vector<int32_t>> children)
 {
   if (parents.size() != _simple.size() || children.size() != _simple.size()) {
-    throw std::logic_error("titandp::TrackSet::setLinks: one list per simple track needed");
+    throw std::logic_error("titan_dp::TrackSet::setLinks: one list per simple track needed");
   }
 
   // Check that the two sides agree, the invariant addLink() keeps:
@@ -213,12 +213,12 @@ void TrackSet::setLinks(std::vector<std::vector<int32_t>> parents,
   std::sort(fromChildren.begin(), fromChildren.end());
   if (fromParents != fromChildren ||
       std::adjacent_find(fromParents.begin(), fromParents.end()) != fromParents.end()) {
-    throw std::logic_error("titandp::TrackSet::setLinks: parent and child lists "
+    throw std::logic_error("titan_dp::TrackSet::setLinks: parent and child lists "
                            "disagree, or repeat a link");
   }
   for (const auto &link : fromParents) {
     if (link.first == link.second) {
-      throw std::logic_error("titandp::TrackSet::setLinks: a track can't be its own parent");
+      throw std::logic_error("titan_dp::TrackSet::setLinks: a track can't be its own parent");
     }
   }
 
@@ -257,7 +257,7 @@ ComplexTrackRow &TrackSet::addComplex(int complexNum)
 {
   _checkSimple(complexNum);
   if (_complexInUse[complexNum]) {
-    throw std::logic_error("titandp::TrackSet::addComplex: complex track " +
+    throw std::logic_error("titan_dp::TrackSet::addComplex: complex track " +
                            std::to_string(complexNum) + " already exists");
   }
   ComplexTrackRow row;
@@ -317,7 +317,7 @@ void TrackSet::removeComplex(int complexNum)
 void TrackSet::_checkSimple(int simpleNum) const
 {
   if (simpleNum < 0 || simpleNum >= (int) _simple.size()) {
-    throw std::out_of_range("titandp::TrackSet: simple track " +
+    throw std::out_of_range("titan_dp::TrackSet: simple track " +
                             std::to_string(simpleNum) + " out of range");
   }
 }
@@ -325,7 +325,7 @@ void TrackSet::_checkSimple(int simpleNum) const
 void TrackSet::_checkComplex(int complexNum) const
 {
   if (!isComplex(complexNum)) {
-    throw std::out_of_range("titandp::TrackSet: complex track " +
+    throw std::out_of_range("titan_dp::TrackSet: complex track " +
                             std::to_string(complexNum) + " does not exist");
   }
 }
@@ -333,9 +333,9 @@ void TrackSet::_checkComplex(int complexNum) const
 void TrackSet::_checkEntry(int64_t stormIndex) const
 {
   if (!hasEntry(stormIndex)) {
-    throw std::out_of_range("titandp::TrackSet: no entry for storm " +
+    throw std::out_of_range("titan_dp::TrackSet: no entry for storm " +
                             std::to_string(stormIndex));
   }
 }
 
-} // namespace titandp
+} // namespace titan_dp

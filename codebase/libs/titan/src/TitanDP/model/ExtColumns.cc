@@ -33,7 +33,7 @@
 
 #include <titan/dp/ExtColumns.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 size_t ExtColumnSet::addColumn(const std::string &name,
                                const std::string &units,
@@ -76,4 +76,4 @@ void ExtColumnSet::clear()
   _nRows = 0;
 }
 
-} // namespace titandp
+} // namespace titan_dp

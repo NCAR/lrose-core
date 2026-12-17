@@ -44,7 +44,7 @@
 #include <cstring>
 #include <unistd.h>
 
-namespace titandp {
+namespace titan_dp {
 
 std::string tracksFilePath(const std::string &dir, int64_t time,
                            const std::string &tag)
@@ -131,7 +131,7 @@ int TracksFileWriter::write(const TrackSet &ts, const Dataset &ds,
 {
   _errStr.clear();
   if (ds.nScans() == 0) {
-    _errStr = "titandp::TracksFileWriter::write: no scans";
+    _errStr = "titan_dp::TracksFileWriter::write: no scans";
     return -1;
   }
   int64_t dayTime = ds.scan(0).time;
@@ -153,7 +153,7 @@ int TracksFileWriter::write(const TrackSet &ts, const Dataset &ds,
   try {
 
     if (ta_makedir_recurse(_dir.c_str())) {
-      _errStr = "titandp::TracksFileWriter::write: cannot make directory " + _dir;
+      _errStr = "titan_dp::TracksFileWriter::write: cannot make directory " + _dir;
       return -1;
     }
 
@@ -331,7 +331,7 @@ int TracksFileWriter::write(const TrackSet &ts, const Dataset &ds,
     if (rename(tmpPath.c_str(), _path.c_str())) {
       int errNum = errno;
       unlink(tmpPath.c_str());
-      _errStr = "titandp::TracksFileWriter::write: cannot rename " + tmpPath +
+      _errStr = "titan_dp::TracksFileWriter::write: cannot rename " + tmpPath +
         " to " + _path + ": " + strerror(errNum);
       return -1;
     }
@@ -339,10 +339,10 @@ int TracksFileWriter::write(const TrackSet &ts, const Dataset &ds,
 
   } catch (const nc::Error &e) {
     unlink(tmpPath.c_str());
-    _errStr = std::string("titandp::TracksFileWriter::write: ") + e.what();
+    _errStr = std::string("titan_dp::TracksFileWriter::write: ") + e.what();
     return -1;
   }
   return 0;
 }
 
-} // namespace titandp
+} // namespace titan_dp

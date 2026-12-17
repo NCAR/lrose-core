@@ -44,7 +44,7 @@
 #include <cstdint>
 #include <string>
 
-namespace titandp {
+namespace titan_dp {
 
 struct CommitInfo {
   int32_t nScansCommitted = 0;
@@ -65,6 +65,6 @@ int readCommitInfo(const std::string &path, CommitInfo &info,
 
 std::string dayString(int64_t time);
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

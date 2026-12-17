@@ -71,7 +71,7 @@
 #include <titan/dp/Rows.hh>
 #include <titan/dp/Span.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 // Detail rows of all storms in one scan. The base values are the
 // global row index, in the day's table, of the first row held here.
@@ -252,6 +252,6 @@ private:
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

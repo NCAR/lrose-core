@@ -41,7 +41,7 @@
 
 #include <titan/dp/Fields.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 namespace {
 
@@ -489,4 +489,4 @@ const std::vector<Field<ComplexTrackRow>> &complexTrackFields()
   return table;
 }
 
-} // namespace titandp
+} // namespace titan_dp

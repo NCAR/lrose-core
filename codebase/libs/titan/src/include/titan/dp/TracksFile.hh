@@ -60,7 +60,7 @@
 #include <titan/dp/Dataset.hh>
 #include <titan/dp/TrackSet.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 // dir/YYYYMMDD.tracks.nc, or dir/YYYYMMDD.tracks.<tag>.nc, for the UTC
 // day of time
@@ -134,6 +134,6 @@ private:
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

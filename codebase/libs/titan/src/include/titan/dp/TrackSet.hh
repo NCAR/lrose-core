@@ -63,7 +63,7 @@
 #include <titan/dp/Rows.hh>
 #include <titan/dp/Span.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 class TrackSet {
 
@@ -200,6 +200,6 @@ private:
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

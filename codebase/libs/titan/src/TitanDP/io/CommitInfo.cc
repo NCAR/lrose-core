@@ -40,7 +40,7 @@
 #include <cstdio>
 #include <ctime>
 
-namespace titandp {
+namespace titan_dp {
 
 int readCommitInfo(const std::string &path, CommitInfo &info,
                    std::string &errStr, double lockWaitSecs)
@@ -52,7 +52,7 @@ int readCommitInfo(const std::string &path, CommitInfo &info,
     info = layout::getCommitScalars(file.id());
     file.close();
   } catch (const nc::Error &e) {
-    errStr = std::string("titandp::readCommitInfo: ") + e.what();
+    errStr = std::string("titan_dp::readCommitInfo: ") + e.what();
     return -1;
   }
   return 0;
@@ -119,4 +119,4 @@ int64_t timeNow()
 }
 
 } // namespace layout
-} // namespace titandp
+} // namespace titan_dp

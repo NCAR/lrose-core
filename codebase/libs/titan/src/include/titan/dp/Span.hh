@@ -43,7 +43,7 @@
 #include <cassert>
 #include <cstddef>
 
-namespace titandp {
+namespace titan_dp {
 
 template <class T>
 class Span {
@@ -76,6 +76,6 @@ private:
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

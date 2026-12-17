@@ -37,7 +37,7 @@
 #include <chrono>
 #include <thread>
 
-namespace titandp {
+namespace titan_dp {
 namespace nc {
 
 void check(int status, const std::string &context)
@@ -138,7 +138,7 @@ int getGroup(int parent, const std::string &name)
 {
   int grp = findGroup(parent, name);
   if (grp < 0) {
-    throw Error("titandp: no group " + name + " in file");
+    throw Error("titan_dp: no group " + name + " in file");
   }
   return grp;
 }
@@ -150,7 +150,7 @@ int getSubGroup(int root, int parent, const std::string &name)
     grp = findGroup(root, name);
   }
   if (grp < 0) {
-    throw Error("titandp: no group " + name + " in file");
+    throw Error("titan_dp: no group " + name + " in file");
   }
   return grp;
 }
@@ -251,7 +251,7 @@ int defVar(const Table &t, const std::string &name, nc_type type,
   }
   if (arrayLen > 0) {
     if (arrayDim < 0) {
-      throw Error("titandp::nc: no dimension for array variable " + name);
+      throw Error("titan_dp::nc: no dimension for array variable " + name);
     }
     dims[ndims] = arrayDim;
     chunks[ndims] = arrayLen;
@@ -321,7 +321,7 @@ void writeExtColumns(const Table &t, const ExtColumnSet &ext,
       continue;
     }
     if ((size_t) start + n > col.data.size()) {
-      throw Error("titandp::nc::writeExtColumns: column " + col.name +
+      throw Error("titan_dp::nc::writeExtColumns: column " + col.name +
                   " is shorter than its table");
     }
     putValues<float>(t, col.name, start, col.data.data() + start, n);
@@ -353,13 +353,13 @@ void readExtColumns(const Table &t, const std::vector<std::string> &knownNames,
                                 getAttText(t.grp, varid, "long_name"));
     std::vector<float> &data = ext.column(icol).data;
     if (extStart + n > data.size()) {
-      throw Error("titandp::nc::readExtColumns: extension columns too short");
+      throw Error("titan_dp::nc::readExtColumns: extension columns too short");
     }
     if (!getValues<float>(t, name, start, data.data() + extStart, n)) {
-      throw Error(std::string("titandp::nc::readExtColumns: lost variable ") + name);
+      throw Error(std::string("titan_dp::nc::readExtColumns: lost variable ") + name);
     }
   }
 }
 
 } // namespace nc
-} // namespace titandp
+} // namespace titan_dp

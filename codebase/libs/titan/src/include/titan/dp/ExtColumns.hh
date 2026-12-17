@@ -48,7 +48,7 @@
 #include <vector>
 #include <titan/dp/Constants.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 struct ExtColumn {
   std::string name;      // NetCDF variable name
@@ -103,6 +103,6 @@ private:
 
 };
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

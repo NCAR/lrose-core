@@ -67,7 +67,7 @@
 #include <titan/dp/Grid.hh>
 #include <titan/dp/Rows.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 /////////////////////////////////////////////////////////////
 // units tokens, resolved at run time from the grid
@@ -255,6 +255,6 @@ void visitFields(Row &row, F &&f)
   });
 }
 
-} // namespace titandp
+} // namespace titan_dp
 
 #endif

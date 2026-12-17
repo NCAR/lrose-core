@@ -36,7 +36,7 @@
 #include <string>
 #include <titan/dp/Dataset.hh>
 
-namespace titandp {
+namespace titan_dp {
 
 Dataset::Dataset(int detailWindowScans) :
         _window(std::max(1, detailWindowScans))
@@ -64,7 +64,7 @@ void Dataset::clear()
 void Dataset::beginScan(const ScanRow &hdr)
 {
   if (_inScan) {
-    throw std::logic_error("titandp::Dataset::beginScan: scan already in progress");
+    throw std::logic_error("titan_dp::Dataset::beginScan: scan already in progress");
   }
   ScanRow scan = hdr;
   scan.scan_num = (int32_t) _scans.size();
@@ -90,7 +90,7 @@ int64_t Dataset::addStorm(const GpropsRow &gp,
                           const std::vector<RunRow> &projRuns)
 {
   if (!_inScan) {
-    throw std::logic_error("titandp::Dataset::addStorm: no scan in progress");
+    throw std::logic_error("titan_dp::Dataset::addStorm: no scan in progress");
   }
   ScanRow &scan = _scans.back();
   ScanDetails &det = _details.back();
@@ -128,7 +128,7 @@ int64_t Dataset::addStorm(const GpropsRow &gp,
 void Dataset::endScan()
 {
   if (!_inScan) {
-    throw std::logic_error("titandp::Dataset::endScan: no scan in progress");
+    throw std::logic_error("titan_dp::Dataset::endScan: no scan in progress");
   }
   _inScan = false;
   _dropOldDetails();
@@ -137,7 +137,7 @@ void Dataset::endScan()
 int64_t Dataset::addScan(const ScanRow &hdr, const std::vector<GpropsRow> &storms)
 {
   if (_inScan) {
-    throw std::logic_error("titandp::Dataset::addScan: scan in progress");
+    throw std::logic_error("titan_dp::Dataset::addScan: scan in progress");
   }
   ScanRow scan = hdr;
   scan.scan_num = (int32_t) _scans.size();
@@ -148,7 +148,7 @@ int64_t Dataset::addScan(const ScanRow &hdr, const std::vector<GpropsRow> &storm
     const GpropsRow &in = storms[i];
     if (in.n_layers < 0 || in.n_dbz_intervals < 0 ||
         in.n_runs < 0 || in.n_proj_runs < 0) {
-      throw std::logic_error("titandp::Dataset::addScan: negative detail count");
+      throw std::logic_error("titan_dp::Dataset::addScan: negative detail count");
     }
     GpropsRow row = in;
     row.storm_num = (int32_t) i;
@@ -219,7 +219,7 @@ int64_t Dataset::stormIndex(int iscan, int stormNum) const
   _checkScan(iscan);
   const ScanRow &scan = _scans[iscan];
   if (stormNum < 0 || stormNum >= scan.nstorms) {
-    throw std::out_of_range("titandp::Dataset: storm " + std::to_string(stormNum) +
+    throw std::out_of_range("titan_dp::Dataset: storm " + std::to_string(stormNum) +
                             " not in scan " + std::to_string(iscan));
   }
   return scan.gprops_offset + stormNum;
@@ -253,7 +253,7 @@ Span<const T> detailSpan(const std::vector<T> &rows, int64_t base,
 {
   int64_t start = offset - base;
   if (start < 0 || count < 0 || start + count > (int64_t) rows.size()) {
-    throw std::logic_error("titandp::Dataset: detail offsets do not match the rows held");
+    throw std::logic_error("titan_dp::Dataset: detail offsets do not match the rows held");
   }
   return Span<const T>(rows.data() + start, (size_t) count);
 }
@@ -265,7 +265,7 @@ Span<const LayerRow> Dataset::layers(int64_t stormIndex) const
   const GpropsRow &gp = storm(stormIndex);
   const ScanDetails *det = _findDetails(_stormScan[stormIndex]);
   if (det == nullptr) {
-    throw std::logic_error("titandp::Dataset::layers: details not held for storm's scan");
+    throw std::logic_error("titan_dp::Dataset::layers: details not held for storm's scan");
   }
   return detailSpan(det->layers, det->layersBase, gp.layer_props_offset, gp.n_layers);
 }
@@ -275,7 +275,7 @@ Span<const HistRow> Dataset::hist(int64_t stormIndex) const
   const GpropsRow &gp = storm(stormIndex);
   const ScanDetails *det = _findDetails(_stormScan[stormIndex]);
   if (det == nullptr) {
-    throw std::logic_error("titandp::Dataset::hist: details not held for storm's scan");
+    throw std::logic_error("titan_dp::Dataset::hist: details not held for storm's scan");
   }
   return detailSpan(det->hist, det->histBase, gp.dbz_hist_offset, gp.n_dbz_intervals);
 }
@@ -285,7 +285,7 @@ Span<const RunRow> Dataset::runs(int64_t stormIndex) const
   const GpropsRow &gp = storm(stormIndex);
   const ScanDetails *det = _findDetails(_stormScan[stormIndex]);
   if (det == nullptr) {
-    throw std::logic_error("titandp::Dataset::runs: details not held for storm's scan");
+    throw std::logic_error("titan_dp::Dataset::runs: details not held for storm's scan");
   }
   return detailSpan(det->runs, det->runsBase, gp.runs_offset, gp.n_runs);
 }
@@ -295,7 +295,7 @@ Span<const RunRow> Dataset::projRuns(int64_t stormIndex) const
   const GpropsRow &gp = storm(stormIndex);
   const ScanDetails *det = _findDetails(_stormScan[stormIndex]);
   if (det == nullptr) {
-    throw std::logic_error("titandp::Dataset::projRuns: details not held for storm's scan");
+    throw std::logic_error("titan_dp::Dataset::projRuns: details not held for storm's scan");
   }
   return detailSpan(det->projRuns, det->projRunsBase,
                     gp.proj_runs_offset, gp.n_proj_runs);
@@ -307,7 +307,7 @@ Span<const RunRow> Dataset::projRuns(int64_t stormIndex) const
 void Dataset::setScansCommitted(int nScans)
 {
   if (nScans < 0 || nScans > this->nScans()) {
-    throw std::out_of_range("titandp::Dataset::setScansCommitted: bad scan count");
+    throw std::out_of_range("titan_dp::Dataset::setScansCommitted: bad scan count");
   }
   _nScansCommitted = nScans;
   _dropOldDetails();
@@ -318,7 +318,7 @@ void Dataset::setScanDetails(ScanDetails &&details)
   int iscan = details.scanNum;
   _checkScan(iscan);
   if (_inScan && iscan == (int) _scans.size() - 1) {
-    throw std::logic_error("titandp::Dataset::setScanDetails: scan is in progress");
+    throw std::logic_error("titan_dp::Dataset::setScanDetails: scan is in progress");
   }
 
   // the rows must cover exactly the storms of the scan
@@ -341,7 +341,7 @@ void Dataset::setScanDetails(ScanDetails &&details)
       details.projRunsBase + (int64_t) details.projRuns.size() ==
       last.proj_runs_offset + last.n_proj_runs;
     if (!ok) {
-      throw std::logic_error("titandp::Dataset::setScanDetails: rows do not match "
+      throw std::logic_error("titan_dp::Dataset::setScanDetails: rows do not match "
                              "the scan's gprops offsets and counts");
     }
   }
@@ -370,10 +370,10 @@ void Dataset::setScanDetails(ScanDetails &&details)
 void Dataset::truncateToScans(int nScans)
 {
   if (_inScan) {
-    throw std::logic_error("titandp::Dataset::truncateToScans: scan in progress");
+    throw std::logic_error("titan_dp::Dataset::truncateToScans: scan in progress");
   }
   if (nScans < 0 || nScans > (int) _scans.size()) {
-    throw std::out_of_range("titandp::Dataset::truncateToScans: bad scan count");
+    throw std::out_of_range("titan_dp::Dataset::truncateToScans: bad scan count");
   }
   if (nScans == (int) _scans.size()) {
     return;
@@ -443,7 +443,7 @@ void Dataset::_dropOldDetails()
 void Dataset::_checkScan(int iscan) const
 {
   if (iscan < 0 || iscan >= (int) _scans.size()) {
-    throw std::out_of_range("titandp::Dataset: scan index " + std::to_string(iscan) +
+    throw std::out_of_range("titan_dp::Dataset: scan index " + std::to_string(iscan) +
                             " out of range");
   }
 }
@@ -451,9 +451,9 @@ void Dataset::_checkScan(int iscan) const
 void Dataset::_checkStorm(int64_t stormIndex) const
 {
   if (stormIndex < 0 || stormIndex >= (int64_t) _gprops.size()) {
-    throw std::out_of_range("titandp::Dataset: storm index " +
+    throw std::out_of_range("titan_dp::Dataset: storm index " +
                             std::to_string(stormIndex) + " out of range");
   }
 }
 
-} // namespace titandp
+} // namespace titan_dp
