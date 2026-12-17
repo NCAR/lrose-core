@@ -318,7 +318,8 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
 
 ### M0. Preparation (small)
 
-1. Settle D1-D3 and D6; update the design doc for R1-R3 and R11.
+1. Confirm D1-D3 (already written into the design doc with the
+   recommended defaults, Part 6) and settle D6.
 2. Add `TitanDP` to `codebase/apps/titan/src/Makefile.legacy`
    (R2 gap).
 3. Pick the test days (D6). Run v5 Titan on them, with the feature
@@ -523,7 +524,12 @@ design doc and record what changed.
 
 ---
 
-## Part 6. Changes to make in the design doc
+## Part 6. Changes to the design doc
+
+Done 2026-12-16, using the recommended defaults for D1-D3 (Part 2).
+Items 1-7 are in the design; item 8 waits for M5. R11 (grid struct,
+`int64` helper) and R8 (`TitanDPTest`) were also added, in §3.1, §2.6
+and §3.0.
 
 1. §3.0: namespace `titandp` (R1); current CMake build instructions
    (R2).
