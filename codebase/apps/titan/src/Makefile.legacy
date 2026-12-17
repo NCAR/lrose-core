@@ -41,6 +41,7 @@ SUB_DIRS = \
 	TimeHist \
 	TimeProps \
 	Titan \
+	TitanDP \
 	TitanSelect \
 	TitanVectors2Mdv \
 	TrackGridStats \

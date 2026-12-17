@@ -1,0 +1,69 @@
+#!/bin/bash
+#
+# Run v5 Titan on a parity test case, and save the outputs that
+# TitanDP is compared against (docs/titan/TitanDP_implementation_plan.md,
+# M0 step 3 and M8):
+#
+#   $TITANDP_PARITY_OUT/storms/       v5 storm and track files
+#   $TITANDP_PARITY_OUT/print/        PrintTitanFiles dumps, per file
+#   $TITANDP_PARITY_OUT/netcdf/       Tstorms2NetCDF conversion
+#
+# Usage: run_v5_baseline.sh [bin_dir]
+#   bin_dir: directory holding Titan, PrintTitanFiles, Tstorms2NetCDF.
+#            Default: the build/debug tree of this checkout.
+#
+# Environment (defaults in brackets):
+#   TITANDP_PARITY_DATA  input data root  [$HOME/data/TitanDP]
+#   TITANDP_PARITY_OUT   output root      [$TITANDP_PARITY_DATA/titan/v5]
+#   PARITY_START, PARITY_END  time range  [2015 06 26 00 00 00 .. 00 55 00]
+
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+top=$(cd "$here/../../../../../.." && pwd)
+apps=$top/build/debug/codebase/apps/titan/src
+bin_dir=${1:-}
+
+titan=${bin_dir:+$bin_dir/Titan};                 titan=${titan:-$apps/Titan/Titan}
+print=${bin_dir:+$bin_dir/PrintTitanFiles};       print=${print:-$apps/PrintTitanFiles/PrintTitanFiles}
+tonc=${bin_dir:+$bin_dir/Tstorms2NetCDF};         tonc=${tonc:-$apps/Tstorms2NetCDF/Tstorms2NetCDF}
+
+export TITANDP_PARITY_DATA=${TITANDP_PARITY_DATA:-$HOME/data/TitanDP}
+export TITANDP_PARITY_OUT=${TITANDP_PARITY_OUT:-$TITANDP_PARITY_DATA/titan/v5}
+start=${PARITY_START:-2015 06 26 00 00 00}
+end=${PARITY_END:-2015 06 26 00 55 00}
+
+# Start clean, so old scans never mix with a new baseline. Only a
+# directory this script made (it holds the marker file) is deleted, so
+# a mistyped TITANDP_PARITY_OUT can't remove anything else.
+marker=.titandp_parity_baseline
+if [ -e "$TITANDP_PARITY_OUT" ]; then
+  if [ -e "$TITANDP_PARITY_OUT/$marker" ]; then
+    rm -rf "$TITANDP_PARITY_OUT"
+  elif [ -n "$(ls -A "$TITANDP_PARITY_OUT")" ]; then
+    echo "ERROR: $TITANDP_PARITY_OUT exists, is not empty, and was not" \
+         "made by this script. Not deleting it." >&2
+    exit 1
+  fi
+fi
+mkdir -p "$TITANDP_PARITY_OUT"/{storms,print,netcdf}
+touch "$TITANDP_PARITY_OUT/$marker"
+
+"$titan" -params "$here/Titan.parity" -start "$start" -end "$end" \
+  > "$TITANDP_PARITY_OUT/titan.log" 2>&1
+
+# One full dump per storm/track file pair: the detailed modes are what
+# PrintTitanDP will be diffed against.
+for hdr in "$TITANDP_PARITY_OUT"/storms/*.th5; do
+  day=$(basename "$hdr" .th5)
+  "$print" -full -f "$hdr" > "$TITANDP_PARITY_OUT/print/$day.tracks.txt" 2>&1
+  "$print" -full -f "${hdr%.th5}.sh5" > "$TITANDP_PARITY_OUT/print/$day.storms.txt" 2>&1
+done
+
+# File-list mode: the archive-mode search doesn't find the flat
+# yyyymmdd.th5 names that Titan writes.
+"$tonc" -params "$here/Tstorms2NetCDF.parity" \
+  -f "$TITANDP_PARITY_OUT"/storms/*.th5 \
+  > "$TITANDP_PARITY_OUT/tonc.log" 2>&1
+
+echo "v5 baseline written to $TITANDP_PARITY_OUT"

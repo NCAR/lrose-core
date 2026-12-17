@@ -237,9 +237,9 @@ default is accepted.
 
 | # | Decision | Recommended default | Needed by |
 |---|---|---|---|
-| D1 | Namespace name (R1) | `titandp` | M1 |
-| D2 | Entry offsets (R3) | derived on write, not stored in memory | M1 |
-| D3 | Detail-table window (R5) | current + previous scan in memory | M1 |
+| D1 | Namespace name (R1) | `titandp` (**confirmed** 2026-12-16) | M1 |
+| D2 | Entry offsets (R3) | derived on write, not stored in memory (**confirmed** 2026-12-16) | M1 |
+| D3 | Detail-table window (R5) | current + previous scan in memory (**confirmed** 2026-12-16) | M1 |
 | D4 | Remaining keep/drop list (§6.1) | **Keep** for Phase 1: realtime/archive/restart modes, velocity props, Z remap, tops threshold, convectivity threshold, dual threshold, range/second-trip checks, precip modes and Z-R, sounding and model freezing level, hail metrics, store runs, forecast types, smoothing, speed-change limits. **Drop:** field-tracker override (already decided), lightning-count fields (not computed by Titan). **Later:** verification files, MDV output, `create_dual_threshold_files` (debug output) | M6 |
 | D5 | Parity tolerances (§6.2) | float props: relative 1e-5 or absolute 1e-3 in the property's units, whichever is larger; integer props and counts: exact; storm count per scan: exact | M8 |
 | D6 | Test days | 4 or 5 days with the cases listed in §6 Phase 1b item 3, at least one with a mid-day restart. Pick from existing Titan test data | M0 |
@@ -319,13 +319,47 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
 ### M0. Preparation (small)
 
 1. Confirm D1-D3 (already written into the design doc with the
-   recommended defaults, Part 6) and settle D6.
+   recommended defaults, Part 6; confirmed 2026-12-16) and settle D6.
 2. Add `TitanDP` to `codebase/apps/titan/src/Makefile.legacy`
    (R2 gap).
 3. Pick the test days (D6). Run v5 Titan on them, with the feature
    settings TitanDP will support (column-max dBZ, convection finder and
    field-tracker override off). Keep the PrintTitanFiles dumps and the
    Tstorms2NetCDF output as the parity baseline.
+
+**Status, 2026-12-16:**
+
+- Item 2 done. `TitanDP/Makefile.legacy` was also fixed: it still had
+  `TARGET_FILE = Titan` (a legacy build would have installed a second
+  `Titan` over the real one) and listed the deleted `ConvectionFinder`
+  sources. Checked with `make -n`.
+- Item 3 done for the first test case. The baseline tooling is in
+  `codebase/apps/titan/src/TitanDP/parity/`:
+  - `Titan.parity`: partial v5 Titan params, which set explicitly every
+    param that TitanDP drops or defaults differently
+    (`use_dual_threshold = TRUE`).
+  - `Tstorms2NetCDF.parity`: the converter params.
+  - `run_v5_baseline.sh`: runs Titan, PrintTitanFiles (`-full`) and
+    Tstorms2NetCDF. It writes to `$TITANDP_PARITY_OUT` (default
+    `~/data/TitanDP/titan/v5`), and deletes only a directory it made.
+- **Case 1: KFTG, 2015-06-26 00:03-00:52 UTC**, input
+  `~/data/TitanDP/mdv/radarCart/kftg`. 10 scans, 56 storms, 25 simple
+  tracks, 3 splits and 6 merges. Runs in about 10 s. Two runs give
+  identical dumps apart from the file creation time. Not enough on its
+  own for D6: it is one hour, with no restart and no range-limited
+  storms.
+- The 00:58 volume in that directory is excluded. It comes from an
+  older processing run, with different fields (UVEL/VVEL/WVEL, no KDP).
+- Findings that affect later milestones:
+  - The current KFTG volumes have **no model U/V fields** (only the
+    excluded 00:58 volume has them). Model winds (§3.6) need input
+    regenerated with U/V before they can be tested.
+  - The default `qpe_field_name = "QPE"` matches no field; the volumes
+    have `QPE_HYBRID` and `QPE_ZR`.
+- D1-D3 confirmed 2026-12-16 (namespace `titandp`; entry offsets
+  derived on write; detail tables for the current and previous scans).
+- Still open: more test cases for D6. A case with model U/V is being
+  chosen from `lrose-titan/projects/TitanDP`.
 
 ### M1. Model and schema
 

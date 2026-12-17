@@ -33,7 +33,7 @@
 
 include ../../../../../deprecated/build/make_include/lrose_make_macros
 
-TARGET_FILE = Titan
+TARGET_FILE = TitanDP
 
 LOC_INCLUDES = $(NETCDF4_INCS)
 
@@ -54,7 +54,6 @@ HDRS = \
 	Args.hh \
 	Area.hh \
 	Boundary.hh \
-	ConvectionFinder.hh \
 	DataTimes.hh \
 	FileLock.hh \
 	Identify.hh \
@@ -78,7 +77,6 @@ CPPC_SRCS = \
 	Args.cc \
 	Area.cc \
 	Boundary.cc \
-	ConvectionFinder.cc \
 	DataTimes.cc \
 	FileLock.cc \
 	Identify.cc \
