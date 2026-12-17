@@ -10,23 +10,34 @@
 #
 # Usage: run_v5_baseline.sh [bin_dir]
 #   bin_dir: directory holding Titan, PrintTitanFiles, Tstorms2NetCDF.
-#            Default: the build/debug tree of this checkout.
+#            Default: the apps in the build tree $TITANDP_BUILD.
 #
 # Environment (defaults in brackets):
 #   TITANDP_PARITY_DATA  input data root  [$HOME/data/TitanDP]
 #   TITANDP_PARITY_OUT   output root      [$TITANDP_PARITY_DATA/titan/v5]
 #   PARITY_START, PARITY_END  time range  [2015 06 26 00 00 00 .. 01 00 00]
+#   TITANDP_BUILD        build tree       [build/debug of this checkout]
 
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 top=$(cd "$here/../../../../../.." && pwd)
-apps=$top/build/debug/codebase/apps/titan/src
+build=${TITANDP_BUILD:-$top/build/debug}
+apps=$build/codebase/apps/titan/src
 bin_dir=${1:-}
 
 titan=${bin_dir:+$bin_dir/Titan};                 titan=${titan:-$apps/Titan/Titan}
 print=${bin_dir:+$bin_dir/PrintTitanFiles};       print=${print:-$apps/PrintTitanFiles/PrintTitanFiles}
 tonc=${bin_dir:+$bin_dir/Tstorms2NetCDF};         tonc=${tonc:-$apps/Tstorms2NetCDF/Tstorms2NetCDF}
+
+# Apps from a build tree must load that tree's libraries. An
+# LD_LIBRARY_PATH holding an installed lrose (e.g. ~/lrose/lib) takes
+# precedence over the apps' RUNPATH, and would silently run the
+# installed libtitan instead of the one just built.
+if [ -z "$bin_dir" ]; then
+  build_libs=$(find "$build/codebase/libs" -name 'lib*.so' -printf '%h\n' | sort -u | paste -sd:)
+  export LD_LIBRARY_PATH=$build_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+fi
 
 export TITANDP_PARITY_DATA=${TITANDP_PARITY_DATA:-$HOME/data/TitanDP}
 export TITANDP_PARITY_OUT=${TITANDP_PARITY_OUT:-$TITANDP_PARITY_DATA/titan/v5}

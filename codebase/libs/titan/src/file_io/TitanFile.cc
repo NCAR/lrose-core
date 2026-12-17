@@ -494,18 +494,36 @@ void TitanFile::_setUpGroups()
 
 /////////////////////////////////////////
 // get group relative to a parent group
+//
+// Groups are nested as in the TITAN data model (TitanData.pdf):
+// gprops etc. inside storms, simple etc. inside tracks.
+//
+// Files written before this was fixed have every group at the root,
+// because the group was looked up and created in the file instead of
+// the parent. To keep reading (and appending to) those files, a group
+// missing from the parent is taken from the root if it is there. Only
+// a group found in neither place is created, in the parent.
 
 NcxxGroup TitanFile::_getGroup(const std::string& name,
                                NcxxGroup &parent)
 {
 
-  // get group if it exists
-  NcxxGroup group = _ncFile.getGroup(name);
-  if (group.isNull()) {
-    // group does not exist, create it
-    group = _ncFile.addGroup(name);
+  // get group from the parent if it exists
+  NcxxGroup group = parent.getGroup(name);
+  if (!group.isNull()) {
+    return group;
   }
-  return group;
+
+  // older files: group at the root
+  if (parent.getId() != _ncFile.getId()) {
+    group = _ncFile.getGroup(name);
+    if (!group.isNull()) {
+      return group;
+    }
+  }
+
+  // group does not exist, create it in the parent
+  return parent.addGroup(name);
 
 }
 

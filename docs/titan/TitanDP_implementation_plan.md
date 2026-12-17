@@ -404,7 +404,11 @@ and `nm` shows no new global symbols outside `titandp::`.
   warnings), and the top-level legacy recursion reaches both
   directories; all strong symbols of the new objects are in
   `titandp::`; Titan, TitanDP, PrintTitanFiles and Tstorms2NetCDF
-  still build, and the v5 baseline is unchanged. A throwaway smoke test
+  still build, and the v5 baseline is unchanged. (Correction,
+  2026-12-17: that baseline run loaded the installed `~/lrose/lib`
+  libraries, because `LD_LIBRARY_PATH` overrides the apps' RUNPATH. No
+  v5 code changed in M1, so the baseline stands; `run_v5_baseline.sh`
+  now loads the build tree's libraries.) A throwaway smoke test
   (not checked in; M3 turns it into `TitanDPTest`) compiled the
   field-walking templates, checked byte coverage of every row type,
   the detail window, the §5.1 link example and complex-track merges,
@@ -539,7 +543,11 @@ boundaries and restarts on real data wait for the NEXRAD ingest (D6).
   - `TitanFile` writes every group at the root, although TitanData.pdf
     (and `TitanFile::_setUpGroups()`) nest them: `TitanFile::_getGroup()`
     ignores its `parent` argument. TitanDP files nest the groups as the
-    PDF does; the readers also accept the flat layout.
+    PDF does; the readers also accept the flat layout. Fixed in
+    `TitanFile` on 2026-12-17: new files nest the groups, and existing
+    flat files still read (a group missing from its parent is taken
+    from the root). PrintTitanFiles output is the same for both, and
+    a v5 baseline run with the fix is unchanged.
   - The readers read a TitanData-layout file (int32 offsets, fixed
     `parent[8]`/`child[8]`, no commit scalars). Its `ltg_count` gprops
     variable, which TitanDP dropped (§6.1), loads as an extension
