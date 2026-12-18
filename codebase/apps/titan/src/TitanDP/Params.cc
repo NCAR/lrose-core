@@ -2501,116 +2501,152 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 28");
-    tt->comment_hdr = tdrpStrDup("OVERRIDE EARLY STORM MOTION FROM FIELD TRACKER");
+    tt->comment_hdr = tdrpStrDup("OVERRIDE EARLY STORM MOTION USING MODEL WINDS");
     tt->comment_text = tdrpStrDup("If this is activated, all other spatial smoothing will be turned off.");
     tt++;
     
-    // Parameter 'override_early_storm_motion_using_field_tracker'
+    // Parameter 'override_early_storm_motion_using_model_winds'
     // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("override_early_storm_motion_using_field_tracker");
-    tt->descr = tdrpStrDup("Option to override the early motion using results from a field tracker.");
-    tt->help = tdrpStrDup("In the early stages of a storm, the motion is not well characterized by the track. This allows you to specify that in the early stages of a storm's lifetime, the motion should be determined from the results of a field tracker, such as OpticalFlow or ctrec.");
-    tt->val_offset = (char *) &override_early_storm_motion_using_field_tracker - &_start_;
+    tt->param_name = tdrpStrDup("override_early_storm_motion_using_model_winds");
+    tt->descr = tdrpStrDup("Option to override the early motion using results from a model winds.");
+    tt->help = tdrpStrDup("In the early stages of a storm, the motion is not well characterized by the track. This allows you to specify that in the early stages of a storm's lifetime, the motion should be determined from the results of a model winds, such as OpticalFlow or ctrec.");
+    tt->val_offset = (char *) &override_early_storm_motion_using_model_winds - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'field_tracker_url'
-    // ctype is 'char*'
+    // Parameter 'use_model_winds_from_input_volume'
+    // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_url");
-    tt->descr = tdrpStrDup("URL for data from field tracker.");
-    tt->help = tdrpStrDup("Format is 'mdvp:://hostname::dir'");
-    tt->val_offset = (char *) &field_tracker_url - &_start_;
-    tt->single_val.s = tdrpStrDup("mdvp:://localhost::mdv/optical_flow");
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("use_model_winds_from_input_volume");
+    tt->descr = tdrpStrDup("Use wind data from input Cartesian volume.");
+    tt->help = tdrpStrDup("If TRUE, get the fields from within the main input volume. If FALSE, make an external request - see below.");
+    tt->val_offset = (char *) &use_model_winds_from_input_volume - &_start_;
+    tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'field_tracker_U_motion_name'
+    // Parameter 'model_winds_url'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_U_motion_name");
-    tt->descr = tdrpStrDup("Name of U motion field in field tracker.");
+    tt->param_name = tdrpStrDup("model_winds_url");
+    tt->descr = tdrpStrDup("URL for data from model winds.");
+    tt->help = tdrpStrDup("Format is 'mdvp:://hostname::dir'");
+    tt->val_offset = (char *) &model_winds_url - &_start_;
+    tt->single_val.s = tdrpStrDup("mdvp:://localhost::mdv/gfs");
+    tt++;
+    
+    // Parameter 'model_winds_U_motion_name'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("model_winds_U_motion_name");
+    tt->descr = tdrpStrDup("Name of U motion field in model winds.");
     tt->help = tdrpStrDup("U is positive for flow from west to east.");
-    tt->val_offset = (char *) &field_tracker_U_motion_name - &_start_;
+    tt->val_offset = (char *) &model_winds_U_motion_name - &_start_;
     tt->single_val.s = tdrpStrDup("U");
     tt++;
     
-    // Parameter 'field_tracker_V_motion_name'
+    // Parameter 'model_winds_V_motion_name'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_V_motion_name");
-    tt->descr = tdrpStrDup("Name of V motion field in field tracker.");
+    tt->param_name = tdrpStrDup("model_winds_V_motion_name");
+    tt->descr = tdrpStrDup("Name of V motion field in model winds.");
     tt->help = tdrpStrDup("V is positive for flow from south to north.");
-    tt->val_offset = (char *) &field_tracker_V_motion_name - &_start_;
+    tt->val_offset = (char *) &model_winds_V_motion_name - &_start_;
     tt->single_val.s = tdrpStrDup("V");
     tt++;
     
-    // Parameter 'field_tracker_search_margin_secs'
+    // Parameter 'model_winds_search_margin_secs'
     // ctype is 'int'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_search_margin_secs");
-    tt->descr = tdrpStrDup("Time margin for searching for field tracker data (secs).");
-    tt->help = tdrpStrDup("We search for field tracker results that are close in time to the DBZ data we are using for Titan. The field tracker results are only used if they are within this number of seconds of the time of the primary DBZ data. If the data is not available within the time margin, the motion will not be adjusted from the field tracker results.");
-    tt->val_offset = (char *) &field_tracker_search_margin_secs - &_start_;
+    tt->param_name = tdrpStrDup("model_winds_search_margin_secs");
+    tt->descr = tdrpStrDup("Time margin for searching for model winds data (secs).");
+    tt->help = tdrpStrDup("We search for model winds results that are close in time to the DBZ data we are using for Titan. The model winds results are only used if they are within this number of seconds of the time of the primary DBZ data. If the data is not available within the time margin, the motion will not be adjusted from the model winds results.");
+    tt->val_offset = (char *) &model_winds_search_margin_secs - &_start_;
     tt->single_val.i = 60;
     tt++;
     
-    // Parameter 'field_tracker_realtime_wait_secs'
+    // Parameter 'model_winds_realtime_wait_secs'
     // ctype is 'int'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_realtime_wait_secs");
-    tt->descr = tdrpStrDup("Time to wait for field tracker results - (secs).");
-    tt->help = tdrpStrDup("In realtime mode, the field tracker will take time to run. We therefore may need to wait for up to this number of seconds for the field tracker to complete. If the data is not available by the wait time period, the motion will not be adjusted from the field tracker.");
-    tt->val_offset = (char *) &field_tracker_realtime_wait_secs - &_start_;
+    tt->param_name = tdrpStrDup("model_winds_realtime_wait_secs");
+    tt->descr = tdrpStrDup("Time to wait for model winds results - (secs).");
+    tt->help = tdrpStrDup("In realtime mode, the model winds will take time to run. We therefore may need to wait for up to this number of seconds for the model winds to complete. If the data is not available by the wait time period, the motion will not be adjusted from the model winds.");
+    tt->val_offset = (char *) &model_winds_realtime_wait_secs - &_start_;
     tt->single_val.i = 60;
     tt++;
     
-    // Parameter 'field_tracker_search_radius_km'
+    // Parameter 'model_winds_min_altitude_km'
     // ctype is 'double'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_search_radius_km");
-    tt->descr = tdrpStrDup("Radius of influence of field tracker results (km).");
-    tt->help = tdrpStrDup("In determining the storm motion from the field tracker, we search for results that are close to the storm centroid. This is the radius, from the storm centroid, that we use for computing the mean field velocity to be applied to the storm.");
-    tt->val_offset = (char *) &field_tracker_search_radius_km - &_start_;
+    tt->param_name = tdrpStrDup("model_winds_min_altitude_km");
+    tt->descr = tdrpStrDup("Min height for model winds (km).");
+    tt->help = tdrpStrDup("We compute the mean wind for the layer between the minimum altitude and the maximum altitude.");
+    tt->val_offset = (char *) &model_winds_min_altitude_km - &_start_;
+    tt->single_val.d = 4;
+    tt++;
+    
+    // Parameter 'model_winds_max_altitude_km'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("model_winds_max_altitude_km");
+    tt->descr = tdrpStrDup("Max height for model winds (km).");
+    tt->help = tdrpStrDup("We compute the mean wind for the layer between the minimum altitude and the maximum altitude.");
+    tt->val_offset = (char *) &model_winds_max_altitude_km - &_start_;
+    tt->single_val.d = 6;
+    tt++;
+    
+    // Parameter 'model_winds_search_radius_km'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("model_winds_search_radius_km");
+    tt->descr = tdrpStrDup("Radius of influence of model winds results (km).");
+    tt->help = tdrpStrDup("In determining the storm motion from the model winds, we search for results that are close to the storm centroid. This is the radius, from the storm centroid, that we use for computing the mean field velocity to be applied to the storm.");
+    tt->val_offset = (char *) &model_winds_search_radius_km - &_start_;
     tt->single_val.d = 30;
     tt++;
     
-    // Parameter 'field_tracker_initial_period_secs'
+    // Parameter 'model_winds_initial_period_secs'
     // ctype is 'int'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_initial_period_secs");
-    tt->descr = tdrpStrDup("Time period, from the start of a storm's life, during which only the field tracker motion is used (secs).");
-    tt->help = tdrpStrDup("During this period, the Titan storm motion is replaced by the field tracker motion.");
-    tt->val_offset = (char *) &field_tracker_initial_period_secs - &_start_;
+    tt->param_name = tdrpStrDup("model_winds_initial_period_secs");
+    tt->descr = tdrpStrDup("Time period, from the start of a storm's life, during which only the model winds motion is used (secs).");
+    tt->help = tdrpStrDup("During this period, the Titan storm motion is replaced by the model winds motion.");
+    tt->val_offset = (char *) &model_winds_initial_period_secs - &_start_;
     tt->single_val.i = 900;
     tt++;
     
-    // Parameter 'field_tracker_transition_period_secs'
+    // Parameter 'model_winds_transition_period_secs'
     // ctype is 'int'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("field_tracker_transition_period_secs");
-    tt->descr = tdrpStrDup("Time period, from the end of the initial period, during which a combination of the Titan motion and field tracker motion is used (secs).");
-    tt->help = tdrpStrDup("During this period, the Titan storm motion is replaced by a linear combination of the Titan motion and the field tracker motion.");
-    tt->val_offset = (char *) &field_tracker_transition_period_secs - &_start_;
-    tt->single_val.i = 900;
+    tt->param_name = tdrpStrDup("model_winds_transition_period_secs");
+    tt->descr = tdrpStrDup("Time period, from the end of the initial period, during which a combination of the Titan motion and model winds motion is used (secs).");
+    tt->help = tdrpStrDup("During this period, the Titan storm motion is replaced by a linear combination of the Titan motion and the model winds motion.");
+    tt->val_offset = (char *) &model_winds_transition_period_secs - &_start_;
+    tt->single_val.i = 600;
     tt++;
     
     // trailing entry has param_name set to NULL

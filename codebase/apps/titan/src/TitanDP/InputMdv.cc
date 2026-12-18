@@ -120,9 +120,16 @@ int InputMdv::read(time_t data_time)
   if (strlen(_params.qpe_field_name) > 0) {
     mdvx.addReadField(_params.qpe_field_name);
   }
-
+  
   if (_params.apply_convectivity_threshold) {
     mdvx.addReadField(_params.convectivity_field_name);
+  }
+
+  if (_params.override_early_storm_motion_using_model_winds) {
+    if (_params.use_model_winds_from_input_volume) {
+      mdvx.addReadField(_params.model_winds_U_motion_name);
+      mdvx.addReadField(_params.model_winds_V_motion_name);
+    }
   }
   
   mdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);

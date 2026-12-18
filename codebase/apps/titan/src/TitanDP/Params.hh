@@ -662,23 +662,29 @@ public:
 
   double erratic_forecast_direction_error;
 
-  tdrp_bool_t override_early_storm_motion_using_field_tracker;
+  tdrp_bool_t override_early_storm_motion_using_model_winds;
 
-  char* field_tracker_url;
+  tdrp_bool_t use_model_winds_from_input_volume;
 
-  char* field_tracker_U_motion_name;
+  char* model_winds_url;
 
-  char* field_tracker_V_motion_name;
+  char* model_winds_U_motion_name;
 
-  int field_tracker_search_margin_secs;
+  char* model_winds_V_motion_name;
 
-  int field_tracker_realtime_wait_secs;
+  int model_winds_search_margin_secs;
 
-  double field_tracker_search_radius_km;
+  int model_winds_realtime_wait_secs;
 
-  int field_tracker_initial_period_secs;
+  double model_winds_min_altitude_km;
 
-  int field_tracker_transition_period_secs;
+  double model_winds_max_altitude_km;
+
+  double model_winds_search_radius_km;
+
+  int model_winds_initial_period_secs;
+
+  int model_winds_transition_period_secs;
 
   char _end_; // end of data region
               // needed for zeroing out data
@@ -687,7 +693,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[150];
+  mutable TDRPtable _table[153];
 
   const char *_className;
 

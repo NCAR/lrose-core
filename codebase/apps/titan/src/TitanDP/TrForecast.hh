@@ -140,7 +140,7 @@ private:
   
   void _load_speed_and_dirn(TitanStormFile &sfile,
                             vector<TrStorm*> &storms,
-                            bool allow_field_tracker);
+                            bool allow_model_winds);
   
   void _compute_motion(double storm_x,
                        double storm_y,
@@ -149,12 +149,12 @@ private:
                        double &speed,
                        double &dirn);
  
-  int _load_field_tracker_data(const TitanStormFile &sfile,
-                               DsMdvx &fieldTrackerData,
-                               MdvxField* &uField,
-                               MdvxField* &vField,
-                               MdvxProj &fieldProj);
-
+  int _load_model_winds_data(const TitanStormFile &sfile,
+                             DsMdvx &fieldTrackerData,
+                             MdvxField* &uField,
+                             MdvxField* &vField,
+                             MdvxProj &fieldProj);
+  
   void _override_motion_using_centroid(TitanStormFile &sfile,
                                        const MdvxField *uField,
                                        const MdvxField *vField,

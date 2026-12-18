@@ -914,61 +914,79 @@ paramdef double {
 } erratic_forecast_direction_error;
 
 commentdef {
-  p_header = "OVERRIDE EARLY STORM MOTION FROM FIELD TRACKER";
+  p_header = "OVERRIDE EARLY STORM MOTION USING MODEL WINDS";
   p_text = "If this is activated, all other spatial smoothing will be turned off.";
 }
 
 paramdef boolean {
   p_default = FALSE;
-  p_descr = "Option to override the early motion using results from a field tracker.";
-  p_help = "In the early stages of a storm, the motion is not well characterized by the track. This allows you to specify that in the early stages of a storm's lifetime, the motion should be determined from the results of a field tracker, such as OpticalFlow or ctrec.";
-} override_early_storm_motion_using_field_tracker;
+  p_descr = "Option to override the early motion using results from a model winds.";
+  p_help = "In the early stages of a storm, the motion is not well characterized by the track. This allows you to specify that in the early stages of a storm's lifetime, the motion should be determined from the results of a model winds, such as OpticalFlow or ctrec.";
+} override_early_storm_motion_using_model_winds;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Use wind data from input Cartesian volume.";
+  p_help = "If TRUE, get the fields from within the main input volume. If FALSE, make an external request - see below.";
+} use_model_winds_from_input_volume;
 
 paramdef string {
-  p_default = "mdvp:://localhost::mdv/optical_flow";
-  p_descr = "URL for data from field tracker.";
+  p_default = "mdvp:://localhost::mdv/gfs";
+  p_descr = "URL for data from model winds.";
   p_help = "Format is 'mdvp:://hostname::dir'";
-} field_tracker_url;
+} model_winds_url;
 
 paramdef string {
   p_default = "U";
-  p_descr = "Name of U motion field in field tracker.";
+  p_descr = "Name of U motion field in model winds.";
   p_help = "U is positive for flow from west to east.";
-} field_tracker_U_motion_name;
+} model_winds_U_motion_name;
 
 paramdef string {
   p_default = "V";
-  p_descr = "Name of V motion field in field tracker.";
+  p_descr = "Name of V motion field in model winds.";
   p_help = "V is positive for flow from south to north.";
-} field_tracker_V_motion_name;
+} model_winds_V_motion_name;
 
 paramdef int {
   p_default = 60;
-  p_descr = "Time margin for searching for field tracker data (secs).";
-  p_help = "We search for field tracker results that are close in time to the DBZ data we are using for Titan. The field tracker results are only used if they are within this number of seconds of the time of the primary DBZ data. If the data is not available within the time margin, the motion will not be adjusted from the field tracker results.";
-} field_tracker_search_margin_secs;
+  p_descr = "Time margin for searching for model winds data (secs).";
+  p_help = "We search for model winds results that are close in time to the DBZ data we are using for Titan. The model winds results are only used if they are within this number of seconds of the time of the primary DBZ data. If the data is not available within the time margin, the motion will not be adjusted from the model winds results.";
+} model_winds_search_margin_secs;
 
 paramdef int {
   p_default = 60;
-  p_descr = "Time to wait for field tracker results - (secs).";
-  p_help = "In realtime mode, the field tracker will take time to run. We therefore may need to wait for up to this number of seconds for the field tracker to complete. If the data is not available by the wait time period, the motion will not be adjusted from the field tracker.";
-} field_tracker_realtime_wait_secs;
+  p_descr = "Time to wait for model winds results - (secs).";
+  p_help = "In realtime mode, the model winds will take time to run. We therefore may need to wait for up to this number of seconds for the model winds to complete. If the data is not available by the wait time period, the motion will not be adjusted from the model winds.";
+} model_winds_realtime_wait_secs;
+
+paramdef double {
+  p_default = 4.0;
+  p_descr = "Min height for model winds (km).";
+  p_help = "We compute the mean wind for the layer between the minimum altitude and the maximum altitude.";
+} model_winds_min_altitude_km;
+
+paramdef double {
+  p_default = 6.0;
+  p_descr = "Max height for model winds (km).";
+  p_help = "We compute the mean wind for the layer between the minimum altitude and the maximum altitude.";
+} model_winds_max_altitude_km;
 
 paramdef double {
   p_default = 30.0;
-  p_descr = "Radius of influence of field tracker results (km).";
-  p_help = "In determining the storm motion from the field tracker, we search for results that are close to the storm centroid. This is the radius, from the storm centroid, that we use for computing the mean field velocity to be applied to the storm.";
-} field_tracker_search_radius_km;
+  p_descr = "Radius of influence of model winds results (km).";
+  p_help = "In determining the storm motion from the model winds, we search for results that are close to the storm centroid. This is the radius, from the storm centroid, that we use for computing the mean field velocity to be applied to the storm.";
+} model_winds_search_radius_km;
 
 paramdef int {
   p_default = 900;
-  p_descr = "Time period, from the start of a storm's life, during which only the field tracker motion is used (secs).";
-  p_help = "During this period, the Titan storm motion is replaced by the field tracker motion.";
-} field_tracker_initial_period_secs;
+  p_descr = "Time period, from the start of a storm's life, during which only the model winds motion is used (secs).";
+  p_help = "During this period, the Titan storm motion is replaced by the model winds motion.";
+} model_winds_initial_period_secs;
 
 paramdef int {
-  p_default = 900;
-  p_descr = "Time period, from the end of the initial period, during which a combination of the Titan motion and field tracker motion is used (secs).";
-  p_help = "During this period, the Titan storm motion is replaced by a linear combination of the Titan motion and the field tracker motion.";
-} field_tracker_transition_period_secs;
+  p_default = 600;
+  p_descr = "Time period, from the end of the initial period, during which a combination of the Titan motion and model winds motion is used (secs).";
+  p_help = "During this period, the Titan storm motion is replaced by a linear combination of the Titan motion and the model winds motion.";
+} model_winds_transition_period_secs;
 

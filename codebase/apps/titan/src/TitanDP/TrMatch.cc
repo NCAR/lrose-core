@@ -471,7 +471,7 @@ bool StormTrack::_matchFeasible(TrStorm &storm1, TrStorm &storm2,
    */
   
   if (storm1.track.status.history_in_scans < 5 &&
-      _params.override_early_storm_motion_using_field_tracker == false) {
+      _params.override_early_storm_motion_using_model_winds == false) {
     return (true);
   }
 

@@ -1460,9 +1460,9 @@ void TrForecast::_load_speed_and_dirn(TitanStormFile &sfile,
   MdvxField *vField = nullptr;
   MdvxProj fieldProj;
   if (allow_field_tracker &&
-      _params.override_early_storm_motion_using_field_tracker) {
-    if (_load_field_tracker_data(sfile, fieldTrackerData,
-                                 uField, vField, fieldProj) == 0) {
+      _params.override_early_storm_motion_using_model_winds) {
+    if (_load_model_winds_data(sfile, fieldTrackerData,
+                               uField, vField, fieldProj) == 0) {
       _useFieldTracker = true;
     }
   }
@@ -1564,11 +1564,11 @@ void TrForecast::_compute_motion(double storm_x,
 // load up field tracker data from MDV file
 // returns 0 on success, -1 on failure
 
-int TrForecast::_load_field_tracker_data(const TitanStormFile &sfile,
-                                         DsMdvx &fieldTrackerData,
-                                         MdvxField* &uField,
-                                         MdvxField* &vField,
-                                         MdvxProj &fieldProj)
+int TrForecast::_load_model_winds_data(const TitanStormFile &sfile,
+                                       DsMdvx &fieldTrackerData,
+                                       MdvxField* &uField,
+                                       MdvxField* &vField,
+                                       MdvxProj &fieldProj)
   
 {
 
@@ -1580,8 +1580,8 @@ int TrForecast::_load_field_tracker_data(const TitanStormFile &sfile,
     
     time_t stormTime = sfile.scan().time;
     fieldTrackerData.setReadTime(Mdvx::READ_CLOSEST,
-                                 _params.field_tracker_url,
-                                 _params.field_tracker_search_margin_secs,
+                                 _params.model_winds_url,
+                                 _params.model_winds_search_margin_secs,
                                  stormTime);
     fieldTrackerData.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
     fieldTrackerData.setReadCompressionType(Mdvx::COMPRESSION_NONE);
@@ -1594,7 +1594,7 @@ int TrForecast::_load_field_tracker_data(const TitanStormFile &sfile,
     // if not in realtime mode, then failed
     
     if (_params.mode != Params::REALTIME) {
-      cerr << "ERROR - TrForecast::_load_field_tracker_data" << endl;
+      cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
       cerr << "  Could not find field tracker data file" << endl;
       cerr << fieldTrackerData.getErrStr() << endl;
       return -1;
@@ -1604,8 +1604,8 @@ int TrForecast::_load_field_tracker_data(const TitanStormFile &sfile,
 
     time_t now = time(nullptr);
     double delaySecs = (double) now - (double) stormTime;
-    if (delaySecs > _params.field_tracker_realtime_wait_secs) {
-      cerr << "ERROR - TrForecast::_load_field_tracker_data" << endl;
+    if (delaySecs > _params.model_winds_realtime_wait_secs) {
+      cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
       cerr << "  REALTIME mode - timed out waiting for field tracker data" << endl;
       cerr << fieldTrackerData.getErrStr() << endl;
       return -1;
@@ -1620,19 +1620,19 @@ int TrForecast::_load_field_tracker_data(const TitanStormFile &sfile,
   
   // ensure we have the fields we need
 
-  uField = fieldTrackerData.getField(_params.field_tracker_U_motion_name);
-  vField = fieldTrackerData.getField(_params.field_tracker_V_motion_name);
+  uField = fieldTrackerData.getField(_params.model_winds_U_motion_name);
+  vField = fieldTrackerData.getField(_params.model_winds_V_motion_name);
   
   if (uField == nullptr) {
-    cerr << "ERROR - TrForecast::_load_field_tracker_data" << endl;
-    cerr << "  Cannot find U motion field: " << _params.field_tracker_U_motion_name << endl;
+    cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
+    cerr << "  Cannot find U motion field: " << _params.model_winds_U_motion_name << endl;
     cerr << "  file: " << fieldTrackerData.getPathInUse() << endl;
     return -1;
   }
   
   if (vField == nullptr) {
-    cerr << "ERROR - TrForecast::_load_field_tracker_data" << endl;
-    cerr << "  Cannot find V motion field: " << _params.field_tracker_V_motion_name << endl;
+    cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
+    cerr << "  Cannot find V motion field: " << _params.model_winds_V_motion_name << endl;
     cerr << "  file: " << fieldTrackerData.getPathInUse() << endl;
     return -1;
   }
@@ -1670,8 +1670,8 @@ void TrForecast::_override_motion_using_centroid(TitanStormFile &sfile,
   // check track age
 
   int age = track.status.history_in_secs;
-  if (age > (_params.field_tracker_initial_period_secs + 
-             _params.field_tracker_transition_period_secs)) {
+  if (age > (_params.model_winds_initial_period_secs + 
+             _params.model_winds_transition_period_secs)) {
     return;
   }
 
@@ -1694,7 +1694,7 @@ void TrForecast::_override_motion_using_centroid(TitanStormFile &sfile,
   
   // get search limits in lat/lon
 
-  double radiusKm = _params.field_tracker_search_radius_km;
+  double radiusKm = _params.model_winds_search_radius_km;
   double minLat, minLon;
   PJGLatLonPlusDxDy(stormLat, stormLon, -radiusKm, -radiusKm, &minLat, &minLon);
   double maxLat, maxLon;
@@ -1787,15 +1787,15 @@ void TrForecast::_override_motion_using_centroid(TitanStormFile &sfile,
   double titanWt = 1.0;
   if (titanU == 0.0 && titanV == 0.0) {
     titanWt = 0.0;
-  } else if (age < _params.field_tracker_initial_period_secs) {
+  } else if (age < _params.model_winds_initial_period_secs) {
     titanWt = 0.0;
-  } else if (age > (_params.field_tracker_initial_period_secs + 
-                    _params.field_tracker_transition_period_secs)) {
+  } else if (age > (_params.model_winds_initial_period_secs + 
+                    _params.model_winds_transition_period_secs)) {
     titanWt = 1.0;
   } else {
     titanWt = (((double) age -
-                (double) _params.field_tracker_initial_period_secs) / 
-               ((double) _params.field_tracker_transition_period_secs));
+                (double) _params.model_winds_initial_period_secs) / 
+               ((double) _params.model_winds_transition_period_secs));
   }
 
 #ifdef VERBOSE_PRINT
@@ -1860,8 +1860,8 @@ void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
   // check track age
 
   int age = track.status.history_in_secs;
-  if (age > (_params.field_tracker_initial_period_secs + 
-             _params.field_tracker_transition_period_secs)) {
+  if (age > (_params.model_winds_initial_period_secs + 
+             _params.model_winds_transition_period_secs)) {
     return;
   }
 
@@ -1980,15 +1980,15 @@ void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
   double titanWt = 1.0;
   if (titanU == 0.0 && titanV == 0.0) {
     titanWt = 0.0;
-  } else if (age < _params.field_tracker_initial_period_secs) {
+  } else if (age < _params.model_winds_initial_period_secs) {
     titanWt = 0.0;
-  } else if (age > (_params.field_tracker_initial_period_secs + 
-                    _params.field_tracker_transition_period_secs)) {
+  } else if (age > (_params.model_winds_initial_period_secs + 
+                    _params.model_winds_transition_period_secs)) {
     titanWt = 1.0;
   } else {
     titanWt = (((double) age -
-                (double) _params.field_tracker_initial_period_secs) / 
-               ((double) _params.field_tracker_transition_period_secs));
+                (double) _params.model_winds_initial_period_secs) / 
+               ((double) _params.model_winds_transition_period_secs));
   }
 
 #ifdef VERBOSE_PRINT
