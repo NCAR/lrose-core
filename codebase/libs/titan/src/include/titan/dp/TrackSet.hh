@@ -169,6 +169,11 @@ public:
 
   Span<const int32_t> simplesForComplex(int complexNum) const;
 
+  // Sort a complex track's list of simple tracks into ascending order
+  // (as Titan does when it consolidates two complex tracks).
+
+  void sortSimplesForComplex(int complexNum);
+
   // Remove a complex track (when a merge absorbs it): clears its row
   // and list and frees its number. The simple tracks it held, and
   // their entries, are left for the caller to reassign.

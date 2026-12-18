@@ -38,8 +38,9 @@
 #include "StormTrack.hh"
 #include "DataTimes.hh"
 #include <toolsa/pmu.h>
-#include <titan/track.h>
-#include <didss/DsInputPath.hh>
+#include <titan/dp/Constants.hh>
+#include <titan/dp/StormsFile.hh>
+#include <sys/stat.h>
 using namespace std;
 
 // Constructor
@@ -79,11 +80,11 @@ TitanDP::TitanDP(int argc, char **argv) :
 
   // check history length
 
-  if (_params.tracking_forecast_weights_n > MAX_NWEIGHTS_FORECAST) {
+  if (_params.tracking_forecast_weights_n > titan_dp::kMaxForecastWeights) {
     cerr << "ERROR: " << _progName << endl;
     cerr << "Problem with TDRP parameters." << endl;
     cerr << "Max size of 'tracking_forecast_weights' array is "
-	 << MAX_NWEIGHTS_FORECAST << endl;
+	 << titan_dp::kMaxForecastWeights << endl;
     OK = false;
     return;
   }
@@ -304,30 +305,47 @@ int TitanDP::_runRetrack ()
   
   PMU_auto_register("TitanDP::_runRetrack");
 
-  // create input path object
-
-  DsInputPath input(_progName,
-		    _params.debug >= Params::DEBUG_EXTRA,
-		    _params.storm_data_dir,
-		    _args.startTime, _args.endTime);
-
-  input.setSearchExt(STORM_HEADER_FILE_EXT);
-
-  char *stormPath;
-
   // model winds for early storm motion, kept across files so model
   // data is not reread needlessly
 
   ModelProfile modelProfile(_progName, _params);
 
-  while ((stormPath = input.next()) != nullptr) {
+  // The storms files, YYYYMMDD.storms.nc, for each day from the start
+  // to the end time. (A search with DsInputPath does not find them:
+  // it skips file names that hold only a date.)
+
+  time_t startDay = (_args.startTime / SECS_IN_DAY) * SECS_IN_DAY;
+  for (time_t day = startDay; day <= _args.endTime; day += SECS_IN_DAY) {
+
+    string stormsPath = titan_dp::stormsFilePath(_params.storm_data_dir, day);
+    struct stat fileStat;
+    if (stat(stormsPath.c_str(), &fileStat)) {
+      continue;
+    }
     
     if (_params.debug) {
-      cerr << "Retracking file: " << stormPath << endl;
+      cerr << "Retracking file: " << stormsPath << endl;
     }
 
-    StormTrack strack(_progName, _params, stormPath, modelProfile);
-    strack.ReTrack();
+    // Read the storms without their details; tracking reads each
+    // scan's details in turn. The tracks file is rewritten.
+
+    titan_dp::Dataset dataset;
+    titan_dp::StormsFileReader reader;
+    titan_dp::StormsFileReader::Options options;
+    options.details = titan_dp::StormsFileReader::Details::kNone;
+    if (reader.read(stormsPath, dataset, options)) {
+      cerr << "ERROR - TitanDP::_runRetrack" << endl;
+      cerr << "  Cannot read storms file: " << stormsPath << endl;
+      cerr << "  " << reader.errStr() << endl;
+      continue;
+    }
+
+    StormTrack strack(_progName, _params, dataset, modelProfile);
+    if (strack.TrackAll(stormsPath, reader.commitInfo())) {
+      cerr << "ERROR - TitanDP::_runRetrack" << endl;
+      cerr << "  Cannot retrack storms file: " << stormsPath << endl;
+    }
 
   }
   

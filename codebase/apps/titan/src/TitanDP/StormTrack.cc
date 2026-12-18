@@ -31,36 +31,39 @@
 //
 // April 1999
 //
+// Dec 2026: ported to titan_dp::Dataset and TrackSet (TitanDP M7).
+//
 ///////////////////////////////////////////////////////////////
 
 #include "StormTrack.hh"
 #include "TrOverlaps.hh"
 #include "TrConsolidate.hh"
 #include "TrForecast.hh"
+#include <titan/dp/StormsFile.hh>
 #include <toolsa/pmu.h>
-#include <toolsa/Path.hh>
+#include <toolsa/mem.h>
 #include <rapmath/umath.h>
 using namespace std;
 
 // Constructor
 
 StormTrack::StormTrack(const string &prog_name, const Params &params,
-		       const string &storm_header_path,
+		       titan_dp::Dataset &ds,
 		       ModelProfile &modelProfile) :
   Worker(prog_name, params),
+  _ds(ds),
+  _writer(params.storm_data_dir),
   _modelProfile(modelProfile)
   
 {
 
-  _stormHeaderPath = storm_header_path;
-  _stateFilePath = _params.storm_data_dir;
-  _stateFilePath += PATH_DELIM;
-  _stateFilePath += "_tracking.state";
-
+  _fatalError = false;
   _filePrepared = false;
-  
-  _prev_scan_entry_offset = 0;
-  _write_in_progress = false;
+  _scan_num = 0;
+  _n_storms = 0;
+  MEM_zero(_time1);
+  MEM_zero(_time2);
+  MEM_zero(_scan_time);
 
 }
 
@@ -71,7 +74,6 @@ StormTrack::~StormTrack()
 {
   _clearStorms1();
   _clearStorms2();
-  _closeFiles();
 }
 
 ///////////////////////
@@ -99,68 +101,54 @@ void StormTrack::_clearStorms2()
 }
 
 //////////////////////////////////////////////////
-// ReTrack()
+// TrackAll()
 //
-// Re-track a storm file
+// Track all the scans in the dataset, from the first, then write the
+// tracks file once.
 
-int StormTrack::ReTrack ()
+int StormTrack::TrackAll(const string &storms_path,
+			 const titan_dp::CommitInfo &storms)
 
 {
 
   _fatalError = false;
+  _filePrepared = false;
+  _stormsPath = storms_path;
 
-  // open the files
-
-  if (_openFiles("w+", _stormHeaderPath.c_str())) {
-    cerr << "ERROR - StormTrack::ReTrack" << endl;
-    cerr << "  Cannot open storm file: " << _stormHeaderPath << endl;
-    return -1;
+  int nScans = _ds.nScans();
+  if (nScans == 0) {
+    return 0;
   }
 
-  // set up scan 0
+  // set up scan 0, and start a track for each storm
 
   if (_setupScan(0)) {
-    cerr << "ERROR - StormTrack::ReTrack" << endl;
-    cerr << "  Cannot setup scan 0 for file: " << _stormHeaderPath << endl;
+    cerr << "ERROR - StormTrack::TrackAll" << endl;
+    cerr << "  Cannot setup scan 0" << endl;
     return -1;
   }
   _time1 = _scan_time;
 
-  // load the storm props for scan 0 into array _storms1
-
   _clearStorms1();
   if (_loadStormProps(_storms1)) {
-    cerr << "ERROR - StormTrack::ReTrack" << endl;
+    cerr << "ERROR - StormTrack::TrackAll" << endl;
     return -1;
   }
 
-  // allocate the track_utime vector
-  
-  _trackUtime.clear();
-  for (int i = 0; i < _n_storms; i++) {
-    track_utime_t ttime;
-    MEM_zero(ttime);
-    _trackUtime.push_back(ttime);
-  }
-  
-  // prepare a new track file
-  
-  if (_prepareTrackFile()) {
-    cerr << "ERROR - StormTrack::ReTrack" << endl;
+  if (_startTracks()) {
+    cerr << "ERROR - StormTrack::TrackAll" << endl;
     return -1;
   }
   
   // loop through scans
 
-  int nScans = _sfile.header().n_scans;
   for (int iscan = 1; iscan < nScans; iscan++) {
     
     // set up this scan
 
     if (_setupScan(iscan)) {
-      cerr << "ERROR - StormTrack::ReTrack" << endl;
-      cerr << "  Cannot setup scan " << iscan
-	   << " for file: " << _stormHeaderPath << endl;
+      cerr << "ERROR - StormTrack::TrackAll" << endl;
+      cerr << "  Cannot setup scan " << iscan << endl;
       return -1;
     }
     _time2 = _scan_time;
@@ -169,7 +157,7 @@ int StormTrack::ReTrack ()
     
     _clearStorms2();
     if (_loadStormProps(_storms2)) {
-      cerr << "ERROR - StormTrack::ReTrack" << endl;
+      cerr << "ERROR - StormTrack::TrackAll" << endl;
       cerr << "  Cannot load storm props" << endl;
       return -1;
     }
@@ -181,7 +169,7 @@ int StormTrack::ReTrack ()
     // track
 
     if (_track(iscan)) {
-      cerr << "ERROR - StormTrack::ReTrack" << endl;
+      cerr << "ERROR - StormTrack::TrackAll" << endl;
       cerr << "  Cannot track scan number: " << iscan << endl;
       return -1;
     }
@@ -193,9 +181,8 @@ int StormTrack::ReTrack ()
     
   } // iscan
 
-  _tfile.Reinit();
-  _sfile.CloseFiles();
-  _tfile.CloseFiles();
+  _filePrepared = true;
+  _writeTracksFile(storms);
 
   return 0;
 
@@ -204,32 +191,20 @@ int StormTrack::ReTrack ()
 //////////////////////////////////////////////////
 // PrepareNewFile()
 //
-// Prepare a new track file
+// Start tracking with the first scan
 
-int StormTrack::PrepareNewFile()
+int StormTrack::PrepareNewFile(const titan_dp::CommitInfo &storms)
 
 {
 
   _fatalError = false;
-
-  // open the files and lock
-
-  if (_openFiles("w+", _stormHeaderPath.c_str())) {
-    cerr << "ERROR - StormTrack::PrepareNewFile" << endl;
-    cerr << "  Cannot open storm file: " << _stormHeaderPath << endl;
-    return -1;
-  }
-  if (_tfile.LockHeaderFile("w")){
-    cerr << "ERROR - " << _progName << "::StormTrack::PrepareNewFile" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
+  _filePrepared = false;
 
   // set up scan 0
 
   if (_setupScan(0)) {
     cerr << "ERROR - StormTrack::PrepareNewFile" << endl;
-    cerr << "  Cannot setup scan 0 for file: " << _stormHeaderPath << endl;
+    cerr << "  Cannot setup scan 0" << endl;
     return -1;
   }
   _time1 = _scan_time;
@@ -242,155 +217,15 @@ int StormTrack::PrepareNewFile()
     return -1;
   }
 
-  // allocate the track_utime vector
-
-  _trackUtime.clear();
-  for (int i = 0; i < _n_storms; i++) {
-    track_utime_t ttime;
-    MEM_zero(ttime);
-    _trackUtime.push_back(ttime);
-  }
+  // start a track for each storm
   
-  // prepare a new track file
-  
-  if (_prepareTrackFile()) {
+  if (_startTracks()) {
     cerr << "ERROR - StormTrack::PrepareNewFile" << endl;
     return -1;
   }
 
-  // save the current state to file
-
-  if (_saveCurrentState()) {
-    cerr << "ERROR - StormTrack::PrepareNewFile" << endl;
-    cerr << "  Cannot save current state" << endl;
-    return -1;
-  }
-
-  // set flag
-
   _filePrepared = true;
-
-  // unlock files
-
-  if (_tfile.UnlockHeaderFile()){
-    cerr << "ERROR - " << _progName << "::StormTrack::PrepareNewFile" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-  
-  return 0;
-
-}
-
-//////////////////////////////////////////////////
-// PrepareForAppend()
-//
-// Prepare existing track file for appending
-
-int StormTrack::PrepareForAppend ()
-
-{
-
-  _fatalError = false;
-
-  int startScan;
-
-  if (_readPrevState()) {
-    if (PrepareNewFile()) {
-      cerr << "ERROR - StormTrack::PrepareForAppend" << endl;
-      cerr << "  Read prev state failed, "
-	   << "and we cannot prepare a new file" << endl;
-      return -1;
-    }
-    startScan = 1;
-  } else {
-    startScan = _tfile._header.last_scan_num + 1;
-    if (_tfile.SeekEndData()) {
-      cerr << "ERROR - " << _progName
-	   << "::StormTrack::PrepareForAppend" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-  }
-
-  // unset flag
-  
-  _filePrepared = false;
-  
-  // loop through existing scans
-
-  int nScans = _sfile.header().n_scans;
-
-  for (int iscan = startScan; iscan < nScans; iscan++) {
-    
-    // lock the files
-    
-    if (_tfile.LockHeaderFile("w")){
-      cerr << "ERROR - " << _progName
-	   << "::StormTrack::PrepareForAppend" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-
-    // set up this scan
-
-    if (_setupScan(iscan)) {
-      cerr << "ERROR - StormTrack::PrepareForAppend" << endl;
-      cerr << "  Cannot setup scan " << iscan
-	   << " for file: " << _stormHeaderPath << endl;
-      return -1;
-    }
-    _time2 = _scan_time;
-
-    // load the storm props for this scan into _storms2
-    
-    _clearStorms2();
-    if (_loadStormProps(_storms2)) {
-      cerr << "ERROR - StormTrack::PrepareForAppend" << endl;
-      cerr << "  Cannot load storm props" << endl;
-      return -1;
-    }
-    
-    // init arrays for tracking
-
-    _initForTracking();
-
-    // track
-    
-    if (_track(iscan)) {
-      cerr << "ERROR - StormTrack::PrepareForAppend" << endl;
-      cerr << "  Cannot track scan number: " << iscan << endl;
-      _removeCurrentStateFile();
-      return -1;
-    }
-    
-    // copy the continuing tracks from _storms2 across to
-    // _storms1, freeing the rest
-    
-    _transferStorms();
-    
-    // save the current state to file
-    
-    if (_saveCurrentState()) {
-      cerr << "ERROR - StormTrack::PrepareForAppend" << endl;
-      cerr << "  Cannot save current state" << endl;
-      return -1;
-    }
-
-    // unlock the files
-
-    if (_tfile.UnlockHeaderFile()){
-      cerr << "ERROR - " << _progName
-	   << "::StormTrack::PrepareForAppend" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-
-  } // iscan
-
-  // set flag
-
-  _filePrepared = true;
+  _writeTracksFile(storms);
 
   return 0;
 
@@ -399,9 +234,9 @@ int StormTrack::PrepareForAppend ()
 //////////////////////////////////////////////////
 // TrackLastScan()
 //
-// Track the last scan in storm file
+// Track the last scan in the dataset
 
-int StormTrack::TrackLastScan ()
+int StormTrack::TrackLastScan(const titan_dp::CommitInfo &storms)
 
 {
 
@@ -409,25 +244,15 @@ int StormTrack::TrackLastScan ()
 
   if (!_filePrepared) {
     cerr << "ERROR - StormTrack::TrackLastScan" << endl;
-    cerr << "  File has not been prepared yet." << endl;
-    return -1;
-  }
-
-  // lock the files
-  
-  if (_tfile.LockHeaderFile("w")){
-    cerr << "ERROR - " << _progName
-	 << "::StormTrack::TrackLastScan" << endl;
-    cerr << _tfile.getErrStr() << endl;
+    cerr << "  Tracking has not been started yet." << endl;
     return -1;
   }
 
   // set up latest scan
 
-  if (_setupScan(-1)) {
+  if (_setupScan(_ds.nScans() - 1)) {
     cerr << "ERROR - StormTrack::TrackLastScan" << endl;
-    cerr << "  Cannot setup latest scan "
-	 << " for file: " << _stormHeaderPath << endl;
+    cerr << "  Cannot setup latest scan" << endl;
     return -1;
   }
   _time2 = _scan_time;
@@ -448,9 +273,8 @@ int StormTrack::TrackLastScan ()
   // track
   
   if (_track(_scan_num)) {
-    cerr << "ERROR - Titan::StormTrack::TrackLastScan" << endl;
+    cerr << "ERROR - TitanDP::StormTrack::TrackLastScan" << endl;
     cerr << "  Cannot track scan number: " << _scan_num << endl;
-    _removeCurrentStateFile();
     return -1;
   }
   
@@ -459,22 +283,11 @@ int StormTrack::TrackLastScan ()
   
   _transferStorms();
   
-  // save the current state to file
+  // A failed write of the tracks file is not a tracking failure: the
+  // tracks are complete in memory, and the next scan writes the file
+  // again.
   
-  if (_saveCurrentState()) {
-    cerr << "ERROR - Titan::StormTrack::TrackLastScan" << endl;
-    cerr << "  Cannot save current state" << endl;
-    return -1;
-  }
-  
-  // unlock the files
-  
-  if (_tfile.UnlockHeaderFile()){
-    cerr << "ERROR - " << _progName
-	 << "::StormTrack::TrackLastScan" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
+  _writeTracksFile(storms);
 
   return (0);
 
@@ -494,7 +307,7 @@ int StormTrack::_loadStormProps(vector<TrStorm*> &storms)
      
   for (int istorm = 0; istorm < _n_storms; istorm++) {
     TrStorm *storm = new TrStorm;
-    if (storm->load_props(istorm, _scan_time, _sfile)) {
+    if (storm->load_props(istorm, _scan_time, _ds, _scan_num)) {
       cerr << "ERROR - StormTrack::_loadStormProps" << endl;
       cerr << "  Storm proj runs not available" << endl;
       delete storm;
@@ -517,13 +330,13 @@ void StormTrack::_initForTracking()
 
 {
   
-  // vector reallocation
+  // vector reallocation: room for a new track for every storm
 
   int nToAdd =
-    (_tfile._header.n_simple_tracks + _storms2.size()) - _trackUtime.size();
+    (_tracks.nSimple() + _storms2.size()) - _trackUtime.size();
   
   for (int i = 0; i < nToAdd; i++) {
-    track_utime_t ttime;
+    TrackUtime ttime;
     MEM_zero(ttime);
     _trackUtime.push_back(ttime);
   }
@@ -541,41 +354,37 @@ void StormTrack::_initForTracking()
 }
 
 //////////////////////////////////////////////////
-// _prepareTrackFile()
+// _startTracks()
 //
-// Prepare a new track file
+// Start the tracks with the storms of the first scan, in _storms1
 
-int StormTrack::_prepareTrackFile()
+int StormTrack::_startTracks()
 
 {
 
-  /*
-   * initialize the file header
-   */
+  // clear the tracks, and set the params
 
-  _initTrackHeader(_tfile._header);
+  _tracks.clear();
+  _initTrackingParams(_tracks.params());
 
-  /*
-   * set up intial file position for track data file
-   */
+  // a track time slot for each storm
 
-  if (_tfile.SeekStartData()) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_prepareTrackFile" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
+  _trackUtime.clear();
+  for (size_t i = 0; i < _storms1.size(); i++) {
+    TrackUtime ttime;
+    MEM_zero(ttime);
+    _trackUtime.push_back(ttime);
   }
-
+  
   /*
    * initialize new tracks for all the storms
    */
     
-  long first_entry_offset = 0;
   int scan_num = 0;
-  _setHeaderInvalid();
   
   for (size_t istorm = 0; istorm < _storms1.size(); istorm++) {
     
-    _storms1[istorm]->track.init_new(_tfile,
+    _storms1[istorm]->track.init_new(_tracks,
 				     &_time1,
 				     _trackUtime,
 				     scan_num,
@@ -592,27 +401,12 @@ int StormTrack::_prepareTrackFile()
 		    *_storms1[istorm],
 		    istorm,
 		    scan_num)) {
-      cerr << "ERROR - StormTrack::_prepareTrackFile" << endl;
+      cerr << "ERROR - StormTrack::_startTracks" << endl;
       return -1;
-    }
-    
-    if (istorm == 0) {
-      first_entry_offset = _entry_offset;
     }
     
   } /* istorm */
 
-  _tfile.AllocScanIndex(scan_num + 1);
-  
-  _tfile._scan_index[scan_num].utime = _time1.unix_time;
-  _tfile._scan_index[scan_num].n_entries = _storms1.size();
-  _tfile._scan_index[scan_num].first_entry_offset = first_entry_offset;
-  
-  if (_setHeaderValid(scan_num, _stateTag)) {
-    cerr << "ERROR - StormTrack::_prepareTrackFile" << endl;
-    return -1;
-  }
-  
   return 0;
 
 }
@@ -670,7 +464,7 @@ int StormTrack::_track(int scan_num)
     // polygons at time 2
     
     TrOverlaps overlaps(_progName, _params);
-    overlaps.find(_sfile, _storms1, _storms2, d_hours);
+    overlaps.find(_scan->grid, _ds.params(), _storms1, _storms2, d_hours);
 
     // check overlap matches for max number of parents and children
     
@@ -689,7 +483,7 @@ int StormTrack::_track(int scan_num)
     // consolidate complex tracks
 
     TrConsolidate consolidate(_progName, _params);
-    if (consolidate.run(_tfile, _storms1, _storms2, _trackUtime)) {
+    if (consolidate.run(_tracks, _storms1, _storms2, _trackUtime)) {
       cerr << "ERROR - StormTrack::_track()" << endl;
       cerr << "  Cannot consolidate tracks" << endl;
       return -1;
@@ -706,11 +500,6 @@ int StormTrack::_track(int scan_num)
     }
     
   } // if (d_secs ...
-  
-  // set header invalid in case program fails before writes are
-  // complete
-
-  _setHeaderInvalid();
   
   // set up the tracks at time 2
   
@@ -729,7 +518,7 @@ int StormTrack::_track(int scan_num)
     _storms2[jstorm]->update_times(&_time2, _trackUtime,
 				   _params.tracking_forecast_weights_n);
     
-    forecast.compute(_sfile, *_storms2[jstorm], jstorm);
+    forecast.compute(*_scan, *_storms2[jstorm], jstorm);
     
   } // jstorm
   
@@ -737,13 +526,12 @@ int StormTrack::_track(int scan_num)
 
     // compute speed and direction
     
-    forecast.compute_speed_and_dirn(_sfile, _storms2);
+    forecast.compute_speed_and_dirn(*_scan, _storms2);
     
   }
   
-  // write the tracks
-
-  long first_entry_offset = 0;
+  // add the track entries for this scan
+  
   for (size_t jstorm = 0; jstorm < _storms2.size(); jstorm++) {
     
     if (_writeTrack(&_time2,
@@ -755,22 +543,8 @@ int StormTrack::_track(int scan_num)
       return -1;
     }
     
-    if (jstorm == 0) {
-      first_entry_offset = _entry_offset;
-    }
-    
   } // jstorm
   
-  _tfile.AllocScanIndex(scan_num + 1);
-  
-  _tfile._scan_index[scan_num].utime = _time2.unix_time;
-  _tfile._scan_index[scan_num].n_entries = _storms2.size();
-  _tfile._scan_index[scan_num].first_entry_offset = first_entry_offset;
-  
-  // set header valid and write to file
-    
-  _setHeaderValid(scan_num, _stateTag);
-
   return 0;
 
 }
@@ -810,7 +584,7 @@ void StormTrack::_loadBounds(double d_hours)
   double length_ratio;
   double current_minx, current_miny, current_maxx, current_maxy;
 
-  const titan_grid_t &grid = _sfile.scan().grid;
+  const titan_grid_t &grid = _scan->grid;
   double fcast_minx, fcast_miny, fcast_maxx, fcast_maxy;
   
   for (size_t istorm = 0; istorm < _storms1.size(); istorm++) {
@@ -892,466 +666,69 @@ void StormTrack::_loadBounds(double d_hours)
 
 }
 
-/////////////////////////////////////////////////////////////////
-//
-// saves the current state to be used in the case of a restart
-//
-// Returns 0 on success, -1 on failure
-//
-
-int StormTrack::_saveCurrentState()
-
-{
-
-  int iret = 0;
-  int flag;
-  FILE *fp;
-
-  // open state file
-
-  if ((fp = fopen(_stateFilePath.c_str(), "w")) == nullptr) {
-    fprintf(stderr, "%s::StormTrack::_saveCurrentState\n",
-	    _progName.c_str());
-    fprintf(stderr, "Cannot create state file\n");
-    perror(_stateFilePath.c_str());
-    return (-1);
-  }
-
-  // write a FALSE flag, which is changed to TRUE when save
-  // is complete
-  
-  flag = FALSE;
-  ufwrite((char *) &flag, sizeof(int), 1, fp);
-  
-  // write the state data
-
-  if (ufwrite(&_stateTag, sizeof(si32), 1, fp) != 1) {
-    iret = -1;
-  }
-
-  if (ufwrite(&_tfile._header.last_scan_num,
-	      sizeof(si32), 1, fp) != 1) {
-    iret = -1;
-  }
-  
-  si32 nstorms1 = _storms1.size();
-  if (ufwrite(&nstorms1, sizeof(si32), 1, fp) != 1) {
-    iret = -1;
-  }
-
-  if (ufwrite(&_time1, sizeof(date_time_t), 1, fp) != 1) {
-    iret = -1;
-  }
-
-  for (size_t istorm = 0; istorm < _storms1.size(); istorm++) {
-    if (ufwrite(&_storms1[istorm]->track.status,
-		sizeof(TrTrack::status_t), 1, fp) != 1) {
-      iret = -1;
-    }
-  }
-  
-  si32 nsimple = _tfile._header.n_simple_tracks;
-  if (ufwrite(&nsimple, sizeof(si32), 1, fp) != 1) {
-    iret = -1;
-  }
-
-  for (int i = 0; i < nsimple; i++) {
-    if (ufwrite(&_trackUtime[i], sizeof(track_utime_t), 1, fp) != 1) {
-      iret = -1;
-    }
-  }
-
-  // write a TRUE flag to indicate that save is successful
-  
-  if (iret == 0) {
-    flag = TRUE;
-    fseek(fp, 0L, 0);
-    if (ufwrite((char *) &flag, sizeof(int), 1, fp) != 1) {
-      iret = -1;
-    }
-  }
-  
-  // close file
-  
-  fclose(fp);
-
-  return (iret);
-
-}
-
-///////////////////////////////////////////////////////////////////////
-//
-// reads the previous state from file
-//
-// returns 0 if successful, -1 if not
-///
-
-int StormTrack::_readPrevState()
-
-{
-
-  int flag;
-  si32 tag;
-  si32 nstorms1;
-  si32 n_simple_tracks;
-  si32 last_scan_num;
-  track_file_header_t theader;
-  FILE *fp;
-
-
-  // open files
-
-  if (_openFiles("r+", _stormHeaderPath.c_str())) {
-    return (-1);
-  }
-
-  // check that track file is valid
-  
-  if (!_tfile._header.file_valid) {
-    _closeFiles();
-    return (-1);
-  }
-
-  // initialize a test header and compare the header params
-  // against the existing file. If they are different, return
-  // error
-
-  _initTrackHeader(theader);
-  
-  if (memcmp(&theader.params,
-	     &_tfile._header.params,
-	     sizeof(track_file_params_t))) {
-    return (-1);
-  }
-      
-  // open state file
-
-  if ((fp = fopen(_stateFilePath.c_str(), "r")) == nullptr)
-    return (-1);
-  
-  // read  flag - if not TRUE, return because the file was not
-  // correctly written
-  
-  if (ufread(&flag, sizeof(int), 1, fp) != 1) {
-    fclose(fp);
-    return (-1);
-  }
-  
-  if (!flag) {
-    fclose(fp);
-    return (-1);
-  }
-
-  // read the state tag, compare it with the track file code
-
-  if (ufread(&tag, sizeof(si32), 1, fp) != 1) {
-    fclose(fp);
-    return (-1);
-  }
-
-  if (tag != _tfile._header.modify_code) {
-    fclose(fp);
-    return (-1);
-  }
-
-  // read the last scan num
-
-  if (ufread(&last_scan_num, sizeof(si32), 1, fp) != 1) {
-    fclose(fp);
-    return (-1);
-  }
-
-  if (last_scan_num >= _sfile.header().n_scans) {
-    if (_params.debug >= Params::DEBUG_NORM) {
-      fprintf(stderr, "Start tracking again\n");
-      fprintf(stderr, "Last_scan_num, n_scans : %d, %d\n",
-	      (int) last_scan_num, (int) _sfile.header().n_scans);
-    }
-    fclose(fp);
-    return (-1);
-  }
-  
-  // read in state data
-  
-  if (ufread(&nstorms1, sizeof(si32), 1, fp) != 1) {
-    fclose(fp);
-    return (-1);
-  }
-  
-  if (ufread(&_time1, sizeof(date_time_t), 1, fp) != 1) {
-    fclose(fp);
-    return (-1);
-  }
-  
-  _clearStorms1();
-  for (int istorm = 0; istorm < nstorms1; istorm++) {
-    TrStorm *storm = new TrStorm;
-    if (ufread(&storm->track.status, sizeof(TrTrack::status_t), 1, fp) != 1) {
-      fclose(fp);
-      return (-1);
-    }
-    _storms1.push_back(storm);
-  } // istorm 
-
-  if (ufread(&n_simple_tracks, sizeof(si32), 1, fp) != 1) {
-    fclose(fp);
-    return (-1);
-  }
-  if (n_simple_tracks != _tfile._header.n_simple_tracks) {
-    fclose(fp);
-    return (-1);
-  }
-  
-  _trackUtime.clear();
-  for (int i = 0; i < n_simple_tracks; i++) {
-    track_utime_t tr_utime;
-    if (ufread(&tr_utime, sizeof(track_utime_t), 1, fp) != 1) {
-      fclose(fp);
-      return (-1);
-    }
-    _trackUtime.push_back(tr_utime);
-  }
-  
-  // success
-
-  fclose (fp);
-  return (0);
-
-}
-
-///////////////////////////////////////////////////////////
-// Remove the current state file
-
-void StormTrack::_removeCurrentStateFile()
-
-{
-
-  fprintf(stderr, "WARNING - %s::StormTrack::_removeCurrentStateFile\n",
-	  _progName.c_str());
-  fprintf(stderr, "Removing current state file '%s'\n",
-	  _stateFilePath.c_str());
-  if (unlink(_stateFilePath.c_str())) {
-    if (_params.debug >= Params::DEBUG_NORM) {    
-      fprintf(stderr, "WARNING - %s::StormTrack::_removeCurrentStateFile\n",
-	      _progName.c_str());
-      fprintf(stderr, "Cannot remove state file\n");
-      perror(_stateFilePath.c_str());
-    }
-  }
-
-}
-
-////////////////////////////////////////
-// open files
-//
-// returns 0 on success, -1 on failure
-//
-
-int StormTrack::_openFiles(const char *access_mode,
-			   const char *storm_header_path)
-  
-{
-  
-  /*
-   * close prev storm file if open, open new storm file
-   */
-  
-  _sfile.CloseFiles();
-  if (_sfile.OpenFiles("r", _stormHeaderPath.c_str())) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_openFiles" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return -1;
-  }
-  
-  /*
-   * read in storm header and first scan
-   */
-  
-  if (_sfile.ReadHeader()) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_openFiles" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return -1;
-  }
-  
-  if (_sfile.ReadScan(0)) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_openFiles" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return -1;
-  }
-  
-  /*
-   * compute the track file path, which is the same as the storm file
-   * path except for the extension
-   */
-  
-  Path stormPath(_stormHeaderPath);
-  char trackHeaderPath[MAX_PATH_LEN];
-  sprintf(trackHeaderPath, "%s%s%s%s%s",
-	  stormPath.getDirectory().c_str(),
-	  PATH_DELIM,
-	  stormPath.getBase().c_str(),
-	  ".",
-	  TRACK_HEADER_FILE_EXT);
-  
-  /*
-   * open track file for writing and subsequent reading
-   */
-  
-  _tfile.CloseFiles();
-  
-  if (_tfile.OpenFiles(access_mode, trackHeaderPath, TRACK_DATA_FILE_EXT)) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_openFiles" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-  
-  // initialize the header
-
-  _initTrackHeader(_tfile._header);
-
-  /*
-   * on read, read in track file header
-   */
-
-  if (*access_mode == 'r') {
-    if (_tfile.ReadHeader()) {
-      cerr << "ERROR - " << _progName << "::StormTrack::_openFiles" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-    if (_tfile.ReadSimplesPerComplex()) {
-      cerr << "ERROR - " << _progName << "::StormTrack::_openFiles" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-  }
-
-  return (0);
-
-}
-
-//////////////
-// close files
-//
-
-void StormTrack::_closeFiles()
-
-{
-
-  _sfile.CloseFiles();
-  _tfile.CloseFiles();
-
-}
-
 ///////////////////////
-// _initTrackHeader()
+// _initTrackingParams()
 //
-// Initialize track file header
+// Tracking params, stored with the tracks
 //
 
-void StormTrack::_initTrackHeader(track_file_header_t &t_header)
+void StormTrack::_initTrackingParams(titan_dp::TrackingParams &tparams)
 
 {
 
-  MEM_zero(t_header);
-  
-  Path stormPath(_stormHeaderPath);
-  
-  sprintf(_tfile._header.header_file_name,
-	  "%s.%s",
-	  stormPath.getBase().c_str(),
-	  TRACK_HEADER_FILE_EXT);
-  
-  sprintf(_tfile._header.data_file_name,
-	  "%s.%s",
-	  stormPath.getBase().c_str(),
-	  TRACK_DATA_FILE_EXT);
-  
-  ustrncpy(_tfile._header.storm_header_file_name,
-	   stormPath.getFile().c_str(),
-	   R_LABEL_LEN);
+  tparams = titan_dp::TrackingParams();
 
-  t_header.params.grid_type = _sfile.scan().grid.proj_type;
-  t_header.params.nweights_forecast = _params.tracking_forecast_weights_n;
+  tparams.grid_type = _scan->grid.proj_type;
+  tparams.nweights_forecast = _params.tracking_forecast_weights_n;
   
   if (_params.tracking_forecast_type == Params::TREND) {
-    t_header.params.forecast_type = FORECAST_BY_TREND;
+    tparams.forecast_type = titan_dp::TrackingParams::kForecastByTrend;
   } else if (_params.tracking_forecast_type == Params::PARABOLIC) {
-    t_header.params.forecast_type = FORECAST_BY_PARABOLA;
+    tparams.forecast_type = titan_dp::TrackingParams::kForecastByParabola;
   } else {
-    t_header.params.forecast_type = FORECAST_BY_REGRESSION;
+    tparams.forecast_type = titan_dp::TrackingParams::kForecastByRegression;
   }
 
   for (int iweight  = 0;
        iweight < _params.tracking_forecast_weights_n; iweight++) {
-    t_header.params.forecast_weights[iweight] =
+    tparams.forecast_weights[iweight] =
       _params._tracking_forecast_weights[iweight];
   }
 
-  t_header.params.weight_distance = 
-    _params.tracking_weight_distance;
-  
-  t_header.params.weight_delta_cube_root_volume = 
+  tparams.weight_distance = _params.tracking_weight_distance;
+  tparams.weight_delta_cube_root_volume = 
     _params.tracking_weight_delta_cube_root_volume;
-  
-  t_header.params.max_tracking_speed = 
-    _params.tracking_max_speed;
-  
-  t_header.params.max_delta_time = _params.tracking_max_delta_time;
-  
-  t_header.params.min_history_for_valid_forecast =
+  tparams.max_tracking_speed = _params.tracking_max_speed;
+  tparams.max_delta_time = _params.tracking_max_delta_time;
+  tparams.min_history_for_valid_forecast =
     _params.tracking_min_history_for_valid_forecast;
-
-  t_header.params.max_speed_for_valid_forecast = 
+  tparams.max_speed_for_valid_forecast = 
     _params.tracking_max_speed_for_valid_forecast;
-  
-  t_header.params.parabolic_growth_period = 
+  tparams.parabolic_growth_period = 
     _params.tracking_parabolic_growth_period;
-  
-  t_header.params.spatial_smoothing =
-    _params.tracking_spatial_smoothing;
-  
-  t_header.params.smoothing_radius = 
-    _params.tracking_smoothing_radius;
-  
-  t_header.params.use_runs_for_overlaps =
-    _params.tracking_use_runs_for_overlaps;
-
-  t_header.params.scale_forecasts_by_history =
+  tparams.spatial_smoothing = _params.tracking_spatial_smoothing;
+  tparams.smoothing_radius = _params.tracking_smoothing_radius;
+  tparams.use_runs_for_overlaps = _params.tracking_use_runs_for_overlaps;
+  tparams.scale_forecasts_by_history =
     _params.tracking_scale_forecasts_by_history;
-
-  t_header.params.min_fraction_overlap = 0;
-  
-  t_header.params.min_sum_fraction_overlap = 
+  tparams.min_fraction_overlap = 0;
+  tparams.min_sum_fraction_overlap = 
     _params.tracking_min_sum_fraction_overlap;
-  
-  t_header.n_simple_tracks = 0;
-  t_header.n_complex_tracks = 0;
-
-  t_header.max_simple_track_num = 0;
-  t_header.max_complex_track_num = 0;
-
-  t_header.data_file_size = 0;
-  
-  t_header.max_parents = MAX_PARENTS;
-  t_header.max_children = MAX_CHILDREN;
-  t_header.max_nweights_forecast = MAX_NWEIGHTS_FORECAST;
   
 }
 
 /**************************************************************************
- * _writeTrack.c
+ * _writeTrack()
  *
- * write out an existing track
- *
- * Sets _entry_offset
+ * Set the track entry for a storm, and update its simple and complex
+ * tracks
  *
  * Returns 0 on success, -1 on failure
  *
  *******************************************************************************/
 
 int StormTrack::_writeTrack(date_time_t *dtime,
-			    vector<track_utime_t> &track_utime,
+			    vector<TrackUtime> &track_utime,
 			    TrStorm &storm,
 			    int storm_num,
 			    int scan_num)
@@ -1366,7 +743,7 @@ int StormTrack::_writeTrack(date_time_t *dtime,
    * set up entry
    */
   
-  track_file_entry_t &t_entry = _tfile._entry;
+  titan_dp::EntryRow t_entry;
 
   t_entry.simple_track_num = simple_track_num;
   t_entry.complex_track_num = complex_track_num;
@@ -1378,7 +755,7 @@ int StormTrack::_writeTrack(date_time_t *dtime,
   t_entry.duration_in_scans = track.status.duration_in_scans;
   t_entry.duration_in_secs = track.status.duration_in_secs;
   t_entry.forecast_valid = track.status.forecast_valid;
-  t_entry.time = _sfile.scan().time;
+  t_entry.time = _scan_time.unix_time;
   t_entry.time_origin = track.status.time_origin.unix_time;
 
   /*
@@ -1405,39 +782,17 @@ int StormTrack::_writeTrack(date_time_t *dtime,
   t_entry.dval_dt.smoothed_direction = track.status.dval_dt.smoothed_direction;
 
   /*
-   * write this entry to file, returning the offset of the
-   * entry in the file. The track.status.entry_offset tells the
-   * write routine where to seek for the previous entry
-   * written. entry_offset is the offset for this entry.
+   * the entry is indexed by the storm's gprops row; this appends it
+   * to the simple track's entry list
    */
   
-  if (storm_num == 0) {
-    _prev_scan_entry_offset = 0;
-  }
-  
-  _entry_offset = _tfile.WriteEntry(track.status.entry_offset,
-				    _prev_scan_entry_offset);
-  
-  if (_entry_offset < 0) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_writeTrack" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-
-  track.status.entry_offset = _entry_offset;
-  _prev_scan_entry_offset = _entry_offset;
+  _tracks.setEntry(_ds.stormIndex(scan_num, storm_num), t_entry);
 
   /*
-   * read the track params back in, update and rewrite
+   * update the simple track params
    */
 
-  if (_tfile.ReadSimpleParams(simple_track_num)) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_writeTrack" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-  
-  simple_track_params_t &st_params = _tfile._simple_params;
+  titan_dp::SimpleTrackRow &st_params = _tracks.simple(simple_track_num);
 
   st_params.end_scan = scan_num;
   st_params.history_in_scans = track.status.history_in_scans;
@@ -1445,36 +800,15 @@ int StormTrack::_writeTrack(date_time_t *dtime,
   st_params.duration_in_scans =
     st_params.end_scan - st_params.start_scan + 1;
   st_params.duration_in_secs = track.status.duration_in_secs;
-  
-  if (track.status.duration_in_scans == 1) {
-    st_params.first_entry_offset = track.status.entry_offset;
-  }
-  
   st_params.end_time = dtime->unix_time;
   track_utime[simple_track_num].end_simple = dtime->unix_time;
   
-  if (_tfile.WriteSimpleParams(simple_track_num)) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_writeTrack" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-  
   /*
-   * update the complex track
-   */
-
-  if (_tfile.ReadComplexParams(complex_track_num, false)) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_writeTrack" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-  
-  /*
-   * update this complex track if it has not already been
+   * update the complex track if it has not already been
    * brought up to date
    */
 
-  complex_track_params_t &ct_params = _tfile._complex_params;
+  titan_dp::ComplexTrackRow &ct_params = _tracks.complex(complex_track_num);
 
   if ((ct_params.end_scan != scan_num) ||
       ct_params.duration_in_scans == 0) {
@@ -1502,16 +836,6 @@ int StormTrack::_writeTrack(date_time_t *dtime,
       
     ct_params.end_time = dtime->unix_time;
 
-    /*
-     * rewrite the amended track params
-     */
-  
-    if (_tfile.WriteComplexParams(complex_track_num)) {
-      cerr << "ERROR - " << _progName << "::StormTrack::_writeTrack" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-  
   } /* if (ct_params.end_scan != scan_num) */
 
   return (0);
@@ -1521,141 +845,75 @@ int StormTrack::_writeTrack(date_time_t *dtime,
 /****************************************************************
  * _setupScan()
  *
- * Reads in the file header and the scan_header and
- * sets up the variables for tracking
- *
- * If scan_num is positive, sets up for this scan.
- * If scan_num is negative, sets up for the last scan.
- *
- * Sets _scan_num, _scan_time and and _n_storms.
- * Use getScanNum(), getScanTime() and getNStorms() to access these members.
+ * Sets up the scan to be tracked: loads its detail rows from the
+ * storms file if the dataset does not hold them, and sets
+ * _scan, _scan_num, _scan_time and _n_storms.
  *
  * returns 0 on success, -1 on failure.
- *
  */
 
 int StormTrack::_setupScan(int scan_num)
 
 {
-  
-  /*
-   * re-open storm file to force re-reads (in LINUX the re-read
-   * without re-open does not seem to work)
-   */
-  
-  _sfile.CloseFiles();
 
-  if (_sfile.OpenFiles("r", _stormHeaderPath.c_str())) {
+  if (scan_num < 0 || scan_num >= _ds.nScans()) {
     cerr << "ERROR - " << _progName << "::StormTrack::_setupScan" << endl;
-    cerr << _sfile.getErrStr() << endl;
+    cerr << "  No scan number " << scan_num
+         << ", nScans: " << _ds.nScans() << endl;
     return -1;
   }
 
-  /*
-   * Read in file header, to get the latest file information
-   */
-
-  if (_sfile.ReadHeader()) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_setupScan" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return -1;
+  if (!_ds.hasDetails(scan_num)) {
+    if (_stormsPath.empty()) {
+      cerr << "ERROR - " << _progName << "::StormTrack::_setupScan" << endl;
+      cerr << "  No details held for scan: " << scan_num << endl;
+      return -1;
+    }
+    titan_dp::StormsFileReader reader;
+    if (reader.readScanDetails(_stormsPath, _ds, scan_num)) {
+      cerr << "ERROR - " << _progName << "::StormTrack::_setupScan" << endl;
+      cerr << "  Cannot read details for scan " << scan_num
+           << " from: " << _stormsPath << endl;
+      cerr << "  " << reader.errStr() << endl;
+      return -1;
+    }
   }
 
-  if (scan_num < 0) {
-    _scan_num = _sfile.header().n_scans - 1;
-  } else {
-    _scan_num = scan_num;
-  }
-  
-  /*
-   * read in data for this scan
-   */
-  
-  if (_sfile.ReadScan(_scan_num)) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_setupScan" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return -1;
-  }
-
-  /*
-   * store current scan time and number of storms
-   */
-  
-  _scan_time.unix_time = _sfile.scan().time;
+  _scan.reset(new TrScan(_ds, scan_num));
+  _scan_num = scan_num;
+  _scan_time.unix_time = _scan->time;
   uconvert_from_utime(&_scan_time);
-  _n_storms = _sfile.scan().nstorms;
+  _n_storms = _scan->nStorms;
 
   return (0);
 
 }
 
 /****************************************************************
- * _setHeaderInvalid()
+ * _writeTracksFile()
  *
- * sets file header invalid while data writes are in progress
- * so that it can be determined if the writes were completed
+ * Writes the whole tracks file. storms is the commit state of the
+ * storms file the scans are in.
  *
- * Returns 0 on success, -1 on failure.
+ * Returns 0 on success, -1 on failure (logged; the previous file is
+ * left in place).
  */
 
-int StormTrack::_setHeaderInvalid()
+int StormTrack::_writeTracksFile(const titan_dp::CommitInfo &storms)
 
 {
 
-  _write_in_progress = true;
-
-  /*
-   * Clear valid flag and write header
-   */
-
-  _tfile._header.file_valid = false;
-    
-  if (_tfile.WriteHeader()) {
-    cerr << "ERROR - " << _progName << "::StormTrack::_setHeaderInvalid" << endl;
-    cerr << _tfile.getErrStr() << endl;
+  if (_writer.write(_tracks, _ds, storms)) {
+    cerr << "ERROR - " << _progName << "::StormTrack::_writeTracksFile" << endl;
+    cerr << "  Cannot write tracks file: " << _writer.path() << endl;
+    cerr << "  " << _writer.errStr() << endl;
     return -1;
   }
-  _tfile.FlushFiles();
 
-  return (0);
-
-}
-
-/****************************************************************
- * _setHeaderValid()
- *
- * sets file header to valid after data writes are in progress
- * so that it can be determined that the writes were completed
- *
- * Returns 0 on success, -1 on failure.
- */
-
-int StormTrack::_setHeaderValid(int scan_num,
-				time_t &state_tag)
-  
-{
-
-  /*
-   * set up state tag as the current unix time and store in file
-   * header. Set valid flag.
-   */
-  
-  state_tag = time(nullptr);
-  _tfile._header.modify_code = state_tag;
-  _tfile._header.file_valid = true;
-  
-  _tfile._header.last_scan_num = scan_num;
-  _tfile._header.n_scans = _tfile._header.last_scan_num + 1;
-  
-  if (_tfile.WriteHeader()) {
-    cerr << "ERROR - " << _progName << "::StormTrack::__setHeaderValid" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
+  if (_params.debug >= Params::DEBUG_VERBOSE) {
+    cerr << "Wrote tracks file: " << _writer.path() << endl;
   }
-  _tfile.FlushFiles();
-  
-  _write_in_progress = false;
 
-  return (0);
-  
+  return 0;
+
 }

@@ -176,6 +176,9 @@ int StormsFileReader::read(const std::string &path, Dataset &ds,
     StormsTables t = findLayout(ncid);
 
     ds.clear();
+    // the day the file is named for, which may be later than its first
+    // scan (a restart overlap); none in a TitanFile layout file
+    ds.setFileTime(dayStartTime(nc::getAttText(ncid, NC_GLOBAL, "day")));
     nc::readColumns<StormParams>(t.params, 0, 1, &ds.params());
 
     checkRows(t.scans, nScans, "scan");

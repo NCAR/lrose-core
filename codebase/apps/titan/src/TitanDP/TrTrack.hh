@@ -36,9 +36,24 @@
 #ifndef TrTrack_HH
 #define TrTrack_HH
 
-#include <titan/TitanTrackFile.hh>
+#include <titan/dp/TrackSet.hh>
+#include <dataport/port_types.h>
+#include <toolsa/udatetime.h>
 #include <vector>
 using namespace std;
+
+////////////////////////////////
+// Start and end times of each simple and complex track, indexed by
+// track number (complex tracks take the number of their first simple
+// track). Titan's track_utime_t: si32, so the time arithmetic is
+// unchanged from Titan.
+
+typedef struct {
+  si32 start_simple;
+  si32 end_simple;
+  si32 start_complex;
+  si32 end_complex;
+} TrackUtime;
 
 ////////////////////////////////
 // TrTrack
@@ -69,7 +84,7 @@ public:
     double smoothed_proj_area_centroid_y;
     double smoothed_speed;
     double smoothed_direction;
-    double proj_area_rays[N_POLY_SIDES];
+    double proj_area_rays[titan_dp::kNPolySides];
     bounding_box_t bound;
     date_time_t time;
   } props_t;
@@ -80,9 +95,7 @@ public:
 
     // Set by TrForecast when the model winds set this storm's motion.
     // The next scan's match check uses it to treat the storm's
-    // forecast as reliable although the track is young. Placed next to
-    // forecast_valid, in what was padding, so sizeof(status_t), and
-    // with it the tracking state file, is unchanged.
+    // forecast as reliable although the track is young.
     bool motion_from_model_winds;
 
     double smoothed_history_in_secs;
@@ -99,14 +112,13 @@ public:
     int n_simple_tracks;
     int duration_in_scans;
     int duration_in_secs;
-    int entry_offset;
     int history_in_scans;
     int history_in_secs;
     
     date_time_t time_origin;
 
     props_t dval_dt;
-    props_t history[MAX_NWEIGHTS_FORECAST];
+    props_t history[titan_dp::kMaxForecastWeights];
 
   } status_t;
 
@@ -126,9 +138,9 @@ public:
 
   // initialize new track
 
-  int init_new(TitanTrackFile &tfile,
+  int init_new(titan_dp::TrackSet &tracks,
 	       date_time_t *dtime,
-	       vector<track_utime_t> &track_utime,
+	       vector<TrackUtime> &track_utime,
 	       int scan_num,
 	       bool new_complex_track,
 	       int complex_track_num,
@@ -143,12 +155,12 @@ public:
 
   // start complex track
 
-  int start_complex_track(TitanTrackFile &tfile,
-			  vector<track_utime_t> &track_utime);
+  int start_complex_track(titan_dp::TrackSet &tracks,
+			  vector<TrackUtime> &track_utime);
   
   // augment_complex_track
   
-  int augment_complex_track(TitanTrackFile &tfile);
+  int augment_complex_track(titan_dp::TrackSet &tracks);
 
 protected:
   

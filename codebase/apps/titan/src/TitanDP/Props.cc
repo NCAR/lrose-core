@@ -53,14 +53,13 @@ using namespace std;
 //
 
 Props::Props(const string &prog_name, const Params &params,
-	     const InputMdv &input_mdv, TitanStormFile &storm_file,
+	     const InputMdv &input_mdv,
 	     Verify *verify, ModelProfile &model_profile) :
         Worker(prog_name, params),
         _inputMdv(input_mdv),
-        _sfile(storm_file),
         _verify(verify),
         _modelProfile(model_profile),
-        _area(_progName, _params, _inputMdv, _sfile)
+        _area(_progName, _params, _inputMdv)
 
 {
   
@@ -226,7 +225,8 @@ void Props::init()
 //         -1 if failure
 //
 
-int Props::compute(const ClumpProps &cprops, int storm_num)
+int Props::compute(const ClumpProps &cprops, int storm_num,
+                   StormRows &rows)
 
       
 {
@@ -246,7 +246,7 @@ int Props::compute(const ClumpProps &cprops, int storm_num)
   _hailPresent = FALSE;
   _secondTrip = FALSE;
   
-  memset (&_gprops, 0, sizeof(storm_file_global_props_t));
+  _gprops = titan_dp::GpropsRow();
   memset (_layer, 0, _nzValid * sizeof(layer_stats_t));
   memset (_dbzHist, 0,
 	  _nDbzHistIntervals * sizeof(dbz_hist_entry_t));
@@ -319,7 +319,7 @@ int Props::compute(const ClumpProps &cprops, int storm_num)
 
   // load up global storm properties
 
-  storm_file_global_props_t *gprops = _sfile._gprops + storm_num;
+  titan_dp::GpropsRow *gprops = &rows.gprops;
   *gprops = _gprops;
   
   _loadGprops(gprops,
@@ -329,25 +329,27 @@ int Props::compute(const ClumpProps &cprops, int storm_num)
   
   // load layer props structure, for each layer
   
+  rows.layers.resize(_topLayer - _baseLayer + 1);
   for (int iz = _baseLayer; iz <= _topLayer; iz++) {
-    _loadLprops(_layer + iz, _sfile._lprops + iz - _baseLayer);
+    _loadLprops(_layer + iz, &rows.layers[iz - _baseLayer]);
   }
   
   // load dbz histogram struct, for each histogram interval
     
+  rows.hist.resize(_nDbzIntvls);
   for (int dbz_intvl = 0; dbz_intvl < _nDbzIntvls; dbz_intvl++) {
-    _loadDbzHist(_dbzHist + dbz_intvl, _sfile._hist + dbz_intvl);
+    _loadDbzHist(_dbzHist + dbz_intvl, &rows.hist[dbz_intvl]);
   }
   
   // store runs
   
   if (_params.store_storm_runs) {
-    gprops->n_runs = _storeRuns(cprops);
+    _storeRuns(cprops, rows.runs);
   } else {
-    gprops->n_runs = 0;
+    rows.runs.clear();
   }
 
-  gprops->n_proj_runs = _area.storeProjRuns(cprops);
+  _area.storeProjRuns(cprops, rows.projRuns);
 
   return (0);
 
@@ -384,9 +386,6 @@ void Props::_alloc(int nz, int nhist)
     _nHistAlloc = nhist;
 
   }
-    
-  _sfile.AllocLayers(_inputMdv.grid.nz);
-  _sfile.AllocHist(_nDbzHistIntervals);
 
   if (nz > (int) _distribLayers.size()) {
     _distribLayers.resize(nz);
@@ -882,17 +881,13 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
 // Returns the number of runs in the clump.
 //
 
-int Props::_storeRuns(const ClumpProps &cprops)
+int Props::_storeRuns(const ClumpProps &cprops,
+                      vector<titan_dp::RunRow> &runs)
 
 {
   
-  // make sure there is space for the runs
-
-  _sfile.AllocLayers(cprops.gridGeom().nz());
-  _sfile.AllocHist(_nDbzHistIntervals);
-  _sfile.AllocRuns(cprops.nIntervals());
-  
-  storm_file_run_t *run = _sfile._runs;
+  runs.resize(cprops.nIntervals());
+  titan_dp::RunRow *run = runs.data();
   int start_ix = cprops.minIx();
   int start_iy = cprops.minIy();
   
@@ -900,10 +895,10 @@ int Props::_storeRuns(const ClumpProps &cprops)
 
     const Interval &intvl = cprops.intvLocal(intv);
   
-    run->ix = intvl.begin + start_ix;
-    run->iy = intvl.row_in_plane + start_iy;
-    run->iz = intvl.plane + _inputMdv.minValidLayer;
-    run->n = intvl.len;
+    run->run_ix = intvl.begin + start_ix;
+    run->run_iy = intvl.row_in_plane + start_iy;
+    run->run_iz = intvl.plane + _inputMdv.minValidLayer;
+    run->run_len = intvl.len;
 	
   } // intv
 
@@ -1218,7 +1213,7 @@ void Props::_computeConvectivityMedian(const ClumpProps &cprops)
 // Load global storm properties
 //
 
-void Props::_loadGprops(storm_file_global_props_t *gprops,
+void Props::_loadGprops(titan_dp::GpropsRow *gprops,
 			int storm_num,
 			int n_layers,
 			int base_layer,
@@ -1250,7 +1245,7 @@ void Props::_loadGprops(storm_file_global_props_t *gprops,
 //
 
 void Props::_loadLprops(layer_stats_t *layer,
-			 storm_file_layer_props_t *lprops)
+			 titan_dp::LayerRow *lprops)
      
 {
   
@@ -1276,7 +1271,7 @@ void Props::_loadLprops(layer_stats_t *layer,
 // Load dbz histogram props
 
 void Props::_loadDbzHist(dbz_hist_entry_t *dbz_hist,
-			 storm_file_dbz_hist_t *hist)
+			 titan_dp::HistRow *hist)
 
 {
 
@@ -1405,17 +1400,17 @@ void Props::_computeHailMetrics(const ClumpProps &cprops)
   
   if (_params.hail_detection_mode == Params::HAIL_METRICS) {
 
-    _gprops.add_on.hail_metrics.hailMassAloft = hma;
-    _gprops.add_on.hail_metrics.vihm = vihm;
-    _gprops.add_on.hail_metrics.FOKRcategory = fokr;
-    _gprops.add_on.hail_metrics.waldvogelProbability = wpoh;
+    _gprops.hailMassAloft = hma;
+    _gprops.hailVertIntgMass = vihm;
+    _gprops.hailFOKRcategory = fokr;
+    _gprops.hailWaldvogelProb = wpoh;
     
   } else if (_params.hail_detection_mode == Params::NEXRAD_HDA) {
 
-    _gprops.add_on.hda.poh = poh;
-    _gprops.add_on.hda.shi = shi;
-    _gprops.add_on.hda.posh = posh;
-    _gprops.add_on.hda.mehs = mehs;
+    _gprops.hda_poh = poh;
+    _gprops.hda_shi = shi;
+    _gprops.hda_posh = posh;
+    _gprops.hda_mehs = mehs;
 
   }
 

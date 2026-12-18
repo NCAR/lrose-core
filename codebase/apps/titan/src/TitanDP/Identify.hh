@@ -38,9 +38,11 @@
 #include "Worker.hh"
 #include "InputMdv.hh"
 #include "ModelProfile.hh"
-#include "NcStormsOutput.hh"
+#include "Props.hh"
+#include <titan/dp/Dataset.hh>
+#include <titan/dp/StormsFile.hh>
+#include <Mdv/Mdvx.hh>
 #include <euclid/ClumpingMgr.hh>
-#include <titan/TitanStormFile.hh>
 using namespace std;
 
 class Verify;
@@ -56,9 +58,15 @@ public:
 
   // constructor
   
+  // The dataset and storms file writer are owned by the caller, and
+  // must outlive this object. Each scan is added to the dataset and
+  // appended to the storms file.
+
   Identify(const string &prog_name, const Params &params,
-           const InputMdv &input_mdv, TitanStormFile &storm_file,
-           ModelProfile &model_profile);
+           const InputMdv &input_mdv,
+           ModelProfile &model_profile,
+           titan_dp::Dataset &dataset,
+           titan_dp::StormsFileWriter &storms_writer);
 
   // destructor
   
@@ -73,8 +81,9 @@ protected:
 private:
 
   const InputMdv &_inputMdv;
-  TitanStormFile &_sfile;
   ModelProfile &_modelProfile;
+  titan_dp::Dataset &_dataset;
+  titan_dp::StormsFileWriter &_stormsWriter;
   ClumpingMgr _clumping;
   PjgGridGeom _gridGeom;
 
@@ -84,14 +93,16 @@ private:
   Props *_props;
   Verify *_verify;
 
-  // NetCDF storms output, written alongside the v5 storm file (M6)
+  // the storms of the scan being identified, added to the dataset
+  // when the scan is complete
 
-  NcStormsOutput _ncStorms;
+  vector<StormRows> _pending;
   
   int _processClumps(int scan_num,
                      vector<ClumpProps> &clumpVec);
   int _processThisClump(const ClumpProps &cprops);
   int _writeDualThreshMdv();
+  static titan_dp::Grid _convertGrid(const Mdvx::coord_t &in);
 
 };
 

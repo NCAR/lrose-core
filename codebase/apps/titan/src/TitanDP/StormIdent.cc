@@ -44,9 +44,16 @@
 #include <dsserver/DsLdataInfo.hh>
 #include <Mdv/DsMdvxTimes.hh>
 
+#include <titan/dp/CommitInfo.hh>
+#include <titan/dp/StormsFile.hh>
+#include <titan/dp/TracksFile.hh>
+
 #include <sys/types.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <fcntl.h>
+#include <cerrno>
+#include <cstring>
 using namespace std;
 
 const int StormIdent::maxEigDim = 3;
@@ -59,7 +66,10 @@ StormIdent::StormIdent(const string &prog_name,
   Worker(prog_name, params),
   _inputMdv(_progName, _params),
   _modelProfile(_progName, _params),
-  _identify(_progName, _params, _inputMdv, _sfile, _modelProfile)
+  _stormsWriter(_params.storm_data_dir),
+  _fileTime(0),
+  _identify(_progName, _params, _inputMdv, _modelProfile,
+            _dataset, _stormsWriter)
   
 {
 
@@ -122,46 +132,45 @@ int StormIdent::runRealtime()
   
   // load header file path - name is based on start time
   
-  _loadHeaderFilePath(startTime);
+  _setFileTime(startTime);
   
   // load storm params - this is used for checking with existing
   // files to ensure the params have not changed.
   
-  storm_file_params_t sparams;
-  _loadStormParams(&sparams);
+  titan_dp::StormParams sparams;
+  _loadStormParams(sparams);
   
-  // check for existing storm file, set current scan num and time
+  // Check for an existing storms file, with the same params, and find
+  // the last of its scans that matches the input data times: those
+  // scans are kept, and processing continues after them.
   
   int currentScan = -1;
   time_t currentTime = -1;
   
-  if (_openAndCheck(_headerFilePath, &sparams) == 0) {
-    // get current scan number analyzed
+  if (_openAndCheck(sparams) == 0) {
     _findCurrentScan(mdvTimes, currentScan, currentTime);
   }
 
-  // prepare storm file
+  // prepare the storms files
   
   if (currentScan < 0) {
-    // prepare new file
-    if (_prepareNew(_headerFilePath, &sparams)) {
+    // prepare new files
+    if (_prepareNew(sparams)) {
       return -1;
     }
   } else {
-    // prepare old file
-    if (_prepareOld(_headerFilePath, currentScan)) {
-      _prepareNew(_headerFilePath, &sparams);
-      return -1;
-    }
+    // keep the scans up to currentScan; later rows in the file are
+    // overwritten by the next append
+    _dataset.truncateToScans(currentScan + 1);
   }
 
-  // Prepare track file.
+  // Tracking. On restart, the tracks are built again from the scans
+  // kept, reading their details from the storms file.
   
-  StormTrack tracking(_progName, _params, _headerFilePath,
-                      _modelProfile);
+  StormTrack tracking(_progName, _params, _dataset, _modelProfile);
   if (_params.perform_tracking && currentScan >= 0) {
-    if (tracking.PrepareForAppend()) {
-      _prepareNew(_headerFilePath, &sparams);
+    if (tracking.TrackAll(_stormsPath, _stormsCommit())) {
+      _prepareNew(sparams);
       return -1;
     }
   }
@@ -175,7 +184,7 @@ int StormIdent::runRealtime()
     if (_processScan(scanNum + 1, times[itime], tracking)) {
       cerr << "ERROR - StormIdent::runRealtime" << endl;
       if (_fatalError) {
-	_prepareNew(_headerFilePath, &sparams);
+	_prepareNew(sparams);
 	return -1;
       }
     } else {
@@ -273,7 +282,7 @@ int StormIdent::runRealtime()
 
 	if (_fatalError) {
 	  cerr << "ERROR - StormIdent::runRealtime" << endl;
-	  _prepareNew(_headerFilePath, &sparams);
+	  _prepareNew(sparams);
 	  return -1;
 	}
 
@@ -332,24 +341,23 @@ int StormIdent::runArchive(time_t overlap_start_time,
   
   // load header file path based on start time
   
-  _loadHeaderFilePath(start_time);
+  _setFileTime(start_time);
   
   // load storm params - this is used for checking with existing
   // files to ensure the params have not changed.
   
-  storm_file_params_t sparams;
-  _loadStormParams(&sparams);
+  titan_dp::StormParams sparams;
+  _loadStormParams(sparams);
   
-  // prepare new storm file
+  // prepare new storm files
   
-  if (_prepareNew(_headerFilePath, &sparams)) {
+  if (_prepareNew(sparams)) {
     return -1;
   }
 
   // create storm track object in case we need it
   
-  StormTrack tracking(_progName, _params, _headerFilePath,
-                      _modelProfile);
+  StormTrack tracking(_progName, _params, _dataset, _modelProfile);
   
   // loop through the input radar MDV files
   
@@ -411,24 +419,23 @@ int StormIdent::runForecast(time_t gen_time)
   
   // load header file path based on start time
   
-  _loadHeaderFilePath(gen_time);
+  _setFileTime(gen_time);
   
   // load storm params - this is used for checking with existing
   // files to ensure the params have not changed.
   
-  storm_file_params_t sparams;
-  _loadStormParams(&sparams);
+  titan_dp::StormParams sparams;
+  _loadStormParams(sparams);
   
-  // prepare new storm file
+  // prepare new storm files
   
-  if (_prepareNew(_headerFilePath, &sparams)) {
+  if (_prepareNew(sparams)) {
     return -1;
   }
   
   // create storm track object in case we need it
   
-  StormTrack tracking(_progName, _params, _headerFilePath,
-                      _modelProfile);
+  StormTrack tracking(_progName, _params, _dataset, _modelProfile);
   
   // loop through the input radar MDV files
   
@@ -514,10 +521,10 @@ int StormIdent::_processScan(int scan_num, time_t scan_time,
   
   if (_params.perform_tracking) {
     int iret = 0;
-    if (scan_num == 0) {
-      iret = tracking.PrepareNewFile();
+    if (_dataset.nScans() == 1) {
+      iret = tracking.PrepareNewFile(_stormsCommit());
     } else {
-      iret = tracking.TrackLastScan();
+      iret = tracking.TrackLastScan(_stormsCommit());
     }
     if (iret) {
       _fatalError = tracking.fatalError();
@@ -533,427 +540,108 @@ int StormIdent::_processScan(int scan_num, time_t scan_time,
   
 }
     
-/////////////////////////////////////////
-// _loadHeaderFilePath()
-
-void StormIdent::_loadHeaderFilePath(const time_t file_date)
-
-{
-
-  date_time_t path_time;
-  path_time.unix_time = file_date;
-  uconvert_from_utime(&path_time);
-
-  sprintf(_headerFilePath, "%s%s%.4d%.2d%.2d.%s",
-	  _params.storm_data_dir,
-	  PATH_DELIM,
-	  path_time.year, path_time.month, path_time.day,
-	  STORM_HEADER_FILE_EXT);
-  
-}
-
 /////////////////////////////////////////////////////
 // _loadStormParams()
 //
 // Load up storm file params
 
-void StormIdent::_loadStormParams(storm_file_params_t *sparams)
+void StormIdent::_loadStormParams(titan_dp::StormParams &sparams)
 
 {
   
-  // zero out
+  sparams = titan_dp::StormParams();
 
-  memset (sparams, 0, sizeof(storm_file_params_t));
-
-  // fill in parts of file header
+  // fill in the params used
   
-  sparams->low_dbz_threshold = _params.low_dbz_threshold;
+  sparams.low_dbz_threshold = _params.low_dbz_threshold;
 
-  sparams->high_dbz_threshold = _params.high_dbz_threshold;
+  sparams.high_dbz_threshold = _params.high_dbz_threshold;
 
-  sparams->hail_dbz_threshold = _params.hail_dbz_threshold;
+  sparams.hail_dbz_threshold = _params.hail_dbz_threshold;
 
-  sparams->dbz_hist_interval = _params.dbz_hist_interval;
+  sparams.dbz_hist_interval = _params.dbz_hist_interval;
 
-  sparams->base_threshold = _params.base_threshold;
+  sparams.base_threshold = _params.base_threshold;
 
-  sparams->top_threshold = _params.top_threshold;
+  sparams.top_threshold = _params.top_threshold;
 
-  sparams->min_storm_size = _params.min_storm_size;
+  sparams.min_storm_size = _params.min_storm_size;
  
-  sparams->max_storm_size = _params.max_storm_size;
+  sparams.max_storm_size = _params.max_storm_size;
   
-  sparams->z_p_coeff = _params.ZR.coeff;
+  sparams.z_p_coeff = _params.ZR.coeff;
   
-  sparams->z_p_exponent = _params.ZR.expon;
+  sparams.z_p_exponent = _params.ZR.expon;
   
-  sparams->z_m_coeff = _params.ZM.coeff;
+  sparams.z_m_coeff = _params.ZM.coeff;
   
-  sparams->z_m_exponent = _params.ZM.expon;
+  sparams.z_m_exponent = _params.ZM.expon;
 
-  sparams->sectrip_vert_aspect = _params.sectrip_vert_aspect;
+  sparams.sectrip_vert_aspect = _params.sectrip_vert_aspect;
 
-  sparams->sectrip_horiz_aspect = _params.sectrip_horiz_aspect;
+  sparams.sectrip_horiz_aspect = _params.sectrip_horiz_aspect;
 
-  sparams->sectrip_orientation_error = _params.sectrip_orientation_error;
+  sparams.sectrip_orientation_error = _params.sectrip_orientation_error;
 
-  sparams->n_poly_sides = N_POLY_SIDES;
+  sparams.n_poly_sides = titan_dp::kNPolySides;
 
-  sparams->poly_start_az = 0.0;
+  sparams.poly_start_az = 0.0;
 
-  sparams->poly_delta_az = 360.0 / (double) N_POLY_SIDES;
+  sparams.poly_delta_az = 360.0 / (double) titan_dp::kNPolySides;
 
-  sparams->vel_available = _params.vel_available;
+  sparams.vel_available = _params.vel_available;
 
-  sparams->hail_z_m_coeff = _params.hail_ZM.coeff;
+  sparams.hail_z_m_coeff = _params.hail_ZM.coeff;
   
-  sparams->hail_z_m_exponent = _params.hail_ZM.expon;
-
-  // Indication of how to interpret the add_on union in gprops
-
-  if (_params.hail_detection_mode == Params::HAIL_METRICS) {
-    sparams->gprops_union_type = UNION_HAIL;
-  } else if (_params.hail_detection_mode == Params::NEXRAD_HDA) {
-    sparams->gprops_union_type = UNION_NEXRAD_HDA;
-  } else {
-    sparams->gprops_union_type = UNION_NONE;
-  }
+  sparams.hail_z_m_exponent = _params.hail_ZM.expon;
 
   if (_params.set_dbz_threshold_for_tops) {
-    sparams->tops_dbz_threshold = _params.tops_dbz_threshold;
+    sparams.tops_dbz_threshold = _params.tops_dbz_threshold;
   } else {
-    sparams->tops_dbz_threshold = _params.low_dbz_threshold;
+    sparams.tops_dbz_threshold = _params.low_dbz_threshold;
   }
   
   if (_params.precip_computation_mode ==
       Params::PRECIP_FROM_COLUMN_MAX) {
-    sparams->precip_computation_mode = TITAN_PRECIP_FROM_COLUMN_MAX;
-    sparams->precip_plane_ht = -9999;
+    sparams.precip_computation_mode = titan_dp::StormParams::kPrecipFromColumnMax;
+    sparams.precip_plane_ht = -9999;
   } else if (_params.precip_computation_mode ==
              Params::PRECIP_AT_SPECIFIED_HT) {
-    sparams->precip_computation_mode = TITAN_PRECIP_AT_SPECIFIED_HT;
-    sparams->precip_plane_ht = _params.precip_plane_ht;
+    sparams.precip_computation_mode = titan_dp::StormParams::kPrecipAtSpecifiedHt;
+    sparams.precip_plane_ht = _params.precip_plane_ht;
   } else if (_params.precip_computation_mode ==
              Params::PRECIP_AT_LOWEST_VALID_HT) {
-    sparams->precip_computation_mode = TITAN_PRECIP_AT_LOWEST_VALID_HT;
-    sparams->precip_plane_ht = _params.base_threshold;
+    sparams.precip_computation_mode = titan_dp::StormParams::kPrecipAtLowestValidHt;
+    sparams.precip_plane_ht = _params.base_threshold;
   } else if (_params.precip_computation_mode ==
              Params::PRECIP_FROM_LOWEST_AVAILABLE_REFL) {
-    sparams->precip_computation_mode = TITAN_PRECIP_FROM_LOWEST_AVAILABLE_REFL;
-    sparams->precip_plane_ht = _params.base_threshold;
+    sparams.precip_computation_mode = titan_dp::StormParams::kPrecipFromLowestAvailableRefl;
+    sparams.precip_plane_ht = _params.base_threshold;
   }
 
-  sparams->low_convectivity_threshold = _params.low_convectivity_threshold;
-  sparams->high_convectivity_threshold = _params.high_convectivity_threshold;
+  sparams.low_convectivity_threshold = _params.low_convectivity_threshold;
+  sparams.high_convectivity_threshold = _params.high_convectivity_threshold;
 
-}
-
-///////////////////////////////////////////////////////////////////////////
-//
-// Prepares the storm data file. If the file does not exist, it is created
-// and the header is prepared and written. If the file exists and the params
-// in the header do not match the current ones, the old file is overwritten.
-// If the file exists and the parameters do match, the old file is opened for
-// read/write. The file is read and the scans in it are compared with those
-// in the time_list. The scan number and file markers are positioned
-// immediately after the last scan which matches the file list.
-// Processing will continue from this point.
-//
-///////////////////////////////////////////////////////////////////////////
-
-////////////////////////////////////////////////
-//
-// Open file and check parameters. If params do not
-// match, or there are no scans in file, we need to
-// start a new file.
-//
-// Returns 0 on success, -1 on failure
-
-int StormIdent::_openAndCheck(const char *header_file_path,
-			      const storm_file_params_t *expected_params)
-  
-{
-  
-  // check if the file exists - if it does not exist, go to
-  // end of loop
-  
-  struct stat file_stat;
-
-  if (stat(header_file_path, &file_stat)) {
-    // file does not exist, so no scans match
-    return (-1);
-  }
-  
-  // try to open the file read/write
-  
-  if (_sfile.OpenFiles("r", header_file_path,
-		       STORM_DATA_FILE_EXT)) {
-    if (_params.debug >= Params::DEBUG_VERBOSE) {
-      fprintf(stderr, "%s:StormIdent::_openAndCheck\n",
-	      _progName.c_str());
-      fprintf(stderr, "Storm file corrupted - preparing new file.\n");
-    }
-    return (-1);
-  }
-  
-  // read in storm properties file header
-  
-  if (_sfile.ReadHeader()) {
-    if (_params.debug >= Params::DEBUG_VERBOSE) {
-      fprintf(stderr, "%s:StormIdent::_openAndCheck\n",
-	      _progName.c_str());
-      fprintf(stderr, "Storm file corrupted - preparing new file.\n");
-    }
-    return (-1);
-  }
-  
-  // compare the old file params with the current ones - if they do
-  // not match, no scans match
-  
-  if (memcmp(&_sfile._header.params, expected_params,
-	     (size_t) sizeof(storm_file_params_t))) {
-    if (_params.debug >= Params::DEBUG_VERBOSE) {
-      fprintf(stderr,
-	      "WARNING - %s:StormIdent::_openAndCheck\n",
-	      _progName.c_str());
-      fprintf(stderr, "Parameters do not match.\n");
-      fprintf(stderr, "New file will be started.\n");
-    }
-    return (-1);
-  }
-
-  return (0);
-
-}
-  
-/////////////////////////////////////////////////////////////////////
-//
-// Find the current scan, the latest scan in the file
-// which matches the timelist.
-//
-// Returns 0 on success, -1 on error.
-//
-// Sets current_scan and current_time on success.
-
-int StormIdent::_findCurrentScan(const DsMdvxTimes &time_list,
-				 int &current_scan,
-				 time_t &current_time)
-  
-{
-
-  // Search through the storms file for last time
-  // which matches time list
-  
-  current_scan = -1;
-  current_time = 0;
-  const vector<time_t> &times = time_list.getArchiveList();
-  
-  for (int iscan = 0; iscan < _sfile._header.n_scans; iscan++) {
-    
-    if (iscan > (int) times.size() - 1) {
-      return -1;
-    }
-    
-    // read in scan
-    
-    if (_sfile.ReadScan(iscan)) {
-      cerr << "ERROR - " << _progName
-	   << "StormIdent::_findCurrentScan" << endl;
-      cerr << _sfile.getErrStr() << endl;
-      return -1;
-    }
-    
-    if (times[iscan] != _sfile._scan.time) {
-      if (iscan == 0) {
-	return -1;
-      }
-      current_scan = iscan - 1;
-      current_time = times[current_scan];
-      return 0;
-    }
-    
-  } // iscan
-
-  if (_sfile._header.n_scans == 0) {
-    return -1;
-  }
-
-  current_scan = _sfile._header.n_scans - 1;
-  current_time = times[current_scan];
-
-  if (current_scan >= 0 && _params.debug) {
-    cerr << "  Storm file already contains scans 0 through "
-	 << current_scan << endl;
-    cerr << "  First scan time: " << utimstr(times[0]) << endl;
-    cerr << "  Last  scan time: " << utimstr(current_time) << endl;
-  }
-
-  return 0;
-
-}
-//////////////////////
-// Prepare a new file
-//
-// Returns 0 on success, -1 on failure
-
-int StormIdent::_prepareNew(const char *header_file_path,
-			    const storm_file_params_t *sparams)
-     
-{
-  
-  // open the file write/read
-  
-  if (_sfile.OpenFiles("w+", header_file_path,
-		       STORM_DATA_FILE_EXT)) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareNew" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // copy storm file params to header
-  
-  _sfile._header.params = *sparams;
-  
-  // write storm file header
-  
-  if (_sfile.WriteHeader()) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareNew" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // set the data file at the correct point for data writes -
-  // after the label
-  
-  if (_sfile.SeekStartData()) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareNew" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // flush the buffer
-  
-  _sfile.FlushFiles();
-
-  return (0);
-  
-}
-
-//////////////////////
-// prepareOld()
-//
-// Prepare a old file
-//
-// Returns 0 on success, -1 on failure
-
-int StormIdent::_prepareOld(const char *header_file_path,
-			    int current_scan_num)
-     
-{
-
-  int trunc_flag;
-  int init_data_len = 0;
-  int init_header_len = 0;
-
-  // open the file read/write
-  
-  if (_sfile.OpenFiles("r+", header_file_path, STORM_DATA_FILE_EXT)) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareOld" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // read in header
-  
-  if (_sfile.ReadHeader()) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareOld" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // read in last valid scan
-  
-  if (_sfile.ReadScan(current_scan_num)) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareOld" << endl;
-    cerr << "  Reading in last valid scan #: " << current_scan_num << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // check whether file will need truncation
-  
-  if (current_scan_num < _sfile._header.n_scans - 1) {
-    init_data_len = _sfile._scan.last_offset + 1;
-    init_header_len = (R_FILE_LABEL_LEN + sizeof(storm_file_header_t) +
-		       (current_scan_num + 1) * sizeof(si32));
-    trunc_flag = TRUE;
-  } else {
-    trunc_flag =  FALSE;
-  }
-  
-  // copy scan time to header as end time
-  
-  _sfile._header.end_time = _sfile._scan.time;
-  
-  // set other parameters
-  
-  _sfile._header.n_scans = current_scan_num + 1;
-  
-  // write storm file header
-  
-  if (_sfile.WriteHeader()) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareOld" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // truncate if necessary, and position the file
-  
-  if (trunc_flag) {
-    
-    if (_sfile.TruncateHeaderFile(init_header_len)) {
-      cerr << "ERROR - " << _progName << "StormIdent::_prepareOld" << endl;
-      cerr << _sfile.getErrStr() << endl;
-      return (-1);
-    }
-
-    if (_sfile.TruncateDataFile(init_data_len)) {
-      cerr << "ERROR - " << _progName << "StormIdent::_prepareOld" << endl;
-      cerr << _sfile.getErrStr() << endl;
-      return (-1);
-    }
-    
-  }
-  
-  // position at end of file
-  
-  if (_sfile.SeekEndData()) {
-    cerr << "ERROR - " << _progName << "StormIdent::_prepareOld" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  
-  // flush the buffer
-  
-  _sfile.FlushFiles();
-  
-  return (0);
-  
 }
 
 //////////////////////////////
 // writeLdataInfo()
 //
-// Write latest data info
+// Write latest data info, for the storms file, after the scan has
+// been appended and tracked.
 
 int StormIdent::_writeLdataInfo()
 
 {
   
-  // parse storm file path to get base part of path
-  // (i.e. name without extension)
+  if (_dataset.nScans() == 0) {
+    return 0;
+  }
 
-  Path path(_sfile._header_file_path);
+  // the storms file name, YYYYMMDD.storms.nc, and its day
+
+  Path path(_stormsPath);
+  string day = titan_dp::dayString(_fileTime);
 
   // write info
 
@@ -970,12 +658,13 @@ int StormIdent::_writeLdataInfo()
   DsLdataInfo ldata(outputDir,
 		    _params.debug >= Params::DEBUG_EXTRA);
   
-  ldata.setDataFileExt(STORM_HEADER_FILE_EXT);
+  ldata.setDataFileExt("nc");
   ldata.setWriter(_progName.c_str());
   ldata.setRelDataPath(path.getFile().c_str());
-  ldata.setUserInfo1(path.getBase().c_str());
+  ldata.setUserInfo1(day.c_str());
 
-  if (ldata.write(_sfile._header.end_time, "titan")) {
+  time_t latestTime = _dataset.scan(_dataset.nScans() - 1).time;
+  if (ldata.write(latestTime, "titan")) {
     cerr << "ERROR - " << _progName << "StormIdent::_writeLdataInfo" << endl;
     cerr << "Cannot write index file to dir: "
 	 << outputDir << endl;
@@ -986,3 +675,156 @@ int StormIdent::_writeLdataInfo()
   
 }
 
+/////////////////////////////////////////////////////////////////////
+// _setFileTime()
+//
+// Set the time that names the day's storms and tracks files
+
+void StormIdent::_setFileTime(time_t file_time)
+
+{
+  _fileTime = file_time;
+  _stormsPath = titan_dp::stormsFilePath(_params.storm_data_dir, _fileTime);
+  _dataset.setFileTime(_fileTime);
+}
+
+/////////////////////////////////////////////////////////////////////
+// _prepareNew()
+//
+// Start new storms and tracks files for the day: as v5 Titan
+// overwrites its files, any existing ones are removed.
+//
+// Returns 0 on success, -1 on failure
+
+int StormIdent::_prepareNew(const titan_dp::StormParams &sparams)
+
+{
+
+  string tracksPath =
+    titan_dp::tracksFilePath(_params.storm_data_dir, _fileTime);
+  const string paths[2] = { _stormsPath, tracksPath };
+  for (const string &path : paths) {
+    if (unlink(path.c_str()) && errno != ENOENT) {
+      int errNum = errno;
+      cerr << "ERROR - " << _progName << "StormIdent::_prepareNew" << endl;
+      cerr << "  Cannot remove existing file: " << path << endl;
+      cerr << "  " << strerror(errNum) << endl;
+      return -1;
+    }
+  }
+
+  _dataset.clear();
+  _dataset.setFileTime(_fileTime);
+  _dataset.params() = sparams;
+  _readCommit = titan_dp::CommitInfo();
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// _openAndCheck()
+//
+// Read the day's existing storms file, if any, into the dataset, and
+// check its params against the current ones.
+//
+// Returns 0 if the file exists and can be continued, -1 otherwise
+// (a new file is needed).
+
+int StormIdent::_openAndCheck(const titan_dp::StormParams &expected)
+
+{
+
+  struct stat fileStat;
+  if (stat(_stormsPath.c_str(), &fileStat)) {
+    return -1;
+  }
+
+  titan_dp::StormsFileReader reader;
+  titan_dp::StormsFileReader::Options options;
+  options.details = titan_dp::StormsFileReader::Details::kWindow;
+  if (reader.read(_stormsPath, _dataset, options)) {
+    if (_params.debug) {
+      cerr << "WARNING - " << _progName << ":StormIdent::_openAndCheck" << endl;
+      cerr << "  Cannot read storms file: " << _stormsPath << endl;
+      cerr << "  " << reader.errStr() << endl;
+      cerr << "  New file will be started." << endl;
+    }
+    return -1;
+  }
+  _dataset.setFileTime(_fileTime);
+  _readCommit = reader.commitInfo();
+
+  // StormParams holds only 4-byte members, so it has no padding
+
+  if (memcmp(&_dataset.params(), &expected, sizeof(expected))) {
+    if (_params.debug >= Params::DEBUG_VERBOSE) {
+      cerr << "WARNING - " << _progName << ":StormIdent::_openAndCheck" << endl;
+      cerr << "  Parameters do not match." << endl;
+      cerr << "  New file will be started." << endl;
+    }
+    return -1;
+  }
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// _findCurrentScan()
+//
+// Find the current scan: the last scan in the dataset, read from the
+// storms file, whose time, and the times of all scans before it,
+// match the time list.
+//
+// Returns 0 on success, -1 if no scan matches.
+// Sets current_scan and current_time on success.
+
+int StormIdent::_findCurrentScan(const DsMdvxTimes &time_list,
+                                   int &current_scan,
+                                   time_t &current_time)
+
+{
+
+  current_scan = -1;
+  current_time = 0;
+  const vector<time_t> &times = time_list.getArchiveList();
+  int nScans = _dataset.nScans();
+
+  int nMatch = 0;
+  while (nMatch < nScans && nMatch < (int) times.size() &&
+         times[nMatch] == (time_t) _dataset.scan(nMatch).time) {
+    nMatch++;
+  }
+  if (nMatch == 0) {
+    return -1;
+  }
+
+  current_scan = nMatch - 1;
+  current_time = times[current_scan];
+
+  if (_params.debug) {
+    cerr << "  Storms file already contains scans 0 through "
+	 << current_scan << endl;
+    cerr << "  First scan time: " << utimstr(times[0]) << endl;
+    cerr << "  Last  scan time: " << utimstr(current_time) << endl;
+  }
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// _stormsCommit()
+//
+// The commit state of the storms file: from the last append, or as
+// read on restart if nothing has been appended since.
+
+const titan_dp::CommitInfo &StormIdent::_stormsCommit() const
+
+{
+  if (_stormsWriter.commitInfo().nScansCommitted > 0) {
+    return _stormsWriter.commitInfo();
+  }
+  return _readCommit;
+}

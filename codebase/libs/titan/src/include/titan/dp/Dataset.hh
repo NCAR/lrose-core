@@ -94,9 +94,21 @@ public:
 
   explicit Dataset(int detailWindowScans = kDetailWindowScansDefault);
 
-  // Remove all data, keeping the params and the window size.
+  // Remove all data, keeping the params, the file time and the
+  // window size.
 
   void clear();
+
+  /////////////////////////////////////////////////////////
+  // the time that names the day's files (YYYYMMDD.storms.nc and
+  // .tracks.nc). By default (0) it is the first scan's time, and the
+  // scans must all be on that UTC day. A writer that sets it, as
+  // TitanDP does to follow v5, may start the day's files with scans
+  // from before that day: the restart overlap period.
+
+  void setFileTime(int64_t fileTime) { _fileTime = fileTime; }
+  int64_t fileTime() const;
+  bool fileTimeSet() const { return _fileTime != 0; }
 
   /////////////////////////////////////////////////////////
   // identification params, stored with the day's storms data
@@ -228,6 +240,7 @@ private:
 
   StormParams _params;
   int _window;
+  int64_t _fileTime = 0;
 
   std::vector<ScanRow> _scans;
   std::vector<GpropsRow> _gprops;

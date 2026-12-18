@@ -65,6 +65,11 @@ int readCommitInfo(const std::string &path, CommitInfo &info,
 
 std::string dayString(int64_t time);
 
+// the time of 00:00 UTC on a day given as YYYYMMDD; 0 if text is not
+// a valid day
+
+int64_t dayStartTime(const std::string &text);
+
 } // namespace titan_dp
 
 #endif

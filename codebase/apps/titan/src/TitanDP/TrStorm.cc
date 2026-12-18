@@ -46,10 +46,6 @@ TrStorm::TrStorm()
 {
 
   match_array = nullptr;
-  // _n_match_alloc = 0;
-
-  proj_runs = nullptr;
-  // _n_proj_runs_alloc = 0;
 
   MEM_zero(status);
   MEM_zero(box_for_overlap);
@@ -82,20 +78,6 @@ void TrStorm::alloc_match_array(int n_match)
 
 }
 
-////////////////////
-// alloc_proj_runs
-
-void TrStorm::alloc_proj_runs(int n_proj_runs)
-     
-{
-
-  proj_runs = (storm_file_run_t *)
-    _proj_runs_buf.reserve(n_proj_runs * sizeof(storm_file_run_t));
-
-  return;
-
-}
-
 ///////////////
 // load_props()
 //
@@ -107,7 +89,8 @@ void TrStorm::alloc_proj_runs(int n_proj_runs)
 
 int TrStorm::load_props(int storm_num,
 			const date_time_t &scan_time,
-			TitanStormFile &sfile)
+			const titan_dp::Dataset &ds,
+			int scan_num)
      
 {
 
@@ -117,7 +100,7 @@ int TrStorm::load_props(int storm_num,
    * set local variables
    */
   
-  const storm_file_global_props_t *gprops = sfile.gprops() + storm_num;
+  const titan_dp::GpropsRow *gprops = &ds.storms(scan_num)[storm_num];
     
   /*
    * load props struct
@@ -138,7 +121,7 @@ int TrStorm::load_props(int storm_num,
   current.mass = gprops->mass;
   current.proj_area = gprops->proj_area;
 
-  for (int j = 0; j < N_POLY_SIDES; j++) {
+  for (int j = 0; j < titan_dp::kNPolySides; j++) {
     current.proj_area_rays[j] = gprops->proj_area_polygon[j];
   }
     
@@ -152,25 +135,19 @@ int TrStorm::load_props(int storm_num,
   if (status.n_proj_runs > 0) {
       
     /*
-     * read proj runs
+     * copy the proj runs from the scan's details
      */
 
-    if (sfile.ReadProjRuns(storm_num)) {
+    const titan_dp::ScanDetails *details = ds.details(scan_num);
+    if (details == nullptr) {
       cerr << "ERROR - TrStorm::load_props" << endl;
-      cerr << sfile.getErrStr() << endl;
+      cerr << "  No details held for scan: " << scan_num << endl;
       status.n_proj_runs = 0;
       return -1;
     }
-
-    /*
-     * copy over to storm array
-     */
-    
-    alloc_proj_runs(status.n_proj_runs);
-
-    memcpy(proj_runs,
-	   sfile.proj_runs(),
-	   status.n_proj_runs * sizeof(storm_file_run_t));
+    int64_t start = gprops->proj_runs_offset - details->projRunsBase;
+    proj_runs.assign(details->projRuns.begin() + start,
+                     details->projRuns.begin() + start + status.n_proj_runs);
     
   } else {
     
@@ -191,7 +168,7 @@ int TrStorm::load_props(int storm_num,
 //
 
 void TrStorm::update_times(date_time_t *dtime,
-			   vector<track_utime_t> &track_utime,
+			   vector<TrackUtime> &track_utime,
 			   int n_forecasts)
 
 {

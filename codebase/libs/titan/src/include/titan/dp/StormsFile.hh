@@ -95,8 +95,8 @@ public:
   // the truncated scan count, overwriting the stale rows, and sets the
   // committed counts back (design doc §4.3).
   //
-  // All scans of ds must be on one UTC day, and no scan may be in
-  // progress.
+  // The file is named from ds.fileTime(). If that is not set, all
+  // scans of ds must be on one UTC day. No scan may be in progress.
 
   int append(Dataset &ds);
 

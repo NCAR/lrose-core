@@ -71,9 +71,6 @@ public:
 
   time_t getNext();
 
-  // get the storm file date
-  time_t getStormFileDate();
-
   // compute the restart time and related times,
   // given the trigger time and restart parameters
 
@@ -92,12 +89,8 @@ private:
   time_t _startTime;
   time_t _endTime;
   time_t _latestTime;
-  time_t _stormFileDate;
   DsMdvxTimes _mdvxTimes;
 
-  void _setStormFileDate(time_t date);
-  void _setTimeLimitsRealtime();
-  int _setStartTimeFromStormFile();
   
 };
 

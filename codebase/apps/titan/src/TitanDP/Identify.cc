@@ -50,14 +50,16 @@ using namespace std;
 //
 
 Identify::Identify(const string &prog_name, const Params &params,
-		   const InputMdv &input_mdv, TitanStormFile &storm_file,
-		   ModelProfile &model_profile):
+		   const InputMdv &input_mdv,
+		   ModelProfile &model_profile,
+                   titan_dp::Dataset &dataset,
+                   titan_dp::StormsFileWriter &storms_writer):
   Worker(prog_name, params),
   _inputMdv(input_mdv),
-  _sfile(storm_file),
   _modelProfile(model_profile),
-  _clumping(),
-  _ncStorms(prog_name, params)
+  _dataset(dataset),
+  _stormsWriter(storms_writer),
+  _clumping()
 
 {
 
@@ -68,7 +70,7 @@ Identify::Identify(const string &prog_name, const Params &params,
     _verify = new Verify(_progName, _params, _inputMdv);
   }
 
-  _props = new Props(_progName, _params, _inputMdv, _sfile, _verify,
+  _props = new Props(_progName, _params, _inputMdv, _verify,
                      _modelProfile);
 
 }
@@ -204,26 +206,10 @@ int Identify::run(int scan_num)
     }
   }
   
-  // lock the header file
-
-  if (_sfile.LockHeaderFile("w")) {
-    cerr << "ERROR - " << _progName << "Identify::run" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-
   // process the clumps found
 
   if (_processClumps(scan_num, clumpVec)) {
     return (-1);
-  }
-  
-  // unlock the header file
-
-  if (_sfile.UnlockHeaderFile()) {
-    cerr << "ERROR - " << _progName << "Identify::run" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
   }
 
   if (_verify) {
@@ -254,20 +240,21 @@ int Identify::_processClumps(int scan_num,
      
 {
 
-  // read in storm file header
+  // the dataset adds this scan as scan number nScans()
 
-  if (_sfile.ReadHeader()) {
+  if (scan_num != _dataset.nScans()) {
     cerr << "ERROR - " << _progName << "Identify::_processClumps" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
+    cerr << "  Scan number " << scan_num << " does not follow the "
+         << _dataset.nScans() << " scans in the storms dataset" << endl;
+    return -1;
   }
 
   // initialize the computation module for storm props
   
   _props->init();
-  _ncStorms.beginScan();
+  _pending.clear();
 
-  // loop through the clumps
+  // loop through the clumps, computing the props of each storm
 
   for (size_t ii = 0; ii < clumpVec.size(); ii++) {
     if (_processThisClump(clumpVec[ii])) {
@@ -275,65 +262,45 @@ int Identify::_processClumps(int scan_num,
     }
   }
   
-  // load up scan structure
+  // the scan header
   
-  storm_file_scan_header_t &scan_hdr = _sfile._scan;
-  
-  scan_hdr.nbytes_char = TITAN_N_GRID_LABELS * TITAN_GRID_UNITS_LEN;
-  scan_hdr.scan_num = scan_num;
-  scan_hdr.nstorms = _nStorms;
-  scan_hdr.time = _inputMdv.mdvx.getMasterHeader().time_centroid;
-  scan_hdr.min_z = _props->getMinValidZ();
-  scan_hdr.delta_z = _inputMdv.grid.dz;
-  scan_hdr.grid = _inputMdv.grid;
+  titan_dp::ScanRow scanRow;
+  scanRow.time = _inputMdv.mdvx.getMasterHeader().time_centroid;
+  scanRow.grid = _convertGrid(_inputMdv.coord);
+  scanRow.min_z = _props->getMinValidZ();
+  scanRow.delta_z = _inputMdv.grid.dz;
 
   // freezing level for the scan: from the domain-mean model
   // temperature, or the standard atmosphere. To be retired, since the
   // hail metrics use the freezing level at each storm.
 
-  scan_hdr.ht_of_freezing =
+  scanRow.ht_of_freezing =
     _modelProfile.getScanTempProfile().getFreezingLevel();
-  
-  // read in storm file header
 
-  if (_sfile.ReadHeader()) {
-    cerr << "ERROR - " << _progName << "Identify::_processClumps" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
+  // add the scan, with its storms, to the dataset
+  
+  _dataset.beginScan(scanRow);
+  for (size_t ii = 0; ii < _pending.size(); ii++) {
+    const StormRows &storm = _pending[ii];
+    _dataset.addStorm(storm.gprops, storm.layers, storm.hist,
+                      storm.runs, storm.projRuns);
   }
+  _dataset.endScan();
+  _pending.clear();
 
-  // write the scan header and global props
+  // Append it to the storms file. A failed append (for example the
+  // file held locked by a reader) leaves the scan uncommitted in the
+  // dataset, and the next append writes it; tracking goes ahead from
+  // the dataset.
 
-  if (_sfile.WriteScan(scan_num)) {
-    cerr << "ERROR - " << _progName << "Identify::_processClumps" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
+  if (_stormsWriter.append(_dataset)) {
+    cerr << "WARNING - " << _progName << "Identify::_processClumps" << endl;
+    cerr << "  Cannot append to storms file: " << _stormsWriter.path() << endl;
+    cerr << "  " << _stormsWriter.errStr() << endl;
+    cerr << "  The scan is kept, and written with the next one" << endl;
+  } else if (_params.debug >= Params::DEBUG_VERBOSE) {
+    cerr << "Appended scan to storms file: " << _stormsWriter.path() << endl;
   }
-
-  // update the file header
-  
-  if (scan_num == 0) {
-    _sfile._header.start_time = scan_hdr.time;
-  }
-  
-  _sfile._header.end_time = scan_hdr.time;
-  
-  // fill in number of scans, tracks and current file size
-  
-  _sfile._header.n_scans = scan_num + 1;
-  
-  // rewrite header
-  
-  if (_sfile.WriteHeader()) {
-    cerr << "ERROR - " << _progName << "Identify::_processClumps" << endl;
-    cerr << _sfile.getErrStr() << endl;
-    return(-1);
-  }
-  _sfile.FlushFiles();
-
-  // the NetCDF storms file; a failure there does not stop the v5 output
-
-  _ncStorms.commitScan(_sfile, _inputMdv.coord);
 
   // printout
 
@@ -341,8 +308,7 @@ int Identify::_processClumps(int scan_num,
     fprintf(stderr, "========== identification ========\n");
     fprintf(stderr, "Scan number %d\n", scan_num);
     fprintf(stderr, "  nstorms : %d\n", _nStorms);
-    fprintf(stderr, "  Time: %s\n",
-	    utimstr(_sfile._header.end_time));
+    fprintf(stderr, "  Time: %s\n", utimstr(scanRow.time));
   }
     
   return (0);
@@ -374,19 +340,12 @@ int Identify::_processThisClump(const ClumpProps &cprops)
 	    cprops.offsetX(), cprops.offsetY());
   }
   
-  _sfile.AllocGprops(_nStorms + 1);
-
-  if (_props->compute(cprops, _nStorms) == 0) {
+  StormRows rows;
+  if (_props->compute(cprops, _nStorms, rows) == 0) {
     
-    // success - write the storm props to storm file
+    // success - keep the storm for the scan
 
-    if (_sfile.WriteProps(_nStorms)) {
-      cerr << "ERROR - " << _progName << "Identify::_processThisClump" << endl;
-      cerr << _sfile.getErrStr() << endl;
-      return(-1);
-    }
-    _ncStorms.addStorm(_sfile, _nStorms);
-
+    _pending.push_back(std::move(rows));
     _nStorms++;
 
   }
@@ -453,5 +412,63 @@ int Identify::_writeDualThreshMdv()
 
 }
 
+/////////////////////////////////////////////////////////
+// _convertGrid()
+//
+// The input grid as a titan_dp::Grid, with the projection params for
+// the projection type
 
+titan_dp::Grid Identify::_convertGrid(const Mdvx::coord_t &in)
+{
 
+  titan_dp::Grid out;
+  out.nx = in.nx;
+  out.ny = in.ny;
+  out.nz = in.nz;
+  out.minx = in.minx;
+  out.miny = in.miny;
+  out.minz = in.minz;
+  out.dx = in.dx;
+  out.dy = in.dy;
+  out.dz = in.dz;
+  out.dz_constant = in.dz_constant;
+  out.sensor_x = in.sensor_x;
+  out.sensor_y = in.sensor_y;
+  out.sensor_z = in.sensor_z;
+  out.sensor_lat = in.sensor_lat;
+  out.sensor_lon = in.sensor_lon;
+  out.proj_type = in.proj_type;
+  out.proj_origin_lat = in.proj_origin_lat;
+  out.proj_origin_lon = in.proj_origin_lon;
+
+  switch (in.proj_type) {
+    case Mdvx::PROJ_FLAT:
+      out.proj_rotation = in.proj_params.flat.rotation;
+      break;
+    case Mdvx::PROJ_LAMBERT_CONF:
+      out.proj_lat1 = in.proj_params.lc2.lat1;
+      out.proj_lat2 = in.proj_params.lc2.lat2;
+      break;
+    case Mdvx::PROJ_POLAR_STEREO:
+      out.proj_tangent_lon = in.proj_params.ps.tan_lon;
+      out.proj_pole_type = in.proj_params.ps.pole_type;
+      out.proj_central_scale = in.proj_params.ps.central_scale;
+      break;
+    case Mdvx::PROJ_OBLIQUE_STEREO:
+      out.proj_tangent_lat = in.proj_params.os.tan_lat;
+      out.proj_tangent_lon = in.proj_params.os.tan_lon;
+      out.proj_central_scale = in.proj_params.os.central_scale;
+      break;
+    case Mdvx::PROJ_TRANS_MERCATOR:
+      out.proj_central_scale = in.proj_params.tmerc.central_scale;
+      break;
+    case Mdvx::PROJ_ALBERS:
+      out.proj_lat1 = in.proj_params.albers.lat1;
+      out.proj_lat2 = in.proj_params.albers.lat2;
+      break;
+    default: {}
+  }
+
+  return out;
+
+}

@@ -198,11 +198,14 @@ that keep the TitanDP code apart from the v5 code in the same library
    (for example `N_POLY_SIDES`), since a v5 macro would silently
    rewrite it in a file that includes both
 
-Run it with no arguments to check the library's TitanDP sources and the
-`titan/dp` headers, or give directories to check:
+Run it with no arguments to check the library's TitanDP sources, the
+`titan/dp` headers and the TitanDP app, or give directories to check.
+Directories after `--app` get rules 1 and 3 only: rule 2 is for
+library code, whose headers other code includes.
 
 ```
 codebase/libs/titan/src/TitanDP/check_includes.sh
+codebase/libs/titan/src/TitanDP/check_includes.sh dir1 --app dir2
 ```
 
 It prints `check_includes: OK` and exits 0, or lists the offending

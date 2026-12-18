@@ -67,9 +67,9 @@ TrTrack::~TrTrack()
 //
 // returns 0 on success, -1 on error
 
-int TrTrack::init_new(TitanTrackFile &tfile,
+int TrTrack::init_new(titan_dp::TrackSet &tracks,
 		      date_time_t *dtime,
-		      vector<track_utime_t> &track_utime,
+		      vector<TrackUtime> &track_utime,
 		      int scan_num,
 		      bool new_complex_track,
 		      int complex_track_num,
@@ -81,18 +81,12 @@ int TrTrack::init_new(TitanTrackFile &tfile,
 {
 
   /*
-   * set track number and increment ntracks,
-   * checking for array space
+   * add the simple track: its number is the number of tracks so far
    */
   
   status.n_parents = 0;
-  status.simple_track_num = tfile._header.n_simple_tracks;
-  tfile._header.max_simple_track_num = status.simple_track_num;
-  tfile._header.n_simple_tracks++;
+  status.simple_track_num = tracks.addSimple();
 
-  tfile.AllocSimpleArrays(tfile._header.n_simple_tracks);
-  tfile.AllocSimplesPerComplex(tfile._header.n_simple_tracks);
-  
   if (debug) {
     fprintf(stderr, "\nStarting simple track %d\n", status.simple_track_num);
   }
@@ -117,10 +111,8 @@ int TrTrack::init_new(TitanTrackFile &tfile,
    * set up the track params
    */
 
-  simple_track_params_t &st_params = tfile._simple_params;
-  MEM_zero(st_params);
+  titan_dp::SimpleTrackRow &st_params = tracks.simple(status.simple_track_num);
   
-  st_params.simple_track_num = status.simple_track_num;
   st_params.start_scan = scan_num;
   st_params.end_scan = scan_num;
   st_params.duration_in_scans = 0;
@@ -138,7 +130,7 @@ int TrTrack::init_new(TitanTrackFile &tfile,
   if (new_complex_track) {
 
     status.complex_track_num = status.simple_track_num;
-    if (start_complex_track(tfile, track_utime)) {
+    if (start_complex_track(tracks, track_utime)) {
       return (-1);
     }
     if (debug) {
@@ -149,7 +141,7 @@ int TrTrack::init_new(TitanTrackFile &tfile,
   } else {
 
     status.complex_track_num = complex_track_num;
-    if (augment_complex_track(tfile)) {
+    if (augment_complex_track(tracks)) {
       return (-1);
     }
     if (debug) {
@@ -159,18 +151,6 @@ int TrTrack::init_new(TitanTrackFile &tfile,
 
   } /* if (new_complex_track) */
 
-  st_params.complex_track_num = status.complex_track_num;
-
-  /*
-   * write simple track params to file
-   */
-
-  if (tfile.WriteSimpleParams(status.simple_track_num)) {
-    cerr << "ERROR - Titan:TrTrack::init_new" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
-  }
-
   return (0);
 
 }
@@ -178,45 +158,35 @@ int TrTrack::init_new(TitanTrackFile &tfile,
 ///////////////////////
 // start_complex_track
 //
-// Expects simple_track_num to be set already
+// Expects simple_track_num to be set already, and the simple track
+// params to be initialized.
 // Sets complex_track_num
 //
 // returns 0 on success, -1 on error
 
-int TrTrack::start_complex_track(TitanTrackFile &tfile,
-				 vector<track_utime_t> &track_utime)
+int TrTrack::start_complex_track(titan_dp::TrackSet &tracks,
+				 vector<TrackUtime> &track_utime)
   
 {
 
   /*
-   * increment n_complex_tracks, checking for array space.
+   * start the complex track, with this simple track as its first
    */
   
-  tfile._header.max_complex_track_num = status.complex_track_num;
-  tfile._header.n_complex_tracks++;
-
-  tfile.AllocComplexArrays(tfile._header.n_complex_tracks);
-
-  int itr = tfile._header.n_complex_tracks - 1;
-  tfile._complex_track_nums[itr] = status.complex_track_num;
+  tracks.addComplex(status.complex_track_num);
+  tracks.addSimpleToComplex(status.simple_track_num,
+                            status.complex_track_num);
   
   /*
    * initialize complex track params
    */
 
-  complex_track_params_t &ct_params = tfile._complex_params;
-  simple_track_params_t &st_params = tfile._simple_params;
-  MEM_zero(ct_params);
+  titan_dp::ComplexTrackRow &ct_params =
+    tracks.complex(status.complex_track_num);
+  const titan_dp::SimpleTrackRow &st_params =
+    tracks.simple(status.simple_track_num);
   
-  ct_params.complex_track_num = status.complex_track_num;
-  ct_params.n_simple_tracks = 1;
   status.n_simple_tracks = ct_params.n_simple_tracks;
-  tfile._simples_per_complex[status.complex_track_num]
-    = (si32 *) umalloc (sizeof(si32));
-  tfile._simples_per_complex[status.simple_track_num][0] =
-    status.simple_track_num;
-  tfile._n_simples_per_complex[status.simple_track_num] =
-    ct_params.n_simple_tracks;
 
   ct_params.start_scan = st_params.start_scan;
   ct_params.end_scan = st_params.end_scan;
@@ -236,16 +206,6 @@ int TrTrack::start_complex_track(TitanTrackFile &tfile,
   track_utime[status.complex_track_num].end_complex =
     track_utime[status.simple_track_num].end_simple;
   
-  /*
-   * write complex track params to file
-   */
-  
-  if (tfile.WriteComplexParams(status.complex_track_num)) {
-    cerr << "ERROR - Titan:TrTrack::start_complex_track" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
-  }
-
   return (0);
 
 }
@@ -259,59 +219,20 @@ int TrTrack::start_complex_track(TitanTrackFile &tfile,
 //
 // returns 0 on success, -1 on error
 
-int TrTrack::augment_complex_track(TitanTrackFile &tfile)
+int TrTrack::augment_complex_track(titan_dp::TrackSet &tracks)
 
 {
 
-  /*
-   * read in the complex track params
-   */
-
-  if (tfile.ReadComplexParams(status.complex_track_num, false)) {
-    cerr << "ERROR - Titan:TrTrack::augment_complex_track" << endl;
-    cerr << tfile.getErrStr() << endl;
+  if (!tracks.isComplex(status.complex_track_num)) {
+    cerr << "ERROR - TrTrack::augment_complex_track" << endl;
+    cerr << "  No complex track: " << status.complex_track_num << endl;
     return -1;
   }
 
-  complex_track_params_t &ct_params = tfile._complex_params;
-  
-  /*
-   * realloc the array for simple track nums
-   */
-  
-  tfile._simples_per_complex[status.complex_track_num] = (si32 *) urealloc
-    (tfile._simples_per_complex[status.complex_track_num],
-     ((ct_params.n_simple_tracks + 1) * sizeof(si32)));
-  
-  /*
-   * update complex params
-   */
-
-  tfile._simples_per_complex[status.complex_track_num]
-    [ct_params.n_simple_tracks] = status.simple_track_num;
-  
-  ct_params.n_simple_tracks++;
-  status.n_simple_tracks = ct_params.n_simple_tracks;
-
-  tfile._n_simples_per_complex[status.complex_track_num] =
-    ct_params.n_simple_tracks;
-
-  /*
-   * rewrite the complex track params
-   */
-
-  if (tfile.WriteComplexParams(status.complex_track_num)) {
-    cerr << "ERROR - Titan:TrTrack::augment_complex_track" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
-  }
-
-  /*
-   * set the complex_track_offset to zero because this complex track already
-   * has a complex_params slot in the file
-   */
-  
-  tfile._complex_track_offsets[status.simple_track_num] = 0;
+  tracks.addSimpleToComplex(status.simple_track_num,
+                            status.complex_track_num);
+  status.n_simple_tracks =
+    tracks.complex(status.complex_track_num).n_simple_tracks;
   
   return (0);
 

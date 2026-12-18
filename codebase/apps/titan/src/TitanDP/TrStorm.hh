@@ -37,7 +37,9 @@
 #define TrStorm_HH
 
 #include "TrTrack.hh"
-#include <titan/TitanStormFile.hh>
+#include <titan/dp/Dataset.hh>
+#include <rapformats/titan_grid.h>
+#include <toolsa/mem.h>
 #include <toolsa/MemBuf.hh>
 #include <vector>
 using namespace std;
@@ -93,7 +95,7 @@ public:
   TrTrack::bounding_box_t box_for_overlap;
   TrTrack::props_t current;
   track_match_t *match_array;
-  storm_file_run_t *proj_runs;
+  vector<titan_dp::RunRow> proj_runs;
 
   // member functions
 
@@ -101,22 +103,20 @@ public:
 
   void alloc_match_array(int n_match);
 
-  // alloc_storm_runs
-
-  void alloc_proj_runs(int n_proj_runs);
-
-  // load storm props
+  // load storm props, for storm storm_num of scan scan_num in ds,
+  // whose details (proj runs) must be held in ds.
   // Returns 0 on success, -1 on failure. Failure indicates that
   // storm runs are not available
   
   int load_props(int storm_num,
 		 const date_time_t &scan_time,
-		 TitanStormFile &sfile);
+		 const titan_dp::Dataset &ds,
+		 int scan_num);
 
   // update times for an existing track
 
   void update_times(date_time_t *dtime,
-		    vector<track_utime_t> &track_utime,
+		    vector<TrackUtime> &track_utime,
 		    int n_forecasts);
      
 protected:
@@ -124,7 +124,6 @@ protected:
 private:
 
   MemBuf _match_buf;
-  MemBuf _proj_runs_buf;
 
 };
 

@@ -957,6 +957,75 @@ unchanged, so differences should only be float noise.
 
 ### M7. Port the app: tracking
 
+**Status, 2026-12-18: done.** The app writes only the TitanDP storms
+and tracks files. Tracking runs on `titan_dp::Dataset` and
+`titan_dp::TrackSet`. The v5 storm and track files, `NcStormsOutput`,
+the friend access, the v5 restart truncation and the tracking state
+file are gone. No app source includes a v5 titan header, and
+`check_includes.sh` now covers the app directory (rules 1 and 3; rule
+2, on macro names, is for library headers only).
+
+- **Identification:** `Props` and `Area` fill `StormRows` (gprops,
+  layers, hist, runs, proj runs). `Identify` adds the scan to the
+  `Dataset` (`beginScan`, `addStorm`, `endScan`) and appends it with
+  `StormsFileWriter`; a failed append is a warning, and the next
+  append writes the scan.
+- **Tracking:** the new `TrScan` (app) gives the tracking code one
+  scan of the `Dataset`, with a `titan_grid_t` built from the
+  `Dataset` grid, so the float arithmetic matches Titan's. The
+  overlap code reads the proj runs from the scan details; scans whose
+  details are outside the `Dataset` window are read again from the
+  storms file (`StormsFileReader::readScanDetails`). `TrConsolidate`
+  moves simples between complex tracks with `addSimpleToComplex`,
+  `sortSimplesForComplex` (new) and `removeComplex`. Parent and child
+  links go through `addLink()`, and `TrMatch` uses
+  `TrackingParams::max_parents` / `max_children` (8). The v5 quirks
+  stay for parity (M10): consolidation does not update the end scan,
+  and computes the duration with `* 86400`.
+- **Restart by retracking:** a realtime restart reads the day's
+  storms file, keeps the scans whose times match the input data
+  (`truncateToScans`), tracks them again (`StormTrack::TrackAll`),
+  then carries on. If the file is missing, cannot be read, or has
+  different storm params, new files are started, as in v5.
+- **Day boundary, like v5 (user's decision):** the files are named by
+  the day the run starts (the `Dataset` file time, new
+  `Dataset::setFileTime`). After a restart, the overlap scans from
+  before midnight are the first scans of the new day's files. The
+  previous day's files are not rewritten. The storms writer checks
+  that all scans are in one day only when no file time is set, and
+  the reader sets the file time from the file's `day` attribute.
+- **RETRACK mode** (`-mode RETRACK`) walks the days from the start
+  to the end time, reads each day's storms file and tracks it again.
+  `DsInputPath` was dropped here, as it skips the date-only file
+  names. Note: `-start` and `-end` set `mode = ARCHIVE`, so
+  `-mode RETRACK` must come after them on the command line.
+- `DataTimes`: the dead storm-file code was removed
+  (`_setTimeLimitsRealtime`, `_setStartTimeFromStormFile`,
+  `getStormFileDate`). `_latest_data_info` is written after each
+  commit, with extension `nc`, the storms file as the relative path
+  and the last scan time.
+- Checked on case 1 (KFTG):
+  - Archive run: `PrintTitanDP -v5 -both -full` equals
+    `PrintTitanFiles -both -full` of the v5 baseline, apart from the
+    file time and `max_complex_track_num` (23 vs 22; v5 stores the
+    last complex track created, here merged into a lower one, see M4).
+  - Model winds (from input and from URL) and model temperature: the
+    tracks equal those of the M6-era v5 outputs with the same params.
+    The storms differ only in the velocity fields, since those outputs
+    predate `vel_available`. The NEXRAD HDA hail fields equal the v5
+    output.
+  - RETRACK of the day (tracks file removed first): storms file
+    unchanged, tracks equal apart from `modify_code`.
+  - Realtime restart: 6 volumes, stop, then the other 5. The restart
+    keeps scans 0-5, tracks them again, and processes the rest. The
+    result equals the archive run, apart from paths and
+    `modify_code`. A restart with fewer input volumes than stored scans
+    (11 stored, 8 input) truncates to 8 and then continues to the same
+    result.
+  - `TitanDPTest` passes; `-Wall -Wextra` gives no new warnings.
+- Not tested: a restart across midnight (no data for it in case 1),
+  and FORECAST mode (no forecast input).
+
 Also the M6 items deferred by the dual write: `Props` and `Area` fill
 the rows directly, the v5 storm writes and `NcStormsOutput` go, the
 friend-access uses go, restart truncation sets the counts back, and

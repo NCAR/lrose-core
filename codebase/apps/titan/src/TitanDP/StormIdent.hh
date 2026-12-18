@@ -35,7 +35,9 @@
 #ifndef StormIdent_H
 #define StormIdent_H
 
-#include <titan/TitanStormFile.hh>
+#include <titan/dp/CommitInfo.hh>
+#include <titan/dp/Dataset.hh>
+#include <titan/dp/StormsFile.hh>
 #include "Worker.hh"
 #include "InputMdv.hh"
 #include "ModelProfile.hh"
@@ -80,9 +82,6 @@ protected:
   
 private:
 
-  char _headerFilePath[MAX_PATH_LEN];
-
-  TitanStormFile _sfile;
   InputMdv _inputMdv;
 
   // model temperature and winds; declared before _identify, which
@@ -90,34 +89,34 @@ private:
   // are not reread every scan.
   ModelProfile _modelProfile;
 
+  // The day's storms, and the storms file they are written to; both
+  // declared before _identify, which holds references to them.
+  // _fileTime names the day's files: as in v5, the restart day, so
+  // the files start with the overlap scans from the day before.
+  titan_dp::Dataset _dataset;
+  titan_dp::StormsFileWriter _stormsWriter;
+  string _stormsPath;
+  time_t _fileTime;
+  titan_dp::CommitInfo _readCommit;  // storms file state when read
+
   Identify _identify;
 
   bool _fatalError;
 
-  void _loadHeaderFilePath(const time_t ftime);
-  void _loadStormParams(storm_file_params_t *sparams);
+  void _loadStormParams(titan_dp::StormParams &sparams);
   int _processScan(int scan_num, time_t scan_time,
 		   StormTrack &tracking);
 
-  void _getLastMatch(int initial_scan_match,
-		     int *last_scan_match_p,
-		     int *last_time_match_p,
-		     const DsMdvxTimes &time_list);
-
-  int _openAndCheck(const char *header_file_path,
-		    const storm_file_params_t *expected_params);
-  
-  int _findCurrentScan(const DsMdvxTimes &time_list,
-		       int &current_scan,
-		       time_t &current_time);
-
-  int _prepareNew(const char *header_file_path,
-		  const storm_file_params_t *sparams);
-
-  int _prepareOld(const char *header_file_path,
-		  int current_scan_num);
-
   int _writeLdataInfo();
+
+  // the storms (NetCDF) file
+
+  void _setFileTime(time_t file_time);
+  int _prepareNew(const titan_dp::StormParams &sparams);
+  int _openAndCheck(const titan_dp::StormParams &expected);
+  int _findCurrentScan(const DsMdvxTimes &time_list,
+                       int &current_scan, time_t &current_time);
+  const titan_dp::CommitInfo &_stormsCommit() const;
  
 };
 

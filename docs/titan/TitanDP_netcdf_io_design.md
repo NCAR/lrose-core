@@ -665,10 +665,15 @@ together (§4.5).
   This is the "sparse file with gaps" compromise: dimensions may be
   longer than the committed data in a live file.
 - **Restart** truncates by setting the counts back; later scans
-  overwrite the stale rows. The app keeps the day's scans earlier than
-  the first scan it writes, and drops the rest. If the day's file
-  exists but cannot be read, the app writes no storms file for that
-  day rather than overwrite it (plan M6).
+  overwrite the stale rows. A realtime restart keeps the stored scans
+  whose times match the input data, and drops the rest. If the file
+  is missing, cannot be read, or has other storm params, the app
+  starts new files, as v5 does (plan M7).
+- **Day boundary, like v5.** The files are named by the day the run
+  starts (the `Dataset` file time). A restart's overlap scans from
+  before midnight become the first scans of the new day's files, and
+  the previous day's files are not rewritten. So a file's first scans
+  may be from the day before its `day` attribute.
 - **Chunking:** choose chunk sizes on the append dimensions
   deliberately, for example about 1k rows for storm-level groups and
   64k rows for runs. Deflate works per chunk, so appending compressed
@@ -770,8 +775,10 @@ file. It never modifies the storms file. Consequences:
   state file (`StormTrack::_saveCurrentState`, `_readPrevState`,
   `_removeCurrentStateFile`). The storm-file truncation on restart
   (`TruncateHeaderFile`, `TruncateDataFile` in `StormIdent`) becomes
-  setting the committed counts back (§4.3), and `DataTimes` reads the
-  restart time from `n_scans_committed` and the last scan time.
+  setting the committed counts back (§4.3). Done in plan M7:
+  `StormIdent` matches the stored scan times against the input data
+  times, keeps the matching scans, and `StormTrack::TrackAll` tracks
+  them again before processing continues.
 - **Retracking is fast.** It repeats none of the expensive work (no
   reading of input volumes, no identification, no property
   computation). It reads gprops, runs and the per-storm motion inputs

@@ -64,10 +64,10 @@ public:
   // consolidated.
   // Returns 0 on success, -1 on failure.
 
-  int run(TitanTrackFile &tfile,
+  int run(titan_dp::TrackSet &tracks,
 	  vector<TrStorm*> &storms1,
 	  vector<TrStorm*> &storms2,
-	  vector<track_utime_t> &track_utime);
+	  vector<TrackUtime> &track_utime);
 
   protected:
   
@@ -78,15 +78,14 @@ private:
 
   // static function for qsort
 
-  static int _compare_si32s(const void *v1, const void *v2);
 
   // private functions
 
-  int _consolidate(TitanTrackFile &tfile,
+  int _consolidate(titan_dp::TrackSet &tracks,
 		   vector<TrStorm*> &storms1,
 		   int lower_track_num,
 		   int higher_track_num,
-		   vector<track_utime_t> &track_utime);
+		   vector<TrackUtime> &track_utime);
 
   void _process_storms1_entry(vector<TrStorm*> &storms1,
 			      vector<TrStorm*> &storms2,

@@ -300,6 +300,13 @@ Span<const int32_t> TrackSet::simplesForComplex(int complexNum) const
   return Span<const int32_t>(list.data(), list.size());
 }
 
+void TrackSet::sortSimplesForComplex(int complexNum)
+{
+  _checkComplex(complexNum);
+  std::vector<int32_t> &list = _simplesPerComplex[complexNum];
+  std::sort(list.begin(), list.end());
+}
+
 void TrackSet::removeComplex(int complexNum)
 {
   _checkComplex(complexNum);

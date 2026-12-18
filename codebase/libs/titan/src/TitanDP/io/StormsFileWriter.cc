@@ -158,8 +158,9 @@ int StormsFileWriter::append(Dataset &ds)
   if (nScans == 0) {
     return 0;
   }
-  int64_t dayTime = ds.scan(0).time;
-  if (dayString(ds.scan(nScans - 1).time) != dayString(dayTime)) {
+  int64_t dayTime = ds.fileTime();
+  if (!ds.fileTimeSet() &&
+      dayString(ds.scan(nScans - 1).time) != dayString(dayTime)) {
     _errStr = "titan_dp::StormsFileWriter::append: scans span more than one day";
     return -1;
   }

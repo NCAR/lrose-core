@@ -48,10 +48,9 @@ using namespace std;
 //
 
 Area::Area(const string &prog_name, const Params &params,
-	   const InputMdv &input_mdv, TitanStormFile &storm_file) :
+	   const InputMdv &input_mdv) :
   Worker(prog_name, params),
   _inputMdv(input_mdv),
-  _sfile(storm_file),
   _boundary(prog_name, params)
   
 {
@@ -130,7 +129,7 @@ Area::~Area()
 //
 
 void Area::compute(const ClumpProps &cprops,
-		   storm_file_global_props_t *gprops,
+		   titan_dp::GpropsRow *gprops,
 		   dbz_hist_entry_t *dbz_hist)
 
 {
@@ -227,30 +226,28 @@ void Area::compute(const ClumpProps &cprops,
 //////////////////////////////////////////////////////////
 // storeProjRuns()
 //
-// Store the projected area runs in the storm file handle
+// Store the projected area runs in proj_runs
 
-int Area::storeProjRuns(const ClumpProps &cprops)
+int Area::storeProjRuns(const ClumpProps &cprops,
+                        vector<titan_dp::RunRow> &proj_runs)
 
 {
 
   int nIntervals = _boundary.nIntervals();
-
-  _sfile.AllocLayers(_inputMdv.grid.nz);
-  _sfile.AllocHist(_nDbzHistIntervals);
-  _sfile.AllocProjRuns(nIntervals);
+  proj_runs.resize(nIntervals);
   
   int start_ix = cprops.minIx();
   int start_iy = cprops.minIy();
   
   Interval *intvl = _boundary.intervals();
-  storm_file_run_t *run = _sfile._proj_runs;
+  titan_dp::RunRow *run = proj_runs.data();
   
   for (int irun = 0; irun < nIntervals; irun++, run++, intvl++) {
     
-    run->ix = intvl->begin + start_ix;
-    run->iy = intvl->row_in_plane + start_iy;
-    run->iz = 0;
-    run->n = intvl->len;
+    run->run_ix = intvl->begin + start_ix;
+    run->run_iy = intvl->row_in_plane + start_iy;
+    run->run_iz = 0;
+    run->run_len = intvl->len;
 	
   } // irun
 
@@ -459,10 +456,10 @@ void Area::_computeProjPolygon(const ClumpProps &cprops)
   // compute the boundary
 
   double *radii = _boundary.computeRadii(_nX, _nY, _compGrid, 1,
-					 N_POLY_SIDES, ref_x, ref_y);
+					 titan_dp::kNPolySides, ref_x, ref_y);
 
-  fl32 *poly = _gProps->proj_area_polygon;
-  for (int i = 0; i < N_POLY_SIDES; i++) {
+  fl32 *poly = _gProps->proj_area_polygon.data();
+  for (int i = 0; i < titan_dp::kNPolySides; i++) {
     poly[i] = radii[i];
   }
 

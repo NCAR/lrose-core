@@ -36,8 +36,8 @@
 #define Props_HH
 
 #include <physics/ZxRelation.hh>
-#include <titan/storm.h>
-#include <titan/TitanStormFile.hh>
+#include <titan/dp/Rows.hh>
+#include <vector>
 #include <rapmath/DistNormal.hh>
 #include "Worker.hh"
 #include "Area.hh"
@@ -47,6 +47,18 @@ using namespace std;
 class InputMdv;
 class ClumpProps;
 class Verify;
+
+// The rows for one storm, as Props computes them: global props,
+// layers, dbz histogram, runs and projected area runs. The counts and
+// offsets in gprops are set when the storm is added to the Dataset.
+
+struct StormRows {
+  titan_dp::GpropsRow gprops;
+  std::vector<titan_dp::LayerRow> layers;
+  std::vector<titan_dp::HistRow> hist;
+  std::vector<titan_dp::RunRow> runs;
+  std::vector<titan_dp::RunRow> projRuns;
+};
 
 // layer statistics
 
@@ -107,7 +119,7 @@ public:
   // constructor
 
   Props(const string &prog_name, const Params &params,
-	const InputMdv &input_mdv, TitanStormFile &storm_file,
+	const InputMdv &input_mdv,
 	Verify *verify, ModelProfile &model_profile);
 
   // destructor
@@ -118,7 +130,8 @@ public:
   void init();
 
   // compute properties for clump
-  int compute(const ClumpProps &cprops, int storm_num);
+  int compute(const ClumpProps &cprops, int storm_num,
+              StormRows &rows);
 
   // get methods
   double getMinValidZ() const { return _minValidZ; }
@@ -128,7 +141,6 @@ protected:
 private:
 
   const InputMdv &_inputMdv;
-  TitanStormFile &_sfile;
   Verify *_verify;
   ModelProfile &_modelProfile;
   Area _area;
@@ -153,7 +165,7 @@ private:
   double _minVortDist;
   
   int _nDbzHistIntervals;
-  storm_file_global_props_t _gprops;
+  titan_dp::GpropsRow _gprops;
   sum_stats_t _sum;
 
   double *_means, *_eigenvalues;
@@ -197,13 +209,14 @@ private:
   void _alloc(int nz, int nhist);
   int _computeFirstPass(const ClumpProps &cprops);
   void _computeSecondPass(const ClumpProps &cprops);
-  int _storeRuns(const ClumpProps &cprops);
+  int _storeRuns(const ClumpProps &cprops,
+                 vector<titan_dp::RunRow> &runs);
   void _tiltCompute(const ClumpProps &cprops);
   void _dbzGradientCompute(const ClumpProps &cprops);
   int _checkSecondTrip();
   void _computeConvectivityMedian(const ClumpProps &cprops);
      
-  void _loadGprops(storm_file_global_props_t *gprops,
+  void _loadGprops(titan_dp::GpropsRow *gprops,
 		   int storm_num,
 		   int n_layers,
 		   int base_layer,
@@ -214,10 +227,10 @@ private:
 		   int second_trip);
 
   void _loadLprops(layer_stats_t *layer,
-		   storm_file_layer_props_t *lprops);
+		   titan_dp::LayerRow *lprops);
 
   void _loadDbzHist(dbz_hist_entry_t *dbz_hist,
-		    storm_file_dbz_hist_t *hist);
+		    titan_dp::HistRow *hist);
 
   double _topOfDbz(double dbz, const ClumpProps &cprops);
 

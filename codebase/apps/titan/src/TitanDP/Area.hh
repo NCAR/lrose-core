@@ -37,8 +37,8 @@
 
 #include "Worker.hh"
 #include "Boundary.hh"
-#include <titan/storm.h>
-#include <titan/TitanStormFile.hh>
+#include <titan/dp/Rows.hh>
+#include <vector>
 using namespace std;
 
 class InputMdv;
@@ -63,7 +63,7 @@ public:
   // constructor
 
   Area(const string &prog_name, const Params &params,
-       const InputMdv &input_mdv, TitanStormFile &storm_file);
+       const InputMdv &input_mdv);
 
   // destructor
   
@@ -71,12 +71,14 @@ public:
 
   // compute()
   void compute(const ClumpProps &cprops,
-	       storm_file_global_props_t *gprops,
+	       titan_dp::GpropsRow *gprops,
 	       dbz_hist_entry_t *dbz_hist);
 
-  // Store the projected area runs in the storm file handle
+  // Store the projected area runs in proj_runs.
+  // Returns the number of runs.
 
-  int storeProjRuns(const ClumpProps &cprops);
+  int storeProjRuns(const ClumpProps &cprops,
+                    vector<titan_dp::RunRow> &proj_runs);
 
   int OK;
 
@@ -85,12 +87,11 @@ protected:
 private:
 
   const InputMdv &_inputMdv;
-  TitanStormFile &_sfile;
   Boundary _boundary;
 
   double _zPInverseCoeff, _zPInverseExpon;
   double _zFactor;
-  storm_file_global_props_t *_gProps;
+  titan_dp::GpropsRow *_gProps;
 
   int _nPoints, _nX, _nY;
   int _nGridAlloc;

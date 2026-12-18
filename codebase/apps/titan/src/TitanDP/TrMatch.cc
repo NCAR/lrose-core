@@ -75,7 +75,7 @@ void StormTrack::_matchStorms(double d_hours)
    * set local vars
    */
 
-  grid_type = _sfile.scan().grid.proj_type;
+  grid_type = _scan->grid.proj_type;
 
   /*
    * set dimensions of cost array. Note that the matrix must
@@ -128,7 +128,7 @@ void StormTrack::_matchStorms(double d_hours)
     fprintf(stderr, "Storms at time 1:\n");
   }
 
-  const storm_file_global_props_t *gprops = _sfile.gprops();
+  const titan_dp::GpropsRow *gprops = _ds.storms(_scan_num).data();
 
   for (size_t i = 0; i < _storms1.size(); i++) {
     
@@ -680,18 +680,18 @@ void StormTrack::_checkMatches()
 {
 
   /*
-   * check on MAX_CHILDREN limit for storms1 entries
+   * check on max_children limit for storms1 entries
    */
 
   for (size_t istorm = 0; istorm < _storms1.size(); istorm++) {
     
     TrStorm &storm = *_storms1[istorm];
 
-    while (storm.status.n_match > MAX_CHILDREN) {
+    while (storm.status.n_match > _tracks.params().max_children) {
 
       if (_params.debug >= Params::DEBUG_VERBOSE) {
 	fprintf(stderr,
-		"MAX_CHILDREN limit - deleting smallest from storm1 %d\n",
+		"max_children limit - deleting smallest from storm1 %d\n",
 		(int) istorm);
       }
 
@@ -702,18 +702,18 @@ void StormTrack::_checkMatches()
   } /* istorm */
 
   /*
-   * check on MAX_PARENTS limit for storms2 entries
+   * check on max_parents limit for storms2 entries
    */
 
   for (size_t jstorm = 0; jstorm < _storms2.size(); jstorm++) {
     
     TrStorm &storm = *_storms2[jstorm];
 
-    while (storm.status.n_match > MAX_PARENTS) {
+    while (storm.status.n_match > _tracks.params().max_parents) {
 
       if (_params.debug >= Params::DEBUG_VERBOSE) {
 	fprintf(stderr,
-		"MAX_PARENTS limit - deleting smallest from storm2 %d\n",
+		"max_parents limit - deleting smallest from storm2 %d\n",
 		(int) jstorm);
       }
 
@@ -730,8 +730,8 @@ void StormTrack::_checkMatches()
 /***********************************************************************
  * _deleteSmallestOverlap()
  *
- * Delete match with smallest overlap. This is done if MAX_CHILDREN or
- * MAX_PARENTS is exceeded.
+ * Delete match with smallest overlap. This is done if max_children or
+ * max_parents is exceeded.
  */
 
 void StormTrack::_deleteSmallestOverlap(int this_storm_num,

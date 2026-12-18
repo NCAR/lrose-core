@@ -76,7 +76,7 @@ int StormTrack::_updateTracks(date_time_t *dtime,
        * initialize a new track
        */
 
-      storm2.track.init_new(_tfile, dtime, _trackUtime, scan_num,
+      storm2.track.init_new(_tracks, dtime, _trackUtime, scan_num,
 			    true, -1, 0, scan_num, dtime,
 			    _params.debug >= Params::DEBUG_VERBOSE);
       
@@ -113,7 +113,6 @@ int StormTrack::_handleCombined(date_time_t *dtime,
      
 {
 
-  int nchildren;
   int history_in_scans, nhist;
   int oldest_combining_storm = 0;
   int new_simple_track;
@@ -170,20 +169,10 @@ int StormTrack::_handleCombined(date_time_t *dtime,
   } /* kstorm */
   
   /*
-   * read in complex track params for the lowest complex track number
-   */
-
-  if (_tfile.ReadComplexParams(complex_track, false)) {
-    cerr << "ERROR - " << _progName << "StormTrack::_handleCombined" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-
-  /*
    * allocate simple track
    */
   
-  if (storm2.track.init_new(_tfile, dtime, _trackUtime, scan_num,
+  if (storm2.track.init_new(_tracks, dtime, _trackUtime, scan_num,
 			    false, complex_track, history_in_scans,
 			    scan_origin, time_origin,
 			    _params.debug >= Params::DEBUG_VERBOSE)) {
@@ -202,64 +191,22 @@ int StormTrack::_handleCombined(date_time_t *dtime,
   }
   
   /*
-   * amend the parents params to include this child
+   * link the new simple track to its parents: each parent gets this
+   * child, and the child gets its parents in match order
    */
   
   match = storm2.match_array;
   for (int kstorm = 0; kstorm < storm2.status.n_match; kstorm++, match++) {
     
     TrStorm &storm1 = *_storms1[match->storm_num];
-
-    if (_tfile.ReadSimpleParams(storm1.track.status.simple_track_num)) {
-      cerr << "ERROR - " << _progName << "StormTrack::_handleCombined" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-
-    nchildren = _tfile._simple_params.nchildren + 1;
-    _tfile._simple_params.nchildren = nchildren;
-    _tfile._simple_params.child[nchildren - 1] = new_simple_track;
-    
-    if (_tfile.WriteSimpleParams(storm1.track.status.simple_track_num)) {
-      cerr << "ERROR - " << _progName << "StormTrack::_handleCombined" << endl;
-      cerr << _tfile.getErrStr() << endl;
-      return -1;
-    }
-
-  } /* kstorm */
-  
-  /*
-   * amend the new simple track params to include its parents
-   */
-
-  if (_tfile.ReadSimpleParams(new_simple_track)) {
-    cerr << "ERROR - " << _progName << "StormTrack::_handleCombined" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
-
-  _tfile._simple_params.nparents = storm2.status.n_match;
-  
-  match = storm2.match_array;
-  for (int kstorm = 0; kstorm < storm2.status.n_match; kstorm++, match++) {
-    
-    TrStorm &storm1 = *_storms1[match->storm_num];
-    
-    _tfile._simple_params.parent[kstorm] =
-      storm1.track.status.simple_track_num;
+    _tracks.addLink(storm1.track.status.simple_track_num, new_simple_track);
     
     if (_params.debug >= Params::DEBUG_VERBOSE) {
       fprintf(stderr, "parent of new track %d\n",
 	      storm1.track.status.simple_track_num);
     }
-    
+
   } /* kstorm */
-  
-  if (_tfile.WriteSimpleParams(new_simple_track)) {
-    cerr << "ERROR - " << _progName << "StormTrack::_handleCombined" << endl;
-    cerr << _tfile.getErrStr() << endl;
-    return -1;
-  }
 
   /*
    * set pointer to current value struct

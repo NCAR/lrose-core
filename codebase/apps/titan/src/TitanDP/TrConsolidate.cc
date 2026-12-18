@@ -72,10 +72,10 @@ TrConsolidate::~TrConsolidate()
  *
  ****************************************************************************/
 
-int TrConsolidate::run(TitanTrackFile &tfile,
+int TrConsolidate::run(titan_dp::TrackSet &tracks,
 		       vector<TrStorm*> &storms1,
 		       vector<TrStorm*> &storms2,
-		       vector<track_utime_t> &track_utime)
+		       vector<TrackUtime> &track_utime)
   
 {
 
@@ -145,7 +145,7 @@ int TrConsolidate::run(TitanTrackFile &tfile,
       
       for (size_t i = 0; i < _complexNums.size(); i++) {
 	if (_complexNums[i] != min_complex) {
-	  if (_consolidate(tfile, storms1, min_complex,
+	  if (_consolidate(tracks, storms1, min_complex,
 			   _complexNums[i], track_utime)) {
 	    return (-1);
 	  }
@@ -168,30 +168,24 @@ int TrConsolidate::run(TitanTrackFile &tfile,
  * track. The consolidation is done in favor of the first track, which
  * is the older of the two.
  *
- * The complex tracks (if any) with a higher number than the vacated
- * position are moved down to fill the gap. One entry for a complex
- * track (the highest one) will be left vacant in the file until an
- * additional complex track is required.
+ * The higher complex track is removed; the complex tracks after it
+ * keep their order in the list of complex track numbers.
  *
  * Returns 0 on success, -1 on failure.
  *
  ****************************************************************************/
 
-int TrConsolidate::_consolidate(TitanTrackFile &tfile,
+int TrConsolidate::_consolidate(titan_dp::TrackSet &tracks,
 				vector<TrStorm*> &storms1,
 				int lower_track_num,
 				int higher_track_num,
-				vector<track_utime_t> &track_utime)
+				vector<TrackUtime> &track_utime)
 
 {
 
-  int simple_num;
   int ntracks1, ntracks2, n_simple_tracks;
-  int nentries;
   int start_scan, end_scan;
   int start_time, end_time;
-  int *simples1, *simples2;
-  complex_track_params_t ctparams1, ctparams2;
 
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     fprintf(stderr, "\nConsolidating complex tracks %d and %d\n",
@@ -213,37 +207,28 @@ int TrConsolidate::_consolidate(TitanTrackFile &tfile,
     
   }
 
+  if (!tracks.isComplex(lower_track_num) ||
+      !tracks.isComplex(higher_track_num)) {
+    fprintf(stderr, "ERROR - %s:TrConsolidate.\n", _progName.c_str());
+    fprintf(stderr, "Complex track %d or %d not found.\n",
+	    lower_track_num, higher_track_num);
+    return (-1);
+  }
+
   /*
-   * read in the two track structs
+   * the two track structs, and the simple tracks of the higher one,
+   * copied since the higher complex track is removed below
    */
 
-  if (tfile.ReadComplexParams(lower_track_num, false)) {
-    cerr << "ERROR - " << _progName << "TrConsolidate::_consolidate" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
-  }
-
-  ctparams1 = tfile._complex_params;
+  titan_dp::ComplexTrackRow &ctparams1 = tracks.complex(lower_track_num);
+  const titan_dp::ComplexTrackRow ctparams2 = tracks.complex(higher_track_num);
   ntracks1 = ctparams1.n_simple_tracks;
-
-  if (tfile.ReadComplexParams(higher_track_num, false)) {
-    cerr << "ERROR - " << _progName << "TrConsolidate::_consolidate" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
-  }
-
-  ctparams2 = tfile._complex_params;
   ntracks2 = ctparams2.n_simple_tracks;
-  
   n_simple_tracks = ntracks1 + ntracks2;
 
-  /*
-   * realloc the simples_per_complex array
-   */
-  
-  tfile._simples_per_complex[lower_track_num] = (si32 *) urealloc
-    (tfile._simples_per_complex[lower_track_num],
-     ((ntracks1 + ntracks2) * sizeof(si32)));
+  titan_dp::Span<const int32_t> span2 =
+    tracks.simplesForComplex(higher_track_num);
+  vector<int32_t> simples2(span2.begin(), span2.end());
   
   /*
    * compute scan and time values for the consolidated track
@@ -274,7 +259,9 @@ int TrConsolidate::_consolidate(TitanTrackFile &tfile,
   } /* if (ctparams1.end_scan > ctparams2.end_scan) */
 
   /*
-   * put consolidated values into track number 1
+   * put consolidated values into track number 1. As in v5 Titan, the
+   * end scan is not changed, and duration_in_secs is computed as if
+   * the times were in days; both are kept for parity until M10.
    */
   
   ctparams1.start_scan = start_scan;
@@ -291,175 +278,42 @@ int TrConsolidate::_consolidate(TitanTrackFile &tfile,
     ctparams1.duration_in_secs = 0;
   }
   
-  ctparams1.n_simple_tracks = n_simple_tracks;
-  tfile._n_simples_per_complex[lower_track_num] = ctparams1.n_simple_tracks;
-
   track_utime[lower_track_num].start_complex = start_time;
   track_utime[lower_track_num].end_complex = end_time;
   
   /*
-   * append to the simple track number list and sort it
+   * move the simple tracks of complex track 2 to track 1, changing
+   * the complex track number in the simple params and in each of
+   * their entries, then sort the list of simple tracks
    */
 
-  simples1 = tfile._simples_per_complex[lower_track_num];
-  simples2 = tfile._simples_per_complex[higher_track_num];
-  
-  for (int isimple = 0; isimple < ntracks2; isimple++) {
-    simples1[ntracks1 + isimple] = simples2[isimple];
-  } /* isimple */
-  
-  qsort((char *) simples1, (int) (n_simple_tracks),
-	sizeof(si32), _compare_si32s);
-  
-  /*
-   * write out amended complex track params
-   */
-  
-  tfile._complex_params = ctparams1;
-  
-  if (tfile.WriteComplexParams(lower_track_num)) {
-    cerr << "ERROR - " << _progName << "TrConsolidate::_consolidate" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
-  }
+  for (size_t isimple = 0; isimple < simples2.size(); isimple++) {
 
-  /*
-   * loop through the simple tracks which make up complex track 2
-   * changing the complex track number to track 1
-   */
+    int simple_num = simples2[isimple];
+    tracks.addSimpleToComplex(simple_num, lower_track_num);
 
-  for (int isimple = 0; isimple < ntracks2; isimple++) {
-
-    simple_num = simples2[isimple];
-
-    /*
-     * read in simple params
-     */
-
-    if (tfile.RewindSimple(simple_num)) {
-      cerr << "ERROR - " << _progName << "TrConsolidate::_consolidate" << endl;
-      cerr << tfile.getErrStr() << endl;
-      return -1;
+    titan_dp::Span<const int64_t> entries = tracks.stormsForSimple(simple_num);
+    for (size_t ientry = 0; ientry < entries.size(); ientry++) {
+      tracks.entry(entries[ientry]).complex_track_num = lower_track_num;
     }
-
-    /*
-     * change complex track num
-     */
-    
-    tfile._simple_params.complex_track_num = lower_track_num;
-
-    /*
-     * write amended simple params
-     */
-
-    if (tfile.WriteSimpleParams(simple_num)) {
-      cerr << "ERROR - " << _progName << "TrConsolidate::_consolidate" << endl;
-      cerr << tfile.getErrStr() << endl;
-      return -1;
-    }
-
-    /*
-     * amend track number in each track entry
-     */
-
-    nentries = tfile._simple_params.duration_in_scans;
-    
-    for (int ientry = 0; ientry < nentries; ientry++) {
-
-      if (tfile.ReadEntry()) {
-	cerr << "ERROR - " << _progName
-	     << "TrConsolidate::_consolidate" << endl;
-	cerr << tfile.getErrStr() << endl;
-	return -1;
-      }
-
-      tfile._entry.complex_track_num = lower_track_num;
-
-      if (tfile.RewriteEntry()) {
-	cerr << "ERROR - " << _progName
-	     << "TrConsolidate::_consolidate" << endl;
-	cerr << tfile.getErrStr() << endl;
-	return -1;
-      }
-      
-    } /* ientry */
     
   } /* isimple */
 
-  /*
-   * search for the position of the higher complex track number in
-   * the complex track num array
-   */
-
-  int icomplex;
-  for (icomplex = 0;
-       icomplex < tfile._header.n_complex_tracks; icomplex++) {
-    
-    if (tfile._complex_track_nums[icomplex] == higher_track_num) {
-      break;
-    }
-    
-  } /* icomplex */
-  
-  if (icomplex == tfile._header.n_complex_tracks) {
-    
-    fprintf(stderr, "ERROR - %s:TrConsolidate.\n",
-	    _progName.c_str());
-    fprintf(stderr, "Problem with complex_track_nums array.\n");
-    fprintf(stderr,
-	    "Complex track num %d not found.\n", higher_track_num);
-    return(-1);
-    
-  }
-  
-  /*
-   * for all complex tracks with numbers greater than higher_track_num,
-   * move their entries down in the complex_track_num array
-   */
-
-  for (int jcomplex = icomplex;
-       jcomplex < tfile._header.n_complex_tracks - 1; jcomplex++) {
-    
-    tfile._complex_track_nums[jcomplex] = 
-      tfile._complex_track_nums[jcomplex + 1];
-
-  } /* jcomplex */
-
-  int itrack = tfile._header.n_complex_tracks - 1;
-  tfile._complex_track_nums[itrack] = 0;
-  
-  /*
-   * free up the complex params for the higher track num
-   */
-  
-  if (tfile.ReuseComplexSlot(higher_track_num)) {
-    cerr << "ERROR - " << _progName << "TrConsolidate::_consolidate" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
+  tracks.sortSimplesForComplex(lower_track_num);
+  if (tracks.complex(lower_track_num).n_simple_tracks != n_simple_tracks) {
+    fprintf(stderr, "ERROR - %s:TrConsolidate.\n", _progName.c_str());
+    fprintf(stderr, "Complex track %d: %d simple tracks, expected %d.\n",
+	    lower_track_num, tracks.complex(lower_track_num).n_simple_tracks,
+	    n_simple_tracks);
+    return (-1);
   }
 
   /*
-   * free up simples_per_complex for higher track num
+   * remove the higher complex track; the complex tracks after it keep
+   * their order in the list of complex track numbers
    */
   
-  ufree((char *) tfile._simples_per_complex[higher_track_num]);
-  tfile._simples_per_complex[higher_track_num] = nullptr;
-      
-  /*
-   * reduce number of complex tracks by 1
-   */
-
-  tfile._header.n_complex_tracks--;
-
-  /*
-   * write header
-   */
-
-  if (tfile.WriteHeader()) {
-    cerr << "ERROR - " << _progName << "TrConsolidate::_consolidate" << endl;
-    cerr << tfile.getErrStr() << endl;
-    return -1;
-  }
+  tracks.removeComplex(higher_track_num);
 
   /*
    * update storms entries for complex track number
@@ -473,24 +327,6 @@ int TrConsolidate::_consolidate(TitanTrackFile &tfile,
   }
 
   return (0);
-
-}
-
-/*****************************************************************************
- * define function to be used for sorting si32's (lowest to highest)
- */
-
-int TrConsolidate::_compare_si32s(const void *v1, const void *v2)
-  
-
-{
-
-    si32 *l1, *l2;
-
-    l1 = (si32 *) v1;
-    l2 = (si32 *) v2;
-
-    return (*l1 - *l2);
 
 }
 

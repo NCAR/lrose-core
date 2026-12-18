@@ -59,7 +59,8 @@ public:
   ////////////////
   // find overlaps
   
-  void find(const TitanStormFile &sfile,
+  void find(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 	    vector<TrStorm*> &storms1,
 	    vector<TrStorm*> &storms2,
 	    double d_hours);
@@ -82,7 +83,8 @@ private:
   
   void init_overlap_grid(int nbytes);
   
-  int load_current_poly(const TitanStormFile &sfile,
+  int load_current_poly(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 			TrStorm &storm,
 			TrTrack::bounding_box_t *both,
 			int nx, int ny,
@@ -95,7 +97,8 @@ private:
 			ui08 *data_grid,
 			int val);
   
-  int load_forecast_poly(const TitanStormFile &sfile,
+  int load_forecast_poly(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 			 TrStorm &storm,
 			 TrTrack::bounding_box_t *both,
 			 int nx, int ny,
@@ -109,7 +112,8 @@ private:
 			 ui08 *overlap_grid,
 			 ui08 *tmp_grid);
   
-  void load_overlaps(const TitanStormFile &sfile,
+  void load_overlaps(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 		     TrStorm &storm1,
 		     TrStorm &storm2,
 		     int istorm, int jstorm,

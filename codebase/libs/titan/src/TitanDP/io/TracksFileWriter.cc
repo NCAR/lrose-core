@@ -134,7 +134,7 @@ int TracksFileWriter::write(const TrackSet &ts, const Dataset &ds,
     _errStr = "titan_dp::TracksFileWriter::write: no scans";
     return -1;
   }
-  int64_t dayTime = ds.scan(0).time;
+  int64_t dayTime = ds.fileTime();
   _path = tracksFilePath(_dir, dayTime, _tag);
   std::string tmpPath = _path + ".tmp";
   const Grid &grid = ds.scan(0).grid;

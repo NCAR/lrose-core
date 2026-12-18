@@ -55,7 +55,7 @@
 namespace tdtest {
 
 /////////////////////////////////////////////////////////////
-// T7. The include check on the TitanDP library code (design §3.0)
+// T7. The include check on the TitanDP library and app code (design §3.0)
 
 void testIncludes(const Options &opts)
 {

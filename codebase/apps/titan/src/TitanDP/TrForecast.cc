@@ -40,6 +40,7 @@
 #include <vector>
 #include <algorithm>
 #include <toolsa/pmu.h>
+#include <toolsa/mem.h>
 using namespace std;
 
 #define KM_PER_DEG_AT_EQUATOR 111.12
@@ -75,7 +76,7 @@ TrForecast::~TrForecast()
  * Returns 0 on success, -1 on failure
  */
 
-int TrForecast::compute(TitanStormFile &sfile,
+int TrForecast::compute(const TrScan &scan,
 			TrStorm &storm, int storm_num)
 
 {
@@ -112,7 +113,7 @@ int TrForecast::compute(TitanStormFile &sfile,
    */
 
   if (_params.tracking_limit_rel_speed_change) {
-    _limit_rel_speed_change(sfile, track);
+    _limit_rel_speed_change(scan, track);
   }
 
   /*
@@ -137,7 +138,7 @@ int TrForecast::compute(TitanStormFile &sfile,
    * decide if we have two_d data or not
    */
 
-  if (sfile.scan().grid.nz == 1) {
+  if (scan.grid.nz == 1) {
     three_d_analysis = FALSE;
   } else {
     three_d_analysis = TRUE;
@@ -163,7 +164,7 @@ int TrForecast::compute(TitanStormFile &sfile,
     if (vol_trend_monotonic) {
       _trend_forecast(storm, three_d_analysis, forecast_scale);
     } else {
-      if (_regression_forecast(sfile, storm_num, storm, forecast_scale)) {
+      if (_regression_forecast(scan, storm_num, storm, forecast_scale)) {
 	return (-1);
       }
     }
@@ -177,14 +178,14 @@ int TrForecast::compute(TitanStormFile &sfile,
 /////////////////////////////////////////
 // compute speed and dirn for all tracks
 
-void TrForecast::compute_speed_and_dirn(TitanStormFile &sfile,
+void TrForecast::compute_speed_and_dirn(const TrScan &scan,
 					vector<TrStorm*> &storms)
 
 {
 
   // set projection details
 
-  if (sfile.scan().grid.proj_type == TITAN_PROJ_LATLON) {
+  if (scan.grid.proj_type == TITAN_PROJ_LATLON) {
     _projIsLatLon = true;
   } else {
     _projIsLatLon = false;
@@ -199,7 +200,7 @@ void TrForecast::compute_speed_and_dirn(TitanStormFile &sfile,
   // compute unsmoothed speed and direction
   // using model winds if requested
   
-  _load_speed_and_dirn(sfile, storms, true);
+  _load_speed_and_dirn(scan, storms, true);
   if (_useModelWinds) {
     return;
   }
@@ -211,11 +212,11 @@ void TrForecast::compute_speed_and_dirn(TitanStormFile &sfile,
       _params.tracking_smooth_invalid_forecasts ||
       _params.tracking_smooth_fast_growth_decay) {
 
-    _smooth_spatial_forecasts(sfile, storms);
+    _smooth_spatial_forecasts(scan, storms);
 
     // compute smoothed speed and direction
     
-    _load_speed_and_dirn(sfile, storms, false);
+    _load_speed_and_dirn(scan, storms, false);
     
   }
 
@@ -224,7 +225,7 @@ void TrForecast::compute_speed_and_dirn(TitanStormFile &sfile,
 ///////////////////////////////////////////
 // csmooth spatial forecasts for all storms
 
-void TrForecast::_smooth_spatial_forecasts(TitanStormFile &sfile,
+void TrForecast::_smooth_spatial_forecasts(const TrScan &scan,
 					   vector<TrStorm*> &storms)
 
 {
@@ -244,7 +245,7 @@ void TrForecast::_smooth_spatial_forecasts(TitanStormFile &sfile,
    * which storms are within the smoothing_radius of each other
    */
   
-  _load_distance_array(sfile, storms, distance_array);
+  _load_distance_array(scan, storms, distance_array);
   
   /*
    * loop through the storms, computing the smoothed stats
@@ -410,7 +411,7 @@ int TrForecast::_get_vol_monotonicity(TrTrack &track)
  * Gets max ht for a given reflectivity
  */
 
-double TrForecast::_get_refl_max_ht(const storm_file_layer_props_t *layer,
+double TrForecast::_get_refl_max_ht(const titan_dp::LayerRow *layer,
 				    int n_layers,
 				    double min_z,
 				    double delta_z,
@@ -567,7 +568,7 @@ void TrForecast::_set_area_change_ratio(TrTrack &track)
  * Gets the given percentile of the volume reflectivity distribution
  */
 
-double TrForecast::_get_vol_percentile(const storm_file_dbz_hist_t *hist,
+double TrForecast::_get_vol_percentile(const titan_dp::HistRow *hist,
 				       int n_dbz_intervals,
 				       double low_dbz_threshold,
 				       double dbz_hist_interval,
@@ -619,7 +620,7 @@ double TrForecast::_get_vol_percentile(const storm_file_dbz_hist_t *hist,
  *
  *********************************************************************/
 
-int TrForecast::_regression_forecast(TitanStormFile &sfile,
+int TrForecast::_regression_forecast(const TrScan &scan,
 				     int storm_num,
 				     TrStorm &storm,
 				     double forecast_scale)
@@ -640,8 +641,8 @@ int TrForecast::_regression_forecast(TitanStormFile &sfile,
   double top;
   double f1, f2, f3;
 
-  const storm_file_params_t &sparams = sfile.header().params;
-  const storm_file_scan_header_t &scan = sfile.scan();
+  const titan_dp::StormParams &sparams = scan.sparams();
+  const titan_dp::ScanRow &scanRow = scan.row();
   TrTrack &track = storm.track;
 
   /*
@@ -679,29 +680,34 @@ int TrForecast::_regression_forecast(TitanStormFile &sfile,
              _params.tracking_zero_decay);
 
   /*
-   * read in the storm props
+   * the storm props, with its layers and histogram from the scan's
+   * details
    */
 
-  if (sfile.ReadProps(storm_num)) {
+  const titan_dp::ScanDetails *details = scan.details();
+  if (details == nullptr) {
     cerr << "ERROR - " << _progName
 	 << "TrForecast::regression_forecast" << endl;
-    cerr << sfile.getErrStr() << endl;
+    cerr << "  No details held for scan: " << scan.scanNum() << endl;
     return -1;
   }
+  const titan_dp::GpropsRow *gprops = &scan.gprops(storm_num);
+  const titan_dp::LayerRow *lprops = details->layers.data() +
+    (gprops->layer_props_offset - details->layersBase);
+  const titan_dp::HistRow *dbzHist = details->hist.data() +
+    (gprops->dbz_hist_offset - details->histBase);
 
   /*
    * compute the volume forecast based on storm props
    */
   
-  min_z = scan.min_z;
-  delta_z = scan.delta_z;
+  min_z = scanRow.min_z;
+  delta_z = scanRow.delta_z;
 
-  const storm_file_global_props_t *gprops =
-    sfile.gprops() + storm_num;
   n_layers = gprops->n_layers;
   top = gprops->top;
   
-  max_ht_dbz = _get_refl_max_ht(sfile.lprops(), n_layers,
+  max_ht_dbz = _get_refl_max_ht(lprops, n_layers,
 				min_z, delta_z,
 				45.0);
   
@@ -709,7 +715,7 @@ int TrForecast::_regression_forecast(TitanStormFile &sfile,
   low_dbz_threshold = sparams.low_dbz_threshold;
   dbz_hist_interval = sparams.dbz_hist_interval;
   
-  vol_percentile = _get_vol_percentile(sfile.hist(), 
+  vol_percentile = _get_vol_percentile(dbzHist, 
 				       n_dbz_intervals,
 				       low_dbz_threshold,
 				       dbz_hist_interval,
@@ -919,7 +925,7 @@ void TrForecast::_get_extreme_coords(vector<TrStorm*> &storms,
  *
  */
 
-void TrForecast::_load_distance_array(const TitanStormFile &sfile,
+void TrForecast::_load_distance_array(const TrScan &scan,
 				      vector<TrStorm*> &storms,
 				      fl32 **distance_array)
   
@@ -950,7 +956,7 @@ void TrForecast::_load_distance_array(const TitanStormFile &sfile,
    */
   
   bool flat_proj;
-  if (sfile.scan().grid.proj_type == TITAN_PROJ_FLAT) {
+  if (scan.grid.proj_type == TITAN_PROJ_FLAT) {
     flat_proj = true;
   } else {
     flat_proj = false;
@@ -1192,8 +1198,8 @@ void TrForecast::_smooth_motion(vector<TrStorm*> &storms,
     double latest_y = this_track.status.history[0].proj_area_centroid_y;
     
     int nHist = this_track.status.history_in_scans;
-    if (nHist > MAX_NWEIGHTS_FORECAST) {
-      nHist = MAX_NWEIGHTS_FORECAST;
+    if (nHist > titan_dp::kMaxForecastWeights) {
+      nHist = titan_dp::kMaxForecastWeights;
     }
     
     for (int ii = 1; ii < nHist; ii++) {
@@ -1233,7 +1239,7 @@ void TrForecast::_smooth_motion(vector<TrStorm*> &storms,
  * Limit relative speed change in the track motion
  */
 
-void TrForecast::_limit_rel_speed_change(const TitanStormFile &sfile,
+void TrForecast::_limit_rel_speed_change(const TrScan &scan,
 					 TrTrack &this_track)
   
 {
@@ -1256,7 +1262,7 @@ void TrForecast::_limit_rel_speed_change(const TitanStormFile &sfile,
   // projection type
 
   bool flat_proj;
-  if (sfile.scan().grid.proj_type == TITAN_PROJ_FLAT) {
+  if (scan.grid.proj_type == TITAN_PROJ_FLAT) {
     flat_proj = true;
   } else {
     flat_proj = false;
@@ -1449,7 +1455,7 @@ void TrForecast::_limit_rel_speed_change(const TitanStormFile &sfile,
 /////////////////////////////////////////
 // load speed and dirn for all tracks
 
-void TrForecast::_load_speed_and_dirn(TitanStormFile &sfile,
+void TrForecast::_load_speed_and_dirn(const TrScan &scan,
                                       vector<TrStorm*> &storms,
                                       bool allow_model_winds)
   
@@ -1461,7 +1467,7 @@ void TrForecast::_load_speed_and_dirn(TitanStormFile &sfile,
   _useModelWinds = false;
   if (allow_model_winds &&
       _params.override_early_storm_motion_using_model_winds) {
-    if (_modelProfile.loadWinds(sfile.scan().time) == 0) {
+    if (_modelProfile.loadWinds(scan.time) == 0) {
       _useModelWinds = true;
     }
   }
@@ -1469,7 +1475,7 @@ void TrForecast::_load_speed_and_dirn(TitanStormFile &sfile,
   // set the storm projection
   
   titan_grid_comps_t titanProj;
-  const titan_grid_t &grid = sfile.scan().grid;
+  const titan_grid_t &grid = scan.grid;
   TITAN_init_proj(&grid, &titanProj);
   
   // loop through all storms
@@ -1479,7 +1485,7 @@ void TrForecast::_load_speed_and_dirn(TitanStormFile &sfile,
     // find track
 
     TrTrack &track = storms[i]->track;
-    const storm_file_global_props_t *gprops = sfile.gprops() + i;
+    const titan_dp::GpropsRow *gprops = &scan.gprops(i);
 
     double speed = 0.0;
     double dirn = 0.0;
@@ -1570,7 +1576,7 @@ void TrForecast::_compute_motion(double storm_x,
 // grid, or all missing), the Titan motion is kept.
 
 void TrForecast::_override_motion_using_model_winds(titan_grid_comps_t &titanProj,
-                                                    const storm_file_global_props_t &gprops,
+                                                    const titan_dp::GpropsRow &gprops,
                                                     TrTrack &track)
   
 {

@@ -17,9 +17,13 @@
 #     v5 and TitanDP headers together while it is being ported, and a
 #     v5 macro would silently rewrite a TitanDP name there.
 #
-# Usage: check_includes.sh [dir ...]
-#   Default dirs: this library's TitanDP sources and titan/dp headers.
-#   The TitanDP app directory is added once its port is done (plan M7).
+# Usage: check_includes.sh [dir ...] [--app dir ...]
+#   Dirs before --app get all three rules; dirs after it get rules 1
+#   and 3 only. Rule 2 is for library code, whose headers other code
+#   includes; app-private macros (include guards, local constants)
+#   cannot leak into other code.
+#   Default: this library's TitanDP sources and titan/dp headers, and
+#   --app the TitanDP app directory (ported to titan/dp in plan M7).
 #
 # Exits 0 if all is well, 1 with a list of offending lines otherwise.
 
@@ -27,12 +31,27 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 if [ $# -eq 0 ]; then
-  set -- "$here" "$here/../include/titan/dp"
+  set -- "$here" "$here/../include/titan/dp" \
+         --app "$here/../../../../apps/titan/src/TitanDP"
 fi
+
+libdirs=()
+appdirs=()
+inapp=0
+for arg in "$@"; do
+  if [ "$arg" = "--app" ]; then
+    inapp=1
+  elif [ $inapp -eq 1 ]; then
+    appdirs+=("$arg")
+  else
+    libdirs+=("$arg")
+  fi
+done
+alldirs=("${libdirs[@]}" "${appdirs[@]}")
 
 status=0
 
-for dir in "$@"; do
+for dir in "${alldirs[@]}"; do
   if [ ! -d "$dir" ]; then
     echo "check_includes: no such directory: $dir" >&2
     status=1
@@ -53,7 +72,11 @@ for dir in "$@"; do
     status=1
   fi
 
-  # 2. macros other than TITANDP_* (include guards are TITANDP_*_HH)
+  # 2. macros other than TITANDP_* (include guards are TITANDP_*_HH),
+  # in library dirs only
+  isapp=0
+  for a in "${appdirs[@]}"; do [ "$a" = "$dir" ] && isapp=1; done
+  [ $isapp -eq 1 ] && continue
   badm=$(grep -nE '^[[:space:]]*#[[:space:]]*define[[:space:]]+' $files |
          grep -vE '#[[:space:]]*define[[:space:]]+TITANDP_' || true)
   if [ -n "$badm" ]; then
@@ -68,7 +91,7 @@ done
 v5inc="$here/../include/titan"
 v5macros=$(grep -hoE '^[[:space:]]*#[[:space:]]*define[[:space:]]+[A-Za-z_][A-Za-z0-9_]*' \
              "$v5inc"/*.h "$v5inc"/*.hh | awk '{print $NF}' | sort -u)
-for dir in "$@"; do
+for dir in "${alldirs[@]}"; do
   [ -d "$dir" ] || continue
   for f in $(find "$dir" -type f \( -name '*.hh' -o -name '*.h' -o -name '*.cc' -o -name '*.cpp' \) | sort); do
     # identifiers outside // comments and #include lines

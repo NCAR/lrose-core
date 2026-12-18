@@ -78,7 +78,8 @@ TrOverlaps::~TrOverlaps()
 ////////////////
 // find overlaps
 
-void TrOverlaps::find(const TitanStormFile &sfile,
+void TrOverlaps::find(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 		      vector<TrStorm*> &storms1,
 		      vector<TrStorm*> &storms2,
 		      double d_hours)
@@ -170,7 +171,7 @@ void TrOverlaps::find(const TitanStormFile &sfile,
 	  
 	} /* if (_params.debug >= Params::DEBUG_EXTRA) */
 
-	load_overlaps(sfile, storm1, storm2,
+	load_overlaps(grid, sparams, storm1, storm2,
 		      istorm, jstorm,
 		      box1, box2);
 
@@ -259,7 +260,8 @@ void TrOverlaps::init_overlap_grid(int nbytes)
  * Returns number of points touched in grid
  */
 
-int TrOverlaps::load_current_poly(const TitanStormFile &sfile,
+int TrOverlaps::load_current_poly(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 				  TrStorm &storm,
 				  TrTrack::bounding_box_t *both,
 				  int nx, int ny,
@@ -276,10 +278,8 @@ int TrOverlaps::load_current_poly(const TitanStormFile &sfile,
   double sinAz, cosAz;
 
   Point_d *point;
-  Point_d poly[N_POLY_SIDES + 1];
+  Point_d poly[titan_dp::kNPolySides + 1];
 
-  const storm_file_params_t &sparams = sfile.header().params;
-  const titan_grid_t &grid = sfile.scan().grid;
 
   /*
    * load up poly - this is the polygon from the current
@@ -292,7 +292,7 @@ int TrOverlaps::load_current_poly(const TitanStormFile &sfile,
   delta_az = sparams.poly_delta_az * DEG_TO_RAD;
   rap_sincos(az, &sinAz, &cosAz);
   
-  for (i = 0; i < N_POLY_SIDES;
+  for (i = 0; i < titan_dp::kNPolySides;
        i++, point++, ray++, az += delta_az) {
 
     ray_len = *ray;
@@ -301,9 +301,9 @@ int TrOverlaps::load_current_poly(const TitanStormFile &sfile,
     
   } /* i */
 
-  poly[N_POLY_SIDES] = poly[0];
+  poly[titan_dp::kNPolySides] = poly[0];
 
-  count = EG_fill_polygon(poly, N_POLY_SIDES + 1,
+  count = EG_fill_polygon(poly, titan_dp::kNPolySides + 1,
 			  nx, ny,
 			  grid.minx + both->min_ix * grid.dx,
 			  grid.miny + both->min_iy * grid.dy,
@@ -334,17 +334,15 @@ int TrOverlaps::load_current_runs(TrStorm &storm,
   int i, irun;
   int index;
   int count = 0;
-  storm_file_run_t *run;
-
-  run = storm.proj_runs;
+  const titan_dp::RunRow *run = storm.proj_runs.data();
   for (irun = 0; irun < storm.status.n_proj_runs; irun++, run++) {
 
-    index = (((run->iy - both->min_iy) * nx) +
-	     (run->ix - both->min_ix));
+    index = (((run->run_iy - both->min_iy) * nx) +
+	     (run->run_ix - both->min_ix));
 
     gp = data_grid + index;
 
-    for (i = 0; i < run->n; i++, gp++) {
+    for (i = 0; i < run->run_len; i++, gp++) {
       *gp += val;
       count++;
     } /* i */
@@ -363,7 +361,8 @@ int TrOverlaps::load_current_runs(TrStorm &storm,
  * Returns number of points touched in grid
  */
 
-int TrOverlaps::load_forecast_poly(const TitanStormFile &sfile,
+int TrOverlaps::load_forecast_poly(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 				   TrStorm &storm,
 				   TrTrack::bounding_box_t *both,
 				   int nx, int ny,
@@ -380,10 +379,8 @@ int TrOverlaps::load_forecast_poly(const TitanStormFile &sfile,
   double sinAz, cosAz;
 
   Point_d *point;
-  Point_d poly[N_POLY_SIDES + 1];
+  Point_d poly[titan_dp::kNPolySides + 1];
 
-  const storm_file_params_t &sparams = sfile.header().params;
-  const titan_grid_t &grid = sfile.scan().grid;
 
   /*
    * load up poly - this must take into account the movement
@@ -396,7 +393,7 @@ int TrOverlaps::load_forecast_poly(const TitanStormFile &sfile,
   delta_az = sparams.poly_delta_az * DEG_TO_RAD;
   rap_sincos(az, &sinAz, &cosAz);
   
-  for (i = 0; i < N_POLY_SIDES;
+  for (i = 0; i < titan_dp::kNPolySides;
        i++, point++, ray++, az += delta_az) {
 
     ray_len = *ray * storm.track.status.forecast_length_ratio;
@@ -405,9 +402,9 @@ int TrOverlaps::load_forecast_poly(const TitanStormFile &sfile,
     
   } /* i */
 
-  poly[N_POLY_SIDES] = poly[0];
+  poly[titan_dp::kNPolySides] = poly[0];
 
-  count = EG_fill_polygon(poly, N_POLY_SIDES + 1,
+  count = EG_fill_polygon(poly, titan_dp::kNPolySides + 1,
 			  nx, ny,
 			  grid.minx + both->min_ix * grid.dx,
 			  grid.miny + both->min_iy * grid.dy,
@@ -522,7 +519,8 @@ int TrOverlaps::load_forecast_runs(TrStorm &storm,
 
 }
 
-void TrOverlaps::load_overlaps(const TitanStormFile &sfile,
+void TrOverlaps::load_overlaps(const titan_grid_t &grid,
+	    const titan_dp::StormParams &sparams,
 			       TrStorm &storm1,
 			       TrStorm &storm2,
 			       int istorm, int jstorm,
@@ -540,7 +538,6 @@ void TrOverlaps::load_overlaps(const TitanStormFile &sfile,
   
   TrTrack::bounding_box_t both;
   
-  const titan_grid_t &grid = sfile.scan().grid;
 
   area_grid = grid.dx * grid.dy;
 
@@ -618,10 +615,10 @@ void TrOverlaps::load_overlaps(const TitanStormFile &sfile,
 
     init_overlap_grid(npoints_grid);
     
-    npoints_1 = load_forecast_poly(sfile, storm1, &both,
+    npoints_1 = load_forecast_poly(grid, sparams, storm1, &both,
 				   nx, ny, _overlap_grid_array, 1);
 
-    npoints_2 = load_current_poly(sfile, storm2, &both,
+    npoints_2 = load_current_poly(grid, sparams, storm2, &both,
 				  nx, ny, _overlap_grid_array, 2);
 
   }

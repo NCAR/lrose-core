@@ -38,6 +38,7 @@
 #include "NcSchemaIo.hh"
 
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 
 namespace titan_dp {
@@ -67,6 +68,23 @@ std::string dayString(int64_t time)
   snprintf(text, sizeof(text), "%.4d%.2d%.2d",
            tms.tm_year + 1900, tms.tm_mon + 1, tms.tm_mday);
   return text;
+}
+
+int64_t dayStartTime(const std::string &text)
+{
+  int year, month, day;
+  char extra;
+  if (text.size() != 8 ||
+      sscanf(text.c_str(), "%4d%2d%2d%c", &year, &month, &day, &extra) != 3 ||
+      month < 1 || month > 12 || day < 1 || day > 31) {
+    return 0;
+  }
+  struct tm tms;
+  memset(&tms, 0, sizeof(tms));
+  tms.tm_year = year - 1900;
+  tms.tm_mon = month - 1;
+  tms.tm_mday = day;
+  return (int64_t) timegm(&tms);
 }
 
 namespace layout {

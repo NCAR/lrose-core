@@ -43,6 +43,14 @@ Dataset::Dataset(int detailWindowScans) :
 {
 }
 
+int64_t Dataset::fileTime() const
+{
+  if (_fileTime != 0 || _scans.empty()) {
+    return _fileTime;
+  }
+  return _scans.front().time;
+}
+
 void Dataset::clear()
 {
   _scans.clear();

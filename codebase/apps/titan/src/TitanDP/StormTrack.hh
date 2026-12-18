@@ -38,13 +38,33 @@
 
 #include "Worker.hh"
 #include "TrStorm.hh"
+#include "TrScan.hh"
 #include "ModelProfile.hh"
+#include <titan/dp/CommitInfo.hh>
+#include <titan/dp/Dataset.hh>
+#include <titan/dp/TrackSet.hh>
+#include <titan/dp/TracksFile.hh>
 #include <toolsa/MemBuf.hh>
 #include <euclid/point.h>
+#include <memory>
 using namespace std;
 
 ////////////////////////
 // This class
+//
+// Tracks the storms of a titan_dp::Dataset, scan by scan, into a
+// titan_dp::TrackSet, and writes the day's tracks file after each
+// scan (or once, after tracking a whole file again).
+//
+// The Dataset is owned by the caller and must outlive this object.
+// Tracking a scan needs its detail rows (the projected runs, and the
+// layers and histogram for regression forecasts). The scan just added
+// has them; for earlier scans, on restart and in RETRACK mode, they
+// are read from the storms file.
+//
+// There is no tracking state file: on restart, the tracks are built
+// again by tracking the scans already in the storms file (plan M7).
+// That reads the model winds again, if they are used.
 
 class StormTrack : public Worker {
   
@@ -52,52 +72,58 @@ public:
 
   // constructor
 
-  // modelProfile supplies the model winds for early storm motion. It
-  // is owned by the caller, and must outlive this object.
+  // ds holds the storms. modelProfile supplies the model winds for
+  // early storm motion. Both are owned by the caller, and must
+  // outlive this object.
 
   StormTrack (const string &prog_name, const Params &params,
-	      const string &storm_header_path,
+	      titan_dp::Dataset &ds,
 	      ModelProfile &modelProfile);
 
   // destructor
   
   ~StormTrack();
 
-  // Re-track a storm file
+  // Track all scans in the dataset, from the first, and write the
+  // tracks file. storms_path is the storms file the scans were read
+  // from, for the detail rows of past scans; storms is its commit
+  // state. Used in RETRACK mode, and on restart before appending.
 
-  int ReTrack ();
+  int TrackAll(const string &storms_path,
+	       const titan_dp::CommitInfo &storms);
 
-  // Prepare a new track file
+  // Start tracking with the first scan in the dataset, and write the
+  // tracks file. storms is the storms file commit state.
 
-  int PrepareNewFile ();
+  int PrepareNewFile(const titan_dp::CommitInfo &storms);
 
-  // Prepare existing track file for appending
+  // Track the last scan in the dataset, and write the tracks file.
 
-  int PrepareForAppend ();
-
-  // Track the last scan in storm file
-
-  int TrackLastScan ();
+  int TrackLastScan(const titan_dp::CommitInfo &storms);
 
   // was error fatal?
 
   bool fatalError() { return _fatalError; }
+
+  // the tracks
+
+  const titan_dp::TrackSet &tracks() const { return _tracks; }
 
 protected:
   
 private:
 
   bool _fatalError;
-  string _stormHeaderPath;
-  string _stateFilePath;
-  time_t _stateTag;
-  TitanStormFile _sfile;
-  TitanTrackFile _tfile;
+  titan_dp::Dataset &_ds;
+  titan_dp::TrackSet _tracks;
+  titan_dp::TracksFileWriter _writer;
+  string _stormsPath;          // for detail rows of past scans
+  unique_ptr<TrScan> _scan;    // the scan being tracked (time 2)
   vector<TrStorm*> _storms1;
   vector<TrStorm*> _storms2;
   date_time_t _time1;
   date_time_t _time2;
-  vector<track_utime_t> _trackUtime;
+  vector<TrackUtime> _trackUtime;
   bool _filePrepared;
 
   // model data for early storm motion, not owned
@@ -107,9 +133,6 @@ private:
   int _scan_num;
   date_time_t _scan_time;
   int _n_storms;
-  long _entry_offset;
-  long _prev_scan_entry_offset;
-  bool _write_in_progress;
 
   // clearing
 
@@ -127,7 +150,7 @@ private:
   // initialize for tracking
 
   void _initForTracking();
-  int _prepareTrackFile();
+  int _startTracks();
 
   // do tracking
 
@@ -180,50 +203,20 @@ private:
   void _getCorrectionForSplit(TrStorm &storm2,
 				 Point_d *pos_corr);
 
+  // tracking params and tracks file
 
-  // save the current state to be used in the case of a restart
-  // Returns 0 on success, -1 on failure
-
-  int _saveCurrentState();
-
-  // read the previous state, set up _storms1 and _trackUtime vectors
-  // Returns 0 on success, -1 on failure
-
-  int _readPrevState();
-
-  // Remove the current state file
-  
-  void _removeCurrentStateFile();
-
-  // storm and track file handling
-
-  int _openFiles(const char *access_mode,
-		 const char *storm_header_path);
-
-  void _closeFiles();
-
-  void _initTrackHeader(track_file_header_t &t_header);
+  void _initTrackingParams(titan_dp::TrackingParams &tparams);
 
   int _writeTrack(date_time_t *dtime,
-		  vector<track_utime_t> &track_utime,
+		  vector<TrackUtime> &track_utime,
 		  TrStorm &storm,
 		  int storm_num,
 		  int scan_num);
 
   int _setupScan(int scan_num);
 
-  int _setHeaderInvalid();
-
-  int _setHeaderValid(int scan_num, time_t &state_tag);
- 
-
-
-
-
-  
-  
+  int _writeTracksFile(const titan_dp::CommitInfo &storms);
 
 };
 
 #endif
-

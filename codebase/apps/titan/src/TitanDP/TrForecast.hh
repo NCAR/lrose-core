@@ -38,6 +38,7 @@
 
 #include "Worker.hh"
 #include "TrStorm.hh"
+#include "TrScan.hh"
 #include <vector>
 #include "ModelProfile.hh"
 using namespace std;
@@ -71,12 +72,12 @@ public:
   // compute forecast
   // Returns 0 on success, -1 on failure
 
-  int compute(TitanStormFile &sfile,
+  int compute(const TrScan &scan,
 	      TrStorm &storm, int storm_num);
   
   // compute speed and dirn for all storms
 
-  void compute_speed_and_dirn(TitanStormFile &sfile,
+  void compute_speed_and_dirn(const TrScan &scan,
 			      vector<TrStorm*> &storms);
 
 protected:
@@ -87,12 +88,12 @@ private:
   ModelProfile &_modelProfile;
   bool _useModelWinds;
 
-  void _smooth_spatial_forecasts(TitanStormFile &sfile,
+  void _smooth_spatial_forecasts(const TrScan &scan,
 				 vector<TrStorm*> &storms);
 
   int _get_vol_monotonicity(TrTrack &track);
 
-  double _get_refl_max_ht(const storm_file_layer_props_t *layer,
+  double _get_refl_max_ht(const titan_dp::LayerRow *layer,
 			  int n_layers,
 			  double min_z,
 			  double delta_z,
@@ -106,13 +107,13 @@ private:
 
   void _set_area_change_ratio(TrTrack &track);
 
-  double _get_vol_percentile(const storm_file_dbz_hist_t *hist,
+  double _get_vol_percentile(const titan_dp::HistRow *hist,
 			     int n_dbz_intervals,
 			     double low_dbz_threshold,
 			     double dbz_hist_interval,
 			     double percentile);
 
-  int _regression_forecast(TitanStormFile &sfile,
+  int _regression_forecast(const TrScan &scan,
 			   int storm_num,
 			   TrStorm &storm,
 			   double forecast_scale);
@@ -127,7 +128,7 @@ private:
 			   xypair_t *max_coord,
 			   xypair_t *min_coord);
   
-  void _load_distance_array(const TitanStormFile &sfile,
+  void _load_distance_array(const TrScan &scan,
 			    vector<TrStorm*> &storms,
 			    fl32 **distance_array);
   
@@ -139,10 +140,10 @@ private:
 		      bool history_override,
 		      bool erratic_only);
   
-  void _limit_rel_speed_change(const TitanStormFile &sfile,
+  void _limit_rel_speed_change(const TrScan &scan,
 			       TrTrack &this_track);
   
-  void _load_speed_and_dirn(TitanStormFile &sfile,
+  void _load_speed_and_dirn(const TrScan &scan,
                             vector<TrStorm*> &storms,
                             bool allow_model_winds);
   
@@ -154,7 +155,7 @@ private:
                        double &dirn);
  
   void _override_motion_using_model_winds(titan_grid_comps_t &titanProj,
-                                          const storm_file_global_props_t &gprops,
+                                          const titan_dp::GpropsRow &gprops,
                                           TrTrack &track);
 
 };
