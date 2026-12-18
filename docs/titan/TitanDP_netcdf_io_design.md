@@ -2,7 +2,7 @@
 
 Draft, 2026-12-07; updated 2026-12-16 from the review in
 [TitanDP_implementation_plan.md](./TitanDP_implementation_plan.md)
-(Part 1). Based on a review of:
+(Part 1), and 2026-12-18 for the model-wind early motion (§3.6). Based on a review of:
 
 - `libs/titan` binary IO: `TitanStormFile`, `TitanTrackFile`, `storm_v5.h`, `track_v5.h`
 - the existing NetCDF work in `libs/titan`: `TitanData.hh/.cc` and `TitanFile.hh/.cc` (May-Aug 2025)
@@ -499,43 +499,74 @@ Tstorms2NetCDF, and from print output.
 
 ### 3.6 Input volumes and model steering winds
 
-TitanDP's input is dual-polarization Cartesian volumes that also
+TitanDP's input is dual-polarization Cartesian volumes, which can also
 contain model **U** and **V** wind fields on the same grid.
 
 The model winds give a first guess of storm motion while a track is
 young, before it has enough history for a valid extrapolation
 forecast. This replaces Titan's
 `override_early_storm_motion_using_field_tracker` option, which read
-motion from a separate field tracker at run time. That option is
-dropped (§6.1).
+motion from a separate field tracker (OpticalFlow, ctrec) at run time.
 
-To keep retracking reproducible (§4.4), the winds are reduced to
-per-storm values during identification and stored in the storms file,
-alongside the other storm properties. Tracking then reads them from
-there, like everything else. For example, gprops columns:
+**Implemented 2026-12-18**, in the copied app before the port
+(`3253ba7d7`, `41076656d`):
+
+- **Params:** `override_early_storm_motion_using_model_winds` (default
+  off), `use_model_winds_from_input_volume`, `model_winds_url`,
+  `model_winds_U_motion_name` / `_V_motion_name`,
+  `model_winds_search_margin_secs` (3600), `model_winds_realtime_wait_secs`,
+  `model_winds_min_altitude_km` / `_max_altitude_km` (4 and 6),
+  `model_winds_initial_period_secs` (900),
+  `model_winds_transition_period_secs` (600).
+- **Steering wind:** the mean U and V over the levels from the minimum
+  to the maximum altitude, at the grid point closest to the storm's
+  projected area centroid. Levels must be heights in km MSL; if none
+  falls in the layer, the level closest to its middle is used.
+- **Source:**
+  - From the input volume: the volume in memory for the scan being
+    processed. Scans that are tracked again (restart, retrack) read U
+    and V from `input_url` for the scan time, on the same vertical
+    levels.
+  - From `model_winds_url`: the file closest in time within the
+    margin, read again only when the closest file changes. In realtime
+    mode the app waits for it up to the wait time.
+- **Blending:** as in the field-tracker version: the model wind alone
+  for the initial period, then a linear blend to the Titan motion over
+  the transition period. In a scan where the winds are used, spatial
+  smoothing of the motion is skipped, as before.
+- **Matching:** a storm younger than 5 scans is always a feasible
+  match, unless its motion was set from the model winds (a per-storm
+  flag); then its forecast is checked like an older storm's.
+- **Fallback:** if the fields or data are missing, or a storm is off
+  the model grid, the storm keeps its Titan motion. A run with no
+  winds found gives exactly the tracks of a run with the override off.
+- **Code:** the `ModelProfile` class. It will also supply the model
+  temperature profile when the `Sounding` class is removed (§6.1).
+
+Checked on case 1 (KFTG, 2026-12-18): with the override off the tracks
+match the v5 baseline; U and V from the input volume and from the
+hourly RUC files agree within 1-2 km/h for the same storms; retracking
+reproduces the original tracks for both sources.
+
+**Reproducibility (§4.4).** Tracking reads the winds from the input
+volumes or model data, not from the storms file. Retracking reproduces
+the real-time tracks only while that data is still available and
+unchanged. A planned improvement is to store the per-storm wind with
+the storm properties, optionally, so that retracking needs only the
+storms file. For example, gprops columns:
 
 | Name | Units | Description |
 |---|---|---|
-| `model_u_mean` | m/s | model U averaged over the storm volume (or mass-weighted, or over a steering layer: to be decided) |
-| `model_v_mean` | m/s | model V, same averaging |
+| `model_u_mean` | m/s | layer-mean model U at the grid point closest to the projected area centroid: the value tracking used |
+| `model_v_mean` | m/s | model V, same |
 
-Per-layer U and V in the layers table would allow other steering
-definitions later, without rerunning identification.
+When the columns are present, tracking would use them instead of
+reading the model data. Per-layer U and V in the layers table would
+allow other steering definitions later (volume mean, mass-weighted),
+without rerunning identification.
 
-Details to settle when this is implemented:
-
-- How the steering wind is defined (volume mean, reflectivity- or
-  mass-weighted, a fixed layer, or a pressure-level mean).
-- How it is blended with the track's own motion as history grows (for
-  example, weighting by `history_in_scans` against
-  `min_history_for_valid_forecast`).
-- What happens when U and V are missing from an input volume: fall
-  back to Titan's existing behaviour for young tracks.
-
-Because Titan v5 has no equivalent, model-wind early motion is not
-part of Phase 1 parity (§6). The U and V properties can still be
-computed and stored in Phase 1, so files written then are ready for
-it.
+Because Titan v5 has no equivalent, the override is off for the Phase
+1 parity tests (§6.2).
 
 ---
 
@@ -713,10 +744,12 @@ file. It never modifies the storms file. Consequences:
 **Reproducibility requirement:** retracking must give the same result
 as the real-time run. So tracking may depend only on the storms file
 and the tracking parameters, never on data read from elsewhere at run
-time. In particular, the model steering winds used for early storm
-motion (§3.6) must be stored per storm in the storms file, not read
-from the input volumes during tracking. The tracks file records the
-tracking parameters it was produced with.
+time. The model steering winds used for early storm motion (§3.6) are
+for now an exception: tracking reads them from the input volumes or
+model data, so retracking is exact only while that data is unchanged.
+Storing them per storm in the storms file (planned, §3.6) removes the
+exception. The tracks file records the tracking parameters it was
+produced with.
 
 In v5 this came for free, because tracking always re-read storm
 properties from the file. In TitanDP, real-time tracking reads from
@@ -1106,8 +1139,8 @@ The file format is decided: the TitanData model with the changes in §5.
 2. **Port only the features on the keep list** (§6.1).
 3. **Run parity tests** (§6.2) on a set of test days: quiet, busy,
    mergers and splits, range-limited storms, restarts mid-day.
-   Run Titan with the field-tracker override off, since TitanDP drops
-   it (§3.6).
+   Run Titan with the field-tracker override off, and TitanDP with the
+   model-wind override off, since they have no equivalent (§3.6).
 4. **Refactor after parity.** Once outputs match, clean up the copied
    code, using the parity tests as a regression suite.
 5. **Run side by side.** Rview, CIDD and the SPDB tools won't read
@@ -1127,9 +1160,10 @@ The file format is decided: the TitanData model with the changes in §5.
 4. Consider DP-based identification criteria (for example, PID-based
    masks) as options, keeping reflectivity-only identification as the
    default so the Phase 1 parity tests still pass.
-5. Use the stored model U and V for early storm motion on young tracks
-   (§3.6), and evaluate it against Titan's existing early-motion
-   behaviour.
+5. Store the per-storm model U and V with the storm properties
+   (optional), so retracking does not need the input or model data
+   (§3.6). Evaluate the model-wind early motion against Titan's
+   behaviour without it.
 
 ### Phase 3: consumers
 
@@ -1158,7 +1192,7 @@ section. Mark each one **keep**, **drop**, or **later**. Commit
 | Dual thresholds | `use_dual_threshold`, `create_dual_threshold_files` | |
 | Range-limit and second-trip checks | `check_range_limits`, `check_second_trip` | |
 | Precip computation modes, Z-R | `precip_computation_mode`, `zr` | |
-| Sounding / model freezing level | `sounding_*`, `model_*`, `Sounding` | |
+| Sounding / model freezing level | `sounding_*`, `model_*`, `Sounding` | keep the freezing level; the `Sounding` class is to be removed, with the model temperature taken from the input volume or model data through `ModelProfile` (§3.6) |
 | Hail metrics (FOKR, Waldvogel, NEXRAD HDA) | `hail_detection_mode`, `hail_*` | |
 | Lightning count fields (`ltg_count`, `ltg_count_time`, `ltg_count_margin_km`) | Stored in the v5 storm file but not computed by Titan itself; only `TitanSelect` reads them | |
 | Store runs | `store_storm_runs` | |
@@ -1167,7 +1201,7 @@ section. Mark each one **keep**, **drop**, or **later**. Commit
 | Forecast types (trend, parabola, regression) | `tracking_forecast_type` | |
 | Forecast smoothing | `tracking_smooth*`, `smoothing_*` | |
 | Speed-change limits | `tracking_limit_rel_speed_change` | |
-| Field-tracker override of early motion | `override_early_storm_motion_using_field_tracker` | **drop**: replaced by model U/V steering winds from the input volumes (§3.6). The params are still in `paramdef.TitanDP`; remove them when `TrForecast` is ported |
+| Field-tracker override of early motion | `override_early_storm_motion_using_field_tracker` | **replaced** (2026-12-18) by the model-wind override, `override_early_storm_motion_using_model_winds` and `model_winds_*` (§3.6) |
 
 Dropping features now is much cheaper than carrying them through Phase
 1 parity testing. A dropped feature can come back later as new code.
@@ -1229,9 +1263,10 @@ and nothing in the TitanDP classes has to read v5 data.
 - **Parent/child limits.** Keep `max_parents` / `max_children` at 8
   after Phase 1 parity, or raise them (§5.1)? The file format no longer
   imposes a limit.
-- **Steering wind.** How the per-storm model U/V steering wind is
-  defined, and how it is blended with track motion as a track ages
-  (§3.6).
+- **Steering wind.** Settled for now (2026-12-18): the layer mean at
+  the grid point closest to the centroid, blended as before (§3.6).
+  Still open: when to store it per storm, and whether to try other
+  definitions.
 - **Checkpointing.** Is rerunning a day from input an acceptable
   recovery for a damaged storms file (§4.6), or is a periodic
   checkpoint copy needed from the start?

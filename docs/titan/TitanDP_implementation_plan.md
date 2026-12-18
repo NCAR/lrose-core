@@ -167,8 +167,11 @@ from memory, so two rules are needed:
   file has `float`). No `double` members that are rounded only on
   write.
 - Real-time tracking reads the rows that the serializer writes, after
-  any value conversion. Any computed quantity that tracking uses
-  (for example the future model U/V, §3.6) must be a stored column.
+  any value conversion. Any computed quantity that tracking uses must
+  be a stored column. The model winds for early motion (§3.6) are an
+  exception for now: tracking reads them from the input or model data,
+  so retracking is exact only while that data is unchanged. Storing
+  them per storm (planned) removes the exception.
 
 The retrack test (M9) checks this: it compares the files and must find
 them identical, not just equal within a tolerance.
@@ -214,9 +217,9 @@ Replacing restart by retracking also removes or ports:
 
 `b330c82a9` already drops column-max dBZ, the in-place convection
 finder and field numbers from the params. The remaining open items in
-§6.1 still need decisions (Part 2). The field-tracker override params
-are still in `paramdef.TitanDP` (marked **drop** in §6.1). Remove them
-when `TrForecast` is ported (M7).
+§6.1 still need decisions (Part 2). The field-tracker override was
+replaced on 2026-12-18 by an override from model winds (§3.6, and
+"Model-wind early motion" in Part 4), which is kept.
 
 ### R11. Smaller points
 
@@ -246,7 +249,7 @@ default is accepted.
 | D1 | Namespace name (R1) | `titan_dp` (**confirmed** 2026-12-16 as `titandp`; changed to `titan_dp` 2026-12-17) | M1 |
 | D2 | Entry offsets (R3) | derived on write, not stored in memory (**confirmed** 2026-12-16) | M1 |
 | D3 | Detail-table window (R5) | current + previous scan in memory (**confirmed** 2026-12-16) | M1 |
-| D4 | Remaining keep/drop list (§6.1) | **Keep** for Phase 1: realtime/archive/restart modes, velocity props, Z remap, tops threshold, convectivity threshold, dual threshold, range/second-trip checks, precip modes and Z-R, sounding and model freezing level, hail metrics, store runs, forecast types, smoothing, speed-change limits. **Drop:** field-tracker override (already decided), lightning-count fields (not computed by Titan). **Later:** verification files, MDV output, `create_dual_threshold_files` (debug output) | M6 |
+| D4 | Remaining keep/drop list (§6.1) | **Keep** for Phase 1: realtime/archive/restart modes, velocity props, Z remap, tops threshold, convectivity threshold, dual threshold, range/second-trip checks, precip modes and Z-R, sounding and model freezing level, hail metrics, store runs, forecast types, smoothing, speed-change limits, model-wind early-motion override (replaced the field-tracker override, 2026-12-18; off for parity). **Drop:** lightning-count fields (not computed by Titan). **Later:** verification files, MDV output, `create_dual_threshold_files` (debug output) | M6 |
 | D5 | Parity tolerances (§6.2) | float props: relative 1e-5 or absolute 1e-3 in the property's units, whichever is larger; integer props and counts: exact; storm count per scan: exact | M8 |
 | D6 | Test days | 4 or 5 days with the cases listed in §6 Phase 1b item 3, at least one with a mid-day restart. Pick from existing Titan test data | M0 |
 | D7 | Writer lock policy (R4) | bounded retry, then carry over to the next scan (**done** in M2, 2026-12-17, after T6: readers retry too) | M2 (after T6) |
@@ -396,8 +399,8 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
     have `QPE_HYBRID` and `QPE_ZR`.
 - D1-D3 confirmed 2026-12-16 (namespace `titan_dp`; entry offsets
   derived on write; detail tables for the current and previous scans).
-- Still open: more test cases for D6. Case 1 now has model U/V, so it
-  can also be used for the model-wind columns (§3.6).
+- Still open: more test cases for D6. Case 1 now has model U/V, and
+  was used to check the model-wind early motion (2026-12-18, §3.6).
 
 ### M1. Model and schema
 
@@ -462,7 +465,7 @@ and `nm` shows no new global symbols outside `titan_dp::`.
     does that in M6, so the model does not depend on Mdv.
   - Left out until needed: tracks-file-level verification results
     (verification is deferred, D4), lightning fields (dropped), and
-    model U/V gprops columns (M6). Extension columns exist for gprops
+    model U/V gprops columns (later, §3.6). Extension columns exist for gprops
     only; layers get them with the per-field layer work (Phase 2).
 - Sizes: a track entry is 112 bytes (the design estimated about 150),
   a gprops row 568 bytes.
@@ -852,6 +855,30 @@ tracks writer is not built.**
 - Also in this change, from the M4 follow-up: PrintTitanFiles fixes
   and `UNION_HAIL` in the v5 conversion (see M4).
 
+### Model-wind early motion (2026-12-18, outside the milestones)
+
+Done in the copied app, before the port, at the user's request
+(`78091834b` params, `3253ba7d7` logic, `41076656d` param docs).
+Details in design §3.6.
+
+- The field-tracker override is replaced by
+  `override_early_storm_motion_using_model_winds`: the mean model U/V
+  over a layer (default 4-6 km MSL) at the grid point closest to the
+  storm centroid, from the input volume or from `model_winds_url`.
+- New class `ModelProfile`, owned by `StormTrack`. `StormIdent` lends
+  it the input volume for the scan being processed; restart and
+  retrack scans read U/V from `input_url`.
+- A young storm gets the forecast check when matched only if its
+  motion came from the model winds, so a run with no winds found
+  equals a run with the override off.
+- Checked on case 1: override off matches the v5 baseline; input
+  volume and RUC winds agree within 1-2 km/h; retrack reproduces the
+  tracks; missing fields and a missing URL fall back cleanly.
+- Next steps, not scheduled: store the per-storm wind with the storm
+  properties (optional), so retracking needs only the storms file;
+  remove `Sounding` and take the model temperature through
+  `ModelProfile`, from the input volume or model data.
+
 ### M6. Port the app: identification and properties (tracking off)
 
 Tracking is switched off (`perform_tracking = FALSE`) during this
@@ -866,10 +893,11 @@ milestone, so storm properties can be checked on their own.
 2. Remove the friend-access uses (`_sfile._header`, `_sfile._scan`, ...).
 3. Restart truncation becomes "set the counts back" (R9). Port
    `DataTimes` to read `n_scans_committed` and the last scan time.
-4. Model U/V (§3.6): add `model_u_field_name` / `model_v_field_name`
-   params and the `model_u_mean` / `model_v_mean` gprops columns, only
-   if the steering-wind definition is settled; otherwise leave them for
-   Phase 2. Either way, not part of parity.
+4. Model U/V (§3.6): the model-wind early motion is already in the app
+   (`ModelProfile`, used by tracking; see "Model-wind early motion"
+   below). Storing the per-storm wind as `model_u_mean` /
+   `model_v_mean` gprops columns is a later improvement, not part of
+   M6 or parity.
 5. `_latest_data_info` written after the storms file is committed.
 
 Parity check: PrintTitanDP (v5 format) vs PrintTitanFiles storm dumps
@@ -889,12 +917,19 @@ unchanged, so differences should only be float noise.
 2. Parent/child updates in `TrUpdate` go through `addLink()` (§5.1).
    `max_parents` / `max_children` become tracking params, default 8,
    used in `TrMatch.cc:680-715` instead of the macros.
-3. Remove the field-tracker override code and params (R10).
+3. Keep the model-wind early motion (`ModelProfile`, §3.6) through the
+   port. `TrForecast` gets the scan time and storm centroids from
+   `Dataset` instead of `TitanStormFile`. The per-storm flag
+   `motion_from_model_winds` stays in the track status, since the
+   next scan's match check uses it.
 4. `StormTrack` writes the tracks file once per scan, after the storms
    file is committed, then `_latest_data_info` (R9).
 5. **Restart by retracking:** on startup with an existing storms file,
    read the committed scans and run tracking over them to rebuild the
-   `TrackSet`, then continue. Delete the state-file code (R9).
+   `TrackSet`, then continue. Delete the state-file code (R9). With
+   the model-wind override on, this reads U and V for every scan
+   retracked (from the input volumes or the model data), until the
+   per-storm winds are stored (§3.6).
 6. After this milestone, no app source includes a v5 header; extend
    `check_includes.sh` to cover the app directory.
 
@@ -943,7 +978,9 @@ Acceptance: retracking each test day with the same params gives a
 tracks file identical to the real-time one, apart from the creation
 time attribute (R6).
 Also measure the time to retrack a full busy day, at single-radar and
-mosaic sizes (design §4.8; left over from M5).
+mosaic sizes (design §4.8; left over from M5). With the model-wind
+override on, retracking also needs the input volumes or model data,
+until the per-storm winds are stored (§3.6).
 
 ### M10. Clean up after parity
 
@@ -957,7 +994,8 @@ design doc and record what changed.
 - In-place tracks writer, only if M5 or real use exceeds the 10%
   criterion.
 - Phase 2 (DP properties as extension columns, per-field histograms and
-  layers, model U/V early motion) and Phase 3 (consumers), as in §6.
+  layers, per-storm model U/V stored with the storm properties) and
+  Phase 3 (consumers), as in §6.
 
 ---
 
@@ -992,3 +1030,5 @@ and §3.0.
 6. §3.2: padding-free structs and the byte-coverage test (R7).
 7. §6.1: record the drops already made in `b330c82a9` (R10).
 8. §4.8: fill in after M5 (done 2026-12-17).
+9. §3.6, §4.4, §6, §6.1, §7: the model-wind early motion (done
+   2026-12-18).
