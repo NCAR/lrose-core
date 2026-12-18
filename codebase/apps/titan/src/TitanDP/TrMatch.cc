@@ -466,12 +466,15 @@ bool StormTrack::_matchFeasible(TrStorm &storm1, TrStorm &storm2,
   double error_dist;
     
   /*
-   * matches with young storms are always feasible
-   * provided field tracker is not used
+   * matches with young storms are always feasible, unless their
+   * motion was set from the model winds, which makes the forecast
+   * reliable early on. Storms the model winds did not reach (winds
+   * not found, or storm off the model grid) are treated as if the
+   * override were off.
    */
   
   if (storm1.track.status.history_in_scans < 5 &&
-      _params.override_early_storm_motion_using_model_winds == false) {
+      !storm1.track.status.motion_from_model_winds) {
     return (true);
   }
 

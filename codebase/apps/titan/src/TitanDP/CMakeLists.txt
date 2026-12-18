@@ -23,6 +23,7 @@ set (SRCS
       Identify.cc
       InputMdv.cc
       Main.cc
+      ModelProfile.cc
       OutputMdv.cc
       Props.cc
       Sounding.cc

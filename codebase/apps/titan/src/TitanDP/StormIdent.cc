@@ -495,26 +495,21 @@ int StormIdent::_processScan(int scan_num, time_t scan_time,
   }
     
   // perform tracking
+  // The input volume is lent to the tracker for this scan only, for
+  // model winds; it is taken back before the volume is cleared.
   
   if (_params.perform_tracking) {
+    tracking.setInputVolume(&_inputMdv.mdvx);
+    int iret = 0;
     if (scan_num == 0) {
-      if (tracking.PrepareNewFile()) {
-	if (tracking.fatalError()) {
-	  _fatalError = true;
-	} else {
-	  _fatalError = false;
-	}
-	return -1;
-      }
+      iret = tracking.PrepareNewFile();
     } else {
-      if (tracking.TrackLastScan()) {
-	if (tracking.fatalError()) {
-	  _fatalError = true;
-	} else {
-	  _fatalError = false;
-	}
-	return -1;
-      }
+      iret = tracking.TrackLastScan();
+    }
+    tracking.setInputVolume(nullptr);
+    if (iret) {
+      _fatalError = tracking.fatalError();
+      return -1;
     }
   }
 

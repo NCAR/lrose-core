@@ -38,6 +38,7 @@
 
 #include "Worker.hh"
 #include "TrStorm.hh"
+#include "ModelProfile.hh"
 #include <toolsa/MemBuf.hh>
 #include <euclid/point.h>
 using namespace std;
@@ -74,6 +75,14 @@ public:
 
   int TrackLastScan ();
 
+  // Set the input volume for the scan about to be tracked, or nullptr
+  // after tracking it. It supplies the model winds when they come from
+  // the input volume. The caller keeps the volume alive until unset.
+
+  void setInputVolume(const DsMdvx *inputMdvx) {
+    _modelProfile.setInputVolume(inputMdvx);
+  }
+
   // was error fatal?
 
   bool fatalError() { return _fatalError; }
@@ -94,6 +103,11 @@ private:
   date_time_t _time2;
   vector<track_utime_t> _trackUtime;
   bool _filePrepared;
+
+  // model data for early storm motion; lives for the whole run, so
+  // model files are not reread every scan
+
+  ModelProfile _modelProfile;
 
   int _scan_num;
   date_time_t _scan_time;

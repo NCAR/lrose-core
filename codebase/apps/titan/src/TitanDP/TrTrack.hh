@@ -78,6 +78,13 @@ public:
 
     bool forecast_valid;
 
+    // Set by TrForecast when the model winds set this storm's motion.
+    // The next scan's match check uses it to treat the storm's
+    // forecast as reliable although the track is young. Placed next to
+    // forecast_valid, in what was padding, so sizeof(status_t), and
+    // with it the tracking state file, is unchanged.
+    bool motion_from_model_winds;
+
     double smoothed_history_in_secs;
     double forecast_x;
     double forecast_y;

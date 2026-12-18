@@ -39,9 +39,7 @@
 #include "Worker.hh"
 #include "TrStorm.hh"
 #include <vector>
-#include <Mdv/DsMdvx.hh>
-#include <Mdv/MdvxProj.hh>
-#include <Mdv/MdvxField.hh>
+#include "ModelProfile.hh"
 using namespace std;
 
 ////////////////////////////////
@@ -59,7 +57,12 @@ public:
 
   // constructor
 
-  TrForecast(const string &prog_name, const Params &params);
+  // modelProfile supplies the model winds used for the early motion
+  // of young storms (override_early_storm_motion_using_model_winds).
+  // It is owned by the caller, and must outlive this object.
+
+  TrForecast(const string &prog_name, const Params &params,
+             ModelProfile &modelProfile);
 
   // destructor
   
@@ -81,7 +84,8 @@ protected:
 private:
 
   bool _projIsLatLon;
-  bool _useFieldTracker;
+  ModelProfile &_modelProfile;
+  bool _useModelWinds;
 
   void _smooth_spatial_forecasts(TitanStormFile &sfile,
 				 vector<TrStorm*> &storms);
@@ -149,29 +153,10 @@ private:
                        double &speed,
                        double &dirn);
  
-  int _load_model_winds_data(const TitanStormFile &sfile,
-                             DsMdvx &fieldTrackerData,
-                             MdvxField* &uField,
-                             MdvxField* &vField,
-                             MdvxProj &fieldProj);
-  
-  void _override_motion_using_centroid(TitanStormFile &sfile,
-                                       const MdvxField *uField,
-                                       const MdvxField *vField,
-                                       titan_grid_comps_t &titanProj,
-                                       const MdvxProj &fieldProj,
-                                       const storm_file_global_props_t &gprops,
-                                       TrTrack &track);
-  
-  void _override_motion_using_perimeter(TitanStormFile &sfile,
-                                        const MdvxField *uField,
-                                        const MdvxField *vField,
-                                        titan_grid_comps_t &titanProj,
-                                        const MdvxProj &fieldProj,
-                                        const storm_file_global_props_t &gprops,
-                                        TrTrack &track);
-  
-  
+  void _override_motion_using_model_winds(titan_grid_comps_t &titanProj,
+                                          const storm_file_global_props_t &gprops,
+                                          TrTrack &track);
+
 };
 
 #endif

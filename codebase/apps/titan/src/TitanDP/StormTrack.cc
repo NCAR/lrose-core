@@ -46,7 +46,8 @@ using namespace std;
 
 StormTrack::StormTrack(const string &prog_name, const Params &params,
 		       const string &storm_header_path) :
-  Worker(prog_name, params)
+  Worker(prog_name, params),
+  _modelProfile(prog_name, params)
   
 {
 
@@ -720,7 +721,7 @@ int StormTrack::_track(int scan_num)
   
   // update the track times and compute the forecasts
   
-  TrForecast forecast(_progName, _params);
+  TrForecast forecast(_progName, _params, _modelProfile);
   
   for (size_t jstorm = 0; jstorm < _storms2.size(); jstorm++) {
     

@@ -49,11 +49,14 @@ using namespace std;
 // constructor
 //
 
-TrForecast::TrForecast(const string &prog_name, const Params &params) :
-  Worker(prog_name, params)
+TrForecast::TrForecast(const string &prog_name, const Params &params,
+                       ModelProfile &modelProfile) :
+  Worker(prog_name, params),
+  _modelProfile(modelProfile)
 
 {
   _projIsLatLon = false;
+  _useModelWinds = false;
 }
 
 /////////////
@@ -194,15 +197,15 @@ void TrForecast::compute_speed_and_dirn(TitanStormFile &sfile,
   }
 
   // compute unsmoothed speed and direction
-  // using field tracker if requested
+  // using model winds if requested
   
   _load_speed_and_dirn(sfile, storms, true);
-  if (_useFieldTracker) {
+  if (_useModelWinds) {
     return;
   }
   
   // smooth the speed and direction forecasts if required
-  // and if field tracker was not used
+  // and if model winds were not used
   
   if (_params.tracking_spatial_smoothing ||
       _params.tracking_smooth_invalid_forecasts ||
@@ -1448,22 +1451,18 @@ void TrForecast::_limit_rel_speed_change(const TitanStormFile &sfile,
 
 void TrForecast::_load_speed_and_dirn(TitanStormFile &sfile,
                                       vector<TrStorm*> &storms,
-                                      bool allow_field_tracker)
+                                      bool allow_model_winds)
   
 {
 
-  // do we need field tracker?
+  // do we need model winds? If they cannot be loaded, the storms
+  // keep their Titan motion, and smoothing goes ahead as usual.
 
-  DsMdvx fieldTrackerData;
-  _useFieldTracker = false;
-  MdvxField *uField = nullptr;
-  MdvxField *vField = nullptr;
-  MdvxProj fieldProj;
-  if (allow_field_tracker &&
+  _useModelWinds = false;
+  if (allow_model_winds &&
       _params.override_early_storm_motion_using_model_winds) {
-    if (_load_model_winds_data(sfile, fieldTrackerData,
-                               uField, vField, fieldProj) == 0) {
-      _useFieldTracker = true;
+    if (_modelProfile.loadWinds(sfile.scan().time) == 0) {
+      _useModelWinds = true;
     }
   }
 
@@ -1495,17 +1494,15 @@ void TrForecast::_load_speed_and_dirn(TitanStormFile &sfile,
     
     track.status.dval_dt.smoothed_speed = speed;
     track.status.dval_dt.smoothed_direction = dirn;
+    track.status.motion_from_model_winds = false;
     if (speed >	_params.tracking_max_speed_for_valid_forecast) {
       track.status.forecast_valid = false;
     }
 
-    // optionally override speed and dirn from field tracker results
+    // optionally override speed and dirn using model winds
 
-    if (_useFieldTracker) {
-      // _override_motion_using_centroid(sfile, uField, vField,
-      //                                 titanProj, fieldProj, *gprops, track);
-      _override_motion_using_perimeter(sfile, uField, vField,
-                                       titanProj, fieldProj, *gprops, track);
+    if (_useModelWinds) {
+      _override_motion_using_model_winds(titanProj, *gprops, track);
     }
 
   } /* i */
@@ -1560,301 +1557,23 @@ void TrForecast::_compute_motion(double storm_x,
 }
 
 
-///////////////////////////////////////////////////////
-// load up field tracker data from MDV file
-// returns 0 on success, -1 on failure
-
-int TrForecast::_load_model_winds_data(const TitanStormFile &sfile,
-                                       DsMdvx &fieldTrackerData,
-                                       MdvxField* &uField,
-                                       MdvxField* &vField,
-                                       MdvxProj &fieldProj)
-  
-{
-
-  // get data
-
-  while (true) {
-
-    // try to get field tracker data
-    
-    time_t stormTime = sfile.scan().time;
-    fieldTrackerData.setReadTime(Mdvx::READ_CLOSEST,
-                                 _params.model_winds_url,
-                                 _params.model_winds_search_margin_secs,
-                                 stormTime);
-    fieldTrackerData.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
-    fieldTrackerData.setReadCompressionType(Mdvx::COMPRESSION_NONE);
-    
-    if (fieldTrackerData.readVolume() == 0) {
-      // success finding file
-      break;
-    }
-
-    // if not in realtime mode, then failed
-    
-    if (_params.mode != Params::REALTIME) {
-      cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
-      cerr << "  Could not find field tracker data file" << endl;
-      cerr << fieldTrackerData.getErrStr() << endl;
-      return -1;
-    }
-    
-    // in realtime mode, wait a while
-
-    time_t now = time(nullptr);
-    double delaySecs = (double) now - (double) stormTime;
-    if (delaySecs > _params.model_winds_realtime_wait_secs) {
-      cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
-      cerr << "  REALTIME mode - timed out waiting for field tracker data" << endl;
-      cerr << fieldTrackerData.getErrStr() << endl;
-      return -1;
-    }
-
-    // sleep a bit
-
-    PMU_auto_register("Waiting for field tracker data");
-    umsleep(2000);
-
-  } // while (!done)
-  
-  // ensure we have the fields we need
-
-  uField = fieldTrackerData.getField(_params.model_winds_U_motion_name);
-  vField = fieldTrackerData.getField(_params.model_winds_V_motion_name);
-  
-  if (uField == nullptr) {
-    cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
-    cerr << "  Cannot find U motion field: " << _params.model_winds_U_motion_name << endl;
-    cerr << "  file: " << fieldTrackerData.getPathInUse() << endl;
-    return -1;
-  }
-  
-  if (vField == nullptr) {
-    cerr << "ERROR - TrForecast::_load_model_winds_data" << endl;
-    cerr << "  Cannot find V motion field: " << _params.model_winds_V_motion_name << endl;
-    cerr << "  file: " << fieldTrackerData.getPathInUse() << endl;
-    return -1;
-  }
-
-  // initialize the projection
-
-  fieldProj.init(fieldTrackerData.getMasterHeader(), uField->getFieldHeader());
-  
-  return 0;
-
-}
 
 ///////////////////////////////////////////////////////
-// override speed and dirn using field tracker results
-// using the value at the centroid
-
-void TrForecast::_override_motion_using_centroid(TitanStormFile &sfile,
-                                                 const MdvxField *uField,
-                                                 const MdvxField *vField,
-                                                 titan_grid_comps_t &titanProj,
-                                                 const MdvxProj &fieldProj,
-                                                 const storm_file_global_props_t &gprops,
-                                                 TrTrack &track)
-  
-{
-
-#ifdef VERBOSE_PRINT
-  cerr << "====================================================================" << endl;
-  cerr << "TTTTTTTTTTTTTTTTT stormTime: " << DateTime::strm(sfile.scan().time) << endl;
-  cerr << "TTTTTTTTTTTTTTTTT complex num: " << track.status.complex_track_num << endl;
-  cerr << "TTTTTTTTTTTTTTTTT simple num: " << track.status.simple_track_num << endl;
-#endif
-
-  // do we need to override for this track?
-  // check track age
-
-  int age = track.status.history_in_secs;
-  if (age > (_params.model_winds_initial_period_secs + 
-             _params.model_winds_transition_period_secs)) {
-    return;
-  }
-
-  const Mdvx::field_header_t &uFhdr = uField->getFieldHeader();
-  const Mdvx::field_header_t &vFhdr = vField->getFieldHeader();
-  int nx = uFhdr.nx;
-  int ny = uFhdr.ny;
-
-  // get storm area centroid lat/lon
-  
-  double stormX = gprops.proj_area_centroid_x;
-  double stormY = gprops.proj_area_centroid_y;
-  double stormLat, stormLon;
-  TITAN_xy2latlon(&titanProj, stormX, stormY, &stormLat, &stormLon);
-
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTT stormX, stormY: " << stormX << ", " << stormY << endl;
-  cerr << "TTTTTTTTTT stormLat, stormLon: " << stormLat << ", " << stormLon << endl;
-#endif
-  
-  // get search limits in lat/lon
-
-  double radiusKm = _params.model_winds_search_radius_km;
-  double minLat, minLon;
-  PJGLatLonPlusDxDy(stormLat, stormLon, -radiusKm, -radiusKm, &minLat, &minLon);
-  double maxLat, maxLon;
-  PJGLatLonPlusDxDy(stormLat, stormLon, radiusKm, radiusKm, &maxLat, &maxLon);
-
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTT radiusKm: " << radiusKm << endl;
-  cerr << "TTTTTTTTTT minLat, minLon: " << minLat << ", " << minLon << endl;
-  cerr << "TTTTTTTTTT maxLat, maxLon: " << maxLat << ", " << maxLon << endl;
-#endif
-  
-  // get field tracker grid search limits
-
-  int minIx, minIy, maxIx, maxIy;
-  fieldProj.latlon2xyIndex(minLat, minLon, minIx, minIy);
-  fieldProj.latlon2xyIndex(maxLat, maxLon, maxIx, maxIy);
-  if (minIx < 0) minIx = 0;
-  if (minIy < 0) minIy = 0;
-  if (maxIx > nx - 1) maxIx = nx - 1;
-  if (maxIy > ny - 1) maxIy = ny - 1;
-  
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTT minIx, minIy: " << minIx << ", " << minIy << endl;
-  cerr << "TTTTTTTTTT maxIx, maxIy: " << maxIx << ", " << maxIy << endl;
-#endif
-
-  // sum up U and V
-
-  fl32 uMissing = uFhdr.missing_data_value;
-  fl32 vMissing = vFhdr.missing_data_value;
-
-  const fl32 *uu = (fl32 *) uField->getVol();
-  const fl32 *vv = (fl32 *) vField->getVol();
-
-  double sumU = 0.0, sumV = 0.0;
-  int countU = 0, countV = 0;
-  for (int iy = minIy; iy <= maxIy; iy++) {
-    
-    const fl32 *uptr = uu + iy * uFhdr.nx + minIx;
-    const fl32 *vptr = vv + iy * uFhdr.nx + minIx;
-
-    for (int ix = minIx; ix <= maxIx; ix++, uptr++, vptr++) {
-      if (*uptr != uMissing) {
-        sumU += *uptr;
-        countU++;
-      }
-      if (*vptr != vMissing) {
-        sumV += *vptr;
-        countV++;
-      }
-    } // ix
-  } // iy
-
-  // compute mean U and V - these are in m/s
-
-  if (countU == 0 || countV == 0) {
-    // not enough data
-    return;
-  }
-  double meanU = sumU / countU;
-  double meanV = sumV / countV;
-
-  // convert to km/hr
-
-  meanU *= 3.6;
-  meanV *= 3.6;
-  
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTTTTTT sumU, sumV: " << sumU << ", " << sumV << endl;
-  cerr << "TTTTTTTTTTTTTT countU, countV: " << countU << ", " << countV << endl;
-  cerr << "TTTTTTTTTTTTTT meanU, meanV: " << meanU << ", " << meanV << endl;
-#endif
-
-  // get titan motion in U and V
-  
-  double titanSpeed = track.status.dval_dt.smoothed_speed;
-  double titanDirn = track.status.dval_dt.smoothed_direction;
-  double sinDirn, cosDirn;
-  ta_sincos(titanDirn * DEG_TO_RAD, &sinDirn, &cosDirn);
-  double titanU = titanSpeed * sinDirn;
-  double titanV = titanSpeed * cosDirn;
-  
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTTTTTT titanU, titanV: " << titanU << ", " << titanV << endl;
-  cerr << "TTTTTTTTTTTTTT age: " << age << endl;
-#endif
-
-  // compute weight to merge the speeds
-
-  double titanWt = 1.0;
-  if (titanU == 0.0 && titanV == 0.0) {
-    titanWt = 0.0;
-  } else if (age < _params.model_winds_initial_period_secs) {
-    titanWt = 0.0;
-  } else if (age > (_params.model_winds_initial_period_secs + 
-                    _params.model_winds_transition_period_secs)) {
-    titanWt = 1.0;
-  } else {
-    titanWt = (((double) age -
-                (double) _params.model_winds_initial_period_secs) / 
-               ((double) _params.model_winds_transition_period_secs));
-  }
-
-#ifdef VERBOSE_PRINT
-  cerr << "XXXXXXXX titanWt: " << titanWt << endl;
-  cerr << "TTTTTTTTTTTTTT meanU, meanV: " << meanU << ", " << meanV << endl;
-  cerr << "TTTTTTTTTTTTTT titanU, titanV: " << titanU << ", " << titanV << endl;
-#endif
-  
-  // compute merged vector
-
-  double combinedU = titanU * titanWt + meanU * (1.0 - titanWt);
-  double combinedV = titanV * titanWt + meanV * (1.0 - titanWt);
-
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTTTTTT combinedU, combinedV: " << combinedU << ", " << combinedV << endl;
-#endif
-
-  // compute merged speed and direction
-  
-  double combinedSpeed = sqrt(combinedU * combinedU + combinedV * combinedV);
-  double combinedDirn = 0.0;
-  if (combinedU != 0.0 || combinedV != 0.0) {
-    combinedDirn = atan2(combinedU, combinedV) * RAD_TO_DEG;
-  }
-  if (combinedDirn < 0.0) {
-    combinedDirn += 360.0;
-  }
-    
-  track.status.dval_dt.smoothed_proj_area_centroid_x = combinedU;
-  track.status.dval_dt.smoothed_proj_area_centroid_y = combinedV;
-  track.status.dval_dt.smoothed_speed = combinedSpeed;
-  track.status.dval_dt.smoothed_direction = combinedDirn;
-
-}
-
-///////////////////////////////////////////////////////
-// override speed and dirn using field tracker results
-// using the values at the perimeter of the storm
+// Override speed and dirn for a young storm using the model winds:
+// the mean U/V over the model_winds altitude layer, at the grid point
+// closest to the storm's projected area centroid.
 //
-// TODO - this routine assumes that the titan grid and the
-// field tracker grid are the same. Need to incorporate optical
-// flow directly into Titan so that we know this to be the case.
+// For model_winds_initial_period_secs from the start of the track the
+// model wind replaces the Titan motion; over the following
+// model_winds_transition_period_secs the weight moves linearly to the
+// Titan motion. If there is no model wind at the storm (outside the
+// grid, or all missing), the Titan motion is kept.
 
-void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
-                                                  const MdvxField *uField,
-                                                  const MdvxField *vField,
-                                                  titan_grid_comps_t &titanProj,
-                                                  const MdvxProj &fieldProj,
-                                                  const storm_file_global_props_t &gprops,
-                                                  TrTrack &track)
+void TrForecast::_override_motion_using_model_winds(titan_grid_comps_t &titanProj,
+                                                    const storm_file_global_props_t &gprops,
+                                                    TrTrack &track)
   
 {
-
-#ifdef VERBOSE_PRINT
-  cerr << "********************************************************************" << endl;
-  cerr << "TTTTTTTTTTTTTTTTT stormTime: " << DateTime::strm(sfile.scan().time) << endl;
-  cerr << "TTTTTTTTTTTTTTT11 complex num: " << track.status.complex_track_num << endl;
-  cerr << "TTTTTTTTTTTTTTT11 simple num: " << track.status.simple_track_num << endl;
-#endif
 
   // do we need to override for this track?
   // check track age
@@ -1865,15 +1584,6 @@ void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
     return;
   }
 
-  const Mdvx::field_header_t &uFhdr = uField->getFieldHeader();
-  const Mdvx::field_header_t &vFhdr = vField->getFieldHeader();
-  int uNx = uFhdr.nx;
-  int uNy = uFhdr.ny;
-  double uDx = uFhdr.grid_dx;
-  double uDy = uFhdr.grid_dy;
-  double uMinx = uFhdr.grid_minx;
-  double uMiny = uFhdr.grid_miny;
-
   // get storm area centroid lat/lon
   
   double stormX = gprops.proj_area_centroid_x;
@@ -1881,86 +1591,18 @@ void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
   double stormLat, stormLon;
   TITAN_xy2latlon(&titanProj, stormX, stormY, &stormLat, &stormLon);
 
-#ifdef VERBOSE_PRINT
-  cerr << "3333333333 stormX, stormY: " << stormX << ", " << stormY << endl;
-  cerr << "3333333333 stormLat, stormLon: " << stormLat << ", " << stormLon << endl;
-#endif
+  // layer-mean model wind, m/s
 
-  // get centroid location in grid units (in field tracker grid)
-  
-  double centroidX, centroidY;
-  fieldProj.latlon2xy(stormLat, stormLon, centroidX, centroidY);
-#ifdef VERBOSE_PRINT
-  cerr << "3333333333 centroidX, centroidY: " << centroidX << ", " << centroidY << endl;
-  cerr << "3333333333 stormIx, stormIy: "
-       << (centroidX - uMinx) / uDx << ", "
-       << (centroidY - uMiny) / uDy << endl;
-#endif
-  
-  // loop through the points describing the storm polygon
-  // sum up U and V
-
-  fl32 uMissing = uFhdr.missing_data_value;
-  fl32 vMissing = vFhdr.missing_data_value;
-
-  const fl32 *uu = (fl32 *) uField->getVol();
-  const fl32 *vv = (fl32 *) vField->getVol();
-
-  double sumU = 0.0, sumV = 0.0;
-  int countU = 0, countV = 0;
-
-  const storm_file_params_t &sparams = sfile.params();
-  double poly_delta_az = sparams.poly_delta_az * DEG_TO_RAD;
-  double theta = sparams.poly_start_az * DEG_TO_RAD;
-  int nSides = sparams.n_poly_sides;
-
-  for (int iray = 0; iray < nSides; iray++, theta += poly_delta_az) {
-    
-    double rayLen = gprops.proj_area_polygon[iray];
-    double rayX = centroidX + rayLen * sin(theta); // grid units
-    double rayY = centroidY + rayLen * cos(theta); // grid units
-
-    int rayIx = (int) floor ((rayX - uMinx) / uDx + 0.5);
-    int rayIy = (int) floor ((rayY - uMiny) / uDy + 0.5);
-    
-    if (rayIx >= 0 && rayIy >= 0 && rayIx < uNx && rayIy < uNy) {
-
-      const fl32 *uptr = uu + rayIy * uNx + rayIx;
-      const fl32 *vptr = vv + rayIy * uNx + rayIx;
-      
-      if (*uptr != uMissing) {
-        sumU += *uptr;
-        countU++;
-      }
-      if (*vptr != vMissing) {
-        sumV += *vptr;
-        countV++;
-      }
-
-    }
-      
-  } /* iray */
-  
-  // compute mean U and V - these are in m/s
-  
-  if (countU == 0 || countV == 0) {
-    // not enough data
+  double modelU, modelV;
+  if (_modelProfile.getLayerMeanWind(stormLat, stormLon, modelU, modelV)) {
     return;
   }
-  double meanU = sumU / countU;
-  double meanV = sumV / countV;
 
   // convert to km/hr
 
-  meanU *= 3.6;
-  meanV *= 3.6;
+  modelU *= 3.6;
+  modelV *= 3.6;
   
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTTTTTT sumU, sumV: " << sumU << ", " << sumV << endl;
-  cerr << "TTTTTTTTTTTTTT countU, countV: " << countU << ", " << countV << endl;
-  cerr << "TTTTTTTTTTTTTT meanU, meanV: " << meanU << ", " << meanV << endl;
-#endif
-
   // get titan motion in U and V
   
   double titanSpeed = track.status.dval_dt.smoothed_speed;
@@ -1970,11 +1612,6 @@ void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
   double titanU = titanSpeed * sinDirn;
   double titanV = titanSpeed * cosDirn;
   
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTTTTTT titanU, titanV: " << titanU << ", " << titanV << endl;
-  cerr << "TTTTTTTTTTTTTT age: " << age << endl;
-#endif
-
   // compute weight to merge the speeds
 
   double titanWt = 1.0;
@@ -1991,20 +1628,10 @@ void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
                ((double) _params.model_winds_transition_period_secs));
   }
 
-#ifdef VERBOSE_PRINT
-  cerr << "XXXXXXXX titanWt: " << titanWt << endl;
-  cerr << "TTTTTTTTTTTTTT meanU, meanV: " << meanU << ", " << meanV << endl;
-  cerr << "TTTTTTTTTTTTTT titanU, titanV: " << titanU << ", " << titanV << endl;
-#endif
+  // compute merged vector, km/hr
   
-  // compute merged vector
-  
-  double combinedU = titanU * titanWt + meanU * (1.0 - titanWt);
-  double combinedV = titanV * titanWt + meanV * (1.0 - titanWt);
-
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTTTTTT combinedU, combinedV: " << combinedU << ", " << combinedV << endl;
-#endif
+  double combinedU = titanU * titanWt + modelU * (1.0 - titanWt);
+  double combinedV = titanV * titanWt + modelV * (1.0 - titanWt);
 
   // compute merged speed and direction
   
@@ -2016,16 +1643,35 @@ void TrForecast::_override_motion_using_perimeter(TitanStormFile &sfile,
   if (combinedDirn < 0.0) {
     combinedDirn += 360.0;
   }
-  
-  track.status.dval_dt.smoothed_proj_area_centroid_x = combinedU;
-  track.status.dval_dt.smoothed_proj_area_centroid_y = combinedV;
+
+  if (_params.debug >= Params::DEBUG_VERBOSE) {
+    cerr << "TrForecast - model winds override, simple track "
+         << track.status.simple_track_num
+         << ", age " << age << " s"
+         << ", lat/lon " << stormLat << "/" << stormLon << endl;
+    cerr << "  model U/V (km/h): " << modelU << ", " << modelV
+         << "; titan U/V: " << titanU << ", " << titanV
+         << "; titanWt: " << titanWt << endl;
+  }
+
+  // The centroid rates are in grid units per hour: km/hr on a flat
+  // grid, deg/hr on a lat/lon grid.
+
+  if (_projIsLatLon) {
+    double cosLat = cos(stormLat * DEG_TO_RAD);
+    if (fabs(cosLat) < 1.0e-3) {
+      cosLat = 1.0e-3;
+    }
+    track.status.dval_dt.smoothed_proj_area_centroid_x =
+      combinedU / (KM_PER_DEG_AT_EQUATOR * cosLat);
+    track.status.dval_dt.smoothed_proj_area_centroid_y =
+      combinedV / KM_PER_DEG_AT_EQUATOR;
+  } else {
+    track.status.dval_dt.smoothed_proj_area_centroid_x = combinedU;
+    track.status.dval_dt.smoothed_proj_area_centroid_y = combinedV;
+  }
   track.status.dval_dt.smoothed_speed = combinedSpeed;
   track.status.dval_dt.smoothed_direction = combinedDirn;
-
-#ifdef VERBOSE_PRINT
-  cerr << "TTTTTTTTTTTT combSpeed, combDirn: " << combinedSpeed << ", " << combinedDirn << endl;
-  cerr << "********************************************************************" << endl;
-#endif
+  track.status.motion_from_model_winds = true;
 
 }
-

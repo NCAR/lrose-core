@@ -73,19 +73,12 @@ InputMdv::~InputMdv()
   }
 }
 
-///////////////////////////////////////
-// read()
-//
-// Read in file for given time
-//
-// returns 0 on success, -1 on failure
-//
+/////////////////////////////////////////////////////
+// Set up the read request for the input volume
 
-int InputMdv::read(time_t data_time)
+void InputMdv::_setUpRead(time_t data_time, bool withModelWinds)
 
 {
-
-  // set up ther read
 
   mdvx.clearRead();
 
@@ -93,12 +86,6 @@ int InputMdv::read(time_t data_time)
 		    _params.input_url,
 		    0, data_time);
 
-  if (strlen(_params.dbz_field_name) == 0) {
-    cerr << "ERROR - " << _progName << ": InputMdv::read" << endl;
-    cerr << "  parameter dbz_field_name is empty" << endl;
-    cerr << "  You must specify a valid dbz_field_name" << endl;
-    return -1;
-  }
   mdvx.addReadField(_params.dbz_field_name);
 
   if (strlen(_params.vel_field_name) > 0) {
@@ -125,15 +112,44 @@ int InputMdv::read(time_t data_time)
     mdvx.addReadField(_params.convectivity_field_name);
   }
 
-  if (_params.override_early_storm_motion_using_model_winds) {
-    if (_params.use_model_winds_from_input_volume) {
-      mdvx.addReadField(_params.model_winds_U_motion_name);
-      mdvx.addReadField(_params.model_winds_V_motion_name);
-    }
+  if (withModelWinds) {
+    mdvx.addReadField(_params.model_winds_U_motion_name);
+    mdvx.addReadField(_params.model_winds_V_motion_name);
   }
   
   mdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
   mdvx.setReadCompressionType(Mdvx::COMPRESSION_NONE);
+
+}
+
+///////////////////////////////////////
+// read()
+//
+// Read in file for given time
+//
+// returns 0 on success, -1 on failure
+//
+
+int InputMdv::read(time_t data_time)
+
+{
+
+  if (strlen(_params.dbz_field_name) == 0) {
+    cerr << "ERROR - " << _progName << ": InputMdv::read" << endl;
+    cerr << "  parameter dbz_field_name is empty" << endl;
+    cerr << "  You must specify a valid dbz_field_name" << endl;
+    return -1;
+  }
+
+  // Set up the read. The model wind fields are optional: a volume
+  // without them is still processed, and the storms keep their Titan
+  // motion. Mdvx fails the whole read if a requested field is missing,
+  // so in that case read again without them.
+
+  bool withModelWinds =
+    _params.override_early_storm_motion_using_model_winds &&
+    _params.use_model_winds_from_input_volume;
+  _setUpRead(data_time, withModelWinds);
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
     mdvx.printReadRequest(cerr);
@@ -142,9 +158,25 @@ int InputMdv::read(time_t data_time)
   // perform the read
   
   if (mdvx.readVolume()) {
-    cerr << "ERROR - " << _progName << ": InputMdv::read" << endl;
-    cerr << mdvx.getErrStr();
-    return -1;
+    bool failed = true;
+    if (withModelWinds) {
+      string errStr = mdvx.getErrStr();
+      _setUpRead(data_time, false);
+      if (mdvx.readVolume() == 0) {
+        failed = false;
+        cerr << "WARNING - " << _progName << ": InputMdv::read" << endl;
+        cerr << "  Cannot read model wind fields: "
+             << _params.model_winds_U_motion_name << ", "
+             << _params.model_winds_V_motion_name << endl;
+        cerr << "  Read without them, storms keep Titan motion" << endl;
+        cerr << errStr;
+      }
+    }
+    if (failed) {
+      cerr << "ERROR - " << _progName << ": InputMdv::read" << endl;
+      cerr << mdvx.getErrStr();
+      return -1;
+    }
   }
 
   if (_params.debug) {
