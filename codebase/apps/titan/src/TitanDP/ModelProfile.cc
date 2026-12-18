@@ -24,7 +24,7 @@
 //////////////////////////////////////////////////////////////////////////
 // ModelProfile.cc
 //
-// Model data for TitanDP: the layer-mean model wind at a storm.
+// Model data for TitanDP: temperature profile and layer-mean winds.
 //
 // EOL, NCAR, Boulder CO
 //
@@ -53,7 +53,11 @@ ModelProfile::ModelProfile(const string &prog_name, const Params &params) :
   _readOk = false;
   _uField = nullptr;
   _vField = nullptr;
-  _fieldsFromInput = false;
+  _windsFromInput = false;
+  _tempField = nullptr;
+  _tempFromInput = false;
+  _tempIsKelvin = false;
+  loadStandardAtmosphere(_scanProfile);
 }
 
 // destructor
@@ -69,53 +73,170 @@ ModelProfile::~ModelProfile()
 
 void ModelProfile::setInputVolume(const DsMdvx *inputMdvx)
 {
-  if (_fieldsFromInput) {
-    _clearFields();
+  if (_windsFromInput) {
+    _clearWinds();
+  }
+  if (_tempFromInput) {
+    _clearTemp();
   }
   _inputMdvx = inputMdvx;
 }
 
 /////////////////////////////////////////////////////////
-// Load the U/V winds for a scan time.
-// Returns 0 on success, -1 on failure.
+// The ICAO standard atmosphere: the default specified_sounding of
+// Titan v5, so that TitanDP without model temperature gives the same
+// freezing level and hail metrics as v5.
 
-int ModelProfile::loadWinds(time_t scanTime)
+void ModelProfile::loadStandardAtmosphere(TempProfile &profile)
 {
-
-  if (!_params.use_model_winds_from_input_volume) {
-    return _readModelWinds(scanTime);
+  // height (km), temperature (C), pressure (hPa)
+  static const double icao[4][3] = {
+    { -0.61, 19.0, 1089.0 },
+    { 11.0, -56.5, 226.32 },
+    { 20.0, -56.5, 54.75 },
+    { 32.0, -44.5, 8.68 }
+  };
+  profile.clear();
+  for (int ii = 0; ii < 4; ii++) {
+    TempProfile::PointVal point;
+    point.setHtKm(icao[ii][0]);
+    point.setTmpC(icao[ii][1]);
+    point.setPressHpa(icao[ii][2]);
+    profile.addPoint(point);
   }
+  profile.prepareForUse();
+}
 
-  // Use the volume in memory if it is the one for this scan. The scan
-  // time is the volume's time_centroid (Identify), so this is exact.
-  
+/////////////////////////////////////////////////////////
+// What is needed
+
+bool ModelProfile::_wantWinds() const
+{
+  return _params.override_early_storm_motion_using_model_winds;
+}
+
+bool ModelProfile::_wantTemp() const
+{
+  return _params.use_model_temperature;
+}
+
+/////////////////////////////////////////////////////////
+// The input volume in memory, if it is the one for this scan. The
+// scan time is the volume's time_centroid (Identify), so this is
+// exact.
+
+const DsMdvx *ModelProfile::_getInputData(time_t scanTime) const
+{
   if (_inputMdvx != nullptr &&
       _inputMdvx->getMasterHeader().time_centroid == scanTime) {
-    return _setFields(*_inputMdvx, true);
+    return _inputMdvx;
+  }
+  return nullptr;
+}
+
+/////////////////////////////////////////////////////////
+// Fields in _readMdvx are about to be replaced
+
+void ModelProfile::_dropReadFields()
+{
+  if (!_windsFromInput) {
+    _clearWinds();
+  }
+  if (!_tempFromInput) {
+    _clearTemp();
+  }
+}
+
+/////////////////////////////////////////////////////////
+// Read the model fields in use (winds and/or temperature) from
+// model_data_url, closest in time to the scan. In realtime mode, wait
+// up to model_data_realtime_wait_secs after the scan time for the
+// data to arrive. The file is only read again when the closest file
+// changes, since model data is updated much less often than radar
+// scans. Returns nullptr on failure.
+
+const DsMdvx *ModelProfile::_readModelData(time_t scanTime)
+{
+
+  time_t modelTime = 0;
+  while (true) {
+    MdvxTimeList timeList;
+    timeList.setModeClosest(_params.model_data_url, scanTime,
+                            _params.model_data_search_margin_secs);
+    if (timeList.compile() == 0 && timeList.getValidTimes().size() > 0) {
+      modelTime = timeList.getValidTimes()[0];
+      break;
+    }
+    double delaySecs = (double) time(nullptr) - (double) scanTime;
+    if (_params.mode != Params::REALTIME ||
+        delaySecs > _params.model_data_realtime_wait_secs) {
+      cerr << "ERROR - ModelProfile::_readModelData" << endl;
+      cerr << "  Cannot find model data within search margin" << endl;
+      cerr << "  URL: " << _params.model_data_url << endl;
+      cerr << "  Scan time: " << DateTime::strm(scanTime) << endl;
+      cerr << "  Search margin (secs): "
+           << _params.model_data_search_margin_secs << endl;
+      cerr << timeList.getErrStr() << endl;
+      return nullptr;
+    }
+    PMU_auto_register("Waiting for model data");
+    umsleep(2000);
   }
 
-  // restart or retrack: no volume in memory for this scan
-  
-  return _readInputWinds(scanTime);
+  // same file as last time?
+
+  if (_readOk && _readUrl == _params.model_data_url &&
+      _readTime == modelTime) {
+    return &_readMdvx;
+  }
+
+  _dropReadFields();
+  _readOk = false;
+  _readMdvx.clearRead();
+  _readMdvx.setReadTime(Mdvx::READ_CLOSEST, _params.model_data_url,
+                        _params.model_data_search_margin_secs, modelTime);
+  if (_wantWinds()) {
+    _readMdvx.addReadField(_params.model_u_field_name);
+    _readMdvx.addReadField(_params.model_v_field_name);
+  }
+  if (_wantTemp()) {
+    _readMdvx.addReadField(_params.model_temp_field_name);
+  }
+  _readMdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
+  _readMdvx.setReadCompressionType(Mdvx::COMPRESSION_NONE);
+
+  if (_readMdvx.readVolume()) {
+    cerr << "ERROR - ModelProfile::_readModelData" << endl;
+    cerr << "  Cannot read model data" << endl;
+    cerr << "  URL: " << _params.model_data_url << endl;
+    cerr << "  Model time: " << DateTime::strm(modelTime) << endl;
+    cerr << _readMdvx.getErrStr() << endl;
+    return nullptr;
+  }
+
+  _readOk = true;
+  _readUrl = _params.model_data_url;
+  _readTime = modelTime;
+  return &_readMdvx;
 
 }
 
 /////////////////////////////////////////////////////////
 // Read U/V from the input volume at input_url, for a scan that is
 // being tracked again. The scan time is the volume's time_centroid,
-// so the search margin is 0.
+// so the search margin is 0. Returns nullptr on failure.
 
-int ModelProfile::_readInputWinds(time_t scanTime)
+const DsMdvx *ModelProfile::_readInputWinds(time_t scanTime)
 {
 
-  _clearFields();
+  _dropReadFields();
   _readOk = false;
   _readUrl.clear();
 
   _readMdvx.clearRead();
   _readMdvx.setReadTime(Mdvx::READ_CLOSEST, _params.input_url, 0, scanTime);
-  _readMdvx.addReadField(_params.model_winds_U_motion_name);
-  _readMdvx.addReadField(_params.model_winds_V_motion_name);
+  _readMdvx.addReadField(_params.model_u_field_name);
+  _readMdvx.addReadField(_params.model_v_field_name);
   _readMdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
   _readMdvx.setReadCompressionType(Mdvx::COMPRESSION_NONE);
 
@@ -125,18 +246,16 @@ int ModelProfile::_readInputWinds(time_t scanTime)
     cerr << "  URL: " << _params.input_url << endl;
     cerr << "  Scan time: " << DateTime::strm(scanTime) << endl;
     cerr << _readMdvx.getErrStr() << endl;
-    return -1;
+    return nullptr;
   }
 
-  MdvxField *uField =
-    _readMdvx.getField(_params.model_winds_U_motion_name);
-  MdvxField *vField =
-    _readMdvx.getField(_params.model_winds_V_motion_name);
+  MdvxField *uField = _readMdvx.getField(_params.model_u_field_name);
+  MdvxField *vField = _readMdvx.getField(_params.model_v_field_name);
   if (uField != nullptr && vField != nullptr) {
     _matchInputVlevels(uField, vField);
   }
 
-  return _setFields(_readMdvx, false);
+  return &_readMdvx;
 
 }
 
@@ -168,76 +287,74 @@ void ModelProfile::_matchInputVlevels(MdvxField *uField,
 }
 
 /////////////////////////////////////////////////////////
-// Read U/V from model_winds_url, closest in time to the scan.
-// In realtime mode, wait up to model_winds_realtime_wait_secs after
-// the scan time for the data to arrive. The file is only read again
-// when the closest file changes, since model data is updated much
-// less often than radar scans.
+// Check that a model field exists, is FLOAT32, and has heights in km.
+// Returns 0 if usable, -1 if not.
 
-int ModelProfile::_readModelWinds(time_t scanTime)
+int ModelProfile::_checkField(const DsMdvx &mdvx, const MdvxField *field,
+                              const string &name)
 {
 
-  time_t modelTime = 0;
-  while (true) {
-    MdvxTimeList timeList;
-    timeList.setModeClosest(_params.model_winds_url, scanTime,
-                            _params.model_winds_search_margin_secs);
-    if (timeList.compile() == 0 && timeList.getValidTimes().size() > 0) {
-      modelTime = timeList.getValidTimes()[0];
-      break;
-    }
-    double delaySecs = (double) time(nullptr) - (double) scanTime;
-    if (_params.mode != Params::REALTIME ||
-        delaySecs > _params.model_winds_realtime_wait_secs) {
-      cerr << "ERROR - ModelProfile::_readModelWinds" << endl;
-      cerr << "  Cannot find model winds within search margin" << endl;
-      cerr << "  URL: " << _params.model_winds_url << endl;
-      cerr << "  Scan time: " << DateTime::strm(scanTime) << endl;
-      cerr << "  Search margin (secs): "
-           << _params.model_winds_search_margin_secs << endl;
-      cerr << timeList.getErrStr() << endl;
-      _clearFields();
-      _readOk = false;
-      return -1;
-    }
-    PMU_auto_register("Waiting for model winds");
-    umsleep(2000);
-  }
-
-  // same file as last time?
-
-  if (_readOk && _readUrl == _params.model_winds_url &&
-      _readTime == modelTime && _uField != nullptr) {
-    return 0;
-  }
-
-  _clearFields();
-  _readOk = false;
-  _readMdvx.clearRead();
-  _readMdvx.setReadTime(Mdvx::READ_CLOSEST, _params.model_winds_url,
-                        _params.model_winds_search_margin_secs, modelTime);
-  _readMdvx.addReadField(_params.model_winds_U_motion_name);
-  _readMdvx.addReadField(_params.model_winds_V_motion_name);
-  _readMdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
-  _readMdvx.setReadCompressionType(Mdvx::COMPRESSION_NONE);
-
-  if (_readMdvx.readVolume()) {
-    cerr << "ERROR - ModelProfile::_readModelWinds" << endl;
-    cerr << "  Cannot read model winds" << endl;
-    cerr << "  URL: " << _params.model_winds_url << endl;
-    cerr << "  Model time: " << DateTime::strm(modelTime) << endl;
-    cerr << _readMdvx.getErrStr() << endl;
+  if (field == nullptr) {
+    cerr << "ERROR - ModelProfile" << endl;
+    cerr << "  Cannot find model field: " << name << endl;
+    cerr << "  File: " << mdvx.getPathInUse() << endl;
     return -1;
   }
 
-  if (_setFields(_readMdvx, false)) {
+  const Mdvx::field_header_t &fhdr = field->getFieldHeader();
+  if (fhdr.encoding_type != Mdvx::ENCODING_FLOAT32) {
+    cerr << "ERROR - ModelProfile" << endl;
+    cerr << "  Model field must be FLOAT32: " << name << endl;
+    cerr << "  File: " << mdvx.getPathInUse() << endl;
     return -1;
   }
 
-  _readOk = true;
-  _readUrl = _params.model_winds_url;
-  _readTime = modelTime;
+  // heights must be in km, to compare with heights in the radar grid
+  
+  if (fhdr.vlevel_type != Mdvx::VERT_TYPE_Z) {
+    cerr << "ERROR - ModelProfile" << endl;
+    cerr << "  Model field vertical levels must be heights in km MSL: "
+         << name << endl;
+    cerr << "  vlevel type: " << Mdvx::vertType2Str(fhdr.vlevel_type) << endl;
+    cerr << "  File: " << mdvx.getPathInUse() << endl;
+    return -1;
+  }
+
   return 0;
+
+}
+
+/////////////////////////////////////////////////////////
+// Winds
+/////////////////////////////////////////////////////////
+
+/////////////////////////////////////////////////////////
+// Load the U/V winds for a scan time.
+// Returns 0 on success, -1 on failure.
+
+int ModelProfile::loadWinds(time_t scanTime)
+{
+
+  _clearWinds();
+
+  const DsMdvx *mdvx = nullptr;
+  bool fromInput = false;
+  if (_params.use_model_data_from_input_volume) {
+    mdvx = _getInputData(scanTime);
+    if (mdvx != nullptr) {
+      fromInput = true;
+    } else {
+      // restart or retrack: no volume in memory for this scan
+      mdvx = _readInputWinds(scanTime);
+    }
+  } else {
+    mdvx = _readModelData(scanTime);
+  }
+
+  if (mdvx == nullptr) {
+    return -1;
+  }
+  return _setWinds(*mdvx, fromInput);
 
 }
 
@@ -246,47 +363,23 @@ int ModelProfile::_readModelWinds(time_t scanTime)
 // the levels in the layer.
 // Returns 0 on success, -1 on failure.
 
-int ModelProfile::_setFields(const DsMdvx &mdvx, bool fromInput)
+int ModelProfile::_setWinds(const DsMdvx &mdvx, bool fromInput)
 {
 
-  _clearFields();
+  _clearWinds();
 
-  const MdvxField *uField = mdvx.getField(_params.model_winds_U_motion_name);
-  const MdvxField *vField = mdvx.getField(_params.model_winds_V_motion_name);
-  if (uField == nullptr || vField == nullptr) {
-    cerr << "ERROR - ModelProfile::_setFields" << endl;
-    cerr << "  Cannot find model wind fields: "
-         << _params.model_winds_U_motion_name << ", "
-         << _params.model_winds_V_motion_name << endl;
-    cerr << "  File: " << mdvx.getPathInUse() << endl;
+  const MdvxField *uField = mdvx.getField(_params.model_u_field_name);
+  const MdvxField *vField = mdvx.getField(_params.model_v_field_name);
+  if (_checkField(mdvx, uField, _params.model_u_field_name) ||
+      _checkField(mdvx, vField, _params.model_v_field_name)) {
     return -1;
   }
 
   const Mdvx::field_header_t &uFhdr = uField->getFieldHeader();
   const Mdvx::field_header_t &vFhdr = vField->getFieldHeader();
-
   if (uFhdr.nx != vFhdr.nx || uFhdr.ny != vFhdr.ny || uFhdr.nz != vFhdr.nz) {
-    cerr << "ERROR - ModelProfile::_setFields" << endl;
+    cerr << "ERROR - ModelProfile::_setWinds" << endl;
     cerr << "  U and V wind fields are on different grids" << endl;
-    cerr << "  File: " << mdvx.getPathInUse() << endl;
-    return -1;
-  }
-
-  if (uFhdr.encoding_type != Mdvx::ENCODING_FLOAT32 ||
-      vFhdr.encoding_type != Mdvx::ENCODING_FLOAT32) {
-    cerr << "ERROR - ModelProfile::_setFields" << endl;
-    cerr << "  U and V wind fields must be FLOAT32" << endl;
-    cerr << "  File: " << mdvx.getPathInUse() << endl;
-    return -1;
-  }
-
-  // heights must be in km, to compare with the layer limits
-  
-  if (uFhdr.vlevel_type != Mdvx::VERT_TYPE_Z ||
-      vFhdr.vlevel_type != Mdvx::VERT_TYPE_Z) {
-    cerr << "ERROR - ModelProfile::_setFields" << endl;
-    cerr << "  Wind field vertical levels must be heights in km MSL" << endl;
-    cerr << "  vlevel type: " << Mdvx::vertType2Str(uFhdr.vlevel_type) << endl;
     cerr << "  File: " << mdvx.getPathInUse() << endl;
     return -1;
   }
@@ -299,10 +392,10 @@ int ModelProfile::_setFields(const DsMdvx &mdvx, bool fromInput)
   double maxHt = _params.model_winds_max_altitude_km;
   for (int iz = 0; iz < uFhdr.nz; iz++) {
     if (vhdr.level[iz] >= minHt && vhdr.level[iz] <= maxHt) {
-      _layerIndexes.push_back(iz);
+      _windLayerIndexes.push_back(iz);
     }
   }
-  if (_layerIndexes.empty()) {
+  if (_windLayerIndexes.empty()) {
     double midHt = (minHt + maxHt) / 2.0;
     int closest = 0;
     for (int iz = 1; iz < uFhdr.nz; iz++) {
@@ -311,13 +404,13 @@ int ModelProfile::_setFields(const DsMdvx &mdvx, bool fromInput)
         closest = iz;
       }
     }
-    _layerIndexes.push_back(closest);
+    _windLayerIndexes.push_back(closest);
   }
 
-  _proj.init(mdvx.getMasterHeader(), uFhdr);
+  _windProj.init(mdvx.getMasterHeader(), uFhdr);
   _uField = uField;
   _vField = vField;
-  _fieldsFromInput = fromInput;
+  _windsFromInput = fromInput;
 
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "ModelProfile - using model winds" << endl;
@@ -325,8 +418,8 @@ int ModelProfile::_setFields(const DsMdvx &mdvx, bool fromInput)
     cerr << "  Fields: " << uFhdr.field_name << ", "
          << vFhdr.field_name << endl;
     cerr << "  Levels (km):";
-    for (size_t ii = 0; ii < _layerIndexes.size(); ii++) {
-      cerr << " " << vhdr.level[_layerIndexes[ii]];
+    for (size_t ii = 0; ii < _windLayerIndexes.size(); ii++) {
+      cerr << " " << vhdr.level[_windLayerIndexes[ii]];
     }
     cerr << endl;
   }
@@ -348,7 +441,7 @@ int ModelProfile::getLayerMeanWind(double lat, double lon,
   }
 
   int ix, iy;
-  if (_proj.latlon2xyIndex(lat, lon, ix, iy, true)) {
+  if (_windProj.latlon2xyIndex(lat, lon, ix, iy, true)) {
     // outside the grid
     return -1;
   }
@@ -362,8 +455,8 @@ int ModelProfile::getLayerMeanWind(double lat, double lon,
 
   double sumU = 0.0, sumV = 0.0;
   int count = 0;
-  for (size_t ii = 0; ii < _layerIndexes.size(); ii++) {
-    size_t index = _layerIndexes[ii] * nPtsPlane + offset;
+  for (size_t ii = 0; ii < _windLayerIndexes.size(); ii++) {
+    size_t index = _windLayerIndexes[ii] * nPtsPlane + offset;
     fl32 uVal = uVol[index];
     fl32 vVal = vVol[index];
     if (uVal == uFhdr.missing_data_value || uVal == uFhdr.bad_data_value ||
@@ -386,12 +479,256 @@ int ModelProfile::getLayerMeanWind(double lat, double lon,
 }
 
 /////////////////////////////////////////////////////////
-// Drop the fields in use
+// Drop the winds in use
 
-void ModelProfile::_clearFields()
+void ModelProfile::_clearWinds()
 {
   _uField = nullptr;
   _vField = nullptr;
-  _fieldsFromInput = false;
-  _layerIndexes.clear();
+  _windsFromInput = false;
+  _windLayerIndexes.clear();
+}
+
+/////////////////////////////////////////////////////////
+// Temperature
+/////////////////////////////////////////////////////////
+
+/////////////////////////////////////////////////////////
+// Load the temperature for a new scan, and set the scan profile.
+// Any failure falls back to the standard atmosphere, with a warning:
+// identification goes ahead either way.
+
+void ModelProfile::loadTemp(time_t scanTime, const MdvxProj &radarProj)
+{
+
+  _clearTemp();
+  loadStandardAtmosphere(_scanProfile);
+  if (!_wantTemp()) {
+    return;
+  }
+
+  const DsMdvx *mdvx = nullptr;
+  bool fromInput = false;
+  if (_params.use_model_data_from_input_volume) {
+    mdvx = _getInputData(scanTime);
+    fromInput = true;
+    if (mdvx == nullptr) {
+      cerr << "ERROR - ModelProfile::loadTemp" << endl;
+      cerr << "  No input volume for scan time: "
+           << DateTime::strm(scanTime) << endl;
+    }
+  } else {
+    mdvx = _readModelData(scanTime);
+  }
+
+  if (mdvx == nullptr ||
+      _setTemp(*mdvx, fromInput) ||
+      _computeScanProfile(radarProj)) {
+    cerr << "WARNING - ModelProfile::loadTemp" << endl;
+    cerr << "  No model temperature, using the standard atmosphere" << endl;
+    cerr << "  Scan time: " << DateTime::strm(scanTime) << endl;
+    _clearTemp();
+    loadStandardAtmosphere(_scanProfile);
+    return;
+  }
+
+  if (_params.debug) {
+    cerr << "ModelProfile - model temperature for scan: "
+         << DateTime::strm(scanTime) << endl;
+    cerr << "  File: " << mdvx->getPathInUse() << endl;
+    cerr << "  Scan freezing level (km): "
+         << _scanProfile.getFreezingLevel() << endl;
+    cerr << "  Scan height of -20C (km): "
+         << _scanProfile.getHtKmForTempC(-20.0) << endl;
+  }
+  if (_params.debug >= Params::DEBUG_VERBOSE) {
+    _scanProfile.print(cerr);
+  }
+
+}
+
+/////////////////////////////////////////////////////////
+// Find and check the temperature field.
+// Returns 0 on success, -1 on failure.
+
+int ModelProfile::_setTemp(const DsMdvx &mdvx, bool fromInput)
+{
+
+  _clearTemp();
+
+  const MdvxField *tempField = mdvx.getField(_params.model_temp_field_name);
+  if (_checkField(mdvx, tempField, _params.model_temp_field_name)) {
+    return -1;
+  }
+
+  // units: C unless the field says K
+
+  const Mdvx::field_header_t &fhdr = tempField->getFieldHeader();
+  string units(fhdr.units);
+  _tempIsKelvin = (units == "K" || units == "degK" || units == "deg_K" ||
+                   units == "Kelvin" || units == "kelvin");
+
+  _tempProj.init(mdvx.getMasterHeader(), fhdr);
+  _tempField = tempField;
+  _tempFromInput = fromInput;
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////
+// A profile is usable if it gives both the freezing level and the
+// height of -20 C, the two heights the hail metrics need. A column
+// that is below 0 C at its lowest level, for example, is not.
+
+bool ModelProfile::_profileUsable(const TempProfile &profile) const
+{
+  return (profile.getFreezingLevel() != TempProfile::missingValue &&
+          profile.getHtKmForTempC(-20.0) != TempProfile::missingValue);
+}
+
+/////////////////////////////////////////////////////////
+// Load the profile in one model column.
+// Returns 0 if the profile is usable, -1 if not.
+
+int ModelProfile::_loadColumnProfile(int ix, int iy,
+                                     TempProfile &profile) const
+{
+
+  profile.clear();
+  const Mdvx::field_header_t &fhdr = _tempField->getFieldHeader();
+  const Mdvx::vlevel_header_t &vhdr = _tempField->getVlevelHeader();
+  const fl32 *vol = (const fl32 *) _tempField->getVol();
+  size_t nPtsPlane = (size_t) fhdr.nx * fhdr.ny;
+  size_t offset = (size_t) iy * fhdr.nx + ix;
+
+  for (int iz = 0; iz < fhdr.nz; iz++) {
+    fl32 val = vol[iz * nPtsPlane + offset];
+    if (val == fhdr.missing_data_value || val == fhdr.bad_data_value) {
+      continue;
+    }
+    TempProfile::PointVal point;
+    point.setHtKm(vhdr.level[iz]);
+    point.setTmpC(_tempIsKelvin ? val - 273.15 : val);
+    profile.addPoint(point);
+  }
+
+  if (profile.getProfile().size() < 2) {
+    return -1;
+  }
+  profile.prepareForUse();
+  return _profileUsable(profile) ? 0 : -1;
+
+}
+
+/////////////////////////////////////////////////////////
+// Scan profile: the mean temperature per level over the model grid
+// points inside the radar grid. If no model point falls inside (a
+// coarse model and a small radar grid), the column closest to the
+// centre of the radar grid is used.
+// Returns 0 on success, -1 if no usable profile.
+
+int ModelProfile::_computeScanProfile(const MdvxProj &radarProj)
+{
+
+  const Mdvx::field_header_t &fhdr = _tempField->getFieldHeader();
+  const Mdvx::vlevel_header_t &vhdr = _tempField->getVlevelHeader();
+  const fl32 *vol = (const fl32 *) _tempField->getVol();
+  size_t nPtsPlane = (size_t) fhdr.nx * fhdr.ny;
+
+  // the model points inside the radar grid; all of them if the
+  // temperature is in the input volume, on the radar grid itself
+
+  vector<size_t> inside;
+  for (int iy = 0; iy < fhdr.ny; iy++) {
+    for (int ix = 0; ix < fhdr.nx; ix++) {
+      if (!_tempFromInput) {
+        double lat, lon;
+        _tempProj.xyIndex2latlon(ix, iy, lat, lon);
+        int rx, ry;
+        if (radarProj.latlon2xyIndex(lat, lon, rx, ry)) {
+          continue;
+        }
+      }
+      inside.push_back((size_t) iy * fhdr.nx + ix);
+    }
+  }
+
+  if (inside.empty()) {
+    const Mdvx::coord_t &coord = radarProj.getCoord();
+    double xx = coord.minx + coord.dx * (coord.nx - 1) / 2.0;
+    double yy = coord.miny + coord.dy * (coord.ny - 1) / 2.0;
+    double lat, lon;
+    radarProj.xy2latlon(xx, yy, lat, lon);
+    int ix, iy;
+    if (_tempProj.latlon2xyIndex(lat, lon, ix, iy, true)) {
+      cerr << "ERROR - ModelProfile::_computeScanProfile" << endl;
+      cerr << "  Radar grid is outside the model grid" << endl;
+      return -1;
+    }
+    return _loadColumnProfile(ix, iy, _scanProfile);
+  }
+
+  _scanProfile.clear();
+  for (int iz = 0; iz < fhdr.nz; iz++) {
+    const fl32 *plane = vol + iz * nPtsPlane;
+    double sum = 0.0;
+    size_t count = 0;
+    for (size_t ii = 0; ii < inside.size(); ii++) {
+      fl32 val = plane[inside[ii]];
+      if (val == fhdr.missing_data_value || val == fhdr.bad_data_value) {
+        continue;
+      }
+      sum += val;
+      count++;
+    }
+    if (count > 0) {
+      double mean = sum / count;
+      TempProfile::PointVal point;
+      point.setHtKm(vhdr.level[iz]);
+      point.setTmpC(_tempIsKelvin ? mean - 273.15 : mean);
+      _scanProfile.addPoint(point);
+    }
+  }
+
+  if (_scanProfile.getProfile().size() < 2) {
+    return -1;
+  }
+  _scanProfile.prepareForUse();
+  return _profileUsable(_scanProfile) ? 0 : -1;
+
+}
+
+/////////////////////////////////////////////////////////
+// Temperature profile in the column closest to (lat, lon), or the
+// scan profile if the column is not usable.
+
+const TempProfile &ModelProfile::getTempProfile(double lat, double lon)
+{
+  if (_tempField == nullptr) {
+    return _scanProfile;
+  }
+  int ix, iy;
+  if (_tempProj.latlon2xyIndex(lat, lon, ix, iy, true)) {
+    return _scanProfile;
+  }
+  if (_loadColumnProfile(ix, iy, _columnProfile)) {
+    return _scanProfile;
+  }
+  if (_params.debug >= Params::DEBUG_EXTRA) {
+    cerr << "ModelProfile - temperature column ix, iy: " << ix << ", " << iy
+         << "; freezing level (km): " << _columnProfile.getFreezingLevel()
+         << "; height of -20C (km): " << _columnProfile.getHtKmForTempC(-20.0)
+         << endl;
+  }
+  return _columnProfile;
+}
+
+/////////////////////////////////////////////////////////
+// Drop the temperature field in use (the scan profile is kept)
+
+void ModelProfile::_clearTemp()
+{
+  _tempField = nullptr;
+  _tempFromInput = false;
+  _tempIsKelvin = false;
 }

@@ -37,6 +37,7 @@
 
 #include "Worker.hh"
 #include "InputMdv.hh"
+#include "ModelProfile.hh"
 #include <euclid/ClumpingMgr.hh>
 #include <titan/TitanStormFile.hh>
 using namespace std;
@@ -55,7 +56,8 @@ public:
   // constructor
   
   Identify(const string &prog_name, const Params &params,
-           const InputMdv &input_mdv, TitanStormFile &storm_file);
+           const InputMdv &input_mdv, TitanStormFile &storm_file,
+           ModelProfile &model_profile);
 
   // destructor
   
@@ -71,6 +73,7 @@ private:
 
   const InputMdv &_inputMdv;
   TitanStormFile &_sfile;
+  ModelProfile &_modelProfile;
   ClumpingMgr _clumping;
   PjgGridGeom _gridGeom;
 

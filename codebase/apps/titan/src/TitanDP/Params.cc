@@ -1455,239 +1455,104 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 14");
-    tt->comment_hdr = tdrpStrDup("VERTICAL PROFILE - SOUNDING");
-    tt->comment_text = tdrpStrDup("You can: \n\t(a) specify a vertical profile sounding in this param file or\n\t(b) read in a profile from soundings in SPDB.\n\nThe default sounding obtained using -print_params is the ICAO standard atmosphere.\n\nNOTE: the 'ht_of_freezing' parameter has been deprecated. Use this section instead.");
+    tt->comment_hdr = tdrpStrDup("MODEL DATA");
+    tt->comment_text = tdrpStrDup("Model fields used by TitanDP: the temperature, for the freezing level and the hail metrics, and the U and V winds, for the early motion of young storms (see 'override_early_storm_motion_using_model_winds'). They come either from the input volume, or from separate model data at model_data_url. The vertical levels must be heights in km MSL. If the model temperature is not used, or is not available, TitanDP uses the ICAO standard atmosphere, as Titan does by default.");
     tt++;
     
-    // Parameter 'sounding_mode'
-    // ctype is '_sounding_mode_t'
+    // Parameter 'use_model_temperature'
+    // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = ENUM_TYPE;
-    tt->param_name = tdrpStrDup("sounding_mode");
-    tt->descr = tdrpStrDup("Mode for setting the vertical profile sounding.");
-    tt->help = tdrpStrDup("SPECIFY_SOUNDING: if you do not have access to a measured or model sounding, specify the sounding in this parameter file.\n\nREAD_SOUNDING_FROM_SPDB: read in the closest sounding from SPDB. This assumes you have arranged to have the sounding(s) read in and stored in SPDB.");
-    tt->val_offset = (char *) &sounding_mode - &_start_;
-    tt->enum_def.name = tdrpStrDup("sounding_mode_t");
-    tt->enum_def.nfields = 3;
-    tt->enum_def.fields = (enum_field_t *)
-        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
-      tt->enum_def.fields[0].name = tdrpStrDup("SPECIFY_SOUNDING");
-      tt->enum_def.fields[0].val = SPECIFY_SOUNDING;
-      tt->enum_def.fields[1].name = tdrpStrDup("READ_SOUNDING_FROM_SPDB");
-      tt->enum_def.fields[1].val = READ_SOUNDING_FROM_SPDB;
-      tt->enum_def.fields[2].name = tdrpStrDup("READ_SOUNDING_FROM_MODEL");
-      tt->enum_def.fields[2].val = READ_SOUNDING_FROM_MODEL;
-    tt->single_val.e = SPECIFY_SOUNDING;
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("use_model_temperature");
+    tt->descr = tdrpStrDup("Option to use the model temperature.");
+    tt->help = tdrpStrDup("If TRUE, the temperature profile comes from the model temperature field (model_temp_field_name). The freezing level stored in the scan header is computed from the mean temperature per level over the model grid points inside the radar grid. For the hail metrics of a storm, the freezing level and the height of -20C come from the model column closest to the storm's volume centroid; if that column does not give both heights, the scan profile is used. If FALSE, or if the model temperature is not available for a scan, the profile is the ICAO standard atmosphere.");
+    tt->val_offset = (char *) &use_model_temperature - &_start_;
+    tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'specified_sounding'
-    // ctype is '_sounding_entry_t'
+    // Parameter 'use_model_data_from_input_volume'
+    // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("specified_sounding");
-    tt->descr = tdrpStrDup("Enter the sounding you want to use");
-    tt->help = tdrpStrDup("Applies to SPECIFY_SOUNDING mode.\n\nheight_m and temp_c are required.\n\nThe other values are optional, set them to -9999.0 if they are missing.\n\nThe default compiled in is the ICAO standard atmosphere. Use -print_params to see the ICAO default.");
-    tt->array_offset = (char *) &_specified_sounding - &_start_;
-    tt->array_n_offset = (char *) &specified_sounding_n - &_start_;
-    tt->is_array = TRUE;
-    tt->array_len_fixed = FALSE;
-    tt->array_elem_size = sizeof(sounding_entry_t);
-    tt->array_n = 4;
-    tt->struct_def.name = tdrpStrDup("sounding_entry_t");
-    tt->struct_def.nfields = 6;
-    tt->struct_def.fields = (struct_field_t *)
-        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
-      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[0].fname = tdrpStrDup("height_m");
-      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[0].rel_offset = 
-        (char *) &_specified_sounding->height_m - (char *) _specified_sounding;
-      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[1].fname = tdrpStrDup("temp_c");
-      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[1].rel_offset = 
-        (char *) &_specified_sounding->temp_c - (char *) _specified_sounding;
-      tt->struct_def.fields[2].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[2].fname = tdrpStrDup("pressure_hpa");
-      tt->struct_def.fields[2].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[2].rel_offset = 
-        (char *) &_specified_sounding->pressure_hpa - (char *) _specified_sounding;
-      tt->struct_def.fields[3].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[3].fname = tdrpStrDup("rh_percent");
-      tt->struct_def.fields[3].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[3].rel_offset = 
-        (char *) &_specified_sounding->rh_percent - (char *) _specified_sounding;
-      tt->struct_def.fields[4].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[4].fname = tdrpStrDup("wspeed_mps");
-      tt->struct_def.fields[4].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[4].rel_offset = 
-        (char *) &_specified_sounding->wspeed_mps - (char *) _specified_sounding;
-      tt->struct_def.fields[5].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[5].fname = tdrpStrDup("wdirn_deg");
-      tt->struct_def.fields[5].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[5].rel_offset = 
-        (char *) &_specified_sounding->wdirn_deg - (char *) _specified_sounding;
-    tt->n_struct_vals = 24;
-    tt->struct_vals = (tdrpVal_t *)
-        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
-      tt->struct_vals[0].d = -610;
-      tt->struct_vals[1].d = 19;
-      tt->struct_vals[2].d = 1089;
-      tt->struct_vals[3].d = -9999;
-      tt->struct_vals[4].d = -9999;
-      tt->struct_vals[5].d = -9999;
-      tt->struct_vals[6].d = 11000;
-      tt->struct_vals[7].d = -56.5;
-      tt->struct_vals[8].d = 226.32;
-      tt->struct_vals[9].d = -9999;
-      tt->struct_vals[10].d = -9999;
-      tt->struct_vals[11].d = -9999;
-      tt->struct_vals[12].d = 20000;
-      tt->struct_vals[13].d = -56.5;
-      tt->struct_vals[14].d = 54.75;
-      tt->struct_vals[15].d = -9999;
-      tt->struct_vals[16].d = -9999;
-      tt->struct_vals[17].d = -9999;
-      tt->struct_vals[18].d = 32000;
-      tt->struct_vals[19].d = -44.5;
-      tt->struct_vals[20].d = 8.68;
-      tt->struct_vals[21].d = -9999;
-      tt->struct_vals[22].d = -9999;
-      tt->struct_vals[23].d = -9999;
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("use_model_data_from_input_volume");
+    tt->descr = tdrpStrDup("Option to read the model fields from the input Cartesian volume.");
+    tt->help = tdrpStrDup("If TRUE, the model fields are read from the input volume at input_url. Scans that are tracked again, on restart or in RETRACK mode, read the winds from input_url for the scan time, so they are tracked with the same winds. If FALSE, the model fields are read from model_data_url.");
+    tt->val_offset = (char *) &use_model_data_from_input_volume - &_start_;
+    tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'sounding_spdb_url'
+    // Parameter 'model_data_url'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("sounding_spdb_url");
-    tt->descr = tdrpStrDup("SPDB URL for sounding data.");
-    tt->help = tdrpStrDup("Applies to READ_SOUNDING_FROM_SPDB mode.");
-    tt->val_offset = (char *) &sounding_spdb_url - &_start_;
-    tt->single_val.s = tdrpStrDup("$(HOME)/data/spdb/soundings");
+    tt->param_name = tdrpStrDup("model_data_url");
+    tt->descr = tdrpStrDup("URL for model data.");
+    tt->help = tdrpStrDup("Used if use_model_data_from_input_volume is FALSE. We use the model data closest in time to the radar scan, within model_data_search_margin_secs. The file is only read again when the closest file changes. Format is 'mdvp:://hostname::dir', or a directory.");
+    tt->val_offset = (char *) &model_data_url - &_start_;
+    tt->single_val.s = tdrpStrDup("mdvp:://localhost::mdv/model");
     tt++;
     
-    // Parameter 'sounding_search_time_margin_secs'
+    // Parameter 'model_data_search_margin_secs'
     // ctype is 'int'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("sounding_search_time_margin_secs");
-    tt->descr = tdrpStrDup("Time margin for retrieving sounding, in secs.");
-    tt->help = tdrpStrDup("This is the total size of the output FMQ buffer. Some of this buffer will be used for control bytes (12 bytes per message).");
-    tt->val_offset = (char *) &sounding_search_time_margin_secs - &_start_;
-    tt->single_val.i = 86400;
+    tt->param_name = tdrpStrDup("model_data_search_margin_secs");
+    tt->descr = tdrpStrDup("Time margin for searching for model data (secs).");
+    tt->help = tdrpStrDup("Applies to model_data_url. We use the model data closest in time to the radar scan, within this margin. Model data is often hourly or less frequent, so the margin should be at least half the model output interval. If no data is found within the margin, the standard atmosphere is used for the temperature, and the storms keep their Titan motion.");
+    tt->val_offset = (char *) &model_data_search_margin_secs - &_start_;
+    tt->single_val.i = 3600;
     tt++;
     
-    // Parameter 'sounding_location_name'
+    // Parameter 'model_data_realtime_wait_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("model_data_realtime_wait_secs");
+    tt->descr = tdrpStrDup("Time to wait for model data in REALTIME mode (secs).");
+    tt->help = tdrpStrDup("Applies to model_data_url in REALTIME mode. If no model data is found within the search margin, we wait for it, until this number of seconds after the scan time. There is no wait in other modes.");
+    tt->val_offset = (char *) &model_data_realtime_wait_secs - &_start_;
+    tt->single_val.i = 60;
+    tt++;
+    
+    // Parameter 'model_temp_field_name'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("sounding_location_name");
-    tt->descr = tdrpStrDup("Name of sounding location.");
-    tt->help = tdrpStrDup("If set, we request a profile just for that sounding. If empty, all soundings in the data base are considered valid.");
-    tt->val_offset = (char *) &sounding_location_name - &_start_;
-    tt->single_val.s = tdrpStrDup("");
+    tt->param_name = tdrpStrDup("model_temp_field_name");
+    tt->descr = tdrpStrDup("Name of the temperature field.");
+    tt->help = tdrpStrDup("Units are C, or K if the field units are K. This is the field name in the input volume or in the model data, depending on use_model_data_from_input_volume.");
+    tt->val_offset = (char *) &model_temp_field_name - &_start_;
+    tt->single_val.s = tdrpStrDup("TEMP");
     tt++;
     
-    // Parameter 'sounding_check_pressure_range'
-    // ctype is 'tdrp_bool_t'
+    // Parameter 'model_u_field_name'
+    // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("sounding_check_pressure_range");
-    tt->descr = tdrpStrDup("Option to check that pressure covers the required range.");
-    tt->help = tdrpStrDup("If TRUE, we will check that pressure range in the sounding meets or exceeds the min and max specified.");
-    tt->val_offset = (char *) &sounding_check_pressure_range - &_start_;
-    tt->single_val.b = pTRUE;
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("model_u_field_name");
+    tt->descr = tdrpStrDup("Name of the U wind field (m/s).");
+    tt->help = tdrpStrDup("U is positive for flow from west to east. This is the field name in the input volume or in the model data, depending on use_model_data_from_input_volume.");
+    tt->val_offset = (char *) &model_u_field_name - &_start_;
+    tt->single_val.s = tdrpStrDup("U");
     tt++;
     
-    // Parameter 'sounding_required_pressure_range_hpa'
-    // ctype is '_sounding_data_range_t'
+    // Parameter 'model_v_field_name'
+    // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("sounding_required_pressure_range_hpa");
-    tt->descr = tdrpStrDup("Required pressure range for sounding to be valid (hPa)");
-    tt->help = tdrpStrDup("This is used to provide a quality check on the sounding. If the pressure data does not fully cover this range, the sounding is rejected and we look back for the next available one.");
-    tt->val_offset = (char *) &sounding_required_pressure_range_hpa - &_start_;
-    tt->struct_def.name = tdrpStrDup("sounding_data_range_t");
-    tt->struct_def.nfields = 2;
-    tt->struct_def.fields = (struct_field_t *)
-        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
-      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[0].fname = tdrpStrDup("min_val");
-      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[0].rel_offset = 
-        (char *) &sounding_required_pressure_range_hpa.min_val - (char *) &sounding_required_pressure_range_hpa;
-      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[1].fname = tdrpStrDup("max_val");
-      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[1].rel_offset = 
-        (char *) &sounding_required_pressure_range_hpa.max_val - (char *) &sounding_required_pressure_range_hpa;
-    tt->n_struct_vals = 2;
-    tt->struct_vals = (tdrpVal_t *)
-        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
-      tt->struct_vals[0].d = 300;
-      tt->struct_vals[1].d = 950;
-    tt++;
-    
-    // Parameter 'sounding_check_height_range'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("sounding_check_height_range");
-    tt->descr = tdrpStrDup("Option to check that height covers the required range.");
-    tt->help = tdrpStrDup("If TRUE, we will check that height range in the sounding meets or exceeds the min and max specified.");
-    tt->val_offset = (char *) &sounding_check_height_range - &_start_;
-    tt->single_val.b = pTRUE;
-    tt++;
-    
-    // Parameter 'sounding_required_height_range_m'
-    // ctype is '_sounding_data_range_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("sounding_required_height_range_m");
-    tt->descr = tdrpStrDup("Required height range for sounding to be valid (m)");
-    tt->help = tdrpStrDup("This is used to provide a quality check on the sounding. If the height data does not fully cover this range, the sounding is rejected and we look back for the next available one.");
-    tt->val_offset = (char *) &sounding_required_height_range_m - &_start_;
-    tt->struct_def.name = tdrpStrDup("sounding_data_range_t");
-    tt->struct_def.nfields = 2;
-    tt->struct_def.fields = (struct_field_t *)
-        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
-      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[0].fname = tdrpStrDup("min_val");
-      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[0].rel_offset = 
-        (char *) &sounding_required_height_range_m.min_val - (char *) &sounding_required_height_range_m;
-      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[1].fname = tdrpStrDup("max_val");
-      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[1].rel_offset = 
-        (char *) &sounding_required_height_range_m.max_val - (char *) &sounding_required_height_range_m;
-    tt->n_struct_vals = 2;
-    tt->struct_vals = (tdrpVal_t *)
-        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
-      tt->struct_vals[0].d = 500;
-      tt->struct_vals[1].d = 15000;
-    tt++;
-    
-    // Parameter 'sounding_check_pressure_monotonically_decreasing'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("sounding_check_pressure_monotonically_decreasing");
-    tt->descr = tdrpStrDup("Option to check that pressure decreases monotonically.");
-    tt->help = tdrpStrDup("If TRUE, we will check that pressure decreases monotonically. If not, the sounding is rejected and we look back for the next available one.");
-    tt->val_offset = (char *) &sounding_check_pressure_monotonically_decreasing - &_start_;
-    tt->single_val.b = pTRUE;
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("model_v_field_name");
+    tt->descr = tdrpStrDup("Name of the V wind field (m/s).");
+    tt->help = tdrpStrDup("V is positive for flow from south to north. This is the field name in the input volume or in the model data, depending on use_model_data_from_input_volume.");
+    tt->val_offset = (char *) &model_v_field_name - &_start_;
+    tt->single_val.s = tdrpStrDup("V");
     tt++;
     
     // Parameter 'Comment 15'
@@ -1695,89 +1560,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 15");
-    tt->comment_hdr = tdrpStrDup("MODEL DATA FOR SOUNDING");
-    tt->comment_text = tdrpStrDup("Applies if sounding_mode is READ_SOUNDING_FROM_MODEL. The model data must have been converted into 3-D CF-netCDF MDV format, with heights in km. Temperature is a required field.");
-    tt++;
-    
-    // Parameter 'model_input_url'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("model_input_url");
-    tt->descr = tdrpStrDup("URL for reading model data, in MDV/Netcdf-CF format.");
-    tt->help = tdrpStrDup("We read in the model data that is closest in time to the radar data.");
-    tt->val_offset = (char *) &model_input_url - &_start_;
-    tt->single_val.s = tdrpStrDup("mdv/model");
-    tt++;
-    
-    // Parameter 'model_search_margin_secs'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("model_search_margin_secs");
-    tt->descr = tdrpStrDup("Search margin for model data (secs)");
-    tt->help = tdrpStrDup("We search for model data within this margin of the radar data time.");
-    tt->val_offset = (char *) &model_search_margin_secs - &_start_;
-    tt->single_val.i = 10400;
-    tt++;
-    
-    // Parameter 'model_temperature_field_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("model_temperature_field_name");
-    tt->descr = tdrpStrDup("Name of the temperature field in the model.");
-    tt->help = tdrpStrDup("This is required if model data is to be used for the temperature profile.");
-    tt->val_offset = (char *) &model_temperature_field_name - &_start_;
-    tt->single_val.s = tdrpStrDup("TMP");
-    tt++;
-    
-    // Parameter 'model_convert_K_to_C'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("model_convert_K_to_C");
-    tt->descr = tdrpStrDup("Do we need to convert model temperature from Kelvin to Celcius.");
-    tt->help = tdrpStrDup("The temperature profile used by Titan is in Celcius.");
-    tt->val_offset = (char *) &model_convert_K_to_C - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'write_model_temp_files'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("write_model_temp_files");
-    tt->descr = tdrpStrDup("Write the model temperature files.");
-    tt->help = tdrpStrDup("This can be used for debugging.");
-    tt->val_offset = (char *) &write_model_temp_files - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'model_temp_output_url'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("model_temp_output_url");
-    tt->descr = tdrpStrDup("URL for writing model temperature files.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &model_temp_output_url - &_start_;
-    tt->single_val.s = tdrpStrDup("/tmp/mdv/model");
-    tt++;
-    
-    // Parameter 'Comment 16'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 16");
     tt->comment_hdr = tdrpStrDup("OPTION FOR CALCULATING HAIL METRICS.");
-    tt->comment_text = tdrpStrDup("NOTE: the 'ht_of_freezing' parameter has been deprecated. Use the 'specified_sounding' parameter instead - see section above.");
+    tt->comment_text = tdrpStrDup("The freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.");
     tt++;
     
     // Parameter 'hail_detection_mode'
@@ -1824,18 +1608,6 @@
     tt->single_val.e = DEBUG_OFF;
     tt++;
     
-    // Parameter 'debsounding_check_height_range'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("debsounding_check_height_range");
-    tt->descr = tdrpStrDup("Option to check that height covers the required range.");
-    tt->help = tdrpStrDup("If TRUE, we will check that height range in the sounding meets or exceeds the min and max specified.");
-    tt->val_offset = (char *) &debsounding_check_height_range - &_start_;
-    tt->single_val.b = pTRUE;
-    tt++;
-    
     // Parameter 'hail_ZM'
     // ctype is '_zr_t'
     
@@ -1878,11 +1650,11 @@
     tt->single_val.d = 45;
     tt++;
     
-    // Parameter 'Comment 17'
+    // Parameter 'Comment 16'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 17");
+    tt->param_name = tdrpStrDup("Comment 16");
     tt->comment_hdr = tdrpStrDup("The Foote-Krauss Category (FOKR)");
     tt->comment_text = tdrpStrDup("The FOKR Category is intended to separate non-hailstorms (Category 0 and 1) from potentially developing hailers (Cat. 2), likely hailstorms (Cat. 3) and severe hailstorms (Cat. 4)");
     tt++;
@@ -1935,11 +1707,11 @@
     tt->single_val.d = 65;
     tt++;
     
-    // Parameter 'Comment 18'
+    // Parameter 'Comment 17'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 18");
+    tt->param_name = tdrpStrDup("Comment 17");
     tt->comment_hdr = tdrpStrDup("DATA OUTPUT.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1968,11 +1740,11 @@
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'Comment 19'
+    // Parameter 'Comment 18'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 19");
+    tt->param_name = tdrpStrDup("Comment 18");
     tt->comment_hdr = tdrpStrDup("OPTION TO CREATE VERIFICATION FILES.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2001,11 +1773,11 @@
     tt->single_val.s = tdrpStrDup("mdv/verify");
     tt++;
     
-    // Parameter 'Comment 20'
+    // Parameter 'Comment 19'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 20");
+    tt->param_name = tdrpStrDup("Comment 19");
     tt->comment_hdr = tdrpStrDup("TRACKING PARAMETERS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2100,11 +1872,11 @@
     tt->single_val.d = 0.6;
     tt++;
     
-    // Parameter 'Comment 21'
+    // Parameter 'Comment 20'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 21");
+    tt->param_name = tdrpStrDup("Comment 20");
     tt->comment_hdr = tdrpStrDup("FORECAST PARAMETERS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2284,20 +2056,20 @@
     tt->single_val.i = 5;
     tt++;
     
+    // Parameter 'Comment 21'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 21");
+    tt->comment_hdr = tdrpStrDup("SMOOTHING THE MOTION FORECAST.");
+    tt->comment_text = tdrpStrDup("Options for smoothing motion forecasts. The smoothed motion is computed using the motion of surrounding storms. The storms included are out to a given radius from the storm undergoing smoothing. NOTE: smoothing is not done for a scan in which the model winds are used to override the early storm motion (override_early_storm_motion_using_model_winds).");
+    tt++;
+    
     // Parameter 'Comment 22'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 22");
-    tt->comment_hdr = tdrpStrDup("SMOOTHING THE MOTION FORECAST.");
-    tt->comment_text = tdrpStrDup("Options for smoothing motion forecasts. The smoothed motion is computed using the motion of surrounding storms. The storms included are out to a given radius from the storm undergoing smoothing. NOTE: smoothing is not done for a scan in which the model winds are used to override the early storm motion (override_early_storm_motion_using_model_winds).");
-    tt++;
-    
-    // Parameter 'Comment 23'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 23");
     tt->comment_hdr = tdrpStrDup("SMOOTHING CATEGORIES.");
     tt->comment_text = tdrpStrDup("For smoothing, you can turn on the following options separately or together: (a) tracking_smooth_invalid_forecasts: smooth motion for storms without a valid forecast; (b) tracking_spatial_smoothing: smooth motion for storms with a valid forecast; (c) tracking_smooth_fast_growth_decay: smooth the forecast for storms which have a rapid growth or decay. In addition to these main categories, you can set other parameters to control the way the smoothing is done.");
     tt++;
@@ -2326,11 +2098,11 @@
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'Comment 24'
+    // Parameter 'Comment 23'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 24");
+    tt->param_name = tdrpStrDup("Comment 23");
     tt->comment_hdr = tdrpStrDup("SMOOTHING RADIUS OF INFLUENCE");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2361,11 +2133,11 @@
     tt->single_val.i = 5;
     tt++;
     
-    // Parameter 'Comment 25'
+    // Parameter 'Comment 24'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 25");
+    tt->param_name = tdrpStrDup("Comment 24");
     tt->comment_hdr = tdrpStrDup("SMOOTHING WEIGHTS");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2406,11 +2178,11 @@
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'Comment 26'
+    // Parameter 'Comment 25'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 26");
+    tt->param_name = tdrpStrDup("Comment 25");
     tt->comment_hdr = tdrpStrDup("SMOOTHING THRESHOLDS FOR FAST GROWTH AND DECAY");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2451,11 +2223,11 @@
     tt->single_val.d = -0.5;
     tt++;
     
-    // Parameter 'Comment 27'
+    // Parameter 'Comment 26'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 27");
+    tt->param_name = tdrpStrDup("Comment 26");
     tt->comment_hdr = tdrpStrDup("SMOOTHING - DETECTING ERRATIC FORECASTS");
     tt->comment_text = tdrpStrDup("To determine whether a forecast is eratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.");
     tt++;
@@ -2496,13 +2268,13 @@
     tt->single_val.d = 50;
     tt++;
     
-    // Parameter 'Comment 28'
+    // Parameter 'Comment 27'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 28");
+    tt->param_name = tdrpStrDup("Comment 27");
     tt->comment_hdr = tdrpStrDup("OVERRIDE EARLY STORM MOTION USING MODEL WINDS");
-    tt->comment_text = tdrpStrDup("The motion of a young storm is not well characterized by its track. This option sets the early motion from the model wind: the mean U and V over the layer from model_winds_min_altitude_km to model_winds_max_altitude_km, at the grid point closest to the storm's projected area centroid. The winds come from the input volume, or from separate model data at model_winds_url. The vertical levels must be heights in km MSL. If the winds cannot be found, or a storm is outside the model grid, the storm keeps its Titan motion, and is tracked as if this option were off. NOTE: for a scan in which the model winds are found, the spatial smoothing of the motion forecast is not done.");
+    tt->comment_text = tdrpStrDup("The motion of a young storm is not well characterized by its track. This option sets the early motion from the model wind: the mean U and V over the layer from model_winds_min_altitude_km to model_winds_max_altitude_km, at the grid point closest to the storm's projected area centroid. The winds are the model_u_field_name and model_v_field_name fields, from the source set in the MODEL DATA section. If the winds cannot be found, or a storm is outside the model grid, the storm keeps its Titan motion, and is tracked as if this option were off. NOTE: for a scan in which the model winds are found, the spatial smoothing of the motion forecast is not done.");
     tt++;
     
     // Parameter 'override_early_storm_motion_using_model_winds'
@@ -2515,78 +2287,6 @@
     tt->help = tdrpStrDup("If TRUE, the motion of a storm younger than model_winds_initial_period_secs + model_winds_transition_period_secs is set from the model wind: replaced by it during the initial period, and blended with the Titan motion during the transition period. When the next scan is matched, the forecast of a young storm whose motion was set this way is checked like that of an older storm. Without model winds, matches with storms younger than 5 scans are always feasible.");
     tt->val_offset = (char *) &override_early_storm_motion_using_model_winds - &_start_;
     tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'use_model_winds_from_input_volume'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("use_model_winds_from_input_volume");
-    tt->descr = tdrpStrDup("Option to read the model winds from the input Cartesian volume.");
-    tt->help = tdrpStrDup("If TRUE, the U and V fields are read from the input volume at input_url. Scans that are tracked again, on restart or in RETRACK mode, read them from input_url for the scan time, so they are tracked with the same winds. If FALSE, the winds are read from model_winds_url.");
-    tt->val_offset = (char *) &use_model_winds_from_input_volume - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'model_winds_url'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("model_winds_url");
-    tt->descr = tdrpStrDup("URL for model wind data.");
-    tt->help = tdrpStrDup("Used if use_model_winds_from_input_volume is FALSE. We use the model data closest in time to the radar scan, within model_winds_search_margin_secs. The file is only read again when the closest file changes. Format is 'mdvp:://hostname::dir', or a directory.");
-    tt->val_offset = (char *) &model_winds_url - &_start_;
-    tt->single_val.s = tdrpStrDup("mdvp:://localhost::mdv/gfs");
-    tt++;
-    
-    // Parameter 'model_winds_U_motion_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("model_winds_U_motion_name");
-    tt->descr = tdrpStrDup("Name of the U wind field (m/s).");
-    tt->help = tdrpStrDup("U is positive for flow from west to east. This is the field name in the input volume or in the model data, depending on use_model_winds_from_input_volume.");
-    tt->val_offset = (char *) &model_winds_U_motion_name - &_start_;
-    tt->single_val.s = tdrpStrDup("U");
-    tt++;
-    
-    // Parameter 'model_winds_V_motion_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("model_winds_V_motion_name");
-    tt->descr = tdrpStrDup("Name of the V wind field (m/s).");
-    tt->help = tdrpStrDup("V is positive for flow from south to north. This is the field name in the input volume or in the model data, depending on use_model_winds_from_input_volume.");
-    tt->val_offset = (char *) &model_winds_V_motion_name - &_start_;
-    tt->single_val.s = tdrpStrDup("V");
-    tt++;
-    
-    // Parameter 'model_winds_search_margin_secs'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("model_winds_search_margin_secs");
-    tt->descr = tdrpStrDup("Time margin for searching for model wind data (secs).");
-    tt->help = tdrpStrDup("Applies to model_winds_url. We use the model data closest in time to the radar scan, within this margin. Model data is often hourly or less frequent, so the margin should be at least half the model output interval. If no data is found within the margin, the storms keep their Titan motion.");
-    tt->val_offset = (char *) &model_winds_search_margin_secs - &_start_;
-    tt->single_val.i = 3600;
-    tt++;
-    
-    // Parameter 'model_winds_realtime_wait_secs'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("model_winds_realtime_wait_secs");
-    tt->descr = tdrpStrDup("Time to wait for model wind data in REALTIME mode (secs).");
-    tt->help = tdrpStrDup("Applies to model_winds_url in REALTIME mode. If no model data is found within the search margin, we wait for it, until this number of seconds after the scan time. If it has not arrived by then, the storms keep their Titan motion. There is no wait in other modes.");
-    tt->val_offset = (char *) &model_winds_realtime_wait_secs - &_start_;
-    tt->single_val.i = 60;
     tt++;
     
     // Parameter 'model_winds_min_altitude_km'

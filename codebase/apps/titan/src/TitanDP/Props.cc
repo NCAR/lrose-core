@@ -35,7 +35,6 @@
 #include "Props.hh"
 #include "InputMdv.hh"
 #include "Verify.hh"
-#include "Sounding.hh"
 
 #include <toolsa/umisc.h>
 #include <toolsa/str.h>
@@ -55,15 +54,21 @@ using namespace std;
 
 Props::Props(const string &prog_name, const Params &params,
 	     const InputMdv &input_mdv, TitanStormFile &storm_file,
-	     Verify *verify) :
+	     Verify *verify, ModelProfile &model_profile) :
         Worker(prog_name, params),
         _inputMdv(input_mdv),
         _sfile(storm_file),
         _verify(verify),
+        _modelProfile(model_profile),
         _area(_progName, _params, _inputMdv, _sfile)
 
 {
   
+  _tempProfile = nullptr;
+  _freezingLevel = 0.0;
+  _htMinus20 = 0.0;
+  _ht45AboveFreezing = 0.0;
+
   // alloc arrays to initial sizes
   
   _nZAlloc = 1;
@@ -212,12 +217,6 @@ void Props::init()
   _minVortDist = 2.0 * sqrt(_inputMdv.grid.dx * _inputMdv.grid.dx +
 			    _inputMdv.grid.dy * _inputMdv.grid.dy);
 
-  // heights of various temperatures
-  
-  Sounding &sndg = Sounding::inst();
-  _freezingLevel = sndg.getProfile().getFreezingLevel();
-  _htMinus20 = sndg.getProfile().getHtKmForTempC(-20.0);
-
 }
 
 ////////////////////////////////////////////////
@@ -264,6 +263,16 @@ int Props::compute(const ClumpProps &cprops, int storm_num)
   if (_computeFirstPass(cprops)) {
     return (-1);
   }
+
+  // heights of the freezing level and -20C at this storm: from the
+  // model column closest to the volume centroid, or the scan profile
+
+  double centLat, centLon;
+  _inputMdv.proj.xy2latlon(_gprops.vol_centroid_x, _gprops.vol_centroid_y,
+                           centLat, centLon);
+  _tempProfile = &_modelProfile.getTempProfile(centLat, centLon);
+  _freezingLevel = _tempProfile->getFreezingLevel();
+  _htMinus20 = _tempProfile->getHtKmForTempC(-20.0);
 
   // get ht of 45 dBZ
   
@@ -1332,8 +1341,7 @@ void Props::_computeHailMetrics(const ClumpProps &cprops)
     for (int iz = 0; iz < _nzValid; iz++) {
       if (_layer[iz].n > 0) {
         double ht = _layer[iz].htKm;
-        Sounding &sndg = Sounding::inst();
-        double temp = sndg.getProfile().getTempForHtKm(ht);
+        double temp = _tempProfile->getTempForHtKm(ht);
         fprintf(stderr, "  iz, ht, temp, dbzmax: %3d, %8.3f %7.2f %7.2f\n",
                 iz, ht, temp, _layer[iz].dbz_max);
       }

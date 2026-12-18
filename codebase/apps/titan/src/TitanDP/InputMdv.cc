@@ -76,7 +76,7 @@ InputMdv::~InputMdv()
 /////////////////////////////////////////////////////
 // Set up the read request for the input volume
 
-void InputMdv::_setUpRead(time_t data_time, bool withModelWinds)
+void InputMdv::_setUpRead(time_t data_time, bool withModelData)
 
 {
 
@@ -112,9 +112,14 @@ void InputMdv::_setUpRead(time_t data_time, bool withModelWinds)
     mdvx.addReadField(_params.convectivity_field_name);
   }
 
-  if (withModelWinds) {
-    mdvx.addReadField(_params.model_winds_U_motion_name);
-    mdvx.addReadField(_params.model_winds_V_motion_name);
+  if (withModelData) {
+    if (_params.override_early_storm_motion_using_model_winds) {
+      mdvx.addReadField(_params.model_u_field_name);
+      mdvx.addReadField(_params.model_v_field_name);
+    }
+    if (_params.use_model_temperature) {
+      mdvx.addReadField(_params.model_temp_field_name);
+    }
   }
   
   mdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
@@ -141,15 +146,16 @@ int InputMdv::read(time_t data_time)
     return -1;
   }
 
-  // Set up the read. The model wind fields are optional: a volume
-  // without them is still processed, and the storms keep their Titan
+  // Set up the read. The model fields are optional: a volume without
+  // them is still processed, with the standard atmosphere and Titan
   // motion. Mdvx fails the whole read if a requested field is missing,
   // so in that case read again without them.
 
-  bool withModelWinds =
-    _params.override_early_storm_motion_using_model_winds &&
-    _params.use_model_winds_from_input_volume;
-  _setUpRead(data_time, withModelWinds);
+  bool withModelData =
+    _params.use_model_data_from_input_volume &&
+    (_params.override_early_storm_motion_using_model_winds ||
+     _params.use_model_temperature);
+  _setUpRead(data_time, withModelData);
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
     mdvx.printReadRequest(cerr);
@@ -159,16 +165,15 @@ int InputMdv::read(time_t data_time)
   
   if (mdvx.readVolume()) {
     bool failed = true;
-    if (withModelWinds) {
+    if (withModelData) {
       string errStr = mdvx.getErrStr();
       _setUpRead(data_time, false);
       if (mdvx.readVolume() == 0) {
         failed = false;
         cerr << "WARNING - " << _progName << ": InputMdv::read" << endl;
-        cerr << "  Cannot read model wind fields: "
-             << _params.model_winds_U_motion_name << ", "
-             << _params.model_winds_V_motion_name << endl;
-        cerr << "  Read without them, storms keep Titan motion" << endl;
+        cerr << "  Cannot read model fields from input volume" << endl;
+        cerr << "  Read without them: standard atmosphere, Titan motion"
+             << endl;
         cerr << errStr;
       }
     }

@@ -34,7 +34,6 @@
 
 #include "StormIdent.hh"
 #include "DataTimes.hh"
-#include "Sounding.hh"
 
 #include <toolsa/umisc.h>
 #include <toolsa/file_io.h>
@@ -59,7 +58,8 @@ StormIdent::StormIdent(const string &prog_name,
 		       const Params &params) :
   Worker(prog_name, params),
   _inputMdv(_progName, _params),
-  _identify(_progName, _params, _inputMdv, _sfile)
+  _modelProfile(_progName, _params),
+  _identify(_progName, _params, _inputMdv, _sfile, _modelProfile)
   
 {
 
@@ -157,7 +157,8 @@ int StormIdent::runRealtime()
 
   // Prepare track file.
   
-  StormTrack tracking(_progName, _params, _headerFilePath);
+  StormTrack tracking(_progName, _params, _headerFilePath,
+                      _modelProfile);
   if (_params.perform_tracking && currentScan >= 0) {
     if (tracking.PrepareForAppend()) {
       _prepareNew(_headerFilePath, &sparams);
@@ -347,7 +348,8 @@ int StormIdent::runArchive(time_t overlap_start_time,
 
   // create storm track object in case we need it
   
-  StormTrack tracking(_progName, _params, _headerFilePath);
+  StormTrack tracking(_progName, _params, _headerFilePath,
+                      _modelProfile);
   
   // loop through the input radar MDV files
   
@@ -425,7 +427,8 @@ int StormIdent::runForecast(time_t gen_time)
   
   // create storm track object in case we need it
   
-  StormTrack tracking(_progName, _params, _headerFilePath);
+  StormTrack tracking(_progName, _params, _headerFilePath,
+                      _modelProfile);
   
   // loop through the input radar MDV files
   
@@ -482,10 +485,23 @@ int StormIdent::_processScan(int scan_num, time_t scan_time,
     return -1;
   }
 
-  // read in temperature profile
+  // Lend the input volume to the model profile for this scan only,
+  // for the model temperature and winds. The guard takes it back on
+  // every return from this function, so the profile never uses a
+  // volume that has been cleared or read again.
 
-  Sounding &sndg = Sounding::inst();
-  sndg.retrieveTempProfile(_inputMdv.mdvx);
+  struct InputVolumeLoan {
+    ModelProfile &profile;
+    InputVolumeLoan(ModelProfile &prof, const DsMdvx *mdvx) : profile(prof) {
+      profile.setInputVolume(mdvx);
+    }
+    ~InputVolumeLoan() { profile.setInputVolume(nullptr); }
+  } loan(_modelProfile, &_inputMdv.mdvx);
+
+  // temperature profile for identification
+
+  _modelProfile.loadTemp(_inputMdv.mdvx.getMasterHeader().time_centroid,
+                         _inputMdv.proj);
 
   // identify storms
   
@@ -495,18 +511,14 @@ int StormIdent::_processScan(int scan_num, time_t scan_time,
   }
     
   // perform tracking
-  // The input volume is lent to the tracker for this scan only, for
-  // model winds; it is taken back before the volume is cleared.
   
   if (_params.perform_tracking) {
-    tracking.setInputVolume(&_inputMdv.mdvx);
     int iret = 0;
     if (scan_num == 0) {
       iret = tracking.PrepareNewFile();
     } else {
       iret = tracking.TrackLastScan();
     }
-    tracking.setInputVolume(nullptr);
     if (iret) {
       _fatalError = tracking.fatalError();
       return -1;

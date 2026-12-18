@@ -89,12 +89,6 @@ public:
   } precip_mode_t;
 
   typedef enum {
-    SPECIFY_SOUNDING = 0,
-    READ_SOUNDING_FROM_SPDB = 1,
-    READ_SOUNDING_FROM_MODEL = 2
-  } sounding_mode_t;
-
-  typedef enum {
     HAIL_METRICS = 0,
     NEXRAD_HDA = 1
   } hail_detection_mode_t;
@@ -129,20 +123,6 @@ public:
     double coeff;
     double expon;
   } zr_t;
-
-  typedef struct {
-    double height_m;
-    double temp_c;
-    double pressure_hpa;
-    double rh_percent;
-    double wspeed_mps;
-    double wdirn_deg;
-  } sounding_entry_t;
-
-  typedef struct {
-    double min_val;
-    double max_val;
-  } sounding_data_range_t;
 
   ///////////////////////////
   // Member functions
@@ -538,44 +518,25 @@ public:
 
   double dbz_hist_interval;
 
-  sounding_mode_t sounding_mode;
+  tdrp_bool_t use_model_temperature;
 
-  sounding_entry_t *_specified_sounding;
-  int specified_sounding_n;
+  tdrp_bool_t use_model_data_from_input_volume;
 
-  char* sounding_spdb_url;
+  char* model_data_url;
 
-  int sounding_search_time_margin_secs;
+  int model_data_search_margin_secs;
 
-  char* sounding_location_name;
+  int model_data_realtime_wait_secs;
 
-  tdrp_bool_t sounding_check_pressure_range;
+  char* model_temp_field_name;
 
-  sounding_data_range_t sounding_required_pressure_range_hpa;
+  char* model_u_field_name;
 
-  tdrp_bool_t sounding_check_height_range;
-
-  sounding_data_range_t sounding_required_height_range_m;
-
-  tdrp_bool_t sounding_check_pressure_monotonically_decreasing;
-
-  char* model_input_url;
-
-  int model_search_margin_secs;
-
-  char* model_temperature_field_name;
-
-  tdrp_bool_t model_convert_K_to_C;
-
-  tdrp_bool_t write_model_temp_files;
-
-  char* model_temp_output_url;
+  char* model_v_field_name;
 
   hail_detection_mode_t hail_detection_mode;
 
   debug_t debug_hail_metrics;
-
-  tdrp_bool_t debsounding_check_height_range;
 
   zr_t hail_ZM;
 
@@ -664,18 +625,6 @@ public:
 
   tdrp_bool_t override_early_storm_motion_using_model_winds;
 
-  tdrp_bool_t use_model_winds_from_input_volume;
-
-  char* model_winds_url;
-
-  char* model_winds_U_motion_name;
-
-  char* model_winds_V_motion_name;
-
-  int model_winds_search_margin_secs;
-
-  int model_winds_realtime_wait_secs;
-
   double model_winds_min_altitude_km;
 
   double model_winds_max_altitude_km;
@@ -691,7 +640,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[152];
+  mutable TDRPtable _table[136];
 
   const char *_className;
 

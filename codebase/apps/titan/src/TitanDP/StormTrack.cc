@@ -45,9 +45,10 @@ using namespace std;
 // Constructor
 
 StormTrack::StormTrack(const string &prog_name, const Params &params,
-		       const string &storm_header_path) :
+		       const string &storm_header_path,
+		       ModelProfile &modelProfile) :
   Worker(prog_name, params),
-  _modelProfile(prog_name, params)
+  _modelProfile(modelProfile)
   
 {
 

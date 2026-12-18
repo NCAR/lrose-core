@@ -102,7 +102,7 @@ protected:
   
 private:
 
-  void _setUpRead(time_t data_time, bool withModelWinds);
+  void _setUpRead(time_t data_time, bool withModelData);
   void _setFieldPointers();
   void _setDzConstant();
   void _copyCoord2Grid(const Mdvx::coord_t &coord,

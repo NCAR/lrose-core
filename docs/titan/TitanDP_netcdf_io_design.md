@@ -2,7 +2,8 @@
 
 Draft, 2026-12-07; updated 2026-12-16 from the review in
 [TitanDP_implementation_plan.md](./TitanDP_implementation_plan.md)
-(Part 1), and 2026-12-18 for the model-wind early motion (§3.6). Based on a review of:
+(Part 1), and 2026-12-18 for the model data: winds for early motion
+and temperature, replacing `Sounding` (§3.6). Based on a review of:
 
 - `libs/titan` binary IO: `TitanStormFile`, `TitanTrackFile`, `storm_v5.h`, `track_v5.h`
 - the existing NetCDF work in `libs/titan`: `TitanData.hh/.cc` and `TitanFile.hh/.cc` (May-Aug 2025)
@@ -497,56 +498,94 @@ Comparing TitanDP with Titan (§6.2) doesn't need a converter either:
 it works from Titan's own output, converted to NetCDF by the existing
 Tstorms2NetCDF, and from print output.
 
-### 3.6 Input volumes and model steering winds
+### 3.6 Input volumes and model data
 
 TitanDP's input is dual-polarization Cartesian volumes, which can also
-contain model **U** and **V** wind fields on the same grid.
+contain model fields on the same grid: **U** and **V** winds and
+**temperature**. TitanDP uses model data in two ways:
 
-The model winds give a first guess of storm motion while a track is
-young, before it has enough history for a valid extrapolation
-forecast. This replaces Titan's
-`override_early_storm_motion_using_field_tracker` option, which read
-motion from a separate field tracker (OpticalFlow, ctrec) at run time.
+- **Temperature**, for the freezing level and the hail metrics. This
+  replaces Titan's `Sounding` class (a profile typed into the params,
+  read from SPDB, or averaged from model data), removed 2026-12-18.
+- **Winds**, for a first guess of storm motion while a track is young,
+  before it has enough history for a valid extrapolation forecast.
+  This replaces Titan's `override_early_storm_motion_using_field_tracker`
+  option, which read motion from a separate field tracker (OpticalFlow,
+  ctrec) at run time.
 
-**Implemented 2026-12-18**, in the copied app before the port
-(`3253ba7d7`, `41076656d`):
+Both are implemented in the copied app, before the port, in the
+`ModelProfile` class (winds `3253ba7d7`, `41076656d`; temperature and
+the shared source 2026-12-18).
 
-- **Params:** `override_early_storm_motion_using_model_winds` (default
-  off), `use_model_winds_from_input_volume`, `model_winds_url`,
-  `model_winds_U_motion_name` / `_V_motion_name`,
-  `model_winds_search_margin_secs` (3600), `model_winds_realtime_wait_secs`,
-  `model_winds_min_altitude_km` / `_max_altitude_km` (4 and 6),
-  `model_winds_initial_period_secs` (900),
-  `model_winds_transition_period_secs` (600).
-- **Steering wind:** the mean U and V over the levels from the minimum
-  to the maximum altitude, at the grid point closest to the storm's
-  projected area centroid. Levels must be heights in km MSL; if none
-  falls in the layer, the level closest to its middle is used.
-- **Source:**
-  - From the input volume: the volume in memory for the scan being
-    processed. Scans that are tracked again (restart, retrack) read U
-    and V from `input_url` for the scan time, on the same vertical
-    levels.
-  - From `model_winds_url`: the file closest in time within the
-    margin, read again only when the closest file changes. In realtime
-    mode the app waits for it up to the wait time.
+**Model data source** (shared by winds and temperature):
+
+- `use_model_data_from_input_volume`: TRUE for the fields in the input
+  volume, FALSE for separate model data at `model_data_url`.
+- From the input volume: the volume in memory for the scan being
+  processed. Scans that are tracked again (restart, retrack) read U and
+  V from `input_url` for the scan time, on the same vertical levels.
+  The temperature is only needed at identification, when the volume is
+  always in memory.
+- From `model_data_url`: the file closest in time within
+  `model_data_search_margin_secs` (3600), read again only when the
+  closest file changes. In realtime mode the app waits for it up to
+  `model_data_realtime_wait_secs`.
+- Field names `model_u_field_name`, `model_v_field_name`,
+  `model_temp_field_name`. Levels must be heights in km MSL. The
+  temperature is in C, or K if the field units say so.
+
+**Temperature** (`use_model_temperature`, default off):
+
+- **Scan profile:** the mean temperature per level over the model grid
+  points inside the radar grid (the column at the grid centre if none
+  falls inside). It sets `ht_of_freezing` in the scan header, which is
+  kept for now and will be retired, since a full temperature field is
+  more informative than one freezing level per scan.
+- **Per storm:** the hail metrics (FOKR, Waldvogel, hail mass aloft,
+  and the NEXRAD HDA SHI, POSH and MEHS) use the freezing level and the
+  height of -20 C from the model column closest to the storm's volume
+  centroid. If that column does not give both heights, the scan
+  profile is used.
+- **Fallback:** with the option off, or if the temperature is not
+  available for a scan, the profile is the ICAO standard atmosphere,
+  the same four points as Titan's default sounding. TitanDP then gives
+  exactly Titan's freezing level and hail metrics, so parity is
+  unaffected.
+- Temperature only affects stored storm properties, so retracking does
+  not need it.
+
+**Winds** (`override_early_storm_motion_using_model_winds`, default
+off):
+
+- **Steering wind:** the mean U and V over the levels from
+  `model_winds_min_altitude_km` to `model_winds_max_altitude_km` (4 and
+  6), at the grid point closest to the storm's projected area
+  centroid. If no level falls in the layer, the level closest to its
+  middle is used.
 - **Blending:** as in the field-tracker version: the model wind alone
-  for the initial period, then a linear blend to the Titan motion over
-  the transition period. In a scan where the winds are used, spatial
-  smoothing of the motion is skipped, as before.
+  for `model_winds_initial_period_secs` (900), then a linear blend to
+  the Titan motion over `model_winds_transition_period_secs` (600). In
+  a scan where the winds are used, spatial smoothing of the motion is
+  skipped, as before.
 - **Matching:** a storm younger than 5 scans is always a feasible
   match, unless its motion was set from the model winds (a per-storm
   flag); then its forecast is checked like an older storm's.
 - **Fallback:** if the fields or data are missing, or a storm is off
   the model grid, the storm keeps its Titan motion. A run with no
   winds found gives exactly the tracks of a run with the override off.
-- **Code:** the `ModelProfile` class. It will also supply the model
-  temperature profile when the `Sounding` class is removed (§6.1).
 
-Checked on case 1 (KFTG, 2026-12-18): with the override off the tracks
-match the v5 baseline; U and V from the input volume and from the
-hourly RUC files agree within 1-2 km/h for the same storms; retracking
-reproduces the original tracks for both sources.
+Checked on case 1 (KFTG, 2026-12-18):
+
+- With both options off, storms and tracks match the v5 baseline.
+- Winds: U and V from the input volume and from the hourly RUC files
+  agree within 1-2 km/h for the same storms; retracking reproduces the
+  original tracks for both sources.
+- Temperature: the scan freezing level is 4.92 km (2.31 km in the
+  standard atmosphere); only it and the hail metrics change. `TEMP`
+  from the input volume and `TMP` from RUC give the same hail metrics.
+  Per-storm RUC columns give freezing levels of 4.77-4.98 km over the
+  hour. A missing field or URL falls back to the standard atmosphere,
+  and the storms then match v5.
 
 **Reproducibility (§4.4).** Tracking reads the winds from the input
 volumes or model data, not from the storms file. Retracking reproduces
@@ -565,8 +604,9 @@ reading the model data. Per-layer U and V in the layers table would
 allow other steering definitions later (volume mean, mass-weighted),
 without rerunning identification.
 
-Because Titan v5 has no equivalent, the override is off for the Phase
-1 parity tests (§6.2).
+For the Phase 1 parity tests (§6.2) both options are off: Titan v5
+has no equivalent of the model winds, and its baseline used the
+standard atmosphere.
 
 ---
 
@@ -1192,7 +1232,7 @@ section. Mark each one **keep**, **drop**, or **later**. Commit
 | Dual thresholds | `use_dual_threshold`, `create_dual_threshold_files` | |
 | Range-limit and second-trip checks | `check_range_limits`, `check_second_trip` | |
 | Precip computation modes, Z-R | `precip_computation_mode`, `zr` | |
-| Sounding / model freezing level | `sounding_*`, `model_*`, `Sounding` | keep the freezing level; the `Sounding` class is to be removed, with the model temperature taken from the input volume or model data through `ModelProfile` (§3.6) |
+| Sounding / model freezing level | `sounding_*`, `model_*`, `Sounding` | **replaced** (2026-12-18): `Sounding` and its params removed; model temperature from the input volume or model data through `ModelProfile`, per storm for the hail metrics, standard atmosphere as the fallback (§3.6). SPDB soundings and profiles in the params are no longer supported |
 | Hail metrics (FOKR, Waldvogel, NEXRAD HDA) | `hail_detection_mode`, `hail_*` | |
 | Lightning count fields (`ltg_count`, `ltg_count_time`, `ltg_count_margin_km`) | Stored in the v5 storm file but not computed by Titan itself; only `TitanSelect` reads them | |
 | Store runs | `store_storm_runs` | |

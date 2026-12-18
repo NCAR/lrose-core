@@ -52,8 +52,12 @@ public:
 
   // constructor
 
+  // modelProfile supplies the model winds for early storm motion. It
+  // is owned by the caller, and must outlive this object.
+
   StormTrack (const string &prog_name, const Params &params,
-	      const string &storm_header_path);
+	      const string &storm_header_path,
+	      ModelProfile &modelProfile);
 
   // destructor
   
@@ -74,14 +78,6 @@ public:
   // Track the last scan in storm file
 
   int TrackLastScan ();
-
-  // Set the input volume for the scan about to be tracked, or nullptr
-  // after tracking it. It supplies the model winds when they come from
-  // the input volume. The caller keeps the volume alive until unset.
-
-  void setInputVolume(const DsMdvx *inputMdvx) {
-    _modelProfile.setInputVolume(inputMdvx);
-  }
 
   // was error fatal?
 
@@ -104,10 +100,9 @@ private:
   vector<track_utime_t> _trackUtime;
   bool _filePrepared;
 
-  // model data for early storm motion; lives for the whole run, so
-  // model files are not reread every scan
+  // model data for early storm motion, not owned
 
-  ModelProfile _modelProfile;
+  ModelProfile &_modelProfile;
 
   int _scan_num;
   date_time_t _scan_time;

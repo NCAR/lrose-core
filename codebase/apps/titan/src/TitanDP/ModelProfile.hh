@@ -24,8 +24,9 @@
 //////////////////////////////////////////////////////////////////////////
 // ModelProfile.hh
 //
-// Model data for TitanDP: the layer-mean model wind at a storm, used
-// to set the early motion of young storms.
+// Model data for TitanDP: the temperature profile used for the
+// freezing level and hail metrics, and the layer-mean model wind used
+// for the early motion of young storms.
 //
 // EOL, NCAR, Boulder CO
 //
@@ -35,21 +36,23 @@
 //
 //////////////////////////////////////////////////////////////////////////
 //
-// The U/V wind fields come from one of two places:
+// The model fields come from one of two places:
 //
-//   use_model_winds_from_input_volume TRUE:  the input Cartesian volume
-//   use_model_winds_from_input_volume FALSE: model_winds_url
+//   use_model_data_from_input_volume TRUE:  the input Cartesian volume
+//   use_model_data_from_input_volume FALSE: model_data_url
 //
-// For a scan being processed in real time or archive mode, the input
-// volume is already in memory, and StormIdent hands it over with
-// setInputVolume(). Scans that are tracked again (on restart, or in
-// retrack mode) have no volume in memory, so U/V are read from
-// input_url for the scan time. Either way, a scan is tracked with the
-// same winds.
+// For the scan being processed (real time or archive), the input
+// volume is in memory, and StormIdent lends it with setInputVolume().
+// Scans that are tracked again (restart, retrack) have no volume in
+// memory, so the winds are read from input_url for the scan time.
+// The temperature is only needed at identification, when the volume
+// is always in memory.
 //
-// The model data is expected to have heights in km MSL
-// (VERT_TYPE_Z). The model temperature will be added here when the
-// Sounding class is removed.
+// The model data must have heights in km MSL (VERT_TYPE_Z).
+//
+// Temperature: with use_model_temperature off, or if the model
+// temperature is not available, the profile is the ICAO standard
+// atmosphere, which is what Titan v5 uses by default.
 //
 //////////////////////////////////////////////////////////////////////////
 
@@ -60,6 +63,7 @@
 #include <Mdv/DsMdvx.hh>
 #include <Mdv/MdvxProj.hh>
 #include <Mdv/MdvxField.hh>
+#include <radar/TempProfile.hh>
 #include <string>
 #include <vector>
 using namespace std;
@@ -76,6 +80,34 @@ public:
   // keep it alive, and unset it before clearing or rereading it.
 
   void setInputVolume(const DsMdvx *inputMdvx);
+
+  ////////////////////////////////////////////////////////////////
+  // Temperature
+
+  // Load the temperature for a new scan, at identification, and set
+  // the scan profile: the mean model temperature per level over the
+  // model grid points inside the radar grid (radarProj). Falls back to
+  // the standard atmosphere. Always succeeds.
+
+  void loadTemp(time_t scanTime, const MdvxProj &radarProj);
+
+  // The scan profile, from loadTemp().
+
+  const TempProfile &getScanTempProfile() const { return _scanProfile; }
+
+  // The temperature profile in the model column closest to (lat, lon).
+  // Falls back to the scan profile if the column is outside the grid,
+  // or does not give the freezing level and the -20 C height.
+  // The reference is valid until the next call.
+
+  const TempProfile &getTempProfile(double lat, double lon);
+
+  // The ICAO standard atmosphere
+
+  static void loadStandardAtmosphere(TempProfile &profile);
+
+  ////////////////////////////////////////////////////////////////
+  // Winds
 
   // Load the U/V winds for a scan time.
   // Returns 0 on success, -1 if the winds are not available.
@@ -97,27 +129,55 @@ private:
 
   const DsMdvx *_inputMdvx;
 
-  // winds read from a URL, and the file they came from, so a model
-  // file is only read again when the closest file changes
+  // data read from a URL, and the file it came from, so a model file
+  // is only read again when the closest file changes
 
   DsMdvx _readMdvx;
   string _readUrl;
   time_t _readTime;
   bool _readOk;
 
-  // the fields in use, in _inputMdvx or _readMdvx
+  // winds in use, in _inputMdvx or _readMdvx
 
   const MdvxField *_uField;
   const MdvxField *_vField;
-  bool _fieldsFromInput;
-  MdvxProj _proj;
-  vector<int> _layerIndexes;
+  bool _windsFromInput;
+  MdvxProj _windProj;
+  vector<int> _windLayerIndexes;
 
-  void _clearFields();
-  int _readInputWinds(time_t scanTime);
-  int _readModelWinds(time_t scanTime);
+  // temperature in use, in _inputMdvx or _readMdvx
+
+  const MdvxField *_tempField;
+  bool _tempFromInput;
+  bool _tempIsKelvin;
+  MdvxProj _tempProj;
+  TempProfile _scanProfile;
+  TempProfile _columnProfile;
+
+  // data access
+
+  bool _wantWinds() const;
+  bool _wantTemp() const;
+  const DsMdvx *_getInputData(time_t scanTime) const;
+  const DsMdvx *_readModelData(time_t scanTime);
+  const DsMdvx *_readInputWinds(time_t scanTime);
   void _matchInputVlevels(MdvxField *uField, MdvxField *vField);
-  int _setFields(const DsMdvx &mdvx, bool fromInput);
+  void _dropReadFields();
+  int _checkField(const DsMdvx &mdvx, const MdvxField *field,
+                  const string &name);
+
+  // winds
+
+  void _clearWinds();
+  int _setWinds(const DsMdvx &mdvx, bool fromInput);
+
+  // temperature
+
+  void _clearTemp();
+  int _setTemp(const DsMdvx &mdvx, bool fromInput);
+  bool _profileUsable(const TempProfile &profile) const;
+  int _loadColumnProfile(int ix, int iy, TempProfile &profile) const;
+  int _computeScanProfile(const MdvxProj &radarProj);
 
 };
 

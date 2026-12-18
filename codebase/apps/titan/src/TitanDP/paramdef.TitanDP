@@ -415,168 +415,61 @@ paramdef double {
 } dbz_hist_interval;
 
 commentdef {
-  p_header = "VERTICAL PROFILE - SOUNDING";
-  p_text = "You can: \n\t(a) specify a vertical profile sounding in this param file or\n\t(b) read in a profile from soundings in SPDB.\n\nThe default sounding obtained using -print_params is the ICAO standard atmosphere.\n\nNOTE: the 'ht_of_freezing' parameter has been deprecated. Use this section instead.";
+  p_header = "MODEL DATA";
+  p_text = "Model fields used by TitanDP: the temperature, for the freezing level and the hail metrics, and the U and V winds, for the early motion of young storms (see 'override_early_storm_motion_using_model_winds'). They come either from the input volume, or from separate model data at model_data_url. The vertical levels must be heights in km MSL. If the model temperature is not used, or is not available, TitanDP uses the ICAO standard atmosphere, as Titan does by default.";
 }
 
-typedef enum {
-  SPECIFY_SOUNDING, READ_SOUNDING_FROM_SPDB, READ_SOUNDING_FROM_MODEL
-} sounding_mode_t;
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to use the model temperature.";
+  p_help = "If TRUE, the temperature profile comes from the model temperature field (model_temp_field_name). The freezing level stored in the scan header is computed from the mean temperature per level over the model grid points inside the radar grid. For the hail metrics of a storm, the freezing level and the height of -20C come from the model column closest to the storm's volume centroid; if that column does not give both heights, the scan profile is used. If FALSE, or if the model temperature is not available for a scan, the profile is the ICAO standard atmosphere.";
+} use_model_temperature;
 
-paramdef enum sounding_mode_t
-{
-  p_default = SPECIFY_SOUNDING;
-  p_descr = "Mode for setting the vertical profile sounding.";
-  p_help = "SPECIFY_SOUNDING: if you do not have access to a measured or model sounding, specify the sounding in this parameter file.\n\nREAD_SOUNDING_FROM_SPDB: read in the closest sounding from SPDB. This assumes you have arranged to have the sounding(s) read in and stored in SPDB.";
-} sounding_mode;
-
-typedef struct {
-  double height_m;
-  double temp_c;
-  double pressure_hpa;
-  double rh_percent;
-  double wspeed_mps;
-  double wdirn_deg;
-} sounding_entry_t;
-
-paramdef struct sounding_entry_t {
-  p_default = {
-    {
-      height_m = -610,
-      temp_c = 19.0,
-      pressure_hpa = 1089.0,
-      rh_percent = -9999.0,
-      wspeed_mps = -9999.0,
-      wdirn_deg = -9999.0
-    }
-    ,
-    {
-      height_m = 11000,
-      temp_c = -56.5,
-      pressure_hpa = 226.32,
-      rh_percent = -9999.0,
-      wspeed_mps = -9999.0,
-      wdirn_deg = -9999.0
-    }
-    ,
-    {
-      height_m = 20000,
-      temp_c = -56.5,
-      pressure_hpa = 54.75,
-      rh_percent = -9999.0,
-      wspeed_mps = -9999.0,
-      wdirn_deg = -9999.0
-    }
-    ,
-    {
-      height_m = 32000,
-      temp_c = -44.5,
-      pressure_hpa = 8.68,
-      rh_percent = -9999.0,
-      wspeed_mps = -9999.0,
-      wdirn_deg = -9999.0
-    }
-  };
-  p_descr = "Enter the sounding you want to use";
-  p_help = "Applies to SPECIFY_SOUNDING mode.\n\nheight_m and temp_c are required.\n\nThe other values are optional, set them to -9999.0 if they are missing.\n\nThe default compiled in is the ICAO standard atmosphere. Use -print_params to see the ICAO default.";
-} specified_sounding[];
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to read the model fields from the input Cartesian volume.";
+  p_help = "If TRUE, the model fields are read from the input volume at input_url. Scans that are tracked again, on restart or in RETRACK mode, read the winds from input_url for the scan time, so they are tracked with the same winds. If FALSE, the model fields are read from model_data_url.";
+} use_model_data_from_input_volume;
 
 paramdef string {
-  p_descr = "SPDB URL for sounding data.";
-  p_default = "$(HOME)/data/spdb/soundings";
-  p_help = "Applies to READ_SOUNDING_FROM_SPDB mode.";
-} sounding_spdb_url;
+  p_default = "mdvp:://localhost::mdv/model";
+  p_descr = "URL for model data.";
+  p_help = "Used if use_model_data_from_input_volume is FALSE. We use the model data closest in time to the radar scan, within model_data_search_margin_secs. The file is only read again when the closest file changes. Format is 'mdvp:://hostname::dir', or a directory.";
+} model_data_url;
 
 paramdef int {
-  p_default = 86400;
-  p_descr = "Time margin for retrieving sounding, in secs.";
-  p_help = "This is the total size of the output FMQ buffer. Some of this buffer will be used for control bytes (12 bytes per message).";
-} sounding_search_time_margin_secs;
-
-paramdef string {
-  p_default = "";
-  p_descr = "Name of sounding location.";
-  p_help = "If set, we request a profile just for that sounding. If empty, all soundings in the data base are considered valid.";
-} sounding_location_name;
-
-typedef struct {
-  double min_val;
-  double max_val;
-} sounding_data_range_t;
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Option to check that pressure covers the required range.";
-  p_help = "If TRUE, we will check that pressure range in the sounding meets or exceeds the min and max specified."; 
-} sounding_check_pressure_range;
-
-paramdef struct sounding_data_range_t {
-  p_default = { min_val = 300, max_val = 950 };
-  p_descr = "Required pressure range for sounding to be valid (hPa)";
-  p_help = "This is used to provide a quality check on the sounding. If the pressure data does not fully cover this range, the sounding is rejected and we look back for the next available one.";
-} sounding_required_pressure_range_hpa;
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Option to check that height covers the required range.";
-  p_help = "If TRUE, we will check that height range in the sounding meets or exceeds the min and max specified."; 
-} sounding_check_height_range;
-
-paramdef struct sounding_data_range_t {
-  p_default = { min_val = 500, max_val = 15000 };
-  p_descr = "Required height range for sounding to be valid (m)";
-  p_help = "This is used to provide a quality check on the sounding. If the height data does not fully cover this range, the sounding is rejected and we look back for the next available one.";
-} sounding_required_height_range_m;
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Option to check that pressure decreases monotonically.";
-  p_help = "If TRUE, we will check that pressure decreases monotonically. If not, the sounding is rejected and we look back for the next available one."; 
-} sounding_check_pressure_monotonically_decreasing;
-
-commentdef {
-  p_header = "MODEL DATA FOR SOUNDING";
-  p_text = "Applies if sounding_mode is READ_SOUNDING_FROM_MODEL. The model data must have been converted into 3-D CF-netCDF MDV format, with heights in km. Temperature is a required field.";
-}
-
-paramdef string {
-  p_default = "mdv/model";
-  p_descr = "URL for reading model data, in MDV/Netcdf-CF format.";
-  p_help = "We read in the model data that is closest in time to the radar data.";
-} model_input_url;
+  p_default = 3600;
+  p_descr = "Time margin for searching for model data (secs).";
+  p_help = "Applies to model_data_url. We use the model data closest in time to the radar scan, within this margin. Model data is often hourly or less frequent, so the margin should be at least half the model output interval. If no data is found within the margin, the standard atmosphere is used for the temperature, and the storms keep their Titan motion.";
+} model_data_search_margin_secs;
 
 paramdef int {
-  p_default = 10400;
-  p_descr = "Search margin for model data (secs)";
-  p_help =  "We search for model data within this margin of the radar data time.";
-} model_search_margin_secs;
+  p_default = 60;
+  p_descr = "Time to wait for model data in REALTIME mode (secs).";
+  p_help = "Applies to model_data_url in REALTIME mode. If no model data is found within the search margin, we wait for it, until this number of seconds after the scan time. There is no wait in other modes.";
+} model_data_realtime_wait_secs;
 
 paramdef string {
-  p_default = "TMP";
-  p_descr = "Name of the temperature field in the model.";
-  p_help = "This is required if model data is to be used for the temperature profile.";
-} model_temperature_field_name;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Do we need to convert model temperature from Kelvin to Celcius.";
-  p_help =  "The temperature profile used by Titan is in Celcius.";
-} model_convert_K_to_C;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Write the model temperature files.";
-  p_help =  "This can be used for debugging.";
-} write_model_temp_files;
+  p_default = "TEMP";
+  p_descr = "Name of the temperature field.";
+  p_help = "Units are C, or K if the field units are K. This is the field name in the input volume or in the model data, depending on use_model_data_from_input_volume.";
+} model_temp_field_name;
 
 paramdef string {
-  p_default = "/tmp/mdv/model";
-  p_descr = "URL for writing model temperature files.";
-} model_temp_output_url;
+  p_default = "U";
+  p_descr = "Name of the U wind field (m/s).";
+  p_help = "U is positive for flow from west to east. This is the field name in the input volume or in the model data, depending on use_model_data_from_input_volume.";
+} model_u_field_name;
+
+paramdef string {
+  p_default = "V";
+  p_descr = "Name of the V wind field (m/s).";
+  p_help = "V is positive for flow from south to north. This is the field name in the input volume or in the model data, depending on use_model_data_from_input_volume.";
+} model_v_field_name;
 
 commentdef {
   p_header = "OPTION FOR CALCULATING HAIL METRICS.";
-  p_text = "NOTE: the 'ht_of_freezing' parameter has been deprecated. Use the 'specified_sounding' parameter instead - see section above.";
+  p_text = "The freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.";
 }
 
 typedef enum {
@@ -597,11 +490,6 @@ paramdef enum debug_t
   p_help = "Print out details of hail metric calculations.";
 } debug_hail_metrics;
 
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Option to check that height covers the required range.";
-  p_help = "If TRUE, we will check that height range in the sounding meets or exceeds the min and max specified."; 
-} debsounding_check_height_range;
 
 paramdef struct zr_t {
   p_descr = "Z-M parameters for hail";
@@ -915,7 +803,7 @@ paramdef double {
 
 commentdef {
   p_header = "OVERRIDE EARLY STORM MOTION USING MODEL WINDS";
-  p_text = "The motion of a young storm is not well characterized by its track. This option sets the early motion from the model wind: the mean U and V over the layer from model_winds_min_altitude_km to model_winds_max_altitude_km, at the grid point closest to the storm's projected area centroid. The winds come from the input volume, or from separate model data at model_winds_url. The vertical levels must be heights in km MSL. If the winds cannot be found, or a storm is outside the model grid, the storm keeps its Titan motion, and is tracked as if this option were off. NOTE: for a scan in which the model winds are found, the spatial smoothing of the motion forecast is not done.";
+  p_text = "The motion of a young storm is not well characterized by its track. This option sets the early motion from the model wind: the mean U and V over the layer from model_winds_min_altitude_km to model_winds_max_altitude_km, at the grid point closest to the storm's projected area centroid. The winds are the model_u_field_name and model_v_field_name fields, from the source set in the MODEL DATA section. If the winds cannot be found, or a storm is outside the model grid, the storm keeps its Titan motion, and is tracked as if this option were off. NOTE: for a scan in which the model winds are found, the spatial smoothing of the motion forecast is not done.";
 }
 
 paramdef boolean {
@@ -924,41 +812,11 @@ paramdef boolean {
   p_help = "If TRUE, the motion of a storm younger than model_winds_initial_period_secs + model_winds_transition_period_secs is set from the model wind: replaced by it during the initial period, and blended with the Titan motion during the transition period. When the next scan is matched, the forecast of a young storm whose motion was set this way is checked like that of an older storm. Without model winds, matches with storms younger than 5 scans are always feasible.";
 } override_early_storm_motion_using_model_winds;
 
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Option to read the model winds from the input Cartesian volume.";
-  p_help = "If TRUE, the U and V fields are read from the input volume at input_url. Scans that are tracked again, on restart or in RETRACK mode, read them from input_url for the scan time, so they are tracked with the same winds. If FALSE, the winds are read from model_winds_url.";
-} use_model_winds_from_input_volume;
 
-paramdef string {
-  p_default = "mdvp:://localhost::mdv/gfs";
-  p_descr = "URL for model wind data.";
-  p_help = "Used if use_model_winds_from_input_volume is FALSE. We use the model data closest in time to the radar scan, within model_winds_search_margin_secs. The file is only read again when the closest file changes. Format is 'mdvp:://hostname::dir', or a directory.";
-} model_winds_url;
 
-paramdef string {
-  p_default = "U";
-  p_descr = "Name of the U wind field (m/s).";
-  p_help = "U is positive for flow from west to east. This is the field name in the input volume or in the model data, depending on use_model_winds_from_input_volume.";
-} model_winds_U_motion_name;
 
-paramdef string {
-  p_default = "V";
-  p_descr = "Name of the V wind field (m/s).";
-  p_help = "V is positive for flow from south to north. This is the field name in the input volume or in the model data, depending on use_model_winds_from_input_volume.";
-} model_winds_V_motion_name;
 
-paramdef int {
-  p_default = 3600;
-  p_descr = "Time margin for searching for model wind data (secs).";
-  p_help = "Applies to model_winds_url. We use the model data closest in time to the radar scan, within this margin. Model data is often hourly or less frequent, so the margin should be at least half the model output interval. If no data is found within the margin, the storms keep their Titan motion.";
-} model_winds_search_margin_secs;
 
-paramdef int {
-  p_default = 60;
-  p_descr = "Time to wait for model wind data in REALTIME mode (secs).";
-  p_help = "Applies to model_winds_url in REALTIME mode. If no model data is found within the search margin, we wait for it, until this number of seconds after the scan time. If it has not arrived by then, the storms keep their Titan motion. There is no wait in other modes.";
-} model_winds_realtime_wait_secs;
 
 paramdef double {
   p_default = 4.0;

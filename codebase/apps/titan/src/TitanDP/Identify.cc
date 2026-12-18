@@ -35,7 +35,6 @@
 #include "Identify.hh"
 #include "Props.hh"
 #include "Verify.hh"
-#include "Sounding.hh"
 #include "OutputMdv.hh"
 
 #include <euclid/ClumpProps.hh>
@@ -51,10 +50,12 @@ using namespace std;
 //
 
 Identify::Identify(const string &prog_name, const Params &params,
-		   const InputMdv &input_mdv, TitanStormFile &storm_file):
+		   const InputMdv &input_mdv, TitanStormFile &storm_file,
+		   ModelProfile &model_profile):
   Worker(prog_name, params),
   _inputMdv(input_mdv),
   _sfile(storm_file),
+  _modelProfile(model_profile),
   _clumping()
 
 {
@@ -66,7 +67,8 @@ Identify::Identify(const string &prog_name, const Params &params,
     _verify = new Verify(_progName, _params, _inputMdv);
   }
 
-  _props = new Props(_progName, _params, _inputMdv, _sfile, _verify);
+  _props = new Props(_progName, _params, _inputMdv, _sfile, _verify,
+                     _modelProfile);
 
 }
 
@@ -283,11 +285,12 @@ int Identify::_processClumps(int scan_num,
   scan_hdr.delta_z = _inputMdv.grid.dz;
   scan_hdr.grid = _inputMdv.grid;
 
-  // for now height of freezing is a static user parameter
-  // eventually it may be derived dynamically from a sounding
+  // freezing level for the scan: from the domain-mean model
+  // temperature, or the standard atmosphere. To be retired, since the
+  // hail metrics use the freezing level at each storm.
 
-  Sounding &sndg = Sounding::inst();
-  scan_hdr.ht_of_freezing = sndg.getProfile().getFreezingLevel();
+  scan_hdr.ht_of_freezing =
+    _modelProfile.getScanTempProfile().getFreezingLevel();
   
   // read in storm file header
 

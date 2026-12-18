@@ -41,6 +41,7 @@
 #include <rapmath/DistNormal.hh>
 #include "Worker.hh"
 #include "Area.hh"
+#include "ModelProfile.hh"
 using namespace std;
 
 class InputMdv;
@@ -107,7 +108,7 @@ public:
 
   Props(const string &prog_name, const Params &params,
 	const InputMdv &input_mdv, TitanStormFile &storm_file,
-	Verify *verify);
+	Verify *verify, ModelProfile &model_profile);
 
   // destructor
   
@@ -129,6 +130,7 @@ private:
   const InputMdv &_inputMdv;
   TitanStormFile &_sfile;
   Verify *_verify;
+  ModelProfile &_modelProfile;
   Area _area;
 
   int _rangeLimited;
@@ -177,8 +179,10 @@ private:
 
   static const heightProb_t HEIGHT_PROB[];
 
-  // temperature profile
+  // temperature profile at the storm being computed; points into
+  // _modelProfile, valid during compute()
 
+  const TempProfile *_tempProfile;
   double _freezingLevel;
   double _htMinus20;
   double _ht45AboveFreezing;

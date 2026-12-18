@@ -58,9 +58,9 @@ HDRS = \
 	FileLock.hh \
 	Identify.hh \
 	InputMdv.hh \
+	ModelProfile.hh \
 	OutputMdv.hh \
 	Props.hh \
-	Sounding.hh \
 	StormIdent.hh \
 	StormTrack.hh \
 	TitanDP.hh \
@@ -85,7 +85,6 @@ CPPC_SRCS = \
 	ModelProfile.cc \
 	OutputMdv.cc \
 	Props.cc \
-	Sounding.cc \
 	StormIdent.cc \
 	StormTrack.cc \
 	TitanDP.cc \

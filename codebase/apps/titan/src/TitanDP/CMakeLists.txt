@@ -26,7 +26,6 @@ set (SRCS
       ModelProfile.cc
       OutputMdv.cc
       Props.cc
-      Sounding.cc
       StormIdent.cc
       StormTrack.cc
       TitanDP.cc

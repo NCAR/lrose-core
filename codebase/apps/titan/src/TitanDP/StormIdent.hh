@@ -38,6 +38,7 @@
 #include <titan/TitanStormFile.hh>
 #include "Worker.hh"
 #include "InputMdv.hh"
+#include "ModelProfile.hh"
 #include "StormTrack.hh"
 #include "Identify.hh"
 using namespace std;
@@ -83,6 +84,12 @@ private:
 
   TitanStormFile _sfile;
   InputMdv _inputMdv;
+
+  // model temperature and winds; declared before _identify, which
+  // holds a reference to it. Lives for the whole run, so model files
+  // are not reread every scan.
+  ModelProfile _modelProfile;
+
   Identify _identify;
 
   bool _fatalError;

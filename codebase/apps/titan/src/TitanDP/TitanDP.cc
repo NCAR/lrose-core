@@ -37,7 +37,6 @@
 #include "StormIdent.hh"
 #include "StormTrack.hh"
 #include "DataTimes.hh"
-#include "Sounding.hh"
 #include <toolsa/pmu.h>
 #include <titan/track.h>
 #include <didss/DsInputPath.hh>
@@ -120,11 +119,6 @@ TitanDP::TitanDP(int argc, char **argv) :
          << _params.dbz_hist_interval << endl;
   }
 
-  // initialize the sounding profile
-
-  Sounding &sndg = Sounding::inst();
-  sndg.setParams(&_params);
-  
   // init process mapper registration
 
   PMU_auto_init(_progName.c_str(), _params.instance,
@@ -321,13 +315,18 @@ int TitanDP::_runRetrack ()
 
   char *stormPath;
 
+  // model winds for early storm motion, kept across files so model
+  // data is not reread needlessly
+
+  ModelProfile modelProfile(_progName, _params);
+
   while ((stormPath = input.next()) != nullptr) {
     
     if (_params.debug) {
       cerr << "Retracking file: " << stormPath << endl;
     }
 
-    StormTrack strack(_progName, _params, stormPath);
+    StormTrack strack(_progName, _params, stormPath, modelProfile);
     strack.ReTrack();
 
   }
