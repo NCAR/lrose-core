@@ -51,6 +51,19 @@ void testIncludes(const Options &opts);         // T7
 void testPairReader(const Options &opts);       // T8
 void testRealData(const Options &opts);         // R1
 
+// -synthetic: the M5 measurements (Measure.cc), not a test
+
+struct MeasureOptions {
+  int nScans = 288;
+  int nStorms = 200;
+  int intervalSecs = 300;
+  int lifetimeSecs = 2400;   // mean simple-track lifetime
+  double runsFrac = 1.0;     // fraction of each template storm's runs kept
+  int tracksEvery = 0;       // rewrite tracks every n scans; 0: nScans/24
+};
+
+int runMeasure(const Options &opts, const MeasureOptions &m);
+
 } // namespace tdtest
 
 #endif

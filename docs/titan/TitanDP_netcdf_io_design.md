@@ -641,7 +641,9 @@ tracks file to `name.tmp` and rename it. This means:
 
 **The cost grows with the number of storms.** Entries are one per
 storm, about 150 bytes each in the TitanData model (including the
-entry offsets and `dval_dt` values), and they dominate the file. Rough, unmeasured estimates:
+entry offsets and `dval_dt` values), and they dominate the file. Rough
+estimates, made before M5 (measured in §4.8: 8.6 MB and 275 MB of
+tracks data, rewritten in 0.13 s and 4.2 s):
 
 | Domain | Scans/day | Storms/scan | Entries/day | Entries data |
 |---|---|---|---|---|
@@ -796,11 +798,67 @@ Mark files with a global attribute, `file_state = live` or `final`. The
 tolerant TitanDP reader handles both, so applications see the
 same navigation API either way.
 
-### 4.8 Still to measure
+### 4.8 Measurements
 
-No measurements yet; results go here after milestone M5 of the
-implementation plan. On a busy day, at both single-radar and
-large-mosaic sizes (§4.4), measure:
+Measured in milestone M5 (2026-12-17) with `TitanDPTest -synthetic`
+(see `TitanDP_tests.md`): a synthetic day written the way TitanDP will
+write it in real time, one storms append per scan, with rows copied
+from the KFTG test case (about 1570 runs per storm on its 0.5 km
+grid), a little noise added so the compression is realistic, and a
+generated track structure (mean simple-track lifetime 40 min, with
+splits and merges). Deflate level 4, as the writers use. Machine: an
+8-core Intel i7-1165G7 laptop, 62 GB, NVMe disk; the files fit in the
+page cache, and the writers sync to the OS, not to disk.
+
+| | Single radar | Large mosaic, ~1 km grid | Large mosaic, KFTG-size storms |
+|---|---|---|---|
+| Scans x storms per scan, interval | 288 x 200, 5 min | 720 x 3000, 2 min | 720 x 3000, 2 min |
+| Runs per storm (mean) | 1568 | 392 (`-runs_frac 0.25`) | 1568 |
+| Storms append per scan, mean / max | 0.095 / 0.112 s | 0.32 / 0.39 s | 0.87 / 0.98 s |
+| as % of the interval (max) | 0.04% | 0.33% | 0.81% |
+| Tracks rewrite at the end of the day | 0.13 s | 4.2 s | 4.3 s |
+| as % of the interval (criterion 10%) | 0.04% | 3.5% | 3.5% |
+| Storms file / its data | 297 MB / 1.6 GB (0.18) | 4.3 GB / 19.7 GB (0.22) | 10.2 GB / 60.3 GB (0.17) |
+| Tracks file / its data | 3.2 MB / 8.6 MB (0.37) | 112 MB / 275 MB (0.41) | 112 MB / 275 MB (0.41) |
+| Memory at the end of the day: resident / peak | 161 MB / 161 MB | 2.3 GB / 3.3 GB | 2.3 GB / 3.4 GB |
+
+Findings:
+
+- **The tracks file can stay rewrite-whole.** Its rewrite time grows
+  linearly with the entries (about 2 µs per entry), and at the end of
+  a 2.2-million-storm mosaic day it is 3.5% of the 2-minute interval,
+  well under the 10% criterion (§4.4). The in-place tracks writer is
+  not needed for these sizes, and is not built. It would be needed
+  only at about three times the mosaic's storms per day, or with a
+  much shorter interval.
+- **The storms append is cheap and constant through the day**: it
+  depends on the scan's data, not on the size of the file. From the
+  two mosaic runs (same storms, a quarter of the runs), writing the
+  runs is about 56% of it on a 1 km grid and 83% with KFTG-size
+  storms; the rest, about 0.14 s for 3000 storms, is the other
+  tables.
+- **Runs dominate the storms file.** The whole file compresses to
+  0.17-0.22 of its data (the runs are written with shuffle and
+  deflate). Storing runs as `int16` is not
+  needed.
+- **A live storms file does not grow beyond its data**, apart from
+  the stale rows a restart leaves past the committed counts (at most
+  the detail window, §4.3): appends never rewrite rows, and the
+  sizes above are for the live files. `TitanDPFinalize` (§4.7) is not
+  needed for size.
+- **Memory is dominated by the day's gprops**, which `Dataset` keeps
+  for every scan (568 bytes per storm: 1.2 GB for the mosaic day), then
+  the track entries (0.26 GB). The detail tables are windowed (R5),
+  and stay small. The peak is about 1 GB above the resident size,
+  most likely the column buffers of the tracks rewrite. For a single radar
+  memory is not a concern; for a mosaic, a few GB is acceptable on a
+  server, and the gprops could be windowed too if it is not.
+- Not yet measured: the time to retrack a full day from the storms
+  file (§4.4). It needs the tracking code, and is measured in plan
+  M9.
+
+The measurement plan, as written before M5: on a busy day, at both
+single-radar and large-mosaic sizes (§4.4), measure:
 
 - per-scan append time for the storms file
 - per-scan rewrite time for the tracks file, near the end of the day
@@ -1033,7 +1091,8 @@ The file format is decided: the TitanData model with the changes in §5.
    day available, at single-radar and large-mosaic sizes: per-scan
    storms append, per-scan tracks rewrite, and live-file growth. The
    in-place tracks writer is built only if the 10% criterion (§4.4) is
-   exceeded.
+   exceeded. Done in M5: the criterion is met (3.5% for a mosaic), so
+   the in-place writer is not built.
 6. **`TitanDPFinalize`** (§4.7) can follow later; live files are
    readable without it.
 

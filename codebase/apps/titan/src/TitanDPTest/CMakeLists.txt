@@ -17,6 +17,7 @@ project (TitanDPTest)
 
 set (SRCS
       Main.cc
+      Measure.cc
       TestIo.cc
       TestModel.cc
       TestSupport.cc

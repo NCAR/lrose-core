@@ -693,17 +693,13 @@ PrintTitanFiles' hand-written labels:
      `file_time`, the gprops `ltg_count` (unless the file has it, as
      an extension column), the track header
      verification block and `n_samples_for_forecast_stats`
-   - `Storm properties union type` prints `NONE`; TitanDP drops
-     `gprops_union_type` (hail metrics are plain members), and Titan
-     writes `HAIL`
    - `max_simple_track_num` and `max_complex_track_num` are derived:
      the highest track number present. v5 stores the number of the
      last complex track created, which can be higher when that track
      was later merged into a lower-numbered one (KFTG case: 23 vs 22)
-   - the track scan index (time, n_entries, first entry) prints as
-     zeros from PrintTitanFiles for a NetCDF file: `_printTracksNc()`
-     never calls `TitanFile::readTrackScanIndex()` (a PrintTitanFiles
-     bug); PrintTitanDP prints the real values
+   - `gprops_union_type` is not held (hail metrics are plain
+     members); the v5 format prints it as `HAIL`, which is what Titan
+     writes
    - simple tracks with more than 8 parents or children print only the
      first 8, and `nparents`/`nchildren` at most 8
      (`TitanData::SimpleTrackParams` has fixed arrays)
@@ -805,11 +801,17 @@ Checks, once the test data is on the build machine:
   dumps are unchanged apart from their time lines, and the new dump
   against `PrintTitanDP -v5 -full` shows the same expected
   differences. The baseline in `~/data/TitanDP` has not been rerun.
-- Open, for the user to decide: fix PrintTitanFiles (call
-  `readTrackScanIndex()` in `_printTracksNc()`, and make the `.nc`
-  default match its usage), and whether the v5 conversion should set
-  `gprops_union_type` to `UNION_HAIL`, since TitanDP always carries
-  the hail metrics.
+- Follow-up, 2026-12-17 (user's decision):
+  - PrintTitanFiles fixed: `_printTracksNc()` now calls
+    `readTrackScanIndex()` for `-full`, so the scan index prints its
+    real values (they equal PrintTitanDP's); and a `.nc` file prints
+    storms and tracks by default, as its usage says. The `.sh5`/`.th5`
+    dumps are unchanged.
+  - The v5 conversion sets `gprops_union_type = UNION_HAIL`.
+  - Now `PrintTitanDP -v5` against PrintTitanFiles differs only in the
+    file time and `max_complex_track_num`, at every level.
+  - The saved baseline in `~/data/TitanDP` should be rerun, to add the
+    NetCDF dump.
 
 ### M5. Measurements (§4.8)
 
@@ -825,6 +827,30 @@ day at single-radar (288 scans × 200 storms) and large-mosaic
 
 Write the results into the design (§4.8). Build the in-place tracks
 writer only if the criterion fails.
+
+**Status, 2026-12-17: done. The 10% criterion is met; the in-place
+tracks writer is not built.**
+
+- `TitanDPTest -synthetic <scans> <storms>` (`Measure.cc`), with
+  `-interval`, `-lifetime`, `-runs_frac` and `-tracks_every`; usage in
+  `TitanDP_tests.md` §6. Instead of a generator with made-up values,
+  it copies the rows of a real file (`-titan_nc`, the KFTG case) with
+  a little noise, so detail counts and compression are realistic:
+  at the template's own size the synthetic storms file is 0.53 of its
+  data, the real one 0.56. The track structure (lifetimes, splits,
+  merges of complex tracks) is generated.
+- Results, in the design §4.8:
+  - single radar (288 x 200, 5 min): append 0.1 s, tracks rewrite at
+    the end of the day 0.13 s (0.04% of the interval), storms file
+    297 MB, memory 161 MB
+  - large mosaic (720 x 3000, 2 min): append 0.32 s (1 km grid) to
+    0.87 s (KFTG-size storms); tracks rewrite at the end of the day
+    4.2 s, 3.5% of the interval; storms file 4.3-10.2 GB; memory
+    2.3 GB resident, 3.4 GB peak, mostly the day's gprops (1.2 GB)
+- Not measured: the time to retrack a full day (needs the tracking
+  code; M9).
+- Also in this change, from the M4 follow-up: PrintTitanFiles fixes
+  and `UNION_HAIL` in the v5 conversion (see M4).
 
 ### M6. Port the app: identification and properties (tracking off)
 
@@ -916,6 +942,8 @@ cleaner choice if the tracking code no longer depends on the app's
 Acceptance: retracking each test day with the same params gives a
 tracks file identical to the real-time one, apart from the creation
 time attribute (R6).
+Also measure the time to retrack a full busy day, at single-radar and
+mosaic sizes (design §4.8; left over from M5).
 
 ### M10. Clean up after parity
 
@@ -963,4 +991,4 @@ and §3.0.
 5. §4.4: types in memory match the file, so retracking is exact (R6).
 6. §3.2: padding-free structs and the byte-coverage test (R7).
 7. §6.1: record the drops already made in `b330c82a9` (R10).
-8. §4.8: fill in after M5.
+8. §4.8: fill in after M5 (done 2026-12-17).

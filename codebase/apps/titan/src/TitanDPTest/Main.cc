@@ -116,6 +116,13 @@ void usage(const char *prog)
          "  -titan_nc <file> TitanData-layout file (from Tstorms2NetCDF) for R1;\n"
          "                   R1 is skipped without it\n"
          "  -v               verbose\n"
+         "Measurements (plan M5), instead of the tests; needs -titan_nc, whose\n"
+         "rows are used as templates:\n"
+         "  -synthetic <scans> <storms>  write a synthetic day, scans x storms per scan\n"
+         "  -interval <secs>    scan interval (default 300)\n"
+         "  -lifetime <secs>    mean simple-track lifetime (default 2400)\n"
+         "  -runs_frac <f>      keep this fraction of each storm's runs (default 1)\n"
+         "  -tracks_every <n>   rewrite the tracks file every n scans (default scans/24)\n"
          "Run it from the build tree with that tree's libraries: an LD_LIBRARY_PATH\n"
          "holding an installed lrose overrides the build's RUNPATH.\n"
          "Tests:\n", prog,
@@ -139,6 +146,8 @@ int main(int argc, char **argv)
   opts.sourceTop = TITANDP_TEST_SOURCE_TOP;
   bool keep = false;
   std::vector<std::string> names;
+  bool measure = false;
+  tdtest::MeasureOptions mopts;
 
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
@@ -156,6 +165,18 @@ int main(int argc, char **argv)
       opts.titanNc = argv[++i];
     } else if (arg == "-v") {
       opts.verbose = true;
+    } else if (arg == "-synthetic" && i + 2 < argc) {
+      measure = true;
+      mopts.nScans = atoi(argv[++i]);
+      mopts.nStorms = atoi(argv[++i]);
+    } else if (arg == "-interval" && hasValue) {
+      mopts.intervalSecs = atoi(argv[++i]);
+    } else if (arg == "-lifetime" && hasValue) {
+      mopts.lifetimeSecs = atoi(argv[++i]);
+    } else if (arg == "-runs_frac" && hasValue) {
+      mopts.runsFrac = atof(argv[++i]);
+    } else if (arg == "-tracks_every" && hasValue) {
+      mopts.tracksEvery = atoi(argv[++i]);
     } else if (!arg.empty() && arg[0] != '-') {
       names.push_back(arg);
     } else {
@@ -187,6 +208,31 @@ int main(int argc, char **argv)
     }
     opts.workDir = buf.data();
     madeDir = true;
+  }
+
+  // measurements instead of the tests; the (large) files are removed
+  // afterwards unless -keep
+  if (measure) {
+    int ret = 2;
+    if (opts.titanNc.empty() || mopts.nScans < 1 || mopts.nStorms < 1 ||
+        mopts.intervalSecs < 1 || mopts.lifetimeSecs < 1 ||
+        mopts.runsFrac < 0.0 || mopts.runsFrac > 1.0) {
+      fprintf(stderr, "-synthetic needs -titan_nc, scans and storms >= 1, "
+              "interval and lifetime >= 1, and runs_frac in 0..1\n");
+    } else {
+      try {
+        ret = tdtest::runMeasure(opts, mopts);
+      } catch (const std::exception &e) {
+        fprintf(stderr, "exception: %s\n", e.what());
+        ret = 1;
+      }
+    }
+    if (madeDir && !keep) {
+      nftw(opts.workDir.c_str(), removeEntry, 16, FTW_DEPTH | FTW_PHYS);
+    } else {
+      printf("Work directory: %s\n", opts.workDir.c_str());
+    }
+    return ret;
   }
 
   int nRun = 0, nFailedTests = 0;

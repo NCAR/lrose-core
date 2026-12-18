@@ -6,7 +6,7 @@ run them. The design is in
 milestones the tests belong to are in
 [TitanDP_implementation_plan.md](TitanDP_implementation_plan.md).
 
-There are four kinds of test:
+There are four kinds of test, and a measurement tool:
 
 | Tool | Location | What it checks |
 |---|---|---|
@@ -14,6 +14,7 @@ There are four kinds of test:
 | `check_includes.sh` | `codebase/libs/titan/src/TitanDP/` | that the TitanDP code stays separate from the v5 Titan code (also run as test T7) |
 | `run_v5_baseline.sh` | `codebase/apps/titan/src/TitanDP/parity/` | runs v5 Titan on a test case and saves the outputs TitanDP is compared against |
 | `PrintTitanDP` checks | `codebase/apps/titan/src/PrintTitanDP/` | prints TitanDP files, and compares with `PrintTitanFiles` |
+| `TitanDPTest -synthetic` | `codebase/apps/titan/src/TitanDPTest/Measure.cc` | not a test: timing and size measurements on a synthetic day (plan M5) |
 
 ---
 
@@ -291,27 +292,87 @@ PrintTitanDP    -f $NC -v5   -full > v5.txt
 diff ptf.txt v5.txt
 ```
 
-Give `PrintTitanFiles` `-both`: for a `.nc` file it prints only the
-storms by default. The data are the same, so every difference must be
+The data are the same, so every difference must be
 on the list of expected differences in the plan (M4); anything else
 is a printing bug. For the KFTG case the differences are:
 
 - the storm header file time (not held by TitanDP)
-- `Storm properties union type` (`HAIL` vs `NONE`)
 - `max_complex_track_num` (23 vs 22: v5 stores the last complex track
   created, TitanDP the highest one present)
-- the track scan index, which `PrintTitanFiles` prints as zeros for a
-  NetCDF file (a `PrintTitanFiles` bug)
+
+(Before 2026-12-17, `PrintTitanFiles` printed the track scan index of
+a NetCDF file as zeros, and printed only the storms of a `.nc` file
+unless given `-both`. Both are fixed.)
 
 The baseline dump `print/titan_20150626.nc.txt` can be used in place
 of `ptf.txt`.
 
 ---
 
-## 6. Still to come
+## 6. Measurements: `TitanDPTest -synthetic`
 
-- **M5:** a synthetic-day generator in `TitanDPTest` (`-synthetic`)
-  for timing and size measurements at single-radar and mosaic sizes.
+With `-synthetic`, `TitanDPTest` runs no tests. It writes a synthetic
+day of storms and tracks files the way TitanDP will in real time, and
+measures it (plan M5, design §4.8):
+
+```
+TitanDPTest -titan_nc <file> -synthetic <scans> <storms>
+            [-interval <secs>] [-lifetime <secs>] [-runs_frac <f>]
+            [-tracks_every <n>] [-dir <dir>] [-keep]
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `-synthetic <scans> <storms>` | | the size of the day: scans, and storms per scan |
+| `-titan_nc <file>` | (required) | a Tstorms2NetCDF file whose rows are used as templates |
+| `-interval <secs>` | 300 | scan interval |
+| `-lifetime <secs>` | 2400 | mean simple-track lifetime |
+| `-runs_frac <f>` | 1 | keep this fraction of each template storm's runs (for coarser grids) |
+| `-tracks_every <n>` | scans/24 | rewrite the tracks file every n scans, and at the last scan |
+
+How the day is made (`Measure.cc`):
+
+- The rows (scan header, gprops, layers, histograms, runs, entries,
+  simple and complex tracks) are copied from the template file, in
+  turn. Floats get a relative noise of 1e-3, and each storm's runs are
+  shifted by a random offset, so deflate can't make use of the repeats.
+  This keeps the detail counts (about 1570 runs per storm for KFTG)
+  and the compression realistic: at the template's own size (11 scans
+  of 6 storms) the synthetic storms file is 0.53 of its data, and the
+  real one 0.56.
+- Four extension columns stand for the dual-pol properties to come.
+- Tracks: a fixed number of storm slots per scan. A track ends with
+  probability interval/lifetime and is replaced by a new track: a
+  split from a neighbour (15%), a merge with another track that ended
+  in the same scan, merging their complex tracks (10%), or a new
+  complex track.
+- Each scan is appended to the storms file (timed), and every
+  `tracks_every` scans the tracks file is rewritten (timed).
+
+It prints a line per tracks rewrite (scan, storms so far, mean and
+maximum append time, tracks rewrite time, file and data sizes,
+resident memory), then a summary with the times as a percentage of
+the scan interval (the switch criterion for the tracks writer is 10%,
+design §4.4). The files are removed afterwards unless `-keep` or
+`-dir` is given; a mosaic-size day writes several GB.
+
+The runs used for the design (§4.8):
+
+```
+# single radar
+TitanDPTest -titan_nc $NC -synthetic 288 200 -interval 300
+# large mosaic, about 1 km grid, and the worst case with KFTG-size storms
+TitanDPTest -titan_nc $NC -synthetic 720 3000 -interval 120 -runs_frac 0.25
+TitanDPTest -titan_nc $NC -synthetic 720 3000 -interval 120 -runs_frac 1
+```
+
+Timings depend on the machine and on the page cache (the writers sync
+to the OS, not to disk); run on an otherwise idle machine.
+
+---
+
+## 7. Still to come
+
 - **M6-M8:** TitanDP app output against the v5 baseline
   (`compare_titan_titandp.py`, and `PrintTitanDP -v5` against the
   NetCDF baseline dump).
