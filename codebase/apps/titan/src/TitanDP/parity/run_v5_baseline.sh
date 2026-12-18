@@ -6,6 +6,7 @@
 #
 #   $TITANDP_PARITY_OUT/storms/       v5 storm and track files
 #   $TITANDP_PARITY_OUT/print/        PrintTitanFiles dumps, per file
+#                                     (v5 files and NetCDF conversion)
 #   $TITANDP_PARITY_OUT/netcdf/       Tstorms2NetCDF conversion
 #
 # Usage: run_v5_baseline.sh [bin_dir]
@@ -76,5 +77,14 @@ done
 "$tonc" -params "$here/Tstorms2NetCDF.parity" \
   -f "$TITANDP_PARITY_OUT"/storms/*.th5 \
   > "$TITANDP_PARITY_OUT/tonc.log" 2>&1
+
+# Dumps of the NetCDF conversion, for PrintTitanDP -v5 (M4, M6, M8):
+# the TitanData print path, which differs in format from the legacy
+# .th5/.sh5 dumps above. -both is needed: for a .nc file
+# PrintTitanFiles prints only the storms by default.
+for nc in "$TITANDP_PARITY_OUT"/netcdf/*.nc; do
+  base=$(basename "$nc" .nc)
+  "$print" -full -both -f "$nc" > "$TITANDP_PARITY_OUT/print/$base.nc.txt" 2>&1
+done
 
 echo "v5 baseline written to $TITANDP_PARITY_OUT"

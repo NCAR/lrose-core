@@ -692,8 +692,18 @@ PrintTitanFiles' hand-written labels:
    - values TitanDP does not hold print as zero: the storm header
      `file_time`, the gprops `ltg_count` (unless the file has it, as
      an extension column), the track header
-     verification block, `n_samples_for_forecast_stats` and
-     `max_*_track_num`
+     verification block and `n_samples_for_forecast_stats`
+   - `Storm properties union type` prints `NONE`; TitanDP drops
+     `gprops_union_type` (hail metrics are plain members), and Titan
+     writes `HAIL`
+   - `max_simple_track_num` and `max_complex_track_num` are derived:
+     the highest track number present. v5 stores the number of the
+     last complex track created, which can be higher when that track
+     was later merged into a lower-numbered one (KFTG case: 23 vs 22)
+   - the track scan index (time, n_entries, first entry) prints as
+     zeros from PrintTitanFiles for a NetCDF file: `_printTracksNc()`
+     never calls `TitanFile::readTrackScanIndex()` (a PrintTitanFiles
+     bug); PrintTitanDP prints the real values
    - simple tracks with more than 8 parents or children print only the
      first 8, and `nparents`/`nchildren` at most 8
      (`TitanData::SimpleTrackParams` has fixed arrays)
@@ -737,7 +747,7 @@ Checks, once the test data is on the build machine:
   Tstorms2NetCDF file to the baseline, for the v5-format comparisons
   in M4, M6 and M8.
 
-**Status, 2026-12-17: in progress; builds, not yet checked on data.**
+**Status, 2026-12-17: done; checked on the KFTG case.**
 
 - `codebase/apps/titan/src/PrintTitanDP/`: `Main.cc`, `Args.cc/.hh`,
   `paramdef.PrintTitanDP` (`Params.cc/.hh` generated),
@@ -773,7 +783,33 @@ Checks, once the test data is on the build machine:
   missing files. 43 checks; disabling the `modify_code` comparison in
   `PairReader` makes 3 of them fail. A real TitanFile file (one path
   for both) is left to the data checks.
-- To do: the data checks above, and the baseline addition.
+- Data checks, 2026-12-17, on the KFTG hour (all with the build-tree
+  libraries):
+  - Fields format, `-summary`, normal and `-full`, on the
+    Tstorms2NetCDF file (one path for both, through `PairReader`):
+    runs through; 11 scans, 62 storms, 27 simple and 10 complex
+    tracks, no nan/inf. The same output for the TitanDP files written
+    by `TitanDPTest -keep R1` from that file differs only in
+    `modify_code` (0 for TitanFile; 11 and 1 for the TitanDP storms
+    and tracks files), as expected.
+  - v5 format against `PrintTitanFiles -both` on the same file: at
+    every level, the only differences are on the expected list (file
+    time, union type, `max_complex_track_num`, and the scan index that
+    PrintTitanFiles prints as zeros). Full: 28 diff lines out of
+    117191. No entry, offset or property line differs.
+  - PrintTitanFiles prints only the storms for a `.nc` file unless
+    given `-both`, although its usage says `-both` is the default.
+- Baseline: `run_v5_baseline.sh` now also writes
+  `print/<name>.nc.txt`, `PrintTitanFiles -full -both` of each
+  Tstorms2NetCDF file. Run into a scratch directory: the existing
+  dumps are unchanged apart from their time lines, and the new dump
+  against `PrintTitanDP -v5 -full` shows the same expected
+  differences. The baseline in `~/data/TitanDP` has not been rerun.
+- Open, for the user to decide: fix PrintTitanFiles (call
+  `readTrackScanIndex()` in `_printTracksNc()`, and make the `.nc`
+  default match its usage), and whether the v5 conversion should set
+  `gprops_union_type` to `UNION_HAIL`, since TitanDP always carries
+  the hail metrics.
 
 ### M5. Measurements (§4.8)
 
