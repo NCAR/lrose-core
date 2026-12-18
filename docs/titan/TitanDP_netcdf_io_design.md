@@ -665,7 +665,10 @@ together (§4.5).
   This is the "sparse file with gaps" compromise: dimensions may be
   longer than the committed data in a live file.
 - **Restart** truncates by setting the counts back; later scans
-  overwrite the stale rows.
+  overwrite the stale rows. The app keeps the day's scans earlier than
+  the first scan it writes, and drops the rest. If the day's file
+  exists but cannot be read, the app writes no storms file for that
+  day rather than overwrite it (plan M6).
 - **Chunking:** choose chunk sizes on the append dimensions
   deliberately, for example about 1k rows for storm-level groups and
   64k rows for runs. Deflate works per chunk, so appending compressed
@@ -1171,7 +1174,10 @@ The file format is decided: the TitanData model with the changes in §5.
 
 ### Phase 1b: `apps/titan/src/TitanDP`, reflectivity only
 
-1. **Copy, don't redesign.** Copy the Titan app's classes (`Identify`,
+1. **Copy, don't redesign.** (Done in two steps: the app first
+   writes the storms file alongside the v5 storm file, so tracking
+   still runs on v5 (plan M6), and then moves to `Dataset` (plan M7).)
+   Copy the Titan app's classes (`Identify`,
    `StormIdent`, `Props`, `Area`, `StormTrack`, `TrTrack`, `TrUpdate`,
    `TrConsolidate`, `TrMatch`, `TrOverlaps`, `TrForecast`, and the
    rest) and change only their IO, to use `titan_dp::Dataset`. Keep the

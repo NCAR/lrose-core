@@ -38,6 +38,7 @@
 #include "Worker.hh"
 #include "InputMdv.hh"
 #include "ModelProfile.hh"
+#include "NcStormsOutput.hh"
 #include <euclid/ClumpingMgr.hh>
 #include <titan/TitanStormFile.hh>
 using namespace std;
@@ -82,6 +83,10 @@ private:
 
   Props *_props;
   Verify *_verify;
+
+  // NetCDF storms output, written alongside the v5 storm file (M6)
+
+  NcStormsOutput _ncStorms;
   
   int _processClumps(int scan_num,
                      vector<ClumpProps> &clumpVec);

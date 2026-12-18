@@ -892,6 +892,44 @@ the temperature and the removal of `Sounding`). Details in design
 
 ### M6. Port the app: identification and properties (tracking off)
 
+**Status, 2026-12-18: done as a dual write (user's decision).** The
+app writes the TitanDP storms file alongside the v5 storm file, and
+tracking still runs on the v5 files. Items 2, 3 and 5 below move to
+M7, where the v5 storm writes go.
+
+- New class `NcStormsOutput`, owned by `Identify`. After each
+  `WriteProps` it converts the storm's v5 records (gprops, layers,
+  histogram, runs, projected runs) to titan_dp rows; after
+  `WriteScan` and the header write it adds the scan to a
+  `titan_dp::Dataset` and appends it with `StormsFileWriter`. The grid
+  comes from the input `Mdvx::coord_t`, so all projection params are
+  kept. The hail metrics follow `gprops_union_type`.
+- Days and restarts: one file per UTC day. On the first scan of a day
+  the day's existing file is read (`kWindow`), and only its scans
+  earlier than the new scan are kept; later scans are overwritten.
+  This covers a new file, a realtime restart (whose overlap scans
+  rewrite the end of the previous day's file), and archive reruns. If
+  an existing file cannot be read, NetCDF output is off for that day,
+  so the file is not overwritten.
+- Failures never stop the v5 output. A failed append (e.g. the file
+  held locked by a reader) leaves the scan uncommitted, and the next
+  append writes it.
+- Checked on case 1 (KFTG, override and model temperature off):
+  - `PrintTitanDP -v5 -storms -full` of `20150626.storms.nc` equals
+    `PrintTitanFiles -storms -full` of the Tstorms2NetCDF conversion of
+    the same run's `.th5`, apart from the file time.
+  - `PrintTitanDP -full` (fields) equals that of the conversion
+    written by `TitanDPTest R1`, apart from paths and `modify_code`;
+    the conversion also has the `ltg_count` extension column, which
+    Tstorms2NetCDF writes and the app does not.
+  - The v5 storms and tracks still match the baseline.
+  - Rerunning the hour over the existing file gives the same file.
+    Rerunning from 00:30 keeps the 5 earlier scans and rewrites the
+    rest; the result equals the full run. (The v5 file of that rerun
+    holds only the 6 rerun scans.)
+- Not tested: a UTC day boundary (no data crosses one in case 1), and a
+  realtime restart.
+
 Tracking is switched off (`perform_tracking = FALSE`) during this
 milestone, so storm properties can be checked on their own.
 
@@ -918,6 +956,12 @@ on the test days. Storm order within a scan is
 unchanged, so differences should only be float noise.
 
 ### M7. Port the app: tracking
+
+Also the M6 items deferred by the dual write: `Props` and `Area` fill
+the rows directly, the v5 storm writes and `NcStormsOutput` go, the
+friend-access uses go, restart truncation sets the counts back, and
+`DataTimes` and `_latest_data_info` follow the storms file (M6 items
+1, 2, 3 and 5).
 
 1. `TrStorm`, `TrMatch`, `TrOverlaps`, `TrUpdate`, `TrTrack`,
    `TrConsolidate`, `TrForecast`, `StormTrack`: replace

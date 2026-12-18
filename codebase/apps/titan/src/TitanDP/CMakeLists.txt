@@ -24,6 +24,7 @@ set (SRCS
       InputMdv.cc
       Main.cc
       ModelProfile.cc
+      NcStormsOutput.cc
       OutputMdv.cc
       Props.cc
       StormIdent.cc

@@ -59,6 +59,7 @@ HDRS = \
 	Identify.hh \
 	InputMdv.hh \
 	ModelProfile.hh \
+	NcStormsOutput.hh \
 	OutputMdv.hh \
 	Props.hh \
 	StormIdent.hh \
@@ -83,6 +84,7 @@ CPPC_SRCS = \
 	InputMdv.cc \
 	Main.cc \
 	ModelProfile.cc \
+	NcStormsOutput.cc \
 	OutputMdv.cc \
 	Props.cc \
 	StormIdent.cc \

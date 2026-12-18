@@ -56,7 +56,8 @@ Identify::Identify(const string &prog_name, const Params &params,
   _inputMdv(input_mdv),
   _sfile(storm_file),
   _modelProfile(model_profile),
-  _clumping()
+  _clumping(),
+  _ncStorms(prog_name, params)
 
 {
 
@@ -264,6 +265,7 @@ int Identify::_processClumps(int scan_num,
   // initialize the computation module for storm props
   
   _props->init();
+  _ncStorms.beginScan();
 
   // loop through the clumps
 
@@ -329,6 +331,10 @@ int Identify::_processClumps(int scan_num,
   }
   _sfile.FlushFiles();
 
+  // the NetCDF storms file; a failure there does not stop the v5 output
+
+  _ncStorms.commitScan(_sfile, _inputMdv.coord);
+
   // printout
 
   if (_params.debug) {
@@ -379,6 +385,7 @@ int Identify::_processThisClump(const ClumpProps &cprops)
       cerr << _sfile.getErrStr() << endl;
       return(-1);
     }
+    _ncStorms.addStorm(_sfile, _nStorms);
 
     _nStorms++;
 
