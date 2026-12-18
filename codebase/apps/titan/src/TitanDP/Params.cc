@@ -2290,7 +2290,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 22");
     tt->comment_hdr = tdrpStrDup("SMOOTHING THE MOTION FORECAST.");
-    tt->comment_text = tdrpStrDup("Options for smoothing motion forecasts. The smoothed motion is computed using the motion of surrounding storms. The storms included are out to a given radius from the storm undergoing smoothing. NOTE: this will not be performed if the field tracker option is used to override the speed/dirn forecast.");
+    tt->comment_text = tdrpStrDup("Options for smoothing motion forecasts. The smoothed motion is computed using the motion of surrounding storms. The storms included are out to a given radius from the storm undergoing smoothing. NOTE: smoothing is not done for a scan in which the model winds are used to override the early storm motion (override_early_storm_motion_using_model_winds).");
     tt++;
     
     // Parameter 'Comment 23'
@@ -2502,7 +2502,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 28");
     tt->comment_hdr = tdrpStrDup("OVERRIDE EARLY STORM MOTION USING MODEL WINDS");
-    tt->comment_text = tdrpStrDup("If this is activated, all other spatial smoothing will be turned off.");
+    tt->comment_text = tdrpStrDup("The motion of a young storm is not well characterized by its track. This option sets the early motion from the model wind: the mean U and V over the layer from model_winds_min_altitude_km to model_winds_max_altitude_km, at the grid point closest to the storm's projected area centroid. The winds come from the input volume, or from separate model data at model_winds_url. The vertical levels must be heights in km MSL. If the winds cannot be found, or a storm is outside the model grid, the storm keeps its Titan motion, and is tracked as if this option were off. NOTE: for a scan in which the model winds are found, the spatial smoothing of the motion forecast is not done.");
     tt++;
     
     // Parameter 'override_early_storm_motion_using_model_winds'
@@ -2511,8 +2511,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("override_early_storm_motion_using_model_winds");
-    tt->descr = tdrpStrDup("Option to override the early motion using results from a model winds.");
-    tt->help = tdrpStrDup("In the early stages of a storm, the motion is not well characterized by the track. This allows you to specify that in the early stages of a storm's lifetime, the motion should be determined from the results of a model winds, such as OpticalFlow or ctrec.");
+    tt->descr = tdrpStrDup("Option to override the early storm motion using model winds.");
+    tt->help = tdrpStrDup("If TRUE, the motion of a storm younger than model_winds_initial_period_secs + model_winds_transition_period_secs is set from the model wind: replaced by it during the initial period, and blended with the Titan motion during the transition period. When the next scan is matched, the forecast of a young storm whose motion was set this way is checked like that of an older storm. Without model winds, matches with storms younger than 5 scans are always feasible.");
     tt->val_offset = (char *) &override_early_storm_motion_using_model_winds - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -2523,8 +2523,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("use_model_winds_from_input_volume");
-    tt->descr = tdrpStrDup("Use wind data from input Cartesian volume.");
-    tt->help = tdrpStrDup("If TRUE, get the fields from within the main input volume. If FALSE, make an external request - see below.");
+    tt->descr = tdrpStrDup("Option to read the model winds from the input Cartesian volume.");
+    tt->help = tdrpStrDup("If TRUE, the U and V fields are read from the input volume at input_url. Scans that are tracked again, on restart or in RETRACK mode, read them from input_url for the scan time, so they are tracked with the same winds. If FALSE, the winds are read from model_winds_url.");
     tt->val_offset = (char *) &use_model_winds_from_input_volume - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -2535,8 +2535,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("model_winds_url");
-    tt->descr = tdrpStrDup("URL for data from model winds.");
-    tt->help = tdrpStrDup("Format is 'mdvp:://hostname::dir'");
+    tt->descr = tdrpStrDup("URL for model wind data.");
+    tt->help = tdrpStrDup("Used if use_model_winds_from_input_volume is FALSE. We use the model data closest in time to the radar scan, within model_winds_search_margin_secs. The file is only read again when the closest file changes. Format is 'mdvp:://hostname::dir', or a directory.");
     tt->val_offset = (char *) &model_winds_url - &_start_;
     tt->single_val.s = tdrpStrDup("mdvp:://localhost::mdv/gfs");
     tt++;
@@ -2547,8 +2547,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("model_winds_U_motion_name");
-    tt->descr = tdrpStrDup("Name of U motion field in model winds.");
-    tt->help = tdrpStrDup("U is positive for flow from west to east.");
+    tt->descr = tdrpStrDup("Name of the U wind field (m/s).");
+    tt->help = tdrpStrDup("U is positive for flow from west to east. This is the field name in the input volume or in the model data, depending on use_model_winds_from_input_volume.");
     tt->val_offset = (char *) &model_winds_U_motion_name - &_start_;
     tt->single_val.s = tdrpStrDup("U");
     tt++;
@@ -2559,8 +2559,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("model_winds_V_motion_name");
-    tt->descr = tdrpStrDup("Name of V motion field in model winds.");
-    tt->help = tdrpStrDup("V is positive for flow from south to north.");
+    tt->descr = tdrpStrDup("Name of the V wind field (m/s).");
+    tt->help = tdrpStrDup("V is positive for flow from south to north. This is the field name in the input volume or in the model data, depending on use_model_winds_from_input_volume.");
     tt->val_offset = (char *) &model_winds_V_motion_name - &_start_;
     tt->single_val.s = tdrpStrDup("V");
     tt++;
@@ -2571,10 +2571,10 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("model_winds_search_margin_secs");
-    tt->descr = tdrpStrDup("Time margin for searching for model winds data (secs).");
-    tt->help = tdrpStrDup("We search for model winds results that are close in time to the DBZ data we are using for Titan. The model winds results are only used if they are within this number of seconds of the time of the primary DBZ data. If the data is not available within the time margin, the motion will not be adjusted from the model winds results.");
+    tt->descr = tdrpStrDup("Time margin for searching for model wind data (secs).");
+    tt->help = tdrpStrDup("Applies to model_winds_url. We use the model data closest in time to the radar scan, within this margin. Model data is often hourly or less frequent, so the margin should be at least half the model output interval. If no data is found within the margin, the storms keep their Titan motion.");
     tt->val_offset = (char *) &model_winds_search_margin_secs - &_start_;
-    tt->single_val.i = 60;
+    tt->single_val.i = 3600;
     tt++;
     
     // Parameter 'model_winds_realtime_wait_secs'
@@ -2583,8 +2583,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("model_winds_realtime_wait_secs");
-    tt->descr = tdrpStrDup("Time to wait for model winds results - (secs).");
-    tt->help = tdrpStrDup("In realtime mode, the model winds will take time to run. We therefore may need to wait for up to this number of seconds for the model winds to complete. If the data is not available by the wait time period, the motion will not be adjusted from the model winds.");
+    tt->descr = tdrpStrDup("Time to wait for model wind data in REALTIME mode (secs).");
+    tt->help = tdrpStrDup("Applies to model_winds_url in REALTIME mode. If no model data is found within the search margin, we wait for it, until this number of seconds after the scan time. If it has not arrived by then, the storms keep their Titan motion. There is no wait in other modes.");
     tt->val_offset = (char *) &model_winds_realtime_wait_secs - &_start_;
     tt->single_val.i = 60;
     tt++;
@@ -2595,8 +2595,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("model_winds_min_altitude_km");
-    tt->descr = tdrpStrDup("Min height for model winds (km).");
-    tt->help = tdrpStrDup("We compute the mean wind for the layer between the minimum altitude and the maximum altitude.");
+    tt->descr = tdrpStrDup("Minimum altitude of the model wind layer (km MSL).");
+    tt->help = tdrpStrDup("The model wind is the mean U and V over the levels between model_winds_min_altitude_km and model_winds_max_altitude_km, at the grid point closest to the storm centroid. If no level falls in that range, the level closest to its middle is used.");
     tt->val_offset = (char *) &model_winds_min_altitude_km - &_start_;
     tt->single_val.d = 4;
     tt++;
@@ -2607,22 +2607,10 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("model_winds_max_altitude_km");
-    tt->descr = tdrpStrDup("Max height for model winds (km).");
-    tt->help = tdrpStrDup("We compute the mean wind for the layer between the minimum altitude and the maximum altitude.");
+    tt->descr = tdrpStrDup("Maximum altitude of the model wind layer (km MSL).");
+    tt->help = tdrpStrDup("See model_winds_min_altitude_km.");
     tt->val_offset = (char *) &model_winds_max_altitude_km - &_start_;
     tt->single_val.d = 6;
-    tt++;
-    
-    // Parameter 'model_winds_search_radius_km'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("model_winds_search_radius_km");
-    tt->descr = tdrpStrDup("Radius of influence of model winds results (km).");
-    tt->help = tdrpStrDup("In determining the storm motion from the model winds, we search for results that are close to the storm centroid. This is the radius, from the storm centroid, that we use for computing the mean field velocity to be applied to the storm.");
-    tt->val_offset = (char *) &model_winds_search_radius_km - &_start_;
-    tt->single_val.d = 30;
     tt++;
     
     // Parameter 'model_winds_initial_period_secs'
@@ -2631,8 +2619,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("model_winds_initial_period_secs");
-    tt->descr = tdrpStrDup("Time period, from the start of a storm's life, during which only the model winds motion is used (secs).");
-    tt->help = tdrpStrDup("During this period, the Titan storm motion is replaced by the model winds motion.");
+    tt->descr = tdrpStrDup("Time period, from the start of a storm's life, during which only the model wind motion is used (secs).");
+    tt->help = tdrpStrDup("During this period, the Titan storm motion is replaced by the model wind motion.");
     tt->val_offset = (char *) &model_winds_initial_period_secs - &_start_;
     tt->single_val.i = 900;
     tt++;
@@ -2643,8 +2631,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("model_winds_transition_period_secs");
-    tt->descr = tdrpStrDup("Time period, from the end of the initial period, during which a combination of the Titan motion and model winds motion is used (secs).");
-    tt->help = tdrpStrDup("During this period, the Titan storm motion is replaced by a linear combination of the Titan motion and the model winds motion.");
+    tt->descr = tdrpStrDup("Time period, from the end of the initial period, during which a combination of the Titan motion and the model wind motion is used (secs).");
+    tt->help = tdrpStrDup("During this period, the motion is a linear combination of the Titan motion and the model wind motion. The weight of the Titan motion rises linearly from 0 to 1 over the period. After it, the Titan motion is used.");
     tt->val_offset = (char *) &model_winds_transition_period_secs - &_start_;
     tt->single_val.i = 600;
     tt++;

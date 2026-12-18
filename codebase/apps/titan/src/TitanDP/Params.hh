@@ -680,8 +680,6 @@ public:
 
   double model_winds_max_altitude_km;
 
-  double model_winds_search_radius_km;
-
   int model_winds_initial_period_secs;
 
   int model_winds_transition_period_secs;
@@ -693,7 +691,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[153];
+  mutable TDRPtable _table[152];
 
   const char *_className;
 
