@@ -80,8 +80,9 @@ done
 
 # Dumps of the NetCDF conversion, for PrintTitanDP -v5 (M4, M6, M8):
 # the TitanData print path, which differs in format from the legacy
-# .th5/.sh5 dumps above. -both is needed: for a .nc file
-# PrintTitanFiles prints only the storms by default.
+# .th5/.sh5 dumps above. -both is the default for a .nc file since
+# 2026-12-17; it is kept for older PrintTitanFiles builds, which
+# printed only the storms.
 for nc in "$TITANDP_PARITY_OUT"/netcdf/*.nc; do
   base=$(basename "$nc" .nc)
   "$print" -full -both -f "$nc" > "$TITANDP_PARITY_OUT/print/$base.nc.txt" 2>&1

@@ -532,7 +532,9 @@ TitanData::StormParams V5Printer::_convert(const titan_dp::StormParams &in)
   V5_COPY(hail_z_m_coeff);
   V5_COPY(hail_z_m_exponent);
   V5_COPY(hail_mass_dbz_threshold);
-  out.gprops_union_type = 0;
+  // TitanDP always holds the hail metrics (plain gprops members), so
+  // this is what Titan writes
+  out.gprops_union_type = UNION_HAIL;
   V5_COPY(tops_dbz_threshold);
   V5_COPY(precip_plane_ht);
   V5_COPY(low_convectivity_threshold);
