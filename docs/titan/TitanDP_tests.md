@@ -435,13 +435,13 @@ known scan. REALTIME runs need a large `max_realtime_valid_age`, since
 the data are from 2015.
 
 MdvSim (`codebase/apps/mdv_utils/src/MdvSim`) is the other way to feed
-realtime data. As it is now, it rewrites each volume, which takes about
-47 s for these 400 MB files, and it maps the data times to the wall
-clock; its `replay_rate` compresses the data times as well as the
-pacing. So its output can't be compared with the reference, and
-tracking would see storms moving `replay_rate` times faster. Planned
-changes: copy the file and change only the times in it, and an option
-to keep the input times. MdvSim is then used for an end-to-end check
+realtime data. With `-archive_times` (`output_time_mode =
+ARCHIVE_TIMES`) it keeps the input data times and `replay_rate` sets
+only the pace, and it copies NCF volumes and changes only the times in
+the copy, in about 0.1 s for these files (2026-12-19; before, it
+rewrote each volume, in about 47 s, and mapped the times to the wall
+clock). It is the realistic writer: whole files renamed into place,
+then `_latest_data_info`. It is used for the end-to-end check
 (section "MdvSim run" below).
 
 ### Reference runs (R0)
@@ -521,12 +521,26 @@ Running all of them takes a few hours.
 
 ### MdvSim run
 
-After the MdvSim changes: one replay of a few hours across 00 UTC at
-1-5 times real time, with TitanDP in REALTIME mode on its output. It
-checks what the feeder leaves out: the writer's atomic file and
-`_latest_data_info` updates, and the data age check. Its output is
-retimed, so it is not compared with the reference; it is checked for
-errors, the day rollover, and a stop and restart during the replay.
+TitanDP in REALTIME mode, started first, on the output of
+
+```
+MdvSim -params MdvSim.params -start "2015 06 25 23 00 00" \
+  -end "2015 06 26 01 00 00" -archive_times -rate 60 -outdir <input dir>
+```
+
+With archive times, its storms can be compared with the reference.
+Result (2026-12-19): TitanDP started the 25th at the first volume
+(23:00), rolled over to the 26th at midnight, and processed every
+volume, with no errors. The 25th file's 12 scans equal the reference's
+scans 216-227, and the 26th file's 23 scans (12 overlap scans and 11
+more) equal its first 23, in times and storm properties. This is also
+the first test of TitanDP's realtime arrival loop and midnight
+rollover.
+
+Still to do: the same with a stop and restart during the replay, and a
+replay in `WALL_CLOCK` mode at 1-5 times real time, which also checks
+the data age test (its output is retimed, so it is checked for errors
+and the rollover, not compared with the reference).
 
 ---
 

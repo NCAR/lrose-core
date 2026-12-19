@@ -79,6 +79,12 @@ int Args::parse(int argc, char **argv, const string &progName)
       TDRP_add_override(&override, "input_data_type = FORECAST;");
     } else if (!strcmp(argv[ii], "-non_forecast")) {
       TDRP_add_override(&override, "input_data_type = NON_FORECAST;");
+    } else if (!strcmp(argv[ii], "-archive_times")) {
+      TDRP_add_override(&override, "output_time_mode = ARCHIVE_TIMES;");
+    } else if (!strcmp(argv[ii], "-wall_clock")) {
+      TDRP_add_override(&override, "output_time_mode = WALL_CLOCK;");
+    } else if (!strcmp(argv[ii], "-no_copy")) {
+      TDRP_add_override(&override, "copy_ncf_inputs = FALSE;");
     } else if (!strcmp(argv[ii], "-loop")) {
       TDRP_add_override(&override, "repeat_replay = TRUE;");
     } else if (!strcmp(argv[ii], "-once")) {
@@ -126,6 +132,9 @@ void Args::_usage(ostream &out)
       << "  -outdir path             local output directory\n"
       << "  -rate multiplier         replay speed\n"
       << "  -offset seconds          output data-time offset\n"
+      << "  -archive_times           keep the input data times (plus offset)\n"
+      << "  -wall_clock              map data times to the wall clock\n"
+      << "  -no_copy                 rewrite NCF inputs with Mdvx, not copy\n"
       << "  -delay seconds           publication delay\n"
       << "  -loop | -once            loop or stop after one cycle\n"
       << "  -debug | -d              normal debugging\n"

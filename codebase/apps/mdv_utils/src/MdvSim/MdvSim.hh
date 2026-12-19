@@ -21,9 +21,13 @@
 // MdvSim is intended to simulate MDV files in a realtime
 // scenario.
 //
-// MdvSim loops through a set of MDV files,
-// modifies the header times to wall-clock time, and writes the
-// modified files to an output dir.
+// MdvSim loops through a set of MDV files, changes their times
+// (to wall-clock time, or keeping the input times), and writes them
+// to an output dir at the pace of the data.
+//
+// NetCDF inputs written as NetCDF are copied, and only the times
+// are changed in the copy; other inputs are read, retimed and
+// written with Mdvx.
 //
 ///////////////////////////////////////////////////////////////
 
@@ -34,6 +38,7 @@
 #include "Params.hh"
 
 #include <csignal>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -74,6 +79,11 @@ private:
   volatile sig_atomic_t _stopRequested;
   bool _procmapRegistered;
   std::vector<InputFile> _inputs;
+  std::string _outputDir;  // output_dir, expanded as Mdvx expands it
+
+  // a product published later than its deadline by more than this
+  // is reported, whatever the debug level
+  static constexpr double _lateWarnSecs = 2.0;
   time_t _archiveStart;
   time_t _archiveEnd;
 
@@ -81,13 +91,24 @@ private:
   int _resolveInputs();
   int _collectCandidates(std::vector<InputFile> &candidates) const;
   int _inspectInput(InputFile &input) const;
-  int _readInput(const InputFile &input, DsMdvx &mdvx) const;
+  int _readInput(const InputFile &input, DsMdvx &mdvx,
+                 bool headersOnly = false) const;
   int _preflightCycle(time_t dataCycleStart) const;
   int _runCycles();
   int _runCycle(time_t dataCycleStart, double deadlineCycleStart);
   int _retime(DsMdvx &mdvx, time_t mappedSchedule) const;
   int _waitUntil(double deadline, const std::string &activity);
   int _publish(DsMdvx &mdvx, const InputFile &input);
+  bool _copiesNcf(const InputFile &input) const;
+  int _prepareNcfCopy(const InputFile &input, time_t mappedSchedule,
+                      std::string &tmpPath, std::string &outputPath) const;
+  int _commitNcfCopy(const InputFile &input, time_t mappedSchedule,
+                     const std::string &tmpPath,
+                     const std::string &outputPath);
+  int _retimeNcfFile(const std::string &path, int64_t offsetSecs) const;
+  std::string _outputName(time_t scheduleTime, int forecastDelta) const;
+  int _writeLatest(const std::string &outputPath, time_t latestTime,
+                   int forecastDelta) const;
   time_t _mappedSchedule(const InputFile &input,
                          time_t dataCycleStart) const;
 

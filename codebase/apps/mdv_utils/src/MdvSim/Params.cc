@@ -566,7 +566,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("MdvSim replays archive MDV data as a realtime file feed.");
-    tt->comment_text = tdrpStrDup("MdvSim loops through a set of MDV files,  modifies the times to wall-clock time, and writes modified files to an output dir.");
+    tt->comment_text = tdrpStrDup("MdvSim loops through a set of MDV files, changes their times, and writes them to an output dir at the pace of the data, as a realtime feed. The output data times are either mapped to the wall clock, or kept as in the input (see output_time_mode).");
     tt++;
     
     // Parameter 'Comment 1'
@@ -736,6 +736,26 @@
     tt->comment_text = tdrpStrDup("");
     tt++;
     
+    // Parameter 'output_time_mode'
+    // ctype is '_output_time_mode_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("output_time_mode");
+    tt->descr = tdrpStrDup("How the output data times are set.");
+    tt->help = tdrpStrDup("WALL_CLOCK: the first product is given the wall-clock time at startup, plus time_offset_secs, and later products follow at their input intervals divided by replay_rate. So replay_rate compresses the data times as well as the pacing. ARCHIVE_TIMES: each product keeps its input time, plus time_offset_secs; replay_rate changes only the pacing. Use ARCHIVE_TIMES to feed archived data to an app as if in realtime, when its output is to be compared with an archive run over the same data. ARCHIVE_TIMES cannot be used with repeat_replay, since a repeat would publish the same times again.");
+    tt->val_offset = (char *) &output_time_mode - &_start_;
+    tt->enum_def.name = tdrpStrDup("output_time_mode_t");
+    tt->enum_def.nfields = 2;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("WALL_CLOCK");
+      tt->enum_def.fields[0].val = WALL_CLOCK;
+      tt->enum_def.fields[1].name = tdrpStrDup("ARCHIVE_TIMES");
+      tt->enum_def.fields[1].val = ARCHIVE_TIMES;
+    tt->single_val.e = WALL_CLOCK;
+    tt++;
+    
     // Parameter 'replay_rate'
     // ctype is 'double'
     
@@ -743,7 +763,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("replay_rate");
     tt->descr = tdrpStrDup("Replay speed multiplier.");
-    tt->help = tdrpStrDup("Must be greater than zero. This scales intervals between input products, not the time relationships within a product.");
+    tt->help = tdrpStrDup("Must be greater than zero. This scales the waits between products. With output_time_mode = WALL_CLOCK it also scales the intervals between their output data times, not the time relationships within a product.");
     tt->val_offset = (char *) &replay_rate - &_start_;
     tt->single_val.d = 1;
     tt++;
@@ -755,7 +775,7 @@
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("time_offset_secs");
     tt->descr = tdrpStrDup("Offset applied to output data times, seconds.");
-    tt->help = tdrpStrDup("This changes header times without changing replay waits.");
+    tt->help = tdrpStrDup("This changes header times without changing replay waits. With WALL_CLOCK it is added to the startup time; with ARCHIVE_TIMES to each input time (e.g. 86400 moves the data one day later).");
     tt->val_offset = (char *) &time_offset_secs - &_start_;
     tt->single_val.i = 0;
     tt++;
@@ -861,6 +881,18 @@
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &append_year_dir_to_output_dir - &_start_;
     tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'copy_ncf_inputs'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("copy_ncf_inputs");
+    tt->descr = tdrpStrDup("Copy NetCDF (NCF) inputs, and change only the times in the copy.");
+    tt->help = tdrpStrDup("Applies to NCF inputs written as NCF (output_format PRESERVE_INPUT or OUTPUT_NCF). The input file is copied and the time variables and MDV time attributes are changed in the copy, so the data are not decoded and compressed again. This is much faster for large files, and keeps the file contents as they are. If FALSE, or for other inputs, each product is read into memory, retimed and written with Mdvx.");
+    tt->val_offset = (char *) &copy_ncf_inputs - &_start_;
+    tt->single_val.b = pTRUE;
     tt++;
     
     // trailing entry has param_name set to NULL
