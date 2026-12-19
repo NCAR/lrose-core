@@ -313,10 +313,11 @@ the pattern of the existing LROSE apps, e.g. `apps/Radx/src/RadxCartDP`:
 `TitanDPTest` is exempt: it is a small test driver with its own
 option handling and no params file.
 
-Scripts (Python, for parity, M8):
+Scripts (for parity, M8), with the baseline tooling:
 
 ```
-codebase/apps/titan/src/TitanDP/scripts/compare_titan_titandp.py
+codebase/apps/titan/src/TitanDP/parity/compare_titan_titandp.py
+codebase/apps/titan/src/TitanDP/parity/run_titandp_parity.sh
 ```
 
 Contents of the main headers:
@@ -1091,6 +1092,37 @@ Porting map (from a count of the calls in the copied app):
    order), so a run with only those differences counts as a pass.
 4. The script then becomes the regression suite for the refactoring
    after parity (§6 Phase 1b item 4) and for Phase 2.
+
+**Status, 2026-12-19: done.** Details and how to run it are in the
+tests doc, section 8.
+
+- `parity/compare_titan_titandp.py` (in `parity/`, with the baseline
+  tooling, not `scripts/`) does item 2: scans by time, storms by
+  position or nearest centroid, every shared value with the D5
+  tolerances, tracks matched through their storms, links as links,
+  the first divergent scan. It also counts differences within the
+  tolerance. Item 3: the expected differences are not compared and are
+  listed in its output. Checked that it fails on single changes to
+  copies of the files.
+- `parity/run_titandp_parity.sh` runs TitanDP with the new
+  `TitanDP.parity` and does items 1 and 2 on each day. No `numdiff`:
+  since the values agree exactly, a plain diff with the expected lines
+  left out is enough.
+- `run_v5_baseline.sh` and the runner take `PARITY_AUTO_RESTART=1`,
+  for the daily restart at 00 UTC with a 1 h overlap.
+- Results: case 1, and both full KFTG days (25 and 26 Jun) with the
+  daily restart: 554 scans, 1562 storms, 508 simple and 230 complex
+  tracks, 4.4 M values, all equal exactly, with the same track
+  numbers. Proposed for D6 (not yet decided): add the 25th and 26th
+  as test days; they have the restart overlap, a 3-hour data gap and
+  the day boundary in active convection. The two-day v5 baseline is saved in
+  `~/data/TitanDP/titan/v5_days` (run `run_titandp_parity.sh` with
+  `TITANDP_PARITY_OUT` set to it).
+- Found: `Tstorms2NetCDF` wrote every file after the first of a
+  multi-file run wrongly, since a reused `TitanFile` keeps the previous
+  file's counts. Fixed by a new `TitanFile` per file.
+- TitanDP is about 2.3 times slower than v5 on the two days (1297 s
+  vs 569 s, debug builds). To be looked into, with M10.
 
 ### M9. `TitanDPRetrack`
 

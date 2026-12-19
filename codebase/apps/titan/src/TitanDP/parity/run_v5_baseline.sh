@@ -17,6 +17,9 @@
 #   TITANDP_PARITY_DATA  input data root  [$HOME/data/TitanDP]
 #   TITANDP_PARITY_OUT   output root      [$TITANDP_PARITY_DATA/titan/v5]
 #   PARITY_START, PARITY_END  time range  [2015 06 26 00 00 00 .. 01 00 00]
+#   PARITY_AUTO_RESTART  1: daily restart at 00 UTC with a 1 h overlap,
+#                        as in TitanDP's restart tests, so each day's
+#                        files can be compared with that reference [0]
 #   TITANDP_BUILD        build tree       [build/debug of this checkout]
 
 set -euo pipefail
@@ -61,7 +64,19 @@ fi
 mkdir -p "$TITANDP_PARITY_OUT"/{storms,print,netcdf}
 touch "$TITANDP_PARITY_OUT/$marker"
 
-"$titan" -params "$here/Titan.parity" -start "$start" -end "$end" \
+# The params: Titan.parity, plus the daily restart if asked for. Later
+# lines of a TDRP file override earlier ones.
+params=$here/Titan.parity
+if [ "${PARITY_AUTO_RESTART:-0}" = 1 ]; then
+  params=$TITANDP_PARITY_OUT/Titan.params
+  { cat "$here/Titan.parity"
+    echo "auto_restart = TRUE;"
+    echo "restart_time = { 0, 0 };"
+    echo "restart_overlap_period = 3600;"
+  } > "$params"
+fi
+
+"$titan" -params "$params" -start "$start" -end "$end" \
   > "$TITANDP_PARITY_OUT/titan.log" 2>&1
 
 # One full dump per storm/track file pair: the detailed modes are what

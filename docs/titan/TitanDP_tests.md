@@ -6,7 +6,7 @@ run them. The design is in
 milestones the tests belong to are in
 [TitanDP_implementation_plan.md](TitanDP_implementation_plan.md).
 
-There are five kinds of test, and a measurement tool:
+There are six kinds of test, and a measurement tool:
 
 | Tool | Location | What it checks |
 |---|---|---|
@@ -16,6 +16,7 @@ There are five kinds of test, and a measurement tool:
 | `PrintTitanDP` checks | `codebase/apps/titan/src/PrintTitanDP/` | prints TitanDP files, and compares with `PrintTitanFiles` |
 | `TitanDPTest -synthetic` | `codebase/apps/titan/src/TitanDPTest/Measure.cc` | not a test: timing and size measurements on a synthetic day (plan M5) |
 | restart tests | `codebase/apps/titan/src/TitanDP/restart/` | the TitanDP app's daily restart and realtime restarts, on two days of KFTG data (section 7) |
+| v5 parity | `codebase/apps/titan/src/TitanDP/parity/` | the TitanDP app's files against v5 Titan's, value by value (plan M8, section 8) |
 
 ---
 
@@ -617,9 +618,105 @@ name is not a data time.
 
 ---
 
-## 8. Still to come
+## 8. v5 parity (M8)
 
-- **M6-M8:** TitanDP app output against the v5 baseline
-  (`compare_titan_titandp.py`, and `PrintTitanDP -v5` against the
-  NetCDF baseline dump).
+These check that the TitanDP app gives the same storms and tracks as
+v5 Titan, run with the same settings on the same input. The tools are
+in `codebase/apps/titan/src/TitanDP/parity/`:
+
+| File | What it does |
+|---|---|
+| `Titan.parity` | v5 Titan params (section 4) |
+| `TitanDP.parity` | the same settings for TitanDP, in its param names |
+| `run_v5_baseline.sh` | the v5 run and its NetCDF conversion (section 4) |
+| `run_titandp_parity.sh` | the TitanDP run over the same range, then both checks below on each day |
+| `compare_titan_titandp.py` | compares a Tstorms2NetCDF file with a TitanDP storms/tracks pair, value by value |
+
+```
+run_v5_baseline.sh            # v5, into $TITANDP_PARITY_OUT
+run_titandp_parity.sh         # TitanDP, into $TITANDP_PARITY_RUN, and the checks
+run_titandp_parity.sh -c      # the checks only
+compare_titan_titandp.py titan_YYYYMMDD.nc YYYYMMDD.storms.nc
+```
+
+Both run scripts take `PARITY_START`, `PARITY_END` and
+`PARITY_AUTO_RESTART` (1: daily restart at 00 UTC with a 1 h overlap,
+as in the restart tests); they must be the same for both. The default
+is case 1, one hour on 26 Jun, with no restart.
+
+The checks on each day:
+
+1. `compare_titan_titandp.py`:
+   - It matches scans by time, and storms within a scan by position,
+     or else by nearest volume centroid. The storm count per scan must
+     be equal.
+   - It compares every value both formats hold: scan rows, storm
+     params, gprops, layers, histograms, runs, projected runs, tracking
+     params, entries, simple and complex tracks.
+   - Tracks are matched by the storms they hold, not by their numbers;
+     parent and child links are compared as links between matched
+     tracks.
+   - Tolerances (plan D5): floats agree within 1e-5 relative or 1e-3
+     absolute, whichever is larger; integers exactly.
+   - Not compared, and listed in its output: file positions (row
+     offsets, scan and storm indexes), values only one format has
+     (lightning counts, verification, the union type, the commit
+     counters), and `max_complex_track_num` (see section 5).
+   - On a difference it gives the count per variable, the first
+     divergent scan, and the first differences.
+2. A print diff: `PrintTitanDP -v5 -both -full` against the
+   `PrintTitanFiles` dump of the v5 conversion. The expected
+   differences are left out: the file time, `max_complex_track_num`,
+   and the scan index entry offset of a scan with no track entries
+   (fill in the v5 conversion, -1 in TitanDP; case 1 has entries in
+   every scan, so this first showed on the full days).
+
+Checking that the script can fail (2026-12-19): copies of the case 1
+TitanDP files, each with one change, were all reported, with the
+right variable and scan: a volume 2e-5 larger (a change of 5e-6 passed,
+as it should), one layer `dbz_max`, one run length, one entry
+`history_in_secs`, one entry moved to another simple track (the track
+identities and the links around it), and one parent link.
+
+Results (2026-12-19), with the build of commit b5d35fedc plus the
+Tstorms2NetCDF fix below:
+
+| Case | Scans | Storms | Simple / complex tracks | Values compared | Result |
+|---|---|---|---|---|---|
+| 1: 26 Jun 00-01, no restart | 11 | 62 | 27 / 10 | 0.4 M | equal |
+| 25 Jun, daily restart | 228 | 595 | 167 / 99 | 1.3 M | equal |
+| 26 Jun, daily restart (12 overlap scans) | 326 | 967 | 341 / 131 | 3.1 M | equal |
+
+In all three, no value differs at all, not even within the tolerance
+(the script counts those too), and every track has the same number as
+in v5. The print diffs show only the
+expected differences.
+
+The two-day v5 baseline (25 and 26 Jun, daily restart) is saved in
+`~/data/TitanDP/titan/v5_days`. To check against it:
+
+```
+TITANDP_PARITY_OUT=~/data/TitanDP/titan/v5_days \
+PARITY_START="2015 06 25 00 00 00" PARITY_END="2015 06 27 00 00 00" \
+PARITY_AUTO_RESTART=1 run_titandp_parity.sh
+```
+
+Found on the way:
+
+- **Tstorms2NetCDF**, converting more than one file in one run (as
+  `run_v5_baseline.sh` does), wrote the second file wrongly: its
+  storms started at row 595 (the first file's count) and its first 595
+  track entries were fill. A `TitanFile` keeps the counts and offsets
+  of the file it last wrote, and does not reset them when it opens
+  another. Fixed in `Tstorms2NetCDF` by using a new `TitanFile` for
+  each file; the 26th then converts the same in one run as on its own.
+  The saved case 1 baseline has one file, so it was not affected.
+- **Run time**: TitanDP took 1297 s for the two days, v5 Titan 569 s,
+  both debug builds on the same volumes. TitanDP is about 2.3 times
+  slower; not yet looked into.
+
+---
+
+## 9. Still to come
+
 - Restart tests on live NEXRAD ingest.
