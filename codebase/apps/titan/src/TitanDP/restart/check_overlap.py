@@ -18,6 +18,15 @@
 # Usage: check_overlap.py earlier.storms.nc later.storms.nc
 #   The later day's tracks file is found next to its storms file.
 #
+#        check_overlap.py --prefix part.storms.nc full.storms.nc
+#   Checks instead that the scans of part are the first scans of full,
+#   one day's file from two runs, with identical storms. For a run that
+#   was stopped before the end of a day and missed the rest of it.
+#
+#        check_overlap.py --within part.storms.nc full.storms.nc
+#   As --prefix, but the scans of part may be any consecutive scans of
+#   full: for a run that started later in the day.
+#
 # Exits 0 if all checks pass, 1 otherwise.
 
 import os
@@ -156,14 +165,57 @@ def check_tracks(late, errors):
         errors.append(f"{late.day}: no track history from the overlap")
 
 
-def main():
-    if len(sys.argv) != 3:
-        print("usage: check_overlap.py earlier.storms.nc later.storms.nc",
-              file=sys.stderr)
+def check_part(part, full, anywhere, errors):
+    """The scans of part must be the first scans of full (anywhere:
+    any consecutive scans of full), with the same storms."""
+    n = len(part.times)
+    where = "consecutive" if anywhere else "first"
+    print(f"check_overlap: {part.path} ({n} scans) against the {where} "
+          f"scans of {full.path} ({len(full.times)} scans)")
+    first = 0
+    if anywhere and n > 0:
+        match = np.nonzero(full.times == part.times[0])[0]
+        first = int(match[0]) if len(match) else -1
+    if n == 0 or first < 0 or first + n > len(full.times) or \
+       not np.array_equal(part.times, full.times[first:first + n]):
+        errors.append(f"the scan times are not the {where} scans of the "
+                      "full file")
+        return
+    nstorms = 0
+    for i in range(n):
+        nstorms += compare_scan(part, full, i, first + i, errors)
+    print(f"  scans {first}-{first + n - 1} of the full file, "
+          f"{nstorms} storms compared")
+
+
+def finish(errors):
+    if errors:
+        for e in errors[:50]:
+            print("  FAIL: " + e)
+        if len(errors) > 50:
+            print(f"  ... and {len(errors) - 50} more")
+        print("check_overlap: FAILED")
         sys.exit(1)
-    early = StormsFile(sys.argv[1])
-    late = StormsFile(sys.argv[2])
+    print("check_overlap: OK")
+
+
+def main():
+    args = sys.argv[1:]
+    mode = args[0] if args and args[0] in ("--prefix", "--within") else None
+    if mode:
+        args = args[1:]
+    if len(args) != 2:
+        print("usage: check_overlap.py [--prefix|--within] "
+              "a.storms.nc b.storms.nc", file=sys.stderr)
+        sys.exit(1)
     errors = []
+    if mode:
+        check_part(StormsFile(args[0]), StormsFile(args[1]),
+                   mode == "--within", errors)
+        finish(errors)
+        return
+    early = StormsFile(args[0])
+    late = StormsFile(args[1])
 
     common = np.intersect1d(early.times, late.times)
     print(f"check_overlap: {early.day} ({len(early.times)} scans) and "
@@ -187,15 +239,7 @@ def main():
         print(f"  {nstorms} storms compared in the shared scans")
 
     check_tracks(late, errors)
-
-    if errors:
-        for e in errors[:50]:
-            print("  FAIL: " + e)
-        if len(errors) > 50:
-            print(f"  ... and {len(errors) - 50} more")
-        print("check_overlap: FAILED")
-        sys.exit(1)
-    print("check_overlap: OK")
+    finish(errors)
 
 
 if __name__ == "__main__":

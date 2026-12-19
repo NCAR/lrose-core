@@ -424,7 +424,8 @@ takes about 25 minutes.
 | `TitanDP.restart` | params for all restart runs (partial TDRP file; input and output dirs from the environment) |
 | `run_reference.sh` | the reference: an ARCHIVE run over both days with `auto_restart`, plus a RETRACK of it and the checks R0 below |
 | `feed_volumes.sh` | the feeder for REALTIME runs: links the volumes for a time range into an input directory, one at a time, and writes `_latest_data_info` after each |
-| `check_overlap.py` | checks that the storms in the scans two days' files share are identical |
+| `run_scenarios.sh` | the REALTIME scenarios S1-S9 below: feeds, stops and starts TitanDP, and checks its files against the reference |
+| `check_overlap.py` | checks that the storms in the scans two days' files share are identical; with `--prefix` or `--within`, that one run's file is the start of another's, or a run of consecutive scans in it |
 | `compare_runs.sh` | compares one day's files from two runs, through `PrintTitanDP -both -full` dumps |
 
 The feeder links the original files, so it costs no disk space or copy
@@ -499,25 +500,67 @@ Result (2026-12-19): all checks pass.
 
 ### Realtime scenarios
 
+```
+run_scenarios.sh S1 S3 ...     # or "all"; needs the reference
+```
+
 Each scenario runs TitanDP in REALTIME mode on its own input and output
-directories, fed by `feed_volumes.sh`. At the end, each day's files are
-compared with the reference with `compare_runs.sh`. They must be
-identical apart from the paths and `modify_code`, unless the table
-says otherwise.
+directories, fed by `feed_volumes.sh`, in
+`$TITANDP_RESTART_OUT/scenarios/<scenario>/`, with a log per TitanDP
+run (`run<n>.log`, with `-debug`) and the checks in `result.log`. At
+the end, each day's files are compared with the reference with
+`compare_runs.sh`. They must be identical apart from the paths and
+`modify_code`, unless the table says otherwise. Separate invocations
+can run at the same time; each line of `scenarios/summary.log` gives a
+scenario's result.
+
+Stops are `SIGTERM` while TitanDP waits for data. S4 kills with
+`SIGKILL` at set points inside the writes: gdb attaches to TitanDP with
+a breakpoint at the point (a source line, found by its text) and kills
+it there. Timed kills do not work for this: most of a scan's time is
+spent before the write, and on quiet volumes the whole scan takes less
+than the shortest delay, so in a first version all 12 timed kills
+landed after the commit. After each start the script waits until TitanDP has caught
+up with the input and is waiting for new data, so that a restart with
+no new data is not stopped before it has read and tracked the file
+again. S1 also covers S2.
 
 | # | Scenario | Expected |
 |---|---|---|
 | S1 | Cold start mid-day (volumes to 25 Jun 10:00 present), then the rest fed one at a time, in step | both days equal the reference |
 | S2 | Run through midnight with no stop | 25th file not changed after the first volume past 00:00; both days equal the reference |
 | S3 | Several stops and restarts on one day, each after a few volumes | equals the reference |
-| S4 | `SIGKILL` during a storms file write, then restart | the uncommitted rows are ignored and overwritten; equals the reference |
+| S4 | `SIGKILL` inside the storms and tracks file writes, then restart | the uncommitted rows are ignored and overwritten; equals the reference |
 | S5 | Stop before midnight, restart with data to 26 Jun 02:00 present | 26th equals the reference; the 25th lacks the scans fed while stopped, as in v5 |
 | S6 | Stop just after midnight, while the 26th file holds only overlap scans and one or two new ones | equals the reference |
 | S7 | Restart in the 14-17 UTC gap on the 25th | equals the reference; tracks end at the gap |
 | S8 | Feeder ahead of TitanDP (several volumes arrive while one is processed) | equals the reference |
 | S9 | Restart with a changed storm param (e.g. `low_dbz_threshold`) | the day's files are started new |
 
-Running all of them takes a few hours.
+Running all of them takes a few hours, or about an hour in four
+parallel streams.
+
+Result (2026-12-19): all pass.
+
+| # | Runs | Result |
+|---|---|---|
+| S1, S2 | 1 | both days equal the reference; the 25th's files were not changed after its last volume |
+| S3 | 6 | each restart kept all the scans in the file (to scans 44, 72, 103, 103, 121), including after 14 and 56 volumes arrived while stopped; the 25th equals the reference |
+| S4 | 7 | 6 kill points, all reached: in the storms write after `write_in_progress` is set, in the rows, after the counts, after the commit but before the sync and close; in the tracks write before its commit, and after its close but before the rename. Every restart read the storms file, kept the scans committed before the kill and redid the killed one (a commit not yet synced is lost: the file stays readable at the previous commit). No temp tracks file was left. The 25th equals the reference |
+| S5 | 2 | the restart started the 26th from the overlap; the 26th equals the reference, the 25th's 222 scans are its first 222 (`check_overlap.py --prefix`) |
+| S6 | 3 | restarts with 13 and 14 scans in the 26th's file (12 overlap) resumed it; both days equal the reference |
+| S7 | 3 | restarts at 14:00 and 16:36, in the gap, resumed the file; the 25th equals the reference |
+| S8 | 1 | volumes fed every 0.5 s; the 26th equals the reference |
+| S9 | 3 | the run with `low_dbz_threshold` 40 started a new file (18 scans, all from the new run); a further restart with the same params resumed it |
+
+S4 found a gap, fixed in `StormIdent::runRealtime`: a run killed
+after committing a scan but before writing `_latest_data_info`
+left that scan unannounced. The restart resumed the file correctly,
+but had nothing new to process and so wrote no `_latest_data_info`,
+and downstream apps would not see the scan until the next one
+arrived. A restart now always writes `_latest_data_info` for the last
+scan in the file. (S1 and S5 ran on the build before the fix, which
+changes only this.)
 
 ### MdvSim run
 
@@ -537,10 +580,40 @@ more) equal its first 23, in times and storm properties. This is also
 the first test of TitanDP's realtime arrival loop and midnight
 rollover.
 
-Still to do: the same with a stop and restart during the replay, and a
-replay in `WALL_CLOCK` mode at 1-5 times real time, which also checks
-the data age test (its output is retimed, so it is checked for errors
-and the rollover, not compared with the reference).
+**Stops and restarts during the replay** (2026-12-19), same command
+and range:
+
+1. MdvSim stopped (`SIGTERM`) at 23:42 data time; then TitanDP stopped
+   and restarted. It resumed the 25th (9 scans).
+2. MdvSim restarted from 23:00, so it published the old times again.
+   TitanDP ignored the 8 times before its last scan, with a warning,
+   and went on from 23:47; it rolled over to the 26th at 00:03.
+3. TitanDP stopped at 00:20 data time while still processing the
+   26th's overlap scans (4 committed), and restarted at once while
+   volumes went on arriving. It kept the 4 scans and processed the
+   rest.
+
+No errors, and no temp files left by MdvSim. The 25th's 12 scans
+equal reference scans 216-227 (`check_overlap.py --within`) and the
+26th's 23 scans equal its first 23.
+
+**WALL_CLOCK replay** (2026-12-19): the same range with `-wall_clock
+-rate 5`, and TitanDP with a realistic `max_realtime_valid_age` of
+600 s. The data times start at the wall-clock time and are 5 times
+closer together than the input's (about 61 s apart), so the run took
+24 minutes and stayed in one day (20261219). MdvSim published all 23
+volumes, in about 0.1 s each, and TitanDP processed them all, with no
+errors or warnings, and no temp files left. The volume and top of all
+172 storms equal those in the reference's matching scans
+(identification depends only on the volume; the times and tracks
+differ). This covers the WALL_CLOCK copy path and fresh data times,
+but not data rejected by the age check, nor a rollover, which follows
+the data times in the same way as with archive times.
+
+Note: in the copy path, MdvSim prepares each volume before its
+deadline, so its temp file (`tmp_*.mdv.cf.tmp`) sits in the output day
+directory for up to one volume interval. TitanDP ignores it, since the
+name is not a data time.
 
 ---
 

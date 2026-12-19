@@ -190,13 +190,16 @@ int StormIdent::runRealtime()
     } else {
       scanNum++;
       prevTime = times[itime];
-      // write latest data info for last time processed
-      if (itime == (int) times.size() - 1) {
-	_writeLdataInfo();
-      }
     }
   } // itime
-  
+
+  // Write latest data info for the last scan in the file, even if no
+  // scan was processed above: a previous run may have committed that
+  // scan and been stopped before writing it, and downstream apps would
+  // then not see the scan until the next one arrives.
+
+  _writeLdataInfo();
+
   // realtime loop - restart condition will be checked in the loop
   
   while (true) {
