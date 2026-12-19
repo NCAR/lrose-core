@@ -1,0 +1,41 @@
+/**********************************************************************
+ * TitanDP params for the restart tests.
+ *
+ * Partial TDRP file: params not listed here take TitanDP's defaults.
+ * The same file is used for the ARCHIVE reference and the REALTIME
+ * scenarios (mode is set on the command line), so that their output
+ * files can be compared.
+ *
+ * Environment:
+ *   TITANDP_RESTART_INPUT   input volumes (the reference: the KFTG
+ *                           data; a scenario: the feeder's directory)
+ *   TITANDP_RESTART_STORMS  output storms and tracks files
+ *
+ * See docs/titan/TitanDP_tests.md, section 7.
+ **********************************************************************/
+
+debug = DEBUG_OFF;
+
+// The daily restart, at 00 UTC with a 1 h overlap. Used in ARCHIVE
+// mode for the reference; REALTIME mode always restarts daily.
+
+auto_restart = TRUE;
+restart_time = { 0, 0 };
+restart_overlap_period = 3600;
+
+// Input: KFTG dual-pol Cartesian volumes
+
+input_url = "$(TITANDP_RESTART_INPUT)";
+vel_available = TRUE;
+qpe_field_name = "QPE_HYBRID";
+
+// The test data are from 2015, fed with their original times, so the
+// data age check must accept any age.
+
+max_realtime_valid_age = 1000000000;
+input_search_sleep_msecs = 1000;
+
+// Output
+
+storm_data_dir = "$(TITANDP_RESTART_STORMS)";
+create_dual_threshold_files = FALSE;

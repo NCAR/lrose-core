@@ -6,7 +6,7 @@ run them. The design is in
 milestones the tests belong to are in
 [TitanDP_implementation_plan.md](TitanDP_implementation_plan.md).
 
-There are four kinds of test, and a measurement tool:
+There are five kinds of test, and a measurement tool:
 
 | Tool | Location | What it checks |
 |---|---|---|
@@ -15,6 +15,7 @@ There are four kinds of test, and a measurement tool:
 | `run_v5_baseline.sh` | `codebase/apps/titan/src/TitanDP/parity/` | runs v5 Titan on a test case and saves the outputs TitanDP is compared against |
 | `PrintTitanDP` checks | `codebase/apps/titan/src/PrintTitanDP/` | prints TitanDP files, and compares with `PrintTitanFiles` |
 | `TitanDPTest -synthetic` | `codebase/apps/titan/src/TitanDPTest/Measure.cc` | not a test: timing and size measurements on a synthetic day (plan M5) |
+| restart tests | `codebase/apps/titan/src/TitanDP/restart/` | the TitanDP app's daily restart and realtime restarts, on two days of KFTG data (section 7) |
 
 ---
 
@@ -374,9 +375,164 @@ to the OS, not to disk); run on an otherwise idle machine.
 
 ---
 
-## 7. Still to come
+## 7. Restart tests
+
+These test how the TitanDP app starts, restarts and rolls over to a
+new day, on two days of KFTG data. The tools are in
+`codebase/apps/titan/src/TitanDP/restart/`.
+
+### How TitanDP restarts
+
+- One storms file and one tracks file per day, named by the day
+  (`YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`).
+- With `auto_restart`, each day's run starts `restart_overlap_period`
+  (3600 s) before `restart_time` (00:00 UTC). The scans from that
+  overlap are the first scans of the new day's files, so tracks at the
+  start of a day have some history. The previous day's files are not
+  rewritten.
+- **ARCHIVE** mode runs one day after the other in this way. It always
+  starts new files; it never resumes an existing file.
+- **REALTIME** mode works out the day and the overlap start from the
+  latest input data time, not the wall clock. If the day's storms file
+  exists, with the same storm params, it keeps the stored scans whose
+  times match the input data, tracks them again to rebuild the tracks,
+  and continues from there. Otherwise it starts new files. When data
+  past the next `restart_time` arrives, it starts the next day the
+  same way.
+
+Since all of this follows the data times, a realtime run can be fed
+the archived volumes with their original times. Its files can then be
+compared with an archive run over the same data.
+
+### Test data
+
+KFTG Cartesian volumes for 2015-06-25 and 2015-06-26 (542 volumes,
+about 400 MB each), in `~/data/TitanDP/mdv/radarCart/kftg/YYYYMMDD/`.
+
+- 25 Jun: 228 volumes, with a gap from 14 to 17 UTC (one volume at 14
+  and one at 16).
+- 26 Jun: 314 volumes, at about 5 min intervals.
+- 00 UTC is 18 MDT, so the day boundary falls in active convection.
+
+TitanDP processes a volume in about 2.5 s, so a run over both days
+takes about 25 minutes.
+
+### Tools
+
+| File | What it does |
+|---|---|
+| `TitanDP.restart` | params for all restart runs (partial TDRP file; input and output dirs from the environment) |
+| `run_reference.sh` | the reference: an ARCHIVE run over both days with `auto_restart`, plus a RETRACK of it and the checks R0 below |
+| `feed_volumes.sh` | the feeder for REALTIME runs: links the volumes for a time range into an input directory, one at a time, and writes `_latest_data_info` after each |
+| `check_overlap.py` | checks that the storms in the scans two days' files share are identical |
+| `compare_runs.sh` | compares one day's files from two runs, through `PrintTitanDP -both -full` dumps |
+
+The feeder links the original files, so it costs no disk space or copy
+time, and keeps the original data times. It can feed at a fixed pace,
+or in step with TitanDP (each volume once TitanDP has written the one
+before), or as fast as it can, so a scenario can stop TitanDP at a
+known scan. REALTIME runs need a large `max_realtime_valid_age`, since
+the data are from 2015.
+
+MdvSim (`codebase/apps/mdv_utils/src/MdvSim`) is the other way to feed
+realtime data. As it is now, it rewrites each volume, which takes about
+47 s for these 400 MB files, and it maps the data times to the wall
+clock; its `replay_rate` compresses the data times as well as the
+pacing. So its output can't be compared with the reference, and
+tracking would see storms moving `replay_rate` times faster. Planned
+changes: copy the file and change only the times in it, and an option
+to keep the input times. MdvSim is then used for an end-to-end check
+(section "MdvSim run" below).
+
+### Reference runs (R0)
+
+```
+run_reference.sh        # the runs and the checks
+run_reference.sh -c     # the checks only, on the existing output
+```
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `TITANDP_RESTART_DATA` | `~/data/TitanDP/mdv/radarCart/kftg` | input volumes |
+| `TITANDP_RESTART_OUT` | `~/data/TitanDP/titandp/restart` | output root |
+| `RESTART_START`, `RESTART_END` | `2015 06 25 00 00 00`, `2015 06 27 00 00 00` | time range |
+| `TITANDP_BUILD` | `build/debug` | build tree |
+
+With `auto_restart`, ARCHIVE mode starts at the start of the day
+that holds `RESTART_START`, so the shortest run is a whole day. The
+script deletes and recreates `reference/` only if it made it (marker
+file `.titandp_restart_reference`). It writes:
+
+```
+$TITANDP_RESTART_OUT/reference/
+  storms/   20150625 and 20150626 storms and tracks files
+  retrack/  the same storms files, tracked again in RETRACK mode
+  print/    PrintTitanDP -both -full dumps, per day
+  archive.log, retrack.log, checks.log
+```
+
+Checks:
+
+1. RETRACK of each day leaves the storms file unchanged, and gives
+   the same tracks (`compare_runs.sh`).
+2. The scans the two days share are the end of the 25th's file and
+   the start of the 26th's, and hold the same storms in both
+   (`check_overlap.py`): identification depends only on the volume.
+   The scan number and row offsets are positions in each file, and
+   are not compared.
+3. The tracks alive at the first scan of the 26th have history from
+   the overlap.
+
+Result (2026-12-19): all checks pass.
+
+- The archive run took 1287 s; the RETRACK of both days 8 s, so
+  tracking the stored scans again on a restart costs little.
+- 25 Jun: 228 scans. 26 Jun: 326 scans, the 314 of the day and 12
+  overlap scans from 23:00.
+- The 12 overlap scans hold 110 storms, identical in both files. All
+  6 entries at the first scan of the 26th have history from the
+  overlap.
+- A short REALTIME check of the feeder in step: a cold start with the
+  volumes from 25 Jun 23:00 to 26 Jun 00:05 present, then 6 volumes
+  fed in step. The 19 scans have the same times and storm properties
+  as the first 19 of the reference.
+
+### Realtime scenarios
+
+Each scenario runs TitanDP in REALTIME mode on its own input and output
+directories, fed by `feed_volumes.sh`. At the end, each day's files are
+compared with the reference with `compare_runs.sh`. They must be
+identical apart from the paths and `modify_code`, unless the table
+says otherwise.
+
+| # | Scenario | Expected |
+|---|---|---|
+| S1 | Cold start mid-day (volumes to 25 Jun 10:00 present), then the rest fed one at a time, in step | both days equal the reference |
+| S2 | Run through midnight with no stop | 25th file not changed after the first volume past 00:00; both days equal the reference |
+| S3 | Several stops and restarts on one day, each after a few volumes | equals the reference |
+| S4 | `SIGKILL` during a storms file write, then restart | the uncommitted rows are ignored and overwritten; equals the reference |
+| S5 | Stop before midnight, restart with data to 26 Jun 02:00 present | 26th equals the reference; the 25th lacks the scans fed while stopped, as in v5 |
+| S6 | Stop just after midnight, while the 26th file holds only overlap scans and one or two new ones | equals the reference |
+| S7 | Restart in the 14-17 UTC gap on the 25th | equals the reference; tracks end at the gap |
+| S8 | Feeder ahead of TitanDP (several volumes arrive while one is processed) | equals the reference |
+| S9 | Restart with a changed storm param (e.g. `low_dbz_threshold`) | the day's files are started new |
+
+Running all of them takes a few hours.
+
+### MdvSim run
+
+After the MdvSim changes: one replay of a few hours across 00 UTC at
+1-5 times real time, with TitanDP in REALTIME mode on its output. It
+checks what the feeder leaves out: the writer's atomic file and
+`_latest_data_info` updates, and the data age check. Its output is
+retimed, so it is not compared with the reference; it is checked for
+errors, the day rollover, and a stop and restart during the replay.
+
+---
+
+## 8. Still to come
 
 - **M6-M8:** TitanDP app output against the v5 baseline
   (`compare_titan_titandp.py`, and `PrintTitanDP -v5` against the
   NetCDF baseline dump).
-- Day-boundary and restart tests on live NEXRAD ingest.
+- Restart tests on live NEXRAD ingest.
