@@ -5,8 +5,11 @@ run them. The design is in
 [TitanDP_netcdf_io_design.md](TitanDP_netcdf_io_design.md); the
 milestones the tests belong to are in
 [TitanDP_implementation_plan.md](TitanDP_implementation_plan.md).
+The dated record of the checks run during development, including
+one-off checks that are not scripts, is
+[TitanDP_test_log.md](TitanDP_test_log.md).
 
-There are seven kinds of test, and a measurement tool:
+There are eight kinds of test, and a measurement tool:
 
 | Tool | Location | What it checks |
 |---|---|---|
@@ -17,6 +20,7 @@ There are seven kinds of test, and a measurement tool:
 | `TitanDPTest -synthetic` | `codebase/apps/titan/src/TitanDPTest/Measure.cc` | not a test: timing and size measurements on a synthetic day (plan M5) |
 | restart tests | `codebase/apps/titan/src/TitanDP/restart/` | the TitanDP app's daily restart and realtime restarts, on two days of KFTG data (section 7) |
 | v5 parity | `codebase/apps/titan/src/TitanDP/parity/` | the TitanDP app's files against v5 Titan's, value by value (plan M8, section 8) |
+| server parity | `codebase/apps/titan/src/TitanDP/parity/compare_tserver.sh` | that `TitanServer` (Rview, TimeHist and the other `DsTitan` clients) serves TitanDP files as it serves the v5 files of the same days, locally and through `DsTitanServer` (section 10) |
 | retracking | `codebase/apps/titan/src/TitanDP/retrack/` | that TitanDP's RETRACK mode gives the real-time tracks files again, and how long it takes on mosaic-size days (plan M9, section 9) |
 
 ---
@@ -786,6 +790,60 @@ Results (2026-12-19, debug build):
   a few hundred storms per scan) a day retracks in seconds to a
   minute. See the plan, M9.
 
-## 10. Still to come
+## 10. Server parity: `compare_tserver.sh`
+
+`TitanServer` reads TitanDP files as well as v5 files, and returns
+TitanDP data as the same v5 structs
+([TitanDP_v5_server_design.md](TitanDP_v5_server_design.md)). So
+Rview, TimeHist and the other `DsTitan` clients show TitanDP output
+with no change: point `titan_server_url` at TitanDP's
+`storm_data_dir`, as a path or as `titanp:://host::dir` through
+`DsTitanServer`. Rebuild the clients with the library: `TitanServer`'s
+layout changed, and an old binary with the new `libtitan.so` crashes.
+
+`compare_tserver.sh` checks this on the two test days of a finished
+parity run (section 8), with its v5 baseline. It runs
+`PrintTitanServer` on both storms dirs for 17 requests: every read
+mode (latest, latest time, closest, first before, next, previous,
+interval), every track set (all at time, all in file, single track,
+current entries), with and without layers, histograms, runs and
+projected runs, at the busiest time, across midnight and in the
+restart overlap, in the data gap, and two that must fail. Then:
+
+1. **v5 against TitanDP:** the outputs must agree, apart from the
+   paths and the entry offsets (TitanDP gives row indexes); a failing
+   request must fail for both.
+2. **Remote:** each TitanDP request again through a `DsTitanServer`
+   the script starts on a local port (`TITANDP_TSERVER_PORT`, default
+   15446) and stops; the output must be the same as the local read,
+   compressed or not.
+3. **Mixed formats:** a scratch dir with v5 files for one day and
+   TitanDP files for the next, then both for one day; each read must
+   fail, naming the files.
+4. **v5 unchanged** (optional): with `TITANDP_TSERVER_REF_BIN` (and
+   `TITANDP_TSERVER_REF_LIB`, its libraries) set to an older
+   `PrintTitanServer`, the v5 outputs must be byte for byte the same.
+
+```
+TITANDP_PARITY_OUT=$HOME/data/TitanDP/titan/v5_days \
+TITANDP_PARITY_RUN=<parity run dir> \
+  codebase/apps/titan/src/TitanDP/parity/compare_tserver.sh     # -l: local only
+```
+
+It writes the outputs to `<parity run dir>/tserver` and takes about
+10 s. Exits 0 if every check passes.
+
+Results (2026-12-20, debug build): all 17 requests agree, locally
+and remotely; the mixed-format reads fail as they should; v5 serving
+is unchanged against the build of 2026-12-16. Found on the way:
+
+- v5 serving crashes (segmentation fault) when asked for a single
+  track that does not exist, in old and new builds alike;
+  TitanDP serving reports an error. The script expects both to fail.
+- Through `DsTitanServer`, a latest-time request returns an empty
+  `dirInUse`, for v5 files too; the remote check leaves it out.
+- Times for the display requests are in the design doc, §6.
+
+## 11. Still to come
 
 - Restart tests on live NEXRAD ingest.

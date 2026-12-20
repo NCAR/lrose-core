@@ -1,7 +1,7 @@
 # Serving TitanDP files to Rview and TimeHist through the v5 API
 
-Design, 2026-12-20. Status: accepted 2026-12-20; steps 1 and 2 (§9)
-done, step 3 next.
+Design, 2026-12-20. Status: accepted 2026-12-20; steps 1 to 3 (§9)
+done; step 4 (visual check in Rview and TimeHist) next.
 
 Purpose (user, 2026-12-20): Rview and TimeHist serve as a visual check
 of v5 parity. Displays of the TitanDP data itself, including the
@@ -301,6 +301,13 @@ The same expected differences as in the parity tests (plan M4):
    including the times around the day boundary and the data gap, and
    diff the outputs, allowing for the differences in §7. Then the
    same through `DsTitanServer`, to cover the message path.
+   **Done** 2026-12-20: `parity/compare_tserver.sh` (tests doc
+   section 10). All 17 requests agree, locally and through
+   `DsTitanServer`; mixed formats fail as they should; v5 serving
+   unchanged. Found: v5 serving crashes on a single-track request
+   for a track that does not exist (TitanDP serving reports an
+   error); `DsTitanMsg` returns an empty `dirInUse` for a latest-time
+   request, for both formats.
 4. Your visual check in Rview and TimeHist, on the test days: storm
    shapes, tracks and forecasts in Rview; the time-height, histogram
    and track-family plots in TimeHist, following a track picked in
