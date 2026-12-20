@@ -1289,6 +1289,10 @@ Second pass (2026-12-19), the user's decisions:
     out (8 parents/children, 32-bit offsets).
   - This is part of Phase 3 (consumers, design §7); it lets the
     existing displays be used while TitanDP runs in real time.
+  - Designed 2026-12-20, for Rview and TimeHist first:
+    [TitanDP_v5_server_design.md](TitanDP_v5_server_design.md). The
+    adapter goes on the v5 side of the library (`tserver`), not in
+    `titan_dp`, since TitanDP code may not include v5 headers.
 - Phase 2 (DP properties as extension columns, per-field histograms and
   layers, per-storm model U/V stored with the storm properties) and
   Phase 3 (consumers), as in §6.
