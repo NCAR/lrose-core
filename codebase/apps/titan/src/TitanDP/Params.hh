@@ -77,8 +77,7 @@ public:
   typedef enum {
     ARCHIVE = 0,
     REALTIME = 1,
-    RETRACK = 2,
-    FORECAST = 3
+    RETRACK = 2
   } mode_t;
 
   typedef enum {

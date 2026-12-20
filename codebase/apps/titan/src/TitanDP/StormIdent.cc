@@ -369,7 +369,7 @@ int StormIdent::runArchive(time_t overlap_start_time,
   
   while (mdvTimes.getNext(scanTime) == 0) {
     
-    PMU_auto_register("Processing forecast data");
+    PMU_auto_register("Processing archive data");
     
     // process this scan
 
@@ -390,81 +390,6 @@ int StormIdent::runArchive(time_t overlap_start_time,
 	
       }
 
-    } // if (_processScan( ...
-      
-  } // while (mdvTimes.getNext(scanTime) == 0)
-
-  return 0;
-
-}
-
-//////////////////////////////////////////////////
-// runForecast
-
-int StormIdent::runForecast(time_t gen_time)
-
-{
-
-  if (_params.debug) {
-    cerr << "***************** FORECAST MODE **********************" << endl;
-    cerr << "  genTime: " << DateTime::str(gen_time) << endl;
-    cerr << "*****************************************************" << endl;
-  }
-  
-  // register with procmap
-  
-  PMU_auto_register("StormIdent::runForecast");
-  
-  // create data times object
-
-  DsMdvxTimes mdvTimes;
-  mdvTimes.setArchiveFcst(_params.input_url, gen_time, gen_time);
-  
-  // load header file path based on start time
-  
-  _setFileTime(gen_time);
-  
-  // load storm params - this is used for checking with existing
-  // files to ensure the params have not changed.
-  
-  titan_dp::StormParams sparams;
-  _loadStormParams(sparams);
-  
-  // prepare new storm files
-  
-  if (_prepareNew(sparams)) {
-    return -1;
-  }
-  
-  // create storm track object in case we need it
-  
-  StormTrack tracking(_progName, _params, _dataset, _modelProfile);
-  
-  // loop through the input radar MDV files
-  
-  int scanNum = 0;
-  time_t scanTime;
-
-  while (mdvTimes.getForecastTime(scanTime, scanNum) == 0) {
-    
-    PMU_auto_register("Processing archive data");
-    
-    // process this scan
-
-    if (_params.debug) {
-      cerr << "-->> Got forecast time: " << DateTime::strm(scanTime) << endl;
-    }
-    
-    if (_processScan(scanNum, scanTime, tracking) == 0) {
-      
-      if (_fatalError) {
-        cerr << "ERROR - StormIdent::runArchive" << endl;
-        return -1;
-      }
-
-      _writeLdataInfo();
-      scanNum++;
-	
     } // if (_processScan( ...
       
   } // while (mdvTimes.getNext(scanTime) == 0)

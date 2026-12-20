@@ -59,7 +59,7 @@ public:
 
   // public data
 
-  time_t startTime, endTime, genTime;
+  time_t startTime, endTime;
 
   // RETRACK mode: storms files given with -f, instead of the days
   // from startTime to endTime

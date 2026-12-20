@@ -259,19 +259,21 @@ int TrConsolidate::_consolidate(titan_dp::TrackSet &tracks,
   } /* if (ctparams1.end_scan > ctparams2.end_scan) */
 
   /*
-   * put consolidated values into track number 1. As in v5 Titan, the
-   * end scan is not changed, and duration_in_secs is computed as if
-   * the times were in days; both are kept for parity until M10.
+   * put consolidated values into track number 1. v5 Titan did not
+   * set the end scan here, and scaled the duration by 86400 as if the
+   * times were in days; both fixed in M10. The update of the current
+   * scan, which follows, sets both again for a track that continues.
    */
   
   ctparams1.start_scan = start_scan;
+  ctparams1.end_scan = end_scan;
   ctparams1.duration_in_scans = end_scan - start_scan + 1;
   ctparams1.start_time = start_time;
   ctparams1.end_time = end_time;
 
   if (ctparams1.duration_in_scans > 1) {
     ctparams1.duration_in_secs =
-      (si32) ((end_time - start_time) * 86400.0
+      (si32) ((double) (end_time - start_time)
 	      * (ctparams1.duration_in_scans /
 		 (ctparams1.duration_in_scans - 1.0)) + 0.5);
   } else {

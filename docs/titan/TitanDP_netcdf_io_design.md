@@ -1253,6 +1253,7 @@ section. Mark each one **keep**, **drop**, or **later**. Commit
 | Feature | Titan params / code | Keep? |
 |---|---|---|
 | Realtime, archive and auto-restart modes | `mode`, `auto_restart`, `restart_*`, `DataTimes`, `FileLock` | |
+| FORECAST mode (Titan run on model output, by generate time) | `mode = FORECAST`, `-gen` | **drop** (2026-12-19, M10) |
 | Field numbers in input field specs | `dbz_field.num`, `vel_field.num` | **drop**: fields are given by name only (`dbz_field_name`, `vel_field_name`) |
 | Column-max dBZ input | `use_column_max_dbz`, `column_*_ht_km` | **drop** |
 | Radial velocity properties | `vel_available`, `vel_field` | |

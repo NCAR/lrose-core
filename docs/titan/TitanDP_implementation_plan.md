@@ -717,7 +717,8 @@ PrintTitanFiles' hand-written labels:
    - `nweights_forecast` above 10 (only in a bad file) prints as 10
 
    This mode is the only TitanDP code that includes a TitanData
-   header. It is meant for parity only, and can be deleted after M10.
+   header. It is meant for parity only. Kept after M10 (user's
+   decision), since the parity tests use it.
 
 Selection options, for both formats: storms, tracks or both; summary,
 normal or full detail; a scan range; one storm (by number, within the
@@ -987,9 +988,9 @@ file are gone. No app source includes a v5 titan header, and
   moves simples between complex tracks with `addSimpleToComplex`,
   `sortSimplesForComplex` (new) and `removeComplex`. Parent and child
   links go through `addLink()`, and `TrMatch` uses
-  `TrackingParams::max_parents` / `max_children` (8). The v5 quirks
-  stay for parity (M10): consolidation does not update the end scan,
-  and computes the duration with `* 86400`.
+  `TrackingParams::max_parents` / `max_children` (8). Two v5 quirks
+  stayed for parity until M10, which fixed them: consolidation did not
+  update the end scan, and computed the duration with `* 86400`.
 - **Restart by retracking:** a realtime restart reads the day's
   storms file, keeps the scans whose times match the input data
   (`truncateToScans`), tracks them again (`StormTrack::TrackAll`),
@@ -1032,7 +1033,7 @@ file are gone. No app source includes a v5 titan header, and
     result.
   - `TitanDPTest` passes; `-Wall -Wextra` gives no new warnings.
 - Not tested: a restart across midnight (no data for it in case 1),
-  and FORECAST mode (no forecast input).
+  and FORECAST mode (no forecast input; mode dropped in M10).
 
 Also the M6 items deferred by the dual write: `Props` and `Area` fill
 the rows directly, the v5 storm writes and `NcStormsOutput` go, the
@@ -1174,7 +1175,7 @@ section 9.
   reprocessed the days, rewriting their storms files; it worked only
   with `-mode` last. Now `-start`/`-end` imply ARCHIVE only if neither
   `-mode` nor `-gen` is given. Also `Args::genTime` is now
-  initialised.
+  initialised (both removed with FORECAST mode in M10).
 - Acceptance met: retracking both KFTG days of the parity run gives
   tracks files identical to the real-time ones (`compare_tracks_files.py`:
   everything but `file_time`, `modify_code` and the tag). Also with
@@ -1216,16 +1217,22 @@ exact after each step):
   the read fails with an error (it crashed before).
 - **Removed `Titan.test`:** a stale copy of v5 Titan's params, unused.
 
-Open, the user's decisions:
+Second pass (2026-12-19), the user's decisions:
 
-- Fix the v5 quirks kept for parity (consolidation end scan, duration
-  `* 86400`). Changes results, so parity becomes compare-with-known
-  differences.
-- FORECAST mode (`-gen`): keep or drop; it is not on the §6.1 keep
-  list.
-- Group-wise matching (M9 follow-up): now, or later.
-- `PrintTitanDP -v5`: the parity tests use it, so delete it only when
-  they are retired.
+- **v5 quirks fixed:** `TrConsolidate` now sets the end scan of the
+  merged complex track, and computes its duration in seconds without
+  the `* 86400`. The stored results do not change (two-day parity
+  still exact, 87 consolidations): consolidation runs just before the
+  current scan's update, which sets both values again for the merged
+  track. The fix makes the values right between the two steps, and
+  in any future use of them there.
+- **FORECAST mode dropped** (§6.1 of the design doc): `-gen`,
+  `Args::genTime`, `StormIdent::runForecast`, `TitanDP::_runForecast`
+  and the `FORECAST` value of `mode`.
+- Also: `runArchive` registered with procmap as "Processing forecast
+  data", and the RETRACK help in the params still named the v5 files.
+- **Later:** group-wise matching (M9 follow-up).
+- **Kept:** `PrintTitanDP -v5`, which the parity tests use.
 
 ### Later (not in Phase 1)
 

@@ -630,10 +630,10 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("mode");
     tt->descr = tdrpStrDup("Operating mode");
-    tt->help = tdrpStrDup("\nREALTIME mode: Titan waits for a new input MDV file.\n\nARCHIVE mode: Titan iterates through the files between the start and end times set by the user. \n\nFORECAST mode: similar to ARCHIVE mode, except that Titan is run on the output from a model run, specified by the model generate (gen) time. In this case the output files are written to a subdirectory of storm_data_dir, named from the generate time, e.g. 'g_20121205_030000'.\n\nRETRACK mode: only the tracking algorithm is rerun, using the data stored in the existing storm (.sh5, .sd5) files.");
+    tt->help = tdrpStrDup("\nREALTIME mode: Titan waits for a new input MDV file.\n\nARCHIVE mode: Titan iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.storms.nc), for the days from -start to -end or the files given with -f.");
     tt->val_offset = (char *) &mode - &_start_;
     tt->enum_def.name = tdrpStrDup("mode_t");
-    tt->enum_def.nfields = 4;
+    tt->enum_def.nfields = 3;
     tt->enum_def.fields = (enum_field_t *)
         tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
       tt->enum_def.fields[0].name = tdrpStrDup("ARCHIVE");
@@ -642,8 +642,6 @@
       tt->enum_def.fields[1].val = REALTIME;
       tt->enum_def.fields[2].name = tdrpStrDup("RETRACK");
       tt->enum_def.fields[2].val = RETRACK;
-      tt->enum_def.fields[3].name = tdrpStrDup("FORECAST");
-      tt->enum_def.fields[3].val = FORECAST;
     tt->single_val.e = REALTIME;
     tt++;
     

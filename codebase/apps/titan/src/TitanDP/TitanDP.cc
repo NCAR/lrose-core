@@ -184,10 +184,6 @@ int TitanDP::Run ()
 
     return _runArchive();
 
-  } else if (_params.mode == Params::FORECAST) {
-
-    return _runForecast();
-
   } else {
 
     return _runRealtime();
@@ -286,21 +282,6 @@ int TitanDP::_runArchive ()
 }
 
 
-//////////////////////////////////////////////////
-// run on forecast data
-
-int TitanDP::_runForecast()
-{
-
-  StormIdent ident(_progName, _params);
-  if (ident.runForecast(_args.genTime)) {
-    cerr << "ERROR - TitanDP::_runForecast" << endl;
-    return -1;
-  }
-
-  return 0;
-
-}
 
 
 //////////////////////////////////////////////////

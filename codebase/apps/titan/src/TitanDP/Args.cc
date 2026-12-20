@@ -45,7 +45,6 @@ Args::Args (const string &prog_name)
   _progName = prog_name;
   startTime = 0;
   endTime = 0;
-  genTime = 0;
 }
 
 
@@ -190,24 +189,6 @@ int Args::parse (const int argc, const char **argv)
 	iret = -1;
       }
 	
-    } else if (!strcmp(argv[i], "-gen")) {
-      
-      if (i < argc - 1) {
-	date_time_t gen;
-	if (sscanf(argv[++i], "%d %d %d %d %d %d",
-		   &gen.year, &gen.month, &gen.day,
-		   &gen.hour, &gen.min, &gen.sec) != 6) {
-	  iret = -1;
-	} else {
-	  uconvert_to_utime(&gen);
-	  genTime = gen.unix_time;
-          sprintf(tmp_str, "mode = FORECAST;");
-          TDRP_add_override(&override, tmp_str);
-	}
-      } else {
-	iret = -1;
-      }
-	
     } // if
     
   } // i
@@ -215,9 +196,9 @@ int Args::parse (const int argc, const char **argv)
   // -start or -end alone imply ARCHIVE mode. They used to set it
   // wherever they appeared, so "-mode RETRACK -start ... -end ..."
   // ran ARCHIVE mode and reprocessed the day, rewriting its storms
-  // file. Now an explicit -mode, or -gen (FORECAST), wins.
+  // file. Now an explicit -mode wins.
 
-  if ((startTime != 0 || endTime != 0) && !modeGiven && genTime == 0) {
+  if ((startTime != 0 || endTime != 0) && !modeGiven) {
     sprintf(tmp_str, "mode = ARCHIVE;");
     TDRP_add_override(&override, tmp_str);
   }
@@ -242,8 +223,6 @@ void Args::_usage(ostream &out)
       << "          ARCHIVE and RETRACK modes only\n"
       << "       [ -f storms_file ... ] RETRACK mode: retrack these\n"
       << "          storms files, instead of the days from -start to -end\n"
-      << "       [ -gen \"yyyy mm dd hh mm ss\"] model generate time\n"
-      << "          Forces FORECAST mode\n"
       << "       [ -instance ?] specify the instance\n"
       << "       [ -odir ?] specify output directory for storm/track files\n"
       << "       [ -mode ?] ARCHIVE, REALTIME or RETRACK\n"

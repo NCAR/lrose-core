@@ -78,7 +78,6 @@ private:
 
   int _runRealtime();
   int _runArchive();
-  int _runForecast();
   int _runRetrack();
   int _retrackFile(const string &stormsPath, ModelProfile &modelProfile);
 

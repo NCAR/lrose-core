@@ -70,7 +70,6 @@ public:
 		 time_t start_time,
 		 time_t end_time);
 
-  int runForecast(time_t gen_time);
 
   // data members
   
