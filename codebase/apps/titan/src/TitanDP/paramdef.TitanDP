@@ -126,34 +126,28 @@ paramdef string {
   p_help = "If velocity is not available, set this to an empty string.";
 } vel_field_name;
 
-paramdef double {
-  p_default = 1.0;
-  p_descr = "Factor to convert velocity field units to m/s.";
-  p_help = "This is included in case the velocity is not in m/s units.";
-} vel_to_m_per_sec_scale;
-
 paramdef string {
   p_default = "ZDR";
   p_descr = "ZDR field name in input file.";
-  p_help = "If ZDR is not available, set this to an empty string.";
+  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If ZDR is not available, set this to an empty string.";
 } zdr_field_name;
 
 paramdef string {
   p_default = "KDP";
   p_descr = "KDP field name in input file.";
-  p_help = "If KDP is not available, set this to an empty string.";
+  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If KDP is not available, set this to an empty string.";
 } kdp_field_name;
 
 paramdef string {
   p_default = "PID";
   p_descr = "PID field name in input file.";
-  p_help = "If PID is not available, set this to an empty string.";
+  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If PID is not available, set this to an empty string.";
 } pid_field_name;
 
 paramdef string {
   p_default = "QPE";
   p_descr = "QPE field name in input file.";
-  p_help = "If QPE is not available, set this to an empty string.";
+  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If QPE is not available, set this to an empty string.";
 } qpe_field_name;
 
 commentdef {

@@ -818,18 +818,6 @@
     tt->single_val.s = tdrpStrDup("VEL");
     tt++;
     
-    // Parameter 'vel_to_m_per_sec_scale'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("vel_to_m_per_sec_scale");
-    tt->descr = tdrpStrDup("Factor to convert velocity field units to m/s.");
-    tt->help = tdrpStrDup("This is included in case the velocity is not in m/s units.");
-    tt->val_offset = (char *) &vel_to_m_per_sec_scale - &_start_;
-    tt->single_val.d = 1;
-    tt++;
-    
     // Parameter 'zdr_field_name'
     // ctype is 'char*'
     
@@ -837,7 +825,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("zdr_field_name");
     tt->descr = tdrpStrDup("ZDR field name in input file.");
-    tt->help = tdrpStrDup("If ZDR is not available, set this to an empty string.");
+    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If ZDR is not available, set this to an empty string.");
     tt->val_offset = (char *) &zdr_field_name - &_start_;
     tt->single_val.s = tdrpStrDup("ZDR");
     tt++;
@@ -849,7 +837,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("kdp_field_name");
     tt->descr = tdrpStrDup("KDP field name in input file.");
-    tt->help = tdrpStrDup("If KDP is not available, set this to an empty string.");
+    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If KDP is not available, set this to an empty string.");
     tt->val_offset = (char *) &kdp_field_name - &_start_;
     tt->single_val.s = tdrpStrDup("KDP");
     tt++;
@@ -861,7 +849,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("pid_field_name");
     tt->descr = tdrpStrDup("PID field name in input file.");
-    tt->help = tdrpStrDup("If PID is not available, set this to an empty string.");
+    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If PID is not available, set this to an empty string.");
     tt->val_offset = (char *) &pid_field_name - &_start_;
     tt->single_val.s = tdrpStrDup("PID");
     tt++;
@@ -873,7 +861,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("qpe_field_name");
     tt->descr = tdrpStrDup("QPE field name in input file.");
-    tt->help = tdrpStrDup("If QPE is not available, set this to an empty string.");
+    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If QPE is not available, set this to an empty string.");
     tt->val_offset = (char *) &qpe_field_name - &_start_;
     tt->single_val.s = tdrpStrDup("QPE");
     tt++;

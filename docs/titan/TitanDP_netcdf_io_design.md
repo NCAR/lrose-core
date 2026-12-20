@@ -1220,6 +1220,10 @@ The file format is decided: the TitanData model with the changes in §5.
 ### Phase 2: dual-pol
 
 1. Add DP input fields to the TitanDP params and input handling.
+   The field-name params (`zdr/kdp/pid/qpe_field_name`) exist, but
+   the fields are not read yet. Read each one only when a property or
+   option needs it: reading every field roughly doubled the run time
+   (implementation plan, M10).
 2. Add DP properties as extension columns first (§3.3), driven by
    (field × statistic) params. Move the ones that prove useful into the
    structs and field tables (§3.2).

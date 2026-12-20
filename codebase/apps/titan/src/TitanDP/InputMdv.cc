@@ -92,22 +92,11 @@ void InputMdv::_setUpRead(time_t data_time, bool withModelData)
     mdvx.addReadField(_params.vel_field_name);
   }
 
-  if (strlen(_params.zdr_field_name) > 0) {
-    mdvx.addReadField(_params.zdr_field_name);
-  }
+  // The dual-pol and QPE fields (zdr, kdp, pid, qpe_field_name) are
+  // not read yet: nothing uses them until the dual-pol properties of
+  // Phase 2 (design doc §6, Phase 2). Reading them cost more than half the run
+  // time (plan M10), and a missing one would fail the whole read.
 
-  if (strlen(_params.kdp_field_name) > 0) {
-    mdvx.addReadField(_params.kdp_field_name);
-  }
-
-  if (strlen(_params.pid_field_name) > 0) {
-    mdvx.addReadField(_params.pid_field_name);
-  }
-
-  if (strlen(_params.qpe_field_name) > 0) {
-    mdvx.addReadField(_params.qpe_field_name);
-  }
-  
   if (_params.apply_convectivity_threshold) {
     mdvx.addReadField(_params.convectivity_field_name);
   }
@@ -207,30 +196,20 @@ int InputMdv::read(time_t data_time)
     return -1;
   }
 
-  // set the dbz volume to the start of the first valid plane
-  // since this is where the clumping should start
-  dbzVol = (fl32 *) dbzField->getVol();
-  const Mdvx::field_header_t &dbzFhdr = dbzField->getFieldHeader();
-  dbzMiss = dbzFhdr.missing_data_value;
-  
-  // check for vel field
-  
-  if (velField != nullptr) {
-    velVol = (fl32 *) velField->getVol();
-    const Mdvx::field_header_t &velFhdr = velField->getFieldHeader();
-    velMiss = velFhdr.missing_data_value;
-  }
+  // Props reads velVol for every storm when vel_available is set, so a
+  // missing velocity field is an error rather than a null or stale
+  // pointer from the previous volume.
 
-  // check for convectivity field
+  if (_params.vel_available && velField == nullptr) {
+    cerr << "ERROR - InputMdv::read()" << endl;
+    cerr << "  vel_available is set, but cannot find vel field: "
+         << _params.vel_field_name << endl;
+    return -1;
+  }
 
   convField = mdvx.getField(_params.convectivity_field_name);
-  if (convField != nullptr) {
-    convVol = (fl32 *) convField->getVol();
-    const Mdvx::field_header_t &convFhdr = convField->getFieldHeader();
-    convMiss = convFhdr.missing_data_value;
-  }
 
-  // set the field pointers
+  // set the volume pointers and missing values from the fields
   
   _setFieldPointers();
 
@@ -351,6 +330,11 @@ int InputMdv::read(time_t data_time)
 void InputMdv::_setFieldPointers()
 
 {
+
+  // A field missing from this volume gets a null pointer, never the
+  // previous volume's (freed) data.
+
+  dbzVol = velVol = convVol = nullptr;
 
   if (dbzField) {
     dbzVol = (fl32 *) dbzField->getVol();

@@ -1128,8 +1128,8 @@ tests doc, section 8.
 - Found: `Tstorms2NetCDF` wrote every file after the first of a
   multi-file run wrongly, since a reused `TitanFile` keeps the previous
   file's counts. Fixed by a new `TitanFile` per file.
-- TitanDP is about 2.3 times slower than v5 on the two days (1297 s
-  vs 569 s, debug builds). To be looked into, with M10.
+- TitanDP was about 2.3 times slower than v5 on the two days (1297 s
+  vs 569 s, debug builds). Fixed in M10: 591 s.
 
 ### M9. Retracking
 
@@ -1197,6 +1197,35 @@ section 9.
 
 Refactor the copied code using M8 as the regression suite. Update the
 design doc and record what changed.
+
+Status (2026-12-19), first pass, behaviour unchanged (two-day parity
+exact after each step):
+
+- **Speed:** profiling (gdb sampling, case 1) put most of the time in
+  reading the input volume: decompressing, converting and range
+  checking every field read. TitanDP read ZDR, KDP, PID and QPE as
+  well as DBZ and VEL, and nothing uses them yet. It now reads the
+  same fields as v5. The two days take 591 s (v5 569 s, was 1297 s).
+  The four field-name params stay, marked as reserved for Phase 2,
+  which reads each field only when a property needs it.
+- **Unused param removed:** `vel_to_m_per_sec_scale` (never applied).
+- **`InputMdv`:** `read()` no longer repeats `_setFieldPointers()`.
+  `_setFieldPointers()` clears the volume pointers first, so a field
+  missing from one volume no longer leaves a pointer into the previous
+  volume's freed data. With `vel_available` set and no velocity field,
+  the read fails with an error (it crashed before).
+- **Removed `Titan.test`:** a stale copy of v5 Titan's params, unused.
+
+Open, the user's decisions:
+
+- Fix the v5 quirks kept for parity (consolidation end scan, duration
+  `* 86400`). Changes results, so parity becomes compare-with-known
+  differences.
+- FORECAST mode (`-gen`): keep or drop; it is not on the §6.1 keep
+  list.
+- Group-wise matching (M9 follow-up): now, or later.
+- `PrintTitanDP -v5`: the parity tests use it, so delete it only when
+  they are retired.
 
 ### Later (not in Phase 1)
 

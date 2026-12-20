@@ -444,8 +444,6 @@ public:
 
   char* vel_field_name;
 
-  double vel_to_m_per_sec_scale;
-
   char* zdr_field_name;
 
   char* kdp_field_name;
@@ -644,7 +642,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[139];
+  mutable TDRPtable _table[138];
 
   const char *_className;
 
