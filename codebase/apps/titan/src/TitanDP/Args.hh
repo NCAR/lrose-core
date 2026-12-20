@@ -37,6 +37,7 @@
 #include <tdrp/tdrp.h>
 #include <iostream>
 #include <string>
+#include <vector>
 using namespace std;
 
 class Args {
@@ -59,6 +60,11 @@ public:
   // public data
 
   time_t startTime, endTime, genTime;
+
+  // RETRACK mode: storms files given with -f, instead of the days
+  // from startTime to endTime
+
+  vector<string> stormsPaths;
   tdrp_override_t override;
 
 protected:

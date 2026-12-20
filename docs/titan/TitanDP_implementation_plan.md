@@ -45,7 +45,7 @@ The design is sound. The main choices hold up against the code:
   it keeps the large data append-only.
 - **The tracks file is derived, and restart works by retracking.**
   This removes the state file and the "reload tracks" code path, and
-  it is what makes `TitanDPRetrack` cheap.
+  it is what makes retracking (TitanDP's RETRACK mode) cheap.
 - **Ncxx already provides what the serializer needs:**
   `putVal/getVal(start, count, ptr)`, `setChunking`, `setCompression`,
   `setFill`, `nc_INT64`, groups and `NcxxFile::sync()`. No library work
@@ -153,7 +153,7 @@ recent scans, by default the current one and the previous one. Detail rows
 leave memory once they are committed to the storms file and are no
 longer in the window. The navigation API (`layers(stormIndex)`,
 `runs(stormIndex)`) stays the same, and it asserts if a caller reaches
-outside the window. `TitanDPRetrack` and `PrintTitanDP` load the
+outside the window. Retracking and `PrintTitanDP` load the
 detail tables per scan from the file through the same API.
 
 ### R6. Retracking must see exactly what real-time tracking saw
@@ -251,9 +251,9 @@ default is accepted.
 | D3 | Detail-table window (R5) | current + previous scan in memory (**confirmed** 2026-12-16) | M1 |
 | D4 | Remaining keep/drop list (§6.1) | **Keep** for Phase 1: realtime/archive/restart modes, velocity props, Z remap, tops threshold, convectivity threshold, dual threshold, range/second-trip checks, precip modes and Z-R, freezing level and hail metrics from model temperature (replaced `Sounding`, 2026-12-18; off for parity), store runs, forecast types, smoothing, speed-change limits, model-wind early-motion override (replaced the field-tracker override, 2026-12-18; off for parity). **Drop:** lightning-count fields (not computed by Titan). **Later:** verification files, MDV output, `create_dual_threshold_files` (debug output) | M6 |
 | D5 | Parity tolerances (§6.2) | float props: relative 1e-5 or absolute 1e-3 in the property's units, whichever is larger; integer props and counts: exact; storm count per scan: exact | M8 |
-| D6 | Test days | 4 or 5 days with the cases listed in §6 Phase 1b item 3, at least one with a mid-day restart. Pick from existing Titan test data | M0 |
+| D6 | Test days | 4 or 5 days with the cases listed in §6 Phase 1b item 3, at least one with a mid-day restart. Pick from existing Titan test data (**decided** 2026-12-19: case 1 plus the full KFTG days 2015-06-25 and 2015-06-26, with the daily restart; more days, e.g. a mid-day restart and range-limited storms, can be added later) | M0 |
 | D7 | Writer lock policy (R4) | bounded retry, then carry over to the next scan (**done** in M2, 2026-12-17, after T6: readers retry too) | M2 (after T6) |
-| D8 | File names | `YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`, `YYYYMMDD.tracks.<tag>.nc` from `TitanDPRetrack`, under `storm_data_dir` | M2 |
+| D8 | File names | `YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`, `YYYYMMDD.tracks.<tag>.nc` from retracking (TitanDP RETRACK mode, `-tag`), under `storm_data_dir` | M2 |
 
 The open decisions in §7 (single vs split final files, raising the
 parent/child limit, steering wind, checkpointing, consumers) are not
@@ -286,12 +286,11 @@ Apps:
 codebase/apps/titan/src/TitanDP/          existing; ported in M6-M7
 codebase/apps/titan/src/PrintTitanDP/     M4
 codebase/apps/titan/src/TitanDPTest/      M3, unit tests (R8)
-codebase/apps/titan/src/TitanDPRetrack/   M9
 codebase/apps/titan/src/TitanDPFinalize/  later (§4.7)
 ```
 
 App style (user's direction, 2026-12-17). New apps that are not small
-test apps (`PrintTitanDP`, `TitanDPRetrack`, `TitanDPFinalize`) follow
+test apps (`PrintTitanDP`, `TitanDPFinalize`) follow
 the pattern of the existing LROSE apps, e.g. `apps/Radx/src/RadxCartDP`:
 
 - `Main.cc` only creates the principal class
@@ -318,6 +317,13 @@ Scripts (for parity, M8), with the baseline tooling:
 ```
 codebase/apps/titan/src/TitanDP/parity/compare_titan_titandp.py
 codebase/apps/titan/src/TitanDP/parity/run_titandp_parity.sh
+```
+
+and for retracking (M9):
+
+```
+codebase/apps/titan/src/TitanDP/retrack/compare_tracks_files.py
+codebase/apps/titan/src/TitanDP/retrack/measure_retrack.sh
 ```
 
 Contents of the main headers:
@@ -400,8 +406,9 @@ to M5 change no app code, so Titan and TitanDP keep working throughout.
     have `QPE_HYBRID` and `QPE_ZR`.
 - D1-D3 confirmed 2026-12-16 (namespace `titan_dp`; entry offsets
   derived on write; detail tables for the current and previous scans).
-- Still open: more test cases for D6. Case 1 now has model U/V, and
-  was used to check the model-wind early motion (2026-12-18, §3.6).
+- D6 decided 2026-12-19: case 1 plus the full KFTG days 25 and 26 Jun
+  2015 (see M8). Case 1 has model U/V, and was used to check the
+  model-wind early motion (2026-12-18, §3.6).
 
 ### M1. Model and schema
 
@@ -1113,8 +1120,8 @@ tests doc, section 8.
 - Results: case 1, and both full KFTG days (25 and 26 Jun) with the
   daily restart: 554 scans, 1562 storms, 508 simple and 230 complex
   tracks, 4.4 M values, all equal exactly, with the same track
-  numbers. Proposed for D6 (not yet decided): add the 25th and 26th
-  as test days; they have the restart overlap, a 3-hour data gap and
+  numbers. D6 (decided 2026-12-19): the 25th and 26th are the
+  standard test days, with case 1; they have the restart overlap, a 3-hour data gap and
   the day boundary in active convection. The two-day v5 baseline is saved in
   `~/data/TitanDP/titan/v5_days` (run `run_titandp_parity.sh` with
   `TITANDP_PARITY_OUT` set to it).
@@ -1124,20 +1131,67 @@ tests doc, section 8.
 - TitanDP is about 2.3 times slower than v5 on the two days (1297 s
   vs 569 s, debug builds). To be looked into, with M10.
 
-### M9. `TitanDPRetrack`
+### M9. Retracking
 
-Factor the tracking classes from M7 into code shared by TitanDP and
-`TitanDPRetrack`: either into `libs/titan/src/TitanDP/track/` or
-compiled into both apps from one source list. The library is the
-cleaner choice if the tracking code no longer depends on the app's
-`Params`, which means passing a small `TrackingParams` struct.
-Acceptance: retracking each test day with the same params gives a
-tracks file identical to the real-time one, apart from the creation
-time attribute (R6).
-Also measure the time to retrack a full busy day, at single-radar and
+Originally: factor the tracking classes from M7 into code shared by
+TitanDP and a separate `TitanDPRetrack` app. Acceptance: retracking
+each test day with the same params gives a tracks file identical to
+the real-time one, apart from the creation time attribute (R6). Also
+measure the time to retrack a full busy day, at single-radar and
 mosaic sizes (design §4.8; left over from M5). With the model-wind
 override on, retracking also needs the input volumes or model data,
 until the per-storm winds are stored (§3.6).
+
+**Decision, 2026-12-19: no separate app; TitanDP's RETRACK mode
+instead.** A first version moved the tracking classes and
+`ModelProfile` into `libs/titan` and added `TitanDPRetrack`. It
+worked, but was dropped at review: it split about 6000 lines of
+app-specific code, ported from v5, between the library and the app;
+it needed config structs in place of the app's params and a copy of
+the tracking params in a second paramdef, to be kept in step; and
+libtitan had to link `radar`, for every user of the library. No
+other program needs the tracking code. TitanDP already had a RETRACK
+mode, and retracking with the real-time params file is simplest in
+the same program. The tracking code stays in the app; it can move to
+the library later if a second user appears, after the M10 clean-up.
+
+**Status, 2026-12-19: done.** Tests and results in the tests doc,
+section 9.
+
+- RETRACK mode extended: `retrack_tag` (`-tag`) names the files
+  `YYYYMMDD.tracks.<tag>.nc` (empty, the default: replace
+  `YYYYMMDD.tracks.nc`); `retrack_output_dir` (`-tracks_dir`, default
+  next to the storms file); `-f` gives storms files instead of
+  `-start`/`-end`. It now returns an error if a day fails, including a
+  failed tracks write (`StormTrack::writeFailed()`; real-time tracking
+  deliberately ignores one, since the next scan writes again). With
+  `-d` it prints a summary per day with the time taken.
+- R6: the two identification thresholds tracking used from the params
+  (`low_dbz_threshold`, `base_threshold`, in the motion smoothing
+  weights) are now read from the storms file's stored params.
+- Fixed: `-start` and `-end` each set `mode = ARCHIVE` (as in v5
+  Titan), so `-mode RETRACK -start ... -end ...` ran ARCHIVE mode and
+  reprocessed the days, rewriting their storms files; it worked only
+  with `-mode` last. Now `-start`/`-end` imply ARCHIVE only if neither
+  `-mode` nor `-gen` is given. Also `Args::genTime` is now
+  initialised.
+- Acceptance met: retracking both KFTG days of the parity run gives
+  tracks files identical to the real-time ones (`compare_tracks_files.py`:
+  everything but `file_time`, `modify_code` and the tag). Also with
+  the model-wind early motion on (case 1, winds from the input
+  volumes). The two-day parity (M8) still passes.
+- Retrack time (debug build): a KFTG day, 4 s. Mosaic sizes, by
+  tiling the KFTG day (`TitanDPTest -tile`, `retrack/measure_retrack.sh`):
+  190 storms per scan 24 s, 760 per scan 856 s; about n^2.7, mostly in
+  the v5 bipartite matching over all storm pairs of a scan. At 3000
+  storms per scan, about 100 s per scan: too slow for real-time
+  tracking of a large mosaic at a 2-minute interval, as well as for
+  retracking. Not an issue for single radars.
+- Follow-up: matching cost for mosaics: split each scan pair into
+  groups of storms that can match (feasible edges), and match each
+  group alone. Results could change through the integer cost scaling,
+  which depends on the whole scan, so check with the parity tests;
+  measure a release build first.
 
 ### M10. Clean up after parity
 
@@ -1150,6 +1204,48 @@ design doc and record what changed.
   optional merge into one day file (§7).
 - In-place tracks writer, only if M5 or real use exceeds the 10%
   criterion.
+- **Tracks across day files** (added 2026-12-19). Investigate letting
+  a track continue from one day's files into the next, so the restart
+  at 00 UTC no longer needs the overlap period (today's v5 behaviour,
+  kept for parity: the new day reprocesses the last hour of the
+  previous one, and those scans are stored in both days). Points to
+  settle:
+  - How the new day starts: TitanDP would load the last scan(s) of the
+    previous day's storms and tracks files as the tracking state, as
+    a restart already does within a day.
+  - Track numbers: continue the previous day's numbers, or renumber
+    per day with a link (previous day, track number) on the first
+    entry.
+  - A track that spans midnight has rows in two tracks files; its
+    complex track's parents and children can be in either. Readers
+    that want whole tracks then read two days.
+  - Retracking a day then depends on the previous day's tracks, so a
+    retrack with new params would have to run from the first day of a
+    sequence, or accept a break at the day boundary.
+  - Keep the overlap mode as an option, for parity with v5 and for
+    days with no previous day.
+- **Serving TitanDP files as v5** (added 2026-12-19). Nothing does
+  this yet. The existing readers all go through v5 files:
+  `TitanServer` (`libs/titan/src/tserver`) opens them with
+  `TitanStormFile`/`TitanTrackFile`, and `DsTitanServer` serves its
+  results to `DsTitan` clients (Rview, TimeHist, TitanSelect,
+  `Tstorms2Xml`, `Storms2Xml`, `PrintTitanServer`, the `StormInit*`
+  apps). Others open v5 files directly with `TitanStormFile`
+  (`Tstorms2Spdb`, `Tstorms2Shapefile`, `PrintTitanFiles`) and would
+  need their own change or a converted file. The only DP-to-v5 mapping
+  is `PrintTitanDP`'s `V5Printer`, which fills `TitanData` structs
+  from the DP rows, for printing only. Proposed:
+  - A library class (e.g. `titan_dp::V5View`) that reads a TitanDP
+    storms/tracks pair with `PairReader` and gives v5 structs (scan
+    header, gprops, layers, hist, runs, simple/complex track params,
+    entries), built from the `V5Printer` mapping, which M8 checked
+    against v5 value by value.
+  - `TitanServer` uses it when the storm data directory holds TitanDP
+    files, so `DsTitanServer` and the `DsTitan` clients get TitanDP
+    output with no change on their side. v5 limits apply on the way
+    out (8 parents/children, 32-bit offsets).
+  - This is part of Phase 3 (consumers, design §7); it lets the
+    existing displays be used while TitanDP runs in real time.
 - Phase 2 (DP properties as extension columns, per-field histograms and
   layers, per-storm model U/V stored with the storm properties) and
   Phase 3 (consumers), as in §6.

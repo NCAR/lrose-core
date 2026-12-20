@@ -45,6 +45,7 @@ Args::Args (const string &prog_name)
   _progName = prog_name;
   startTime = 0;
   endTime = 0;
+  genTime = 0;
 }
 
 
@@ -68,6 +69,7 @@ int Args::parse (const int argc, const char **argv)
   // intialize
 
   int iret = 0;
+  bool modeGiven = false;
   TDRP_init_override(&override);
 
   // loop through args
@@ -102,6 +104,7 @@ int Args::parse (const int argc, const char **argv)
       
     } else if (!strcmp(argv[i], "-mode")) {
       
+      modeGiven = true;
       if (i < argc - 1) {
 	sprintf(tmp_str, "mode = %s;", argv[i+1]);
 	TDRP_add_override(&override, tmp_str);
@@ -115,6 +118,34 @@ int Args::parse (const int argc, const char **argv)
 	sprintf(tmp_str, "instance = %s;", argv[i+1]);
 	TDRP_add_override(&override, tmp_str);
       } else {
+	iret = -1;
+      }
+	
+    } else if (!strcmp(argv[i], "-tag")) {
+      
+      if (i < argc - 1) {
+	sprintf(tmp_str, "retrack_tag = \"%s\";", argv[i+1]);
+	TDRP_add_override(&override, tmp_str);
+      } else {
+	iret = -1;
+      }
+	
+    } else if (!strcmp(argv[i], "-tracks_dir")) {
+      
+      if (i < argc - 1) {
+	sprintf(tmp_str, "retrack_output_dir = \"%s\";", argv[i+1]);
+	TDRP_add_override(&override, tmp_str);
+      } else {
+	iret = -1;
+      }
+	
+    } else if (!strcmp(argv[i], "-f")) {
+
+      // the storms files: every argument up to the next option
+      while (i + 1 < argc && argv[i + 1][0] != '-') {
+	stormsPaths.push_back(argv[++i]);
+      }
+      if (stormsPaths.empty()) {
 	iret = -1;
       }
 	
@@ -138,8 +169,6 @@ int Args::parse (const int argc, const char **argv)
 	} else {
 	  uconvert_to_utime(&start);
 	  startTime = start.unix_time;
-          sprintf(tmp_str, "mode = ARCHIVE;");
-          TDRP_add_override(&override, tmp_str);
 	}
       } else {
 	iret = -1;
@@ -156,8 +185,6 @@ int Args::parse (const int argc, const char **argv)
 	} else {
 	  uconvert_to_utime(&end);
 	  endTime = end.unix_time;
-          sprintf(tmp_str, "mode = ARCHIVE;");
-          TDRP_add_override(&override, tmp_str);
 	}
       } else {
 	iret = -1;
@@ -185,6 +212,16 @@ int Args::parse (const int argc, const char **argv)
     
   } // i
 
+  // -start or -end alone imply ARCHIVE mode. They used to set it
+  // wherever they appeared, so "-mode RETRACK -start ... -end ..."
+  // ran ARCHIVE mode and reprocessed the day, rewriting its storms
+  // file. Now an explicit -mode, or -gen (FORECAST), wins.
+
+  if ((startTime != 0 || endTime != 0) && !modeGiven && genTime == 0) {
+    sprintf(tmp_str, "mode = ARCHIVE;");
+    TDRP_add_override(&override, tmp_str);
+  }
+
   if (iret) {
     _usage(cerr);
   }
@@ -203,6 +240,8 @@ void Args::_usage(ostream &out)
       << "       [ -d, -debug ] print debug messages\n"
       << "       [ -end \"yyyy mm dd hh mm ss\"] end time\n"
       << "          ARCHIVE and RETRACK modes only\n"
+      << "       [ -f storms_file ... ] RETRACK mode: retrack these\n"
+      << "          storms files, instead of the days from -start to -end\n"
       << "       [ -gen \"yyyy mm dd hh mm ss\"] model generate time\n"
       << "          Forces FORECAST mode\n"
       << "       [ -instance ?] specify the instance\n"
@@ -210,12 +249,17 @@ void Args::_usage(ostream &out)
       << "       [ -mode ?] ARCHIVE, REALTIME or RETRACK\n"
       << "       [ -start \"yyyy mm dd hh mm ss\"] start time\n"
       << "          ARCHIVE and RETRACK modes only\n"
+      << "       [ -tag ?] RETRACK mode: tracks file tag (retrack_tag);\n"
+      << "          the files are named YYYYMMDD.tracks.<tag>.nc\n"
+      << "       [ -tracks_dir ?] RETRACK mode: tracks file directory\n"
+      << "          (retrack_output_dir)\n"
       << "       [ -v, -verbose ] print verbose debug messages\n"
       << "       [ -vv, -extra ] print extra verbose debug messages\n"
       << endl;
 
   out << "NOTE: for ARCHIVE mode and retracking, you must specify the \n"
-      << "analysis times using -start and -end.\n"
+      << "analysis times using -start and -end, or for retracking the\n"
+      << "storms files with -f.\n"
       << endl;
 
   Params::usage(out);

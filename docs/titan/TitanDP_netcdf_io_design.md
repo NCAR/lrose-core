@@ -165,10 +165,14 @@ directory, namespace and include rules (below).
 | TitanDP data/IO classes | `codebase/libs/titan/src/TitanDP/`, headers in `codebase/libs/titan/src/include/titan/dp/`, included as `<titan/dp/...>` | Ncxx, toolsa, dataport; Mdv only if it needs the projection classes |
 | TitanDP app | `codebase/apps/titan/src/TitanDP/` | `titan` (DP classes only), plus input libraries (Mdv/Radx) |
 | Print/dump utility | `codebase/apps/titan/src/PrintTitanDP/` | `titan` (DP classes only) |
-| Retracking app | `codebase/apps/titan/src/TitanDPRetrack/` | `titan` (DP classes only); reads a storms file, writes a tracks file (§4.4) |
 
 Library sources may be split further under `src/TitanDP/` (for example
 `model/`, `schema/`, `io/`) to follow the layers in §3.0.1.
+
+Retracking is TitanDP's RETRACK mode, not a separate app (§4.4). The
+tracking classes stay in the TitanDP app: a separate
+`TitanDPRetrack` was built and dropped (plan M9), as it needed the
+tracking code moved into the library for a single user.
 
 - **Language standard: C++17.** The CMake build compiles all targets
   as C++17 (and the legacy fall-back build requires it too), so the
@@ -194,7 +198,7 @@ Library sources may be split further under `src/TitanDP/` (for example
     class, `TitanDP.hh`), and a namespace of the same name would not
     compile alongside it. A lower-case namespace can't collide with
     LROSE class names, which are CamelCase and often named after the
-    app (`TitanDP`, `PrintTitanDP`, `TitanDPRetrack`, ...).
+    app (`TitanDP`, `PrintTitanDP`, ...).
   - *No macros that collide.* A namespace does not protect against
     preprocessor macros. The v5 headers define `MAX_PARENTS`,
     `MAX_CHILDREN`, `N_POLY_SIDES`, `MISSING_VALUE` and others, so the
@@ -313,7 +317,7 @@ scans, by default the current one and the previous one. Detail rows
 leave memory once they are committed to the storms file and are no
 longer in the window. The navigation API (`layers(stormIndex)`,
 `runs(stormIndex)`) doesn't change, and it asserts if a caller reaches
-outside the window. `TitanDPRetrack` and `PrintTitanDP` load detail
+outside the window. Retracking and `PrintTitanDP` load detail
 tables per scan from the file through the same API.
 
 **Grid.** The storms file needs the grid (projection, origin,
@@ -788,8 +792,11 @@ file. It never modifies the storms file. Consequences:
   retracked with different tracking parameters without touching the
   storms files. Several tracks files can exist for one storms file,
   for example `YYYYMMDD.tracks.<tag>.nc`, which is useful for
-  sensitivity studies. This suggests a small standalone retracking app,
-  `TitanDPRetrack` (§3.0), sharing the tracking classes with TitanDP.
+  sensitivity studies. This is TitanDP's RETRACK mode (plan M9):
+  `TitanDP -params <real-time params> -mode RETRACK -tag <tag>`, for
+  the days from `-start` to `-end` or the storms files given with
+  `-f`. With the real-time params it gives the real-time tracks file
+  again, apart from the file time and the write counter.
 
 **Reproducibility requirement:** retracking must give the same result
 as the real-time run. So tracking may depend only on the storms file
@@ -936,9 +943,15 @@ Findings:
   most likely the column buffers of the tracks rewrite. For a single radar
   memory is not a concern; for a mosaic, a few GB is acceptable on a
   server, and the gprops could be windowed too if it is not.
-- Not yet measured: the time to retrack a full day from the storms
-  file (§4.4). It needs the tracking code, and is measured in plan
-  M9.
+- Retrack time (plan M9, 2026-12-19, debug build): a KFTG day (326
+  scans, 3 storms per scan) retracks in 4.4 s, against about 11
+  minutes to process it. Larger days, made by tiling that day
+  (`TitanDPTest -tile`): 190 storms per scan, 24 s; 760 per scan,
+  856 s, 0.7 GB. The time grows about as n^2.7 in storms per scan,
+  mostly in the v5 matching (`umax_wt_bip` on the full cost matrix of
+  a scan pair). At 3000 storms per scan that is about 100 s per scan,
+  which would also limit real-time tracking of a large mosaic. Not a
+  problem at single-radar sizes; for mosaics, see plan M9.
 
 The measurement plan, as written before M5: on a busy day, at both
 single-radar and large-mosaic sizes (§4.4), measure:
@@ -1199,9 +1212,10 @@ The file format is decided: the TitanData model with the changes in §5.
 5. **Run side by side.** Rview, CIDD and the SPDB tools won't read
    TitanDP files, so real-time use and visual checks still depend on
    Titan running alongside TitanDP until new readers exist.
-6. **`TitanDPRetrack`**: factor the tracking classes so TitanDP and
-   the retracking app share them, and check that retracking a day
-   reproduces the real-time tracks file exactly (§4.4).
+6. **Retracking**: check that retracking a day reproduces the
+   real-time tracks file exactly (§4.4). Done in plan M9
+   (2026-12-19), as TitanDP's RETRACK mode rather than a separate
+   `TitanDPRetrack` app.
 
 ### Phase 2: dual-pol
 

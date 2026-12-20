@@ -6,7 +6,7 @@ run them. The design is in
 milestones the tests belong to are in
 [TitanDP_implementation_plan.md](TitanDP_implementation_plan.md).
 
-There are six kinds of test, and a measurement tool:
+There are seven kinds of test, and a measurement tool:
 
 | Tool | Location | What it checks |
 |---|---|---|
@@ -17,6 +17,7 @@ There are six kinds of test, and a measurement tool:
 | `TitanDPTest -synthetic` | `codebase/apps/titan/src/TitanDPTest/Measure.cc` | not a test: timing and size measurements on a synthetic day (plan M5) |
 | restart tests | `codebase/apps/titan/src/TitanDP/restart/` | the TitanDP app's daily restart and realtime restarts, on two days of KFTG data (section 7) |
 | v5 parity | `codebase/apps/titan/src/TitanDP/parity/` | the TitanDP app's files against v5 Titan's, value by value (plan M8, section 8) |
+| retracking | `codebase/apps/titan/src/TitanDP/retrack/` | that TitanDP's RETRACK mode gives the real-time tracks files again, and how long it takes on mosaic-size days (plan M9, section 9) |
 
 ---
 
@@ -717,6 +718,74 @@ Found on the way:
 
 ---
 
-## 9. Still to come
+## 9. Retracking (M9)
+
+In RETRACK mode TitanDP tracks the storms in existing storms files
+again and writes new tracks files (design §4.4), with the tracking
+params of its params file; the storms files are only read. Use the
+real-time run's params file to reproduce its tracks.
+
+```
+# retrack days; writes YYYYMMDD.tracks.retrack.nc next to the storms files
+TitanDP -params TitanDP.params -mode RETRACK -tag retrack \
+        -start "2015 06 25 00 00 00" -end "2015 06 26 23 59 59"
+# given storms files, into another directory
+TitanDP -params TitanDP.params -mode RETRACK -tag test1 \
+        -f 20150626.storms.nc -tracks_dir /tmp/tracks
+# no tag: replace YYYYMMDD.tracks.nc (not while TitanDP writes the day)
+TitanDP -params TitanDP.params -mode RETRACK -f 20150626.storms.nc
+```
+
+With `-d` it prints a line per day: scans, storms, tracks and the time
+taken. It exits with an error if any day fails.
+
+Tools (in `codebase/apps/titan/src/TitanDP/retrack/`, except `-tile`):
+
+| Tool | What it does |
+|---|---|
+| `compare_tracks_files.py a.tracks.nc b.tracks.nc` | checks that two tracks files are the same: every group, dimension, variable and attribute, values bit for bit (NaN equal to NaN), except `file_time`, `modify_code` (counts the writes) and the `tag` attribute. Exits 0 if the same, 1 if not. |
+| `TitanDPTest -tile <storms_file> <nx> <ny> -dir <dir>` | writes a day of nx x ny copies of each scan of a real storms file, side by side on a grid nx x ny times the size, for timing. The copies are far apart, so the storm count per scan grows as over a mosaic while each copy tracks like the real day. The 3D runs are left out (tracking does not read them). |
+| `measure_retrack.sh params storms_file work_dir n ...` | tiles the day n x n for each n, retracks it, and prints the storms per scan, the retrack time and the peak memory |
+
+Results (2026-12-19, debug build):
+
+- **Same tracks files.** Retracking the two KFTG days of the parity
+  run (25 and 26 Jun, with the daily restart) with that run's params
+  file gives tracks files identical to the real-time ones (30 k and
+  54 k values).
+- **With the model-wind early motion.** Case 1 run with
+  `override_early_storm_motion_using_model_winds` on, winds from the
+  input volumes (UVEL, VVEL): the retrack, which reads the winds
+  again from the volumes, gives the same tracks file. Retracked with
+  the override off, the file differs (27 simple and 10 complex tracks,
+  as v5, against 28 and 11), so the test does cover the winds.
+- **Tiling.** A 1 x 1 tile of the 26th retracks to the real-time
+  tracks file exactly; 2 x 2 gives 1360 simple tracks against
+  4 x 341 = 1364 (the motion smoothing, 120 km, reaches across the
+  tile edges).
+- **Time.** The 26th tiled (326 scans):
+
+| Tiles | Storms | Per scan | Retrack (s) | Peak memory (MB) |
+|---|---|---|---|---|
+| 1 x 1 | 967 | 3.0 | 4.4 | 59 |
+| 2 x 2 | 3868 | 11.9 | 4.2 | 64 |
+| 4 x 4 | 15472 | 47.5 | 5.3 | 84 |
+| 8 x 8 | 61888 | 190 | 23.8 | 181 |
+| 16 x 16 | 247552 | 759 | 856 | 710 |
+
+  About 4 s is fixed (reading, writing). Above that, 4 times the
+  storms per scan takes about 43 times as long (from 190 to 759 per
+  scan), about n^2.7. Stack samples at 8 x 8 put about 70% of the
+  time in `umax_wt_bip`, the weighted bipartite matching of all the
+  storms of one scan against all of the next, as in v5, and most of
+  the rest in the overlap search. Extrapolated to a large mosaic,
+  3000 storms per scan, that is about 100 s per scan in this debug
+  build: a busy 720-scan day would take about a day to retrack, and
+  real-time tracking, which does the same matching each scan, would
+  not keep up with a 2-minute interval. At single-radar sizes (up to
+  a few hundred storms per scan) a day retracks in seconds to a
+  minute. See the plan, M9.
+
+## 10. Still to come
 
 - Restart tests on live NEXRAD ingest.

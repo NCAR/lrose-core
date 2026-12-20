@@ -284,7 +284,7 @@ void TrForecast::_smooth_spatial_forecasts(const TrScan &scan,
 	  cerr << "  decay_threshold: " << decay_threshold << endl;
 	}
 	
-	_smooth_motion(storms, istorm, this_track,
+	_smooth_motion(scan, storms, istorm, this_track,
 		       distance_array, true, true, false);
 	continue;
 	
@@ -296,7 +296,7 @@ void TrForecast::_smooth_spatial_forecasts(const TrScan &scan,
 
     if (_params.tracking_smooth_invalid_forecasts &&
 	!this_track.status.forecast_valid) {
-      _smooth_motion(storms, istorm, this_track,
+      _smooth_motion(scan, storms, istorm, this_track,
 		     distance_array, true, false, false);
       continue;
     } // invalid forecast
@@ -305,7 +305,7 @@ void TrForecast::_smooth_spatial_forecasts(const TrScan &scan,
 
     if (_params.tracking_spatial_smoothing &&
 	this_track.status.forecast_valid) {
-      _smooth_motion(storms, istorm, this_track,
+      _smooth_motion(scan, storms, istorm, this_track,
 		     distance_array, false, false,
 		     _params.tracking_smooth_erratic_only);
       continue;
@@ -1026,7 +1026,8 @@ void TrForecast::_load_distance_array(const TrScan &scan,
  * returns 0 on success, -1 on failure
  */
 
-void TrForecast::_smooth_motion(vector<TrStorm*> &storms,
+void TrForecast::_smooth_motion(const TrScan &scan,
+                                vector<TrStorm*> &storms,
 				size_t istorm,
 				TrTrack &this_track,
 				fl32 **distance_array,
@@ -1101,13 +1102,16 @@ void TrForecast::_smooth_motion(vector<TrStorm*> &storms,
       weight = 1.0 - distance / _params.tracking_smoothing_radius;
     }
     
+    // The identification thresholds come from the storms file, not
+    // the params, so that retracking sees what real time saw (R6).
+
     if (_params.smoothing_weight_uses_mean_dbz) {
-      double deltaDbz = current.dbz_mean - _params.low_dbz_threshold;
+      double deltaDbz = current.dbz_mean - scan.sparams().low_dbz_threshold;
       weight *= deltaDbz;
     }
     
     if (_params.smoothing_weight_uses_top) {
-      double deltaHt = current.top - _params.base_threshold;
+      double deltaHt = current.top - scan.sparams().base_threshold;
       weight *= deltaHt;
     }
     

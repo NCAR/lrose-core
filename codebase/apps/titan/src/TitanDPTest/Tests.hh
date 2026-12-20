@@ -64,6 +64,17 @@ struct MeasureOptions {
 
 int runMeasure(const Options &opts, const MeasureOptions &m);
 
+// -tile: a large day made of copies of a real one, for measuring
+// tracking (Tile.cc, plan M9), not a test
+
+struct TileOptions {
+  std::string stormsPath;    // a TitanDP storms file
+  int ntx = 1;               // copies across
+  int nty = 1;               // copies down
+};
+
+int runTile(const Options &opts, const TileOptions &t);
+
 } // namespace tdtest
 
 #endif

@@ -132,7 +132,8 @@ private:
 			    vector<TrStorm*> &storms,
 			    fl32 **distance_array);
   
-  void _smooth_motion(vector<TrStorm*> &storms,
+  void _smooth_motion(const TrScan &scan,
+                      vector<TrStorm*> &storms,
 		      size_t istorm,
 		      TrTrack &this_track,
 		      fl32 **distance_array,

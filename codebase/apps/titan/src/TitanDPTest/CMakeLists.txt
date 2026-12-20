@@ -21,6 +21,7 @@ set (SRCS
       TestIo.cc
       TestModel.cc
       TestSupport.cc
+      Tile.cc
     )
 
 # include directories

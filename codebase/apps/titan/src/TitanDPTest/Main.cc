@@ -123,6 +123,9 @@ void usage(const char *prog)
          "  -lifetime <secs>    mean simple-track lifetime (default 2400)\n"
          "  -runs_frac <f>      keep this fraction of each storm's runs (default 1)\n"
          "  -tracks_every <n>   rewrite the tracks file every n scans (default scans/24)\n"
+         "  -tile <storms_file> <nx> <ny>  write a day of nx x ny copies of each scan\n"
+         "                      of a TitanDP storms file, side by side, into the work\n"
+         "                      directory (kept), for timing retracking (plan M9)\n"
          "Run it from the build tree with that tree's libraries: an LD_LIBRARY_PATH\n"
          "holding an installed lrose overrides the build's RUNPATH.\n"
          "Tests:\n", prog,
@@ -148,6 +151,8 @@ int main(int argc, char **argv)
   std::vector<std::string> names;
   bool measure = false;
   tdtest::MeasureOptions mopts;
+  bool tile = false;
+  tdtest::TileOptions topts;
 
   for (int i = 1; i < argc; i++) {
     std::string arg = argv[i];
@@ -169,6 +174,11 @@ int main(int argc, char **argv)
       measure = true;
       mopts.nScans = atoi(argv[++i]);
       mopts.nStorms = atoi(argv[++i]);
+    } else if (arg == "-tile" && i + 3 < argc) {
+      tile = true;
+      topts.stormsPath = argv[++i];
+      topts.ntx = atoi(argv[++i]);
+      topts.nty = atoi(argv[++i]);
     } else if (arg == "-interval" && hasValue) {
       mopts.intervalSecs = atoi(argv[++i]);
     } else if (arg == "-lifetime" && hasValue) {
@@ -208,6 +218,23 @@ int main(int argc, char **argv)
     }
     opts.workDir = buf.data();
     madeDir = true;
+  }
+
+  // a tiled day, kept for retracking (TitanDP -mode RETRACK)
+  if (tile) {
+    int ret = 2;
+    if (topts.ntx < 1 || topts.nty < 1) {
+      fprintf(stderr, "-tile needs a storms file, and nx and ny >= 1\n");
+    } else {
+      try {
+        ret = tdtest::runTile(opts, topts);
+      } catch (const std::exception &e) {
+        fprintf(stderr, "exception: %s\n", e.what());
+        ret = 1;
+      }
+    }
+    printf("Work directory: %s\n", opts.workDir.c_str());
+    return ret;
   }
 
   // measurements instead of the tests; the (large) files are removed

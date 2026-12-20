@@ -49,15 +49,19 @@ using namespace std;
 
 StormTrack::StormTrack(const string &prog_name, const Params &params,
 		       titan_dp::Dataset &ds,
-		       ModelProfile &modelProfile) :
+		       ModelProfile &modelProfile,
+		       const string &tracks_dir,
+		       const string &tag) :
   Worker(prog_name, params),
   _ds(ds),
-  _writer(params.storm_data_dir),
+  _writer(tracks_dir.empty() ? string(params.storm_data_dir) : tracks_dir,
+          tag),
   _modelProfile(modelProfile)
   
 {
 
   _fatalError = false;
+  _writeFailed = false;
   _filePrepared = false;
   _scan_num = 0;
   _n_storms = 0;
@@ -903,7 +907,9 @@ int StormTrack::_writeTracksFile(const titan_dp::CommitInfo &storms)
 
 {
 
+  _writeFailed = false;
   if (_writer.write(_tracks, _ds, storms)) {
+    _writeFailed = true;
     cerr << "ERROR - " << _progName << "::StormTrack::_writeTracksFile" << endl;
     cerr << "  Cannot write tracks file: " << _writer.path() << endl;
     cerr << "  " << _writer.errStr() << endl;

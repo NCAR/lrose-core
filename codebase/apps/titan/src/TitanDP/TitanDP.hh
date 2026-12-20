@@ -35,6 +35,7 @@
 
 #include "Args.hh"
 #include "Params.hh"
+#include "ModelProfile.hh"
 #include <toolsa/umisc.h>
 using namespace std;
 
@@ -79,6 +80,7 @@ private:
   int _runArchive();
   int _runForecast();
   int _runRetrack();
+  int _retrackFile(const string &stormsPath, ModelProfile &modelProfile);
 
 };
 

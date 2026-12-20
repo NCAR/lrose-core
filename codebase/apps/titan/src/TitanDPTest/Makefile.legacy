@@ -35,7 +35,8 @@ CPPC_SRCS = \
 	Measure.cc \
 	TestIo.cc \
 	TestModel.cc \
-	TestSupport.cc
+	TestSupport.cc \
+	Tile.cc
 
 #
 # Standard c++ targets

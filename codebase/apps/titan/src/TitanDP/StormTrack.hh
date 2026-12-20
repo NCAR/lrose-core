@@ -74,11 +74,16 @@ public:
 
   // ds holds the storms. modelProfile supplies the model winds for
   // early storm motion. Both are owned by the caller, and must
-  // outlive this object.
+  // outlive this object. The tracks file is written in tracks_dir
+  // (default: storm_data_dir), named YYYYMMDD.tracks.nc, or
+  // YYYYMMDD.tracks.<tag>.nc if tag is not empty (plan D8; RETRACK
+  // mode).
 
   StormTrack (const string &prog_name, const Params &params,
 	      titan_dp::Dataset &ds,
-	      ModelProfile &modelProfile);
+	      ModelProfile &modelProfile,
+	      const string &tracks_dir = "",
+	      const string &tag = "");
 
   // destructor
   
@@ -105,6 +110,13 @@ public:
 
   bool fatalError() { return _fatalError; }
 
+  // Did the last write of the tracks file fail? In real time a failed
+  // write is not a tracking failure, since the next scan writes the
+  // file again, so the tracking calls do not return an error for it.
+  // RETRACK mode, which writes once, checks this.
+
+  bool writeFailed() const { return _writeFailed; }
+
   // the tracks
 
   const titan_dp::TrackSet &tracks() const { return _tracks; }
@@ -114,6 +126,7 @@ protected:
 private:
 
   bool _fatalError;
+  bool _writeFailed;
   titan_dp::Dataset &_ds;
   titan_dp::TrackSet _tracks;
   titan_dp::TracksFileWriter _writer;

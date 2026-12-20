@@ -36,6 +36,7 @@
 #include "FileLock.hh"
 #include "StormIdent.hh"
 #include "StormTrack.hh"
+#include <chrono>
 #include "DataTimes.hh"
 #include <toolsa/pmu.h>
 #include <titan/dp/Constants.hh>
@@ -91,8 +92,10 @@ TitanDP::TitanDP(int argc, char **argv) :
   
   // check start and end in ARCHIVE and RETRACK mode
   
+  bool haveFiles = (_params.mode == Params::RETRACK &&
+                    !_args.stormsPaths.empty());
   if ((_params.mode == Params::ARCHIVE ||
-       _params.mode == Params::RETRACK) &&
+       _params.mode == Params::RETRACK) && !haveFiles &&
       (_args.startTime == 0 ||
        _args.endTime == 0)) {
     fprintf(stderr, "ERROR - %s\n", _progName.c_str());
@@ -100,6 +103,12 @@ TitanDP::TitanDP(int argc, char **argv) :
 	    "In ARCHIVE and RETRACK mode start and end times "
 	    "must be specified.\n");
     fprintf(stderr, "Run '%s -h' for usage\n", _progName.c_str());
+    OK = false;
+    return;
+  }
+  if (_params.mode != Params::RETRACK && !_args.stormsPaths.empty()) {
+    fprintf(stderr, "ERROR - %s\n", _progName.c_str());
+    fprintf(stderr, "-f (storms files) is for RETRACK mode only.\n");
     OK = false;
     return;
   }
@@ -310,45 +319,106 @@ int TitanDP::_runRetrack ()
 
   ModelProfile modelProfile(_progName, _params);
 
-  // The storms files, YYYYMMDD.storms.nc, for each day from the start
-  // to the end time. (A search with DsInputPath does not find them:
-  // it skips file names that hold only a date.)
+  // The storms files: those given with -f, or else YYYYMMDD.storms.nc
+  // for each day from the start to the end time. (A search with
+  // DsInputPath does not find them: it skips file names that hold
+  // only a date.)
 
-  time_t startDay = (_args.startTime / SECS_IN_DAY) * SECS_IN_DAY;
-  for (time_t day = startDay; day <= _args.endTime; day += SECS_IN_DAY) {
-
-    string stormsPath = titan_dp::stormsFilePath(_params.storm_data_dir, day);
-    struct stat fileStat;
-    if (stat(stormsPath.c_str(), &fileStat)) {
-      continue;
+  vector<string> paths = _args.stormsPaths;
+  if (paths.empty()) {
+    time_t startDay = (_args.startTime / SECS_IN_DAY) * SECS_IN_DAY;
+    for (time_t day = startDay; day <= _args.endTime; day += SECS_IN_DAY) {
+      string path = titan_dp::stormsFilePath(_params.storm_data_dir, day);
+      struct stat fileStat;
+      if (stat(path.c_str(), &fileStat) == 0) {
+        paths.push_back(path);
+      }
     }
-    
-    if (_params.debug) {
-      cerr << "Retracking file: " << stormsPath << endl;
+  }
+  if (paths.empty()) {
+    cerr << "ERROR - TitanDP::_runRetrack" << endl;
+    cerr << "  No storms files to retrack in: "
+         << _params.storm_data_dir << endl;
+    return -1;
+  }
+
+  int iret = 0;
+  for (const string &stormsPath : paths) {
+    if (_retrackFile(stormsPath, modelProfile)) {
+      iret = -1;
     }
-
-    // Read the storms without their details; tracking reads each
-    // scan's details in turn. The tracks file is rewritten.
-
-    titan_dp::Dataset dataset;
-    titan_dp::StormsFileReader reader;
-    titan_dp::StormsFileReader::Options options;
-    options.details = titan_dp::StormsFileReader::Details::kNone;
-    if (reader.read(stormsPath, dataset, options)) {
-      cerr << "ERROR - TitanDP::_runRetrack" << endl;
-      cerr << "  Cannot read storms file: " << stormsPath << endl;
-      cerr << "  " << reader.errStr() << endl;
-      continue;
-    }
-
-    StormTrack strack(_progName, _params, dataset, modelProfile);
-    if (strack.TrackAll(stormsPath, reader.commitInfo())) {
-      cerr << "ERROR - TitanDP::_runRetrack" << endl;
-      cerr << "  Cannot retrack storms file: " << stormsPath << endl;
-    }
-
   }
   
+  return iret;
+
+}
+
+//////////////////////////////////////////////////
+// _retrackFile: retrack one storms file, writing its tracks file
+// next to it, or in retrack_output_dir. Returns 0 on success, -1 on
+// failure.
+
+int TitanDP::_retrackFile(const string &stormsPath,
+                          ModelProfile &modelProfile)
+
+{
+
+  if (_params.debug) {
+    cerr << "Retracking file: " << stormsPath << endl;
+  }
+  auto t0 = std::chrono::steady_clock::now();
+
+  string tracksDir = _params.retrack_output_dir;
+  if (tracksDir.empty()) {
+    size_t slash = stormsPath.rfind('/');
+    tracksDir = (slash == string::npos ? string(".") :
+                 stormsPath.substr(0, slash));
+  }
+
+  // Read the storms without their details; tracking reads each scan's
+  // details in turn.
+
+  titan_dp::Dataset dataset;
+  titan_dp::StormsFileReader reader;
+  titan_dp::StormsFileReader::Options options;
+  options.details = titan_dp::StormsFileReader::Details::kNone;
+  if (reader.read(stormsPath, dataset, options)) {
+    cerr << "ERROR - TitanDP::_runRetrack" << endl;
+    cerr << "  Cannot read storms file: " << stormsPath << endl;
+    cerr << "  " << reader.errStr() << endl;
+    return -1;
+  }
+  if (dataset.nScans() == 0) {
+    cerr << "WARNING - TitanDP::_runRetrack" << endl;
+    cerr << "  No scans in storms file: " << stormsPath << endl;
+    cerr << "  No tracks file written" << endl;
+    return 0;
+  }
+
+  // A failed tracks write is not an error for real-time tracking (the
+  // next scan writes again), so check for it here.
+
+  StormTrack strack(_progName, _params, dataset, modelProfile,
+                    tracksDir, _params.retrack_tag);
+  if (strack.TrackAll(stormsPath, reader.commitInfo()) ||
+      strack.writeFailed()) {
+    cerr << "ERROR - TitanDP::_runRetrack" << endl;
+    cerr << "  Cannot retrack storms file: " << stormsPath << endl;
+    return -1;
+  }
+
+  if (_params.debug) {
+    double secs = std::chrono::duration<double>
+      (std::chrono::steady_clock::now() - t0).count();
+    const titan_dp::TrackSet &tracks = strack.tracks();
+    fprintf(stderr,
+            "Retracked %s: %d scans, %lld storms, %d simple and "
+            "%d complex tracks, %.2f s\n",
+            stormsPath.c_str(), dataset.nScans(),
+            (long long) tracks.nEntries(), tracks.nSimple(),
+            tracks.nComplex(), secs);
+  }
+
   return 0;
 
 }

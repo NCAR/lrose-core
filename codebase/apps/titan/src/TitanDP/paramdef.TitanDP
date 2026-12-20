@@ -545,6 +545,23 @@ paramdef boolean {
 } store_storm_runs;
 
 commentdef {
+  p_header = "RETRACK MODE.";
+  p_text = "In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.";
+}
+
+paramdef string {
+  p_default = "";
+  p_descr = "Tag for the names of the retracked tracks files.";
+  p_help = "RETRACK mode only. If set, the tracks files are named YYYYMMDD.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.";
+} retrack_tag;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Directory for the retracked tracks files.";
+  p_help = "RETRACK mode only. If empty, each tracks file is written next to its storms file. Set on the command line with -tracks_dir.";
+} retrack_output_dir;
+
+commentdef {
   p_header = "OPTION TO CREATE VERIFICATION FILES.";
 }
 

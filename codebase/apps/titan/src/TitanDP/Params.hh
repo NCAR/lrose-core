@@ -554,6 +554,10 @@ public:
 
   tdrp_bool_t store_storm_runs;
 
+  char* retrack_tag;
+
+  char* retrack_output_dir;
+
   tdrp_bool_t create_verification_files;
 
   char* verify_url;
@@ -640,7 +644,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[136];
+  mutable TDRPtable _table[139];
 
   const char *_className;
 
