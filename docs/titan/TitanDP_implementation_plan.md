@@ -1231,6 +1231,13 @@ Second pass (2026-12-19), the user's decisions:
   and the `FORECAST` value of `mode`.
 - Also: `runArchive` registered with procmap as "Processing forecast
   data", and the RETRACK help in the params still named the v5 files.
+- **Unknown command-line arguments are errors** (user's request).
+  They were ignored, so a mistyped or dropped option (e.g. `-gen`)
+  ran with the params file alone, possibly in REALTIME mode. TDRP's
+  own options are accepted through `Params::isArgValidN()`. Also
+  `-mode`, `-instance`, `-tag`, `-tracks_dir` and `-odir` now step
+  past their value; before, the value was seen as an argument and
+  ignored.
 - **Later:** group-wise matching (M9 follow-up).
 - **Kept:** `PrintTitanDP -v5`, which the parity tests use.
 

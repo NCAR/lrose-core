@@ -105,7 +105,7 @@ int Args::parse (const int argc, const char **argv)
       
       modeGiven = true;
       if (i < argc - 1) {
-	sprintf(tmp_str, "mode = %s;", argv[i+1]);
+	sprintf(tmp_str, "mode = %s;", argv[++i]);
 	TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -114,7 +114,7 @@ int Args::parse (const int argc, const char **argv)
     } else if (!strcmp(argv[i], "-instance")) {
       
       if (i < argc - 1) {
-	sprintf(tmp_str, "instance = %s;", argv[i+1]);
+	sprintf(tmp_str, "instance = %s;", argv[++i]);
 	TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -123,7 +123,7 @@ int Args::parse (const int argc, const char **argv)
     } else if (!strcmp(argv[i], "-tag")) {
       
       if (i < argc - 1) {
-	sprintf(tmp_str, "retrack_tag = \"%s\";", argv[i+1]);
+	sprintf(tmp_str, "retrack_tag = \"%s\";", argv[++i]);
 	TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -132,7 +132,7 @@ int Args::parse (const int argc, const char **argv)
     } else if (!strcmp(argv[i], "-tracks_dir")) {
       
       if (i < argc - 1) {
-	sprintf(tmp_str, "retrack_output_dir = \"%s\";", argv[i+1]);
+	sprintf(tmp_str, "retrack_output_dir = \"%s\";", argv[++i]);
 	TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -151,7 +151,7 @@ int Args::parse (const int argc, const char **argv)
     } else if (!strcmp(argv[i], "-odir")) {
       
       if (i < argc - 1) {
-	sprintf(tmp_str, "storm_data_dir = %s;", argv[i+1]);
+	sprintf(tmp_str, "storm_data_dir = %s;", argv[++i]);
 	TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -189,6 +189,21 @@ int Args::parse (const int argc, const char **argv)
 	iret = -1;
       }
 	
+    } else if (int nTdrp = Params::isArgValidN(argv[i])) {
+
+      // TDRP's own options (-params, -print_params ...), read later
+      // by Params::loadFromArgs; skip any value they take
+      i += nTdrp - 1;
+
+    } else {
+
+      // Anything else is an error: an unknown option used to be
+      // ignored silently, so a mistyped one ran with defaults (for
+      // example, a dropped option started a REALTIME run).
+      cerr << "ERROR - " << _progName
+           << ": unknown command line argument: " << argv[i] << endl;
+      iret = -1;
+
     } // if
     
   } // i
