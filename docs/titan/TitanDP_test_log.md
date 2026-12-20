@@ -21,6 +21,36 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-20: parity run kept in `~/data/TitanDP/titandp/parity` (at `019845ab2`)
+
+For the visual check in Rview and TimeHist (v5 server design, step 4).
+
+- `run_titandp_parity.sh` over the test days, `PARITY_AUTO_RESTART=1`,
+  `TITANDP_PARITY_RUN=~/data/TitanDP/titandp/parity` (new dir):
+  exact (0 values differing within tolerance, all tracks matched with
+  the same numbers, print diffs OK); TitanDP 594 s.
+- `compare_tserver.sh` on it, with the 2026-12-16 build (saved copy)
+  as the v5 reference: OK, as in the step 3 entry.
+
+---
+
+## 2026-12-20: install to `~/lrose-debug` (at `019845ab2`)
+
+- `make -j16 install` in `build/debug` (prefix `~/lrose-debug`): 581
+  files installed, the rest up to date, no errors; no tracked files
+  changed. Replaces the install of 2026-12-16.
+- The 40 installed apps that link `libtitan.so` (Rview, TimeHist,
+  DsTitanServer, PrintTitanServer ...) are all newer than the
+  installed library; `ldd` of the installed Rview, with no
+  `LD_LIBRARY_PATH`, finds `~/lrose-debug/lib/libtitan.so`, which
+  holds the TitanDP server code. The installed PrintTitanServer reads
+  the TitanDP parity run (25th 21:00, all at time, runs: 8 tracks).
+- The old `PrintTitanServer` and `lib` of 2026-12-16 were copied to
+  the session scratchpad first, as the v5 reference for
+  `compare_tserver.sh` check 4; not kept.
+
+---
+
 ## 2026-12-20: v5 server, step 3 (before the step 3 commit)
 
 - New script `parity/compare_tserver.sh` (tests doc section 10), run
