@@ -1,7 +1,7 @@
 # Serving TitanDP files to Rview and TimeHist through the v5 API
 
-Design, 2026-12-20. Status: accepted 2026-12-20; step 1 (§9) under
-way.
+Design, 2026-12-20. Status: accepted 2026-12-20; step 1 (§9) done,
+step 2 next.
 
 Purpose (user, 2026-12-20): Rview and TimeHist serve as a visual check
 of v5 parity. Displays of the TitanDP data itself, including the
@@ -135,10 +135,12 @@ in TimeHist.
 
 ### 3.3 Changes to `TitanServer`
 
-- **Format, per day:** a day is TitanDP if `YYYYMMDD.storms.nc`
+- **Format, from the files:** a day is TitanDP if `YYYYMMDD.storms.nc`
   exists in the directory, v5 if `YYYYMMDD.sh5` does (§8, decision 1).
-  Checked in `_loadScanList` and `read()`, so a directory can hold
-  v5 days followed by TitanDP days.
+  Mixing the formats in one directory is a mistake, never intended
+  (user, 2026-12-20), so it is an error, not something to choose
+  between: a day with both, or days of both formats among those a
+  request reads, fail the read with a message naming the files.
 - **Scan list:** `_loadScanList` takes a TitanDP day's scan times
   from its storms file. The rest of `_findScan` (the time rules and
   the read margin) is unchanged. The overlap scans at the start of a
@@ -236,24 +238,29 @@ The same expected differences as in the parity tests (plan M4):
 
 ## 8. Decisions for you
 
-1. **Format choice:** detect it per day, from the files present
-   (proposed); or have the URL or a param say which. A day with both
-   formats: proposed, TitanDP wins.
+1. **Format choice:** detect it from the files present.
+   **Decided** 2026-12-20: detect it; mixed formats in a directory are
+   an error (§3.3).
 2. **Retracked tracks files** (`YYYYMMDD.tracks.<tag>.nc`): serve
    only the untagged file for now (proposed), or let the URL name a
-   tag, so Rview can compare retracks.
+   tag, so Rview can compare retracks. **Decided** 2026-12-20: the
+   untagged file only, for now.
 3. **Moving the `V5Printer` conversions into `libs/titan`** (§3.1):
    needed for the server, and `PrintTitanDP` then uses the library
    copy. **Accepted** 2026-12-20 (go-ahead for step 1).
 4. **TitanData single-file NetCDF** (`Tstorms2NetCDF` output):
    `PairReader` already reads it (the same path twice), so the server
-   could serve it too for little extra work. Proposed: later, not in
-   this work.
+   could serve it too for little extra work. **Decided** 2026-12-20:
+   later, not in this work.
 
 ## 9. Work plan
 
 1. Move the conversions to `TitanDPToV5` in `libs/titan`; `PrintTitanDP
    -v5` uses them. Check: the parity print diff is unchanged.
+   **Done** 2026-12-20: `include/titan/TitanDPToV5.hh`,
+   `tserver/TitanDPToV5.cc`; `V5Printer` keeps the printing and calls
+   it. The `PrintTitanDP -v5` dumps of both test days are byte for
+   byte the same as before the move, and the parity comparisons pass.
 2. `TitanDPDay` and the `TitanServer` changes. Measure the read times
    of §6 on the 26th.
 3. Server parity test (new script in `TitanDP/parity/`): run

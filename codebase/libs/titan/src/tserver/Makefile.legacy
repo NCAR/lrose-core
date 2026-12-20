@@ -36,6 +36,7 @@ SRCS = \
 
 CPPC_SRCS = \
 	TitanComplexTrack.cc \
+	TitanDPToV5.cc \
 	TitanPartialTrack.cc \
 	TitanSimpleTrack.cc \
 	TitanServer.cc \

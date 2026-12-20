@@ -47,8 +47,9 @@
 // Counts that TitanData's print() functions use to index fixed arrays
 // are clamped to the array sizes, so a bad file cannot crash it.
 //
-// This is the only TitanDP code that uses TitanData. It is meant for
-// parity testing only, and can be removed once parity is done.
+// The conversion itself is TitanDPToV5, in libs/titan, which
+// TitanServer also uses to serve TitanDP files; this class prints.
+// Kept for the parity tests (plan M10).
 //
 /////////////////////////////////////////////////////////////
 
@@ -58,6 +59,7 @@
 #include <cstdio>
 #include <vector>
 #include <titan/TitanData.hh>
+#include <titan/TitanDPToV5.hh>
 #include <titan/dp/Dataset.hh>
 #include <titan/dp/TrackSet.hh>
 #include "Params.hh"
@@ -87,9 +89,10 @@ private:
   const titan_dp::Dataset &_ds;
   const titan_dp::TrackSet &_ts;
 
-  // converted values used throughout
+  // conversion of TitanDP rows to TitanData (libs/titan)
 
-  TitanData::StormParams _stormParams;
+  TitanDPToV5 _conv;
+  const TitanData::StormParams &_stormParams;
 
   // printing
 
@@ -98,18 +101,6 @@ private:
   int _printTracksSummary(FILE *out);
   void _printTrackArrays(FILE *out, const TitanData::TrackHeader &header);
 
-  // conversion of TitanDP rows to TitanData
-
-  TitanData::StormHeader _stormHeader() const;
-  TitanData::ScanHeader _scanHeader(int iscan) const;
-  TitanData::StormGprops _gprops(int64_t stormIndex) const;
-  std::vector<TitanData::StormLprops> _lprops(int64_t stormIndex) const;
-  std::vector<TitanData::StormDbzHist> _hist(int64_t stormIndex) const;
-  static std::vector<TitanData::StormRun> _runs(titan_dp::Span<const titan_dp::RunRow> runs);
-  TitanData::TrackHeader _trackHeader() const;
-  TitanData::SimpleTrackParams _simple(int simpleNum) const;
-  TitanData::ComplexTrackParams _complex(int complexNum) const;
-  TitanData::TrackEntry _entry(int64_t stormIndex) const;
   std::vector<int> _simplesForComplex(int complexNum) const;
 
   static TitanData::StormParams _convert(const titan_dp::StormParams &in);
