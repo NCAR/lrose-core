@@ -44,6 +44,10 @@
 #include <toolsa/ReadDir.hh>
 #include <toolsa/DateTime.hh>
 #include <didss/LdataInfo.hh>
+#include <titan/TitanDPDay.hh>
+#include <sys/stat.h>
+#include <exception>
+#include <set>
 using namespace std;
  
 ////////////////////////////////////////////////////////////
@@ -53,6 +57,8 @@ TitanServer::TitanServer()
 
 {
 
+  _formatInUse = FORMAT_NONE;
+  _formatMixed = false;
   clearRead();
 
 }
@@ -393,6 +399,10 @@ int TitanServer::read(const string &dir)
   TaStr::AddStr(_errStr, "Dir: ", dir);
 
   _dirInUse = dir;
+  _formatInUse = FORMAT_NONE;
+  _formatMixed = false;
+  _formatErr.clear();
+  _dpDays.clear();
 
   // get latest time is special case
 
@@ -407,9 +417,23 @@ int TitanServer::read(const string &dir)
       return -1;
     }
   } else {
-    if (_findScan()) {
+    size_t errLen = _errStr.size();
+    int iret = _findScan();
+    if (_formatMixed) {
+      // the search failing is a result of the mix, so report the mix
+      _errStr.resize(errLen);
+      _errStr += _formatErr;
       return -1;
     }
+    if (iret) {
+      return -1;
+    }
+  }
+
+  // TitanDP files: read them, converted to the v5 structs
+
+  if (_formatInUse == FORMAT_DP) {
+    return _readDP();
   }
 
   // initialize data time limits
@@ -945,6 +969,17 @@ void TitanServer::_loadScanList(int iday,
   
 {
 
+  // TitanDP day, or a mix of formats (which fails the read)
+
+  _tserver_format_t format = _dayFormat(iday);
+  if (_formatMixed) {
+    return;
+  }
+  if (format == FORMAT_DP) {
+    _loadScanListDP(iday, scanList);
+    return;
+  }
+
   // compute track file path
   
   DateTime dtime(iday * SECS_IN_DAY);
@@ -1011,6 +1046,21 @@ void TitanServer::_loadScanList(int iday,
 int TitanServer::_findLatestScan()
 
 {
+
+  // TitanDP files in the directory? Both formats is an error.
+
+  bool hasV5 = false, hasDP = false;
+  _dirFormats(hasV5, hasDP);
+  if (hasV5 && hasDP) {
+    _errStr += "TitanServer::_findLatestScan()\n";
+    TaStr::AddStr(_errStr, "  Both v5 and TitanDP storm files in dir: ",
+                  _dirInUse);
+    return -1;
+  }
+  if (hasDP) {
+    return _findLatestScanDP();
+  }
+  _formatInUse = FORMAT_V5;
 
   // try to read latest data info. If that fails get the
   // last time in the files
@@ -1084,7 +1134,7 @@ int TitanServer::_findLatestScan()
 //
 // Returns 0 on success, -1 on failure.
 
-int TitanServer::_findLastDay(time_t &last_day)
+int TitanServer::_findLastDay(time_t &last_day, const char *ext)
 
 {
 
@@ -1107,8 +1157,8 @@ int TitanServer::_findLastDay(time_t &last_day)
     }
     // check that subdir name is in the correct format
     int year, month, day;
-    char ext[64];
-    if (sscanf(dp->d_name, "%4d%2d%2d.%s", &year, &month, &day, ext) != 4) {
+    char fileExt[64];
+    if (sscanf(dp->d_name, "%4d%2d%2d.%63s", &year, &month, &day, fileExt) != 4) {
       continue;
     }
     if (year < 1900 || year > 9999 || month < 1 || month > 12 ||
@@ -1116,7 +1166,7 @@ int TitanServer::_findLastDay(time_t &last_day)
       continue;
     }
     // check extension
-    if (strcmp(ext, STORM_HEADER_FILE_EXT)) {
+    if (strcmp(fileExt, ext)) {
       continue;
     }
     // accept
@@ -1218,3 +1268,472 @@ int TitanServer::_compileTrackSet(TitanTrackFile &tfile)
 
 }
 
+
+/////////////////////////////////////////////////////////////////////
+// TitanDP files (docs/titan/TitanDP_v5_server_design.md)
+//
+// A TitanDP day is read with TitanDPDay and converted to the same
+// TitanComplexTrack / TitanSimpleTrack / TitanTrackEntry objects as a
+// v5 day, so the clients cannot tell the formats apart. The search
+// for the requested scan (_findScan) and its time rules are shared
+// with v5; only the scan list, the latest scan and the read differ.
+
+// TitanDP storms file extension, after YYYYMMDD. (StormsFile.hh)
+static const char *kDpStormsExt = "storms.nc";
+
+/////////////////////////////////////////////////////////////////////
+// Format of the files for a day, or FORMAT_NONE if there are none.
+// Notes the format in _formatInUse; both formats for the day, or a
+// day whose format differs from the days already seen, sets
+// _formatMixed, since mixing formats in a directory is a mistake.
+
+TitanServer::_tserver_format_t TitanServer::_dayFormat(int iday)
+
+{
+
+  DateTime dtime(iday * SECS_IN_DAY);
+  char v5Path[MAX_PATH_LEN];
+  snprintf(v5Path, MAX_PATH_LEN, "%s%s%.4d%.2d%.2d.%s",
+           _dirInUse.c_str(), PATH_DELIM,
+           dtime.getYear(), dtime.getMonth(), dtime.getDay(),
+           STORM_HEADER_FILE_EXT);
+  string dpPath = TitanDPDay::stormsPath(_dirInUse, iday);
+
+  struct stat fileStat;
+  bool isV5 = (stat(v5Path, &fileStat) == 0);
+  bool isDP = (stat(dpPath.c_str(), &fileStat) == 0);
+
+  if (isV5 && isDP) {
+    _formatMixed = true;
+    _formatErr += "  Both v5 and TitanDP storm files for one day:\n";
+    TaStr::AddStr(_formatErr, "    ", v5Path);
+    TaStr::AddStr(_formatErr, "    ", dpPath);
+    return FORMAT_NONE;
+  }
+
+  _tserver_format_t format = isDP ? FORMAT_DP : (isV5 ? FORMAT_V5 : FORMAT_NONE);
+  if (format == FORMAT_NONE) {
+    return FORMAT_NONE;
+  }
+
+  if (_formatInUse != FORMAT_NONE && format != _formatInUse) {
+    _formatMixed = true;
+    _formatErr += "  Both v5 and TitanDP storm files among the days read:\n";
+    TaStr::AddStr(_formatErr, "    ", isDP ? dpPath : string(v5Path));
+    TaStr::AddStr(_formatErr, "    and another day in the other format, in: ",
+                  _dirInUse);
+    return FORMAT_NONE;
+  }
+
+  _formatInUse = format;
+  return format;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// Which formats of day files the directory holds.
+
+void TitanServer::_dirFormats(bool &hasV5, bool &hasDP)
+
+{
+
+  hasV5 = false;
+  hasDP = false;
+
+  ReadDir rdir;
+  if (rdir.open(_dirInUse.c_str())) {
+    return;
+  }
+  struct dirent *dp;
+  for (dp = rdir.read(); dp != NULL; dp = rdir.read()) {
+    int year, month, day;
+    char fileExt[64];
+    if (dp->d_name[0] == '.' ||
+        sscanf(dp->d_name, "%4d%2d%2d.%63s", &year, &month, &day, fileExt) != 4) {
+      continue;
+    }
+    if (!strcmp(fileExt, STORM_HEADER_FILE_EXT)) {
+      hasV5 = true;
+    } else if (!strcmp(fileExt, kDpStormsExt)) {
+      hasDP = true;
+    }
+  }
+  rdir.close();
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// The TitanDP day iday, read on first use during this read().
+// Returns NULL on error, with the reason added to _errStr.
+
+TitanDPDay *TitanServer::_getDpDay(int iday)
+
+{
+
+  auto it = _dpDays.find(iday);
+  if (it != _dpDays.end()) {
+    return it->second.get();
+  }
+
+  unique_ptr<TitanDPDay> day(new TitanDPDay);
+  if (day->read(_dirInUse, iday)) {
+    _errStr += day->errStr();
+    _errStr += "\n";
+    return NULL;
+  }
+
+  TitanDPDay *dayPtr = day.get();
+  _dpDays[iday] = std::move(day);
+  return dayPtr;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// Add a TitanDP day's scans to the scan list, as _loadScanList does
+// for v5: only scans later than the last in the list, so that the
+// overlap at the start of a day (the restart, which repeats the end
+// of the previous day) is skipped.
+
+void TitanServer::_loadScanListDP(int iday,
+                                  vector<_tserver_scan_t> &scanList)
+
+{
+
+  TitanDPDay *day = _getDpDay(iday);
+  if (day == NULL) {
+    return;
+  }
+
+  time_t latestTime = 0;
+  if (scanList.size() > 0) {
+    latestTime = scanList[scanList.size() - 1].time;
+  }
+
+  for (int iscan = 0; iscan < day->nScans(); iscan++) {
+    time_t scanTime = day->scanTime(iscan);
+    if (scanTime > latestTime) {
+      _tserver_scan_t scan;
+      scan.iday = iday;
+      scan.num = iscan;
+      scan.time = scanTime;
+      scanList.push_back(scan);
+      latestTime = scanTime;
+    }
+  }
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// The latest TitanDP scan: the last scan of the day named by the
+// latest data info that TitanDP writes in the directory, or of the
+// last day with a storms file.
+
+int TitanServer::_findLatestScanDP()
+
+{
+
+  _formatInUse = FORMAT_DP;
+
+  int iday = -1;
+  LdataInfo ldata(_dirInUse);
+  if (ldata.readForced() == 0) {
+    int latestDay = (int) (ldata.getLatestTime() / SECS_IN_DAY);
+    struct stat fileStat;
+    if (stat(TitanDPDay::stormsPath(_dirInUse, latestDay).c_str(),
+             &fileStat) == 0) {
+      iday = latestDay;
+    }
+  }
+  if (iday < 0) {
+    time_t lastDay;
+    if (_findLastDay(lastDay, kDpStormsExt)) {
+      _errStr += "TitanServer::_findLatestScanDP()\n";
+      return -1;
+    }
+    iday = (int) (lastDay / SECS_IN_DAY);
+  }
+
+  TitanDPDay *day = _getDpDay(iday);
+  if (day == NULL) {
+    _errStr += "TitanServer::_findLatestScanDP()\n";
+    return -1;
+  }
+  if (day->nScans() == 0) {
+    _errStr += "TitanServer::_findLatestScanDP()\n";
+    TaStr::AddStr(_errStr, "  No scans in: ", day->stormsPath());
+    return -1;
+  }
+
+  _scanInUse = day->nScans() - 1;
+  _timeInUse = day->scanTime(_scanInUse);
+  _idayInUse = iday;
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// Read the TitanDP day and scan found by the search.
+
+int TitanServer::_readDP()
+
+{
+
+  TitanDPDay *day = _getDpDay(_idayInUse);
+  if (day == NULL) {
+    return -1;
+  }
+  _stormPathInUse = day->stormsPath();
+  _trackPathInUse = day->tracksPath();
+
+  if (_scanInUse < 0 || _scanInUse >= day->nScans()) {
+    TaStr::AddInt(_errStr, "  Scan not in the TitanDP files: ", _scanInUse);
+    TaStr::AddStr(_errStr, "  File: ", _stormPathInUse);
+    return -1;
+  }
+
+  // The dataset and track set throw on misuse or bad data; turn that
+  // into a failed read rather than ending the client or the server.
+
+  try {
+
+    const TitanDPToV5 &conv = day->conv();
+    TitanData::StormHeader stormHeader = conv.stormHeader();
+    _dataStartTime = stormHeader.start_time;
+    _dataEndTime = stormHeader.end_time;
+    _stormFileParams = conv.stormParams().convertToLegacy();
+    _trackFileParams = conv.trackHeader().params.convertToLegacy();
+
+    if (_trackSet == TITAN_SERVER_CURRENT_ENTRIES) {
+      return _readCurrentEntriesDP(*day);
+    } else {
+      return _readTracksDP(*day);
+    }
+
+  } catch (const std::exception &e) {
+    TaStr::AddStr(_errStr, "  Bad TitanDP data: ", e.what());
+    TaStr::AddStr(_errStr, "  File: ", _stormPathInUse);
+    return -1;
+  }
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// The complex tracks for the request, as _compileTrackSet. The track
+// start and end times are those of the complex track params, which
+// is what v5 holds in track_utime.
+
+int TitanServer::_compileTrackSetDP(const TitanDPDay &day)
+
+{
+
+  _trackSetNums.clear();
+  const titan_dp::TrackSet &ts = day.trackSet();
+
+  switch (_trackSet) {
+
+    case TITAN_SERVER_ALL_AT_TIME: {
+      time_t startTimeInUse = _timeInUse;
+      if (_readTimeMode == TITAN_SERVER_READ_INTERVAL) {
+        int interval = _endTime - _startTime;
+        startTimeInUse = _timeInUse - interval;
+      }
+      for (int complexNum : ts.complexTrackNums()) {
+        const titan_dp::ComplexTrackRow &ct = ts.complex(complexNum);
+        if ((time_t) ct.start_time <= _timeInUse &&
+            (time_t) ct.end_time >= startTimeInUse) {
+          _trackSetNums.push_back(complexNum);
+        }
+      }
+      break;
+    }
+
+    case TITAN_SERVER_ALL_IN_FILE: {
+      for (int complexNum : ts.complexTrackNums()) {
+        _trackSetNums.push_back(complexNum);
+      }
+      break;
+    }
+
+    case TITAN_SERVER_SINGLE_TRACK: {
+      if (!ts.isComplex(_requestComplexNum)) {
+        TaStr::AddInt(_errStr, "  No such complex track: ", _requestComplexNum);
+        TaStr::AddStr(_errStr, "  File: ", day.tracksPath());
+        return -1;
+      }
+      _trackSetNums.push_back(_requestComplexNum);
+      break;
+    }
+
+    default: {}
+
+  }
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// Whole tracks, as _readTracks.
+
+int TitanServer::_readTracksDP(TitanDPDay &day)
+
+{
+
+  if (_compileTrackSetDP(day)) {
+    return -1;
+  }
+
+  const titan_dp::TrackSet &ts = day.trackSet();
+  const TitanDPToV5 &conv = day.conv();
+
+  // Load the details of every scan the tracks cross in one go: one
+  // open of the storms file, rather than one per scan.
+
+  if (_readLprops || _readDbzHist || _readRuns || _readProjRuns) {
+    const titan_dp::Dataset &ds = day.dataset();
+    set<int> scans;
+    for (int complexNum : _trackSetNums) {
+      for (int32_t simpleNum : ts.simplesForComplex(complexNum)) {
+        for (int64_t stormIndex : ts.stormsForSimple(simpleNum)) {
+          scans.insert(ds.scanOfStorm(stormIndex));
+        }
+      }
+    }
+    if (day.loadDetails(vector<int>(scans.begin(), scans.end()))) {
+      _errStr += day.errStr();
+      _errStr += "\n";
+      return -1;
+    }
+  }
+
+  for (size_t icomplex = 0; icomplex < _trackSetNums.size(); icomplex++) {
+
+    int complexNum = _trackSetNums[icomplex];
+    TitanComplexTrack *complexTrack = new TitanComplexTrack();
+    _complexTracks.push_back(complexTrack);
+    complexTrack->_complex_params = conv.complex(complexNum).convertToLegacy();
+
+    for (int32_t simpleNum : ts.simplesForComplex(complexNum)) {
+
+      TitanSimpleTrack *simpleTrack = new TitanSimpleTrack();
+      complexTrack->_simple_tracks.push_back(simpleTrack);
+      simpleTrack->_simple_params = conv.simple(simpleNum).convertToLegacy();
+
+      // Loading details adds rows to the dataset only, so this span
+      // into the track set stays valid through the loop (Span.hh).
+      titan_dp::Span<const int64_t> entries = ts.stormsForSimple(simpleNum);
+      for (int64_t stormIndex : entries) {
+        TitanTrackEntry *entry = new TitanTrackEntry;
+        simpleTrack->_entries.push_back(entry);
+        if (_fillEntryDP(day, stormIndex, *entry)) {
+          return -1;
+        }
+        time_t entryTime = entry->_entry.time;
+        _dataStartTime = MIN(_dataStartTime, entryTime);
+        _dataEndTime = MAX(_dataEndTime, entryTime);
+      }
+
+    }
+
+  }
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// The entries of the scan in use, as _readCurrentEntries: one per
+// storm of the scan that has a track entry, in storm order.
+
+int TitanServer::_readCurrentEntriesDP(TitanDPDay &day)
+
+{
+
+  const titan_dp::Dataset &ds = day.dataset();
+  const titan_dp::TrackSet &ts = day.trackSet();
+  int nStorms = (int) ds.storms(_scanInUse).size();
+
+  for (int istorm = 0; istorm < nStorms; istorm++) {
+    int64_t stormIndex = ds.stormIndex(_scanInUse, istorm);
+    if (!ts.hasEntry(stormIndex)) {
+      continue;
+    }
+    TitanTrackEntry *entry = new TitanTrackEntry;
+    _currentEntries.push_back(entry);
+    if (_fillEntryDP(day, stormIndex, *entry)) {
+      return -1;
+    }
+  }
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// One track entry with its scan header and storm properties, and the
+// layers, histogram and runs asked for. As in v5, the counts in the
+// gprops are set to zero for the arrays not read.
+
+int TitanServer::_fillEntryDP(TitanDPDay &day, int64_t stormIndex,
+                              TitanTrackEntry &entry)
+
+{
+
+  const titan_dp::Dataset &ds = day.dataset();
+  const TitanDPToV5 &conv = day.conv();
+  int iscan = ds.scanOfStorm(stormIndex);
+
+  entry._entry = conv.entry(stormIndex).convertToLegacy();
+  entry._scan = conv.scanHeader(iscan).convertToLegacy();
+
+  // The size of the grid unit strings, as v5 files have it; TitanData
+  // does not hold it, so convertToLegacy() leaves it zero.
+  entry._scan.nbytes_char = TITAN_N_GRID_LABELS * TITAN_GRID_UNITS_LEN;
+  entry._scan.grid.nbytes_char = TITAN_N_GRID_LABELS * TITAN_GRID_UNITS_LEN;
+  entry._gprops = conv.gprops(stormIndex).convertToLegacy();
+
+  if (_readLprops || _readDbzHist || _readRuns || _readProjRuns) {
+    if (day.loadDetails(iscan)) {
+      _errStr += day.errStr();
+      _errStr += "\n";
+      return -1;
+    }
+  }
+
+  if (_readLprops) {
+    for (const TitanData::StormLprops &lprops : conv.lprops(stormIndex)) {
+      entry._lprops.push_back(lprops.convertToLegacy());
+    }
+  } else {
+    entry._gprops.n_layers = 0;
+  }
+
+  if (_readDbzHist) {
+    for (const TitanData::StormDbzHist &hist : conv.hist(stormIndex)) {
+      entry._hist.push_back(hist.convertToLegacy());
+    }
+  } else {
+    entry._gprops.n_dbz_intervals = 0;
+  }
+
+  if (_readRuns) {
+    for (const TitanData::StormRun &run : TitanDPToV5::runs(ds.runs(stormIndex))) {
+      entry._runs.push_back(run.convertToLegacy());
+    }
+  } else {
+    entry._gprops.n_runs = 0;
+  }
+
+  if (_readProjRuns) {
+    for (const TitanData::StormRun &run :
+           TitanDPToV5::runs(ds.projRuns(stormIndex))) {
+      entry._proj_runs.push_back(run.convertToLegacy());
+    }
+  } else {
+    entry._gprops.n_proj_runs = 0;
+  }
+
+  return 0;
+
+}

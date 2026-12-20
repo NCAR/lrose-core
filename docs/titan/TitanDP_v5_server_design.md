@@ -1,7 +1,7 @@
 # Serving TitanDP files to Rview and TimeHist through the v5 API
 
-Design, 2026-12-20. Status: accepted 2026-12-20; step 1 (§9) done,
-step 2 next.
+Design, 2026-12-20. Status: accepted 2026-12-20; steps 1 and 2 (§9)
+done, step 3 next.
 
 Purpose (user, 2026-12-20): Rview and TimeHist serve as a visual check
 of v5 parity. Displays of the TitanDP data itself, including the
@@ -208,10 +208,20 @@ in TimeHist.
   scans, 967 storms), without details: 0.05 s and 53 MB (debug
   build, `PrintTitanDP -summary`). That is the cost of a request
   that does not need details.
-- A request with runs or layers (Rview with runs, TimeHist) loads the
-  details of every scan its tracks cross, one read per scan. To be
-  measured in step 2 (§9). If it is too slow, read the details of a
-  whole scan range in one call.
+- Measured in step 2, `PrintTitanServer`, debug build, at the busiest
+  time of the test days (25th, 21:00, 8 tracks):
+
+  | Request | v5 | TitanDP |
+  |---|---|---|
+  | all at time, no details | 0.02 s | 0.07 s |
+  | all at time, runs (Rview) | 0.05 s | 0.19 s |
+  | all at time, layers and histograms (TimeHist) | 0.03 s | 0.15 s |
+  | all in file, runs | 0.09 s | 0.27 s |
+  | current entries, runs | 0.01 s | 0.09 s |
+
+  The details of all the scans a request crosses are read with one
+  open of the file; one open per scan took 1.0 s for Rview's
+  request. Fast enough for the displays; no cache for now.
 - The scan list reads the scan times of up to four days for each
   request. To be measured; a light read of the scan times only can be
   added if needed.
@@ -263,6 +273,27 @@ The same expected differences as in the parity tests (plan M4):
    byte the same as before the move, and the parity comparisons pass.
 2. `TitanDPDay` and the `TitanServer` changes. Measure the read times
    of §6 on the 26th.
+   **Done** 2026-12-20, as in §3, with these findings:
+   - `TitanData` has no `nbytes_char` for the scan header and its
+     grid, so `convertToLegacy()` leaves them zero; the server sets
+     them to 96, as v5 files have them (`TitanData` itself unchanged).
+   - Loading the details one scan at a time opened the storms file
+     once per scan, which dominated (1.0 s for Rview's request).
+     `StormsFileReader::readScanDetails` gained a form that takes a
+     list of scans and opens the file once; the server collects the
+     scans of a request first. Times in §6.
+   - Checks, `PrintTitanServer` on the v5 baseline and on the TitanDP
+     parity run of the two test days: latest, latest time, closest
+     (across the day boundary), first before, next, previous,
+     interval, and in the data gap; all at time, all in file, single
+     track and current entries; with layers, histograms, runs and
+     projected runs. Each output differs from v5 only in the paths
+     and the entry offsets (§7). Mixed formats fail with a message
+     naming the files. v5 serving is byte for byte unchanged against
+     the build from before the change.
+   - `TitanServer`'s layout changed, so installed apps that use
+     `libtitan.so` must be rebuilt with it: an old binary with the
+     new library crashes.
 3. Server parity test (new script in `TitanDP/parity/`): run
    `PrintTitanServer` with `-lprops -hist -runs -proj_runs` on the v5
    baseline directory and on the TitanDP directory, for scans across

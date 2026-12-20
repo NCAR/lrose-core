@@ -50,6 +50,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <titan/dp/CommitInfo.hh>
 #include <titan/dp/Dataset.hh>
 
@@ -154,6 +155,14 @@ public:
   // (printing or retracking, walking forward through the day).
 
   int readScanDetails(const std::string &path, Dataset &ds, int iscan,
+                      double lockWaitSecs = 30.0);
+
+  // The same for several scans, with one open of the file (the
+  // TitanServer reads the details of every scan its tracks cross).
+  // A scan whose details are held already is read again.
+
+  int readScanDetails(const std::string &path, Dataset &ds,
+                      const std::vector<int> &scans,
                       double lockWaitSecs = 30.0);
 
   const CommitInfo &commitInfo() const { return _commit; }

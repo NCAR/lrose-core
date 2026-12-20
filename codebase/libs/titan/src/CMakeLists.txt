@@ -103,6 +103,7 @@ set (SRCS
       ./tserver/tdata_product.c
       ./tserver/tserver.c
       ./tserver/TitanComplexTrack.cc
+      ./tserver/TitanDPDay.cc
       ./tserver/TitanDPToV5.cc
       ./tserver/TitanPartialTrack.cc
       ./tserver/TitanSimpleTrack.cc

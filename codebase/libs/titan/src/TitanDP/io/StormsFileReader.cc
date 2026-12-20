@@ -256,27 +256,41 @@ int StormsFileReader::read(const std::string &path, Dataset &ds,
 int StormsFileReader::readScanDetails(const std::string &path, Dataset &ds,
                                       int iscan, double lockWaitSecs)
 {
+  return readScanDetails(path, ds, std::vector<int>(1, iscan), lockWaitSecs);
+}
+
+int StormsFileReader::readScanDetails(const std::string &path, Dataset &ds,
+                                      const std::vector<int> &scans,
+                                      double lockWaitSecs)
+{
   _errStr.clear();
+  if (scans.empty()) {
+    return 0;
+  }
   try {
+    // one open for all the scans: opening the file and finding its
+    // layout cost more than reading one scan's details
     nc::File file;
     nc::check(nc::openWithRetry(file, path, false, lockWaitSecs),
               "opening " + path);
     StormsTables t = findLayout(file.id());
-    if (iscan < 0 || iscan >= ds.nScans()) {
-      throw nc::Error("scan " + std::to_string(iscan) + " not in the dataset");
+    for (int iscan : scans) {
+      if (iscan < 0 || iscan >= ds.nScans()) {
+        throw nc::Error("scan " + std::to_string(iscan) + " not in the dataset");
+      }
+      ScanRow scan;
+      checkRows(t.scans, iscan + 1, "scan");
+      nc::readColumns<ScanRow>(t.scans, iscan, 1, &scan);
+      if (scan.nstorms != ds.scan(iscan).nstorms) {
+        throw nc::Error("scan " + std::to_string(iscan) +
+                        " in the file does not match the dataset");
+      }
+      std::vector<GpropsRow> fileStorms(scan.nstorms);
+      checkRows(t.gprops, scan.gprops_offset + scan.nstorms, "gprops");
+      nc::readColumns<GpropsRow>(t.gprops, scan.gprops_offset, scan.nstorms,
+                                 fileStorms.data());
+      loadDetails(t, ds, iscan, fileStorms.data(), fileStorms.size());
     }
-    ScanRow scan;
-    checkRows(t.scans, iscan + 1, "scan");
-    nc::readColumns<ScanRow>(t.scans, iscan, 1, &scan);
-    if (scan.nstorms != ds.scan(iscan).nstorms) {
-      throw nc::Error("scan " + std::to_string(iscan) +
-                      " in the file does not match the dataset");
-    }
-    std::vector<GpropsRow> fileStorms(scan.nstorms);
-    checkRows(t.gprops, scan.gprops_offset + scan.nstorms, "gprops");
-    nc::readColumns<GpropsRow>(t.gprops, scan.gprops_offset, scan.nstorms,
-                               fileStorms.data());
-    loadDetails(t, ds, iscan, fileStorms.data(), fileStorms.size());
     file.close();
   } catch (const nc::Error &e) {
     _errStr = std::string("titan_dp::StormsFileReader::readScanDetails: ") + e.what();
