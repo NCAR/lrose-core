@@ -21,6 +21,19 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-21: install to `~/lrose-debug` (at `11b70dd81`)
+
+- `make -j16 install` in `build/debug` (prefix `~/lrose-debug`): 565
+  files installed (`libtitan.so`, Rview, TimeHist, DsTitanServer,
+  PrintTitanServer among them), no errors; no tracked files changed.
+  Replaces the install of 2026-12-20, adding the single-track fix.
+- With no `LD_LIBRARY_PATH`, the installed PrintTitanServer asked for
+  track 99999 on the v5 baseline reports "No such complex track"
+  and exits 255 (no crash); the installed Rview finds
+  `~/lrose-debug/lib/libtitan.so`.
+
+---
+
 ## 2026-12-21: v5 single-track crash fixed (before the fix commit)
 
 A single-track request for a track number that is not in the v5
