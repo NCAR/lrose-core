@@ -504,7 +504,7 @@ namespace rainfields {
    * real x = sin(my_real * 5.0_r);
    * In this case, the literal (5.0) will automatically take the same type as 'real'.
    */
-  inline constexpr real operator"" _r(long double val)      { return val; }
+  inline constexpr real operator""_r(long double val)      { return val; }
 
   /// Overload rainfields::nan<T>() to provide real as the default type
   inline constexpr auto nan() -> real                       { return nan<real>(); }
@@ -1127,7 +1127,7 @@ namespace rainfields {
   };
 
   // user defined literal for std::string
-  inline std::string operator"" _s(const char* str, size_t len) { return std::string(str, len); }
+  inline std::string operator""_s(const char* str, size_t len) { return std::string(str, len); }
 
   bool is_numeric(const std::string& val);
 
@@ -1226,9 +1226,10 @@ namespace rainfields {
   {
   public:
     msg() = default;
-    msg(const msg& rhs) = default;
+    // not copyable: std::ostringstream has no copy constructor
+    msg(const msg& rhs) = delete;
     msg(msg&& rhs) = default;
-    msg& operator=(const msg& rhs) = default;
+    msg& operator=(const msg& rhs) = delete;
     msg& operator=(msg&& rhs) = default;
     ~msg() = default;
 
@@ -1549,10 +1550,10 @@ namespace rainfields
               auto normalize() const -> angle           { return angle(rads_ - constants<double>::two_pi * std::floor(rads_ / constants<double>::two_pi)); }
 
   public:
-    friend constexpr auto operator"" _deg(unsigned long long val) -> angle;
-    friend constexpr auto operator"" _deg(long double val) -> angle;
-    friend constexpr auto operator"" _rad(unsigned long long val) -> angle;
-    friend constexpr auto operator"" _rad(long double val) -> angle;
+    friend constexpr auto operator""_deg(unsigned long long val) -> angle;
+    friend constexpr auto operator""_deg(long double val) -> angle;
+    friend constexpr auto operator""_rad(unsigned long long val) -> angle;
+    friend constexpr auto operator""_rad(long double val) -> angle;
 
     friend auto operator>>(std::istream& lhs, angle& rhs) -> std::istream&;
     friend auto operator<<(std::ostream& lhs, const angle& rhs) -> std::ostream&;
@@ -1582,19 +1583,19 @@ namespace rainfields
   };
 
   // user defined literals (use 'val * 1_deg' to convert a built-in type to an angle)
-  inline constexpr auto operator"" _deg(unsigned long long val) -> angle
+  inline constexpr auto operator""_deg(unsigned long long val) -> angle
   {
     return angle(val * constants<double>::to_radians);
   }
-  inline constexpr auto operator"" _deg(long double val) -> angle
+  inline constexpr auto operator""_deg(long double val) -> angle
   {
     return angle(val * constants<double>::to_radians);
   }
-  inline constexpr auto operator"" _rad(unsigned long long val) -> angle
+  inline constexpr auto operator""_rad(unsigned long long val) -> angle
   {
     return angle(val);
   }
-  inline constexpr auto operator"" _rad(long double val) -> angle
+  inline constexpr auto operator""_rad(long double val) -> angle
   {
     return angle(val);
   }

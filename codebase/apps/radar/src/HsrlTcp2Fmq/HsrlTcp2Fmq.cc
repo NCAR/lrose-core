@@ -325,7 +325,7 @@ int HsrlTcp2Fmq::_readTcpPacket()
       _packetLen < (int) sizeof(packetTop)) {
     cerr << "ERROR - HsrlTcp2Fmq::_readTcpPacket" << endl;
     cerr << "  Bad packet length: " << _packetLen << endl;
-    fprintf(stderr, "  id: 0x%lx\n", _packetId);
+    fprintf(stderr, "  id: 0x%llx\n", (unsigned long long) _packetId);
     cerr << "  Need to reconnect to server to resync" << endl;
     return -1;
   }

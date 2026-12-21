@@ -79,10 +79,10 @@ namespace rainfields
               auto normalize() const -> angle           { return angle(rads_ - constants<double>::two_pi * std::floor(rads_ / constants<double>::two_pi)); }
 
   public:
-    friend constexpr auto operator"" _deg(unsigned long long val) -> angle;
-    friend constexpr auto operator"" _deg(long double val) -> angle;
-    friend constexpr auto operator"" _rad(unsigned long long val) -> angle;
-    friend constexpr auto operator"" _rad(long double val) -> angle;
+    friend constexpr auto operator""_deg(unsigned long long val) -> angle;
+    friend constexpr auto operator""_deg(long double val) -> angle;
+    friend constexpr auto operator""_rad(unsigned long long val) -> angle;
+    friend constexpr auto operator""_rad(long double val) -> angle;
 
     friend auto operator>>(std::istream& lhs, angle& rhs) -> std::istream&;
     friend auto operator<<(std::ostream& lhs, const angle& rhs) -> std::ostream&;
@@ -112,19 +112,19 @@ namespace rainfields
   };
 
   // user defined literals (use 'val * 1_deg' to convert a built-in type to an angle)
-  inline constexpr auto operator"" _deg(unsigned long long val) -> angle
+  inline constexpr auto operator""_deg(unsigned long long val) -> angle
   {
     return angle(val * constants<double>::to_radians);
   }
-  inline constexpr auto operator"" _deg(long double val) -> angle
+  inline constexpr auto operator""_deg(long double val) -> angle
   {
     return angle(val * constants<double>::to_radians);
   }
-  inline constexpr auto operator"" _rad(unsigned long long val) -> angle
+  inline constexpr auto operator""_rad(unsigned long long val) -> angle
   {
     return angle(val);
   }
-  inline constexpr auto operator"" _rad(long double val) -> angle
+  inline constexpr auto operator""_rad(long double val) -> angle
   {
     return angle(val);
   }
