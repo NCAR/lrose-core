@@ -275,6 +275,8 @@ private:
   // Terrain uses independent horizontal and vertical MDV requests. Failed
   // completions are settled so optional context cannot stall captured output.
   int _terrainHorizontalRequestGeneration;
+  // latest horizontal request for the main field
+  int _mainHorizRequestGeneration = -1;
   bool _terrainHorizontalSettled;
   bool _terrainHorizontalRequestPending;
   int _terrainVerticalRequestGeneration;
@@ -511,6 +513,8 @@ private slots:
                                       bool success);
   void _layerHorizontalReadComplete(MdvReader *reader, int generation,
                                     bool success);
+  void _mainHorizontalReadComplete(MdvReader *reader, int generation,
+                                   bool success);
   void _terrainVerticalReadComplete(MdvReader *reader);
   
   // images

@@ -88,6 +88,10 @@ private:
 // Horizontal workers read one immutable request. MdvReader retains at most one
 // newer pending request, replacing it as the display changes, so completion of
 // a blocking MDV call always advances to the latest requested state.
+//
+// The request carries every input the worker needs, captured on the GUI
+// thread when the request is made: the worker reads nothing from the
+// MdvReader or GlobalData, which the GUI may change while it runs.
 
 struct HorizReadRequest {
   DateTime midTime;
@@ -102,7 +106,38 @@ struct HorizReadRequest {
   bool compositeMode = false;
   bool primaryDisplayField = false;
   bool requestTimeList = false;
+  // read inputs
+  string url;
+  string fieldName;
+  int gatherMode = 0;
+  int searchMarginSecs = 0;
+  time_t modelRunTime = 0;
+  bool isForecast = false;
+  bool clipToZoom = false;
+  bool requestCompressedData = false;
+  bool requestGzipCompression = false;
+  bool debug = false;
+  // time list inputs: the movie's time span, and the time-list serial
+  // the list belongs to (see MdvReader::invalidateTimeList)
+  time_t listStartTime = 0;
+  time_t listEndTime = 0;
+  time_t maxListSpanSecs = 0;
+  int timeListSerial = 0;
 };
+
+// The worker's result: it owns the DsMdvx it read into, and is installed
+// on the GUI thread by MdvReader::readDoneH.
+
+struct HorizReadResult {
+  int status = -1;
+  int generation = -1;
+  std::shared_ptr<DsMdvx> mdvx;
+  bool timeListValid = false;
+  vector<time_t> timeList;
+};
+
+using HorizReadResultPtr = std::shared_ptr<HorizReadResult>;
+Q_DECLARE_METATYPE(HorizReadResultPtr)
 
 // Vertical workers own both their request and result. Horizontal and vertical
 // reads can therefore overlap without sharing their transient MDV state.
@@ -173,11 +208,8 @@ public:
     return v_fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
   }
 
-  // is the data new?
-  // if new is true, sets to false and returns true
-  
-  bool isNewH() const;
-  bool isNewV() const;
+  // Completion is reported by the horizontalReadComplete and
+  // verticalReadComplete signals.
 
   // is the previous read busy
 
@@ -185,13 +217,23 @@ public:
 
   // time list
 
-  void invalidateTimeList() { _timeListValid = false; }
+  // A list being read when this is called belongs to the old time span:
+  // the serial makes its result be discarded.
+  void invalidateTimeList() {
+    _timeListValid = false;
+    ++_timeListSerial;
+  }
   bool getTimeListValid() const { return _timeListValid; }
   const vector<time_t> &getTimeList() const { return _timeList; }
   
   // Get data for a horiz plane
   // This is implemented in a thread.
   // On error, isValidH is set to false.
+  //
+  // Returns the request's generation. Completion is always reported by
+  // horizontalReadComplete, queued, even when the request is served from
+  // the data already installed: the caller records the generation before
+  // the signal can arrive.
 
   int requestHorizPlane(const DateTime &midTime,
                         double vLevel,
@@ -203,8 +245,6 @@ public:
     return _horizCompletedGeneration;
   }
   void cancelHorizRequest(int generation);
-
-  int getHorizPlane(const HorizReadRequest &request);
   
   // Get data for a vert section
 
@@ -224,10 +264,6 @@ public:
   }
   void cancelVertRequest(int generation);
   
-  // perform the vol read for Horiz
-
-  void startReadVolH();
-
   // get labels for legends
   
   string vlevelLabel() const;
@@ -333,20 +369,15 @@ public:
   
   MdvxProj proj; /* Pointer to projection class */
   
-  // MDV Data class sets - One for horizontal, one for vertical
+  // Headers of the installed horizontal plane, and of the vertical section
 
-  DsMdvx h_mdvx;
-  // MdvxField h_mdvx_int16;
-  Mdvx::master_header_t h_mhdr;	
+  Mdvx::master_header_t h_mhdr;
   Mdvx::field_header_t h_fhdr;
   Mdvx::vlevel_header_t h_vhdr;
-  int iret_h_mdvx_read;
   
   Mdvx::field_header_t ds_fhdr; // Data Set's Field header
   Mdvx::vlevel_header_t ds_vhdr; // Vertical height headers
   
-  DsMdvx v_mdvx;
-  // MdvxField v_mdvx_int16;
   Mdvx::master_header_t v_mhdr;
   Mdvx::field_header_t v_fhdr;
   Mdvx::vlevel_header_t v_vhdr;
@@ -367,7 +398,7 @@ signals:
   void verticalReadComplete(MdvReader *reader);
 
 public slots:
-  void readDoneH(int readStatus, int generation);
+  void readDoneH(HorizReadResultPtr result);
   void readDoneV(VertReadResultPtr result);
 
 private:
@@ -379,15 +410,14 @@ private:
   mutable QMutex _statusMutex;
 
   bool _validH, _validV;
-  mutable bool _newH, _newV;
 
   // data read and returned
-  
+
+  // The worker returns a time list with its result; a successful
+  // completion installs it with the grid, if the list was not invalidated
+  // (its serial still current) while the read ran.
   bool _timeListValid;
-  // The worker fills the pending list; successful horizontal completion
-  // publishes it on the GUI thread alongside the matching grid data.
-  vector<time_t> _pendingTimeList;
-  bool _pendingTimeListValid;
+  int _timeListSerial;
   vector<time_t> _timeList;
   bool _readBusyH;
   int _horizGeneration;
@@ -400,10 +430,11 @@ private:
   HorizReadRequest _installedHRequest;
   bool _installedHRequestValid;
 
-  // Horizontal MDV reads are performed by short-lived worker threads.  Keep
-  // track of every thread because the worker calls back into this MdvReader;
-  // destruction must wait until those calls have returned. Failed reads retry
-  // the immutable active request; a newer pending request takes precedence.
+  // Horizontal MDV reads are performed by short-lived worker threads, each
+  // owning its request and result. Keep track of every thread so
+  // destruction can wait for them: their completion signals target this
+  // object. Failed reads retry the immutable active request; a newer
+  // pending request takes precedence.
 
   QSet<QThread *> _readThreadsH;
   QSet<QThread *> _readThreadsV;
@@ -424,12 +455,13 @@ private:
 
   // private methods
 
-  int _handleHorizReadDone(const HorizReadRequest &request);
+  int _handleHorizReadDone(const HorizReadRequest &request,
+                           const HorizReadResult &result);
 
+  void _startReadVolH();
   void _scheduleRetryH();
   void _startPendingHorizRequest();
-  void _publishCachedHorizRequest(const HorizReadRequest &request,
-                                  bool emitCompletion);
+  void _publishCachedHorizRequest(const HorizReadRequest &request);
   HorizReadRequest _createHorizReadRequest(const DateTime &midTime,
                                            double vLevel,
                                            int page,
@@ -442,25 +474,13 @@ private:
   
   void _computeReqTime(const DateTime &midTime,
                        DateTime &reqTime);
-  
-  void _setReadTimes(const string &url,
-                     const DateTime &reqTime,
-                     Mdvx &mdvx);
-  
-  int _getTimeList(const string &url,
-                   const DateTime &midTime,
-                   int page,
-                   const LatLonBox &zoomBox,
-                   Mdvx &mdvx);
-  
+
   string _getFullUrl();
   
   string _getFieldName();
 
   void _setValidH(bool state);
   void _setValidV(bool state);
-  void _setNewH(bool state);
-  void _setNewV(bool state);
 
   void _getBoundingBox(double &min_lat, double &max_lat,
                        double &min_lon, double &max_lon);
@@ -472,29 +492,29 @@ private:
   
 };
 
-// Worker for read H volume in thread
+// Worker for a horizontal-plane read. Like ReadVolV, it owns the complete
+// request and emits an owned result, so it never touches the MdvReader.
 
 class ReadVolH : public QObject {
-  
+
   Q_OBJECT
 
 public:
-  
-  ReadVolH(MdvReader *parentObject,
-           const HorizReadRequest &request,
-           bool debug,
-           QObject *parent = nullptr);
+
+  explicit ReadVolH(const HorizReadRequest &request,
+                    QObject *parent = nullptr);
 
 public slots:
   void doRead();
-  
+
 signals:
-  void readDone(int readStatus);
+  void readDone(HorizReadResultPtr result);
 
 private:
-  MdvReader* _mr;
   HorizReadRequest _request;
-  bool _debug;
+
+  void _setReadTimes(DsMdvx &mdvx) const;
+  void _readTimeList(DsMdvx &mdvx, HorizReadResult &result) const;
 
 };
 

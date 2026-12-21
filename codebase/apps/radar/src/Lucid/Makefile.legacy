@@ -137,7 +137,6 @@ NORM_SRCS = \
 	VsectionRoute.cc \
 	WayPts.cc \
 	WindGlyphRenderer.cc \
-	WindManager.cc \
 	WorldPlot.cc \
 	XyBox.cc
 
@@ -152,6 +151,7 @@ MOC_SRCS = \
 	VertView.cc \
 	VertManager.cc \
 	VlevelSelector.cc \
+	WindManager.cc \
 	WindMenuItem.cc \
 	ZoomMenuItem.cc
 
@@ -166,6 +166,7 @@ MOC_OUTPUT = \
 	moc_VertView.cpp \
 	moc_VertManager.cpp \
 	moc_VlevelSelector.cpp \
+	moc_WindManager.cpp \
 	moc_WindMenuItem.cpp \
 	moc_ZoomMenuItem.cpp
 

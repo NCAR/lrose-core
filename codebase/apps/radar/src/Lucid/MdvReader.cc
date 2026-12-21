@@ -211,11 +211,9 @@ MdvReader::MdvReader(QObject* parent) :
   
   _validH = false;
   _validV = false;
-  _newH = false;
-  _newV = false;
 
   _timeListValid = false;
-  _pendingTimeListValid = false;
+  _timeListSerial = 0;
   _readBusyH = false;
   _horizGeneration = 0;
   _horizCompletedGeneration = -1;
@@ -227,6 +225,7 @@ MdvReader::MdvReader(QObject* parent) :
   _vertGeneration = 0;
   _vertCompletedGeneration = -1;
 
+  qRegisterMetaType<HorizReadResultPtr>("HorizReadResultPtr");
   qRegisterMetaType<VertReadResultPtr>("VertReadResultPtr");
 
   // Use a Qt timer for retries so the MdvReader remains responsive between
@@ -239,7 +238,7 @@ MdvReader::MdvReader(QObject* parent) :
   _retryTimerH->setSingleShot(true);
   connect(_retryTimerH, &QTimer::timeout, this, [this]() {
     if (!_shuttingDown && !_readBusyH) {
-      startReadVolH();
+      _startReadVolH();
     }
   });
 
@@ -253,10 +252,9 @@ MdvReader::~MdvReader()
   _shuttingDown = true;
   _retryTimerH->stop();
 
-  // Each worker owns an immutable request, but the blocking MDV call writes
-  // its transient result into this reader for later installation on the Qt
-  // thread. Do not destroy the reader until every such call has returned.
-  // The configured MDV timeout therefore bounds this shutdown wait.
+  // Each worker owns its request and result, but its completion signal
+  // targets this reader. Wait for every blocking call to return before the
+  // reader goes; the configured MDV timeout bounds this shutdown wait.
 
   const QSet<QThread *> threads = _readThreadsH;
   for (QThread *thread : threads) {
@@ -307,7 +305,6 @@ int MdvReader::requestHorizPlane(const DateTime &midTime,
   // new request either reuses that exact cache key or installs a fresh result.
   _retryTimerH->stop();
   _retryCountH = 0;
-  _setNewH(false);
   _setValidH(false);
   h_data_valid = 0;
   
@@ -326,7 +323,7 @@ int MdvReader::requestHorizPlane(const DateTime &midTime,
            << " requestTime=" << request.requestTime.asString(0) << endl;
     }
     _pendingHRequestValid = false;
-    _publishCachedHorizRequest(request, false);
+    _publishCachedHorizRequest(request);
     return generation;
   }
 
@@ -341,7 +338,7 @@ int MdvReader::requestHorizPlane(const DateTime &midTime,
   _pendingHRequestValid = false;
   _activeHRequest = request;
   _activeHRequestValid = true;
-  startReadVolH();
+  _startReadVolH();
   return generation;
 }
 
@@ -366,6 +363,23 @@ HorizReadRequest MdvReader::_createHorizReadRequest(
   request.compositeMinHt = _params.vsection_min_ht_km;
   request.compositeMaxHt = _params.vsection_max_ht_km;
   request.requestTimeList = !_timeListValid;
+  request.url = _getFullUrl();
+  request.fieldName = _getFieldName();
+  request.gatherMode = _params.gather_data_mode;
+  request.searchMarginSecs = (int) (60 * time_allowance);
+  request.modelRunTime = _gd.model_run_time;
+  request.isForecast =
+    (_gd.model_run_time != 0 &&
+     h_mhdr.data_collection_type == Mdvx::DATA_FORECAST);
+  request.clipToZoom = _params.clip_to_current_zoom_on_mdv_request;
+  request.requestCompressedData = _params.request_compressed_data;
+  request.requestGzipCompression = _params.request_gzip_vol_compression;
+  request.debug = (_gd.debug1 != 0);
+  request.listStartTime = _gd.epoch_start;
+  request.listEndTime = _gd.epoch_end;
+  request.maxListSpanSecs =
+    (time_t) _params.climo_max_time_span_days * 1440 * 60;
+  request.timeListSerial = _timeListSerial;
   if (_params.decimate_resolution_on_mdv_request) {
     request.decimateResolution =
       _gd.h_win.img_dim.width * _gd.h_win.img_dim.width;
@@ -408,18 +422,20 @@ bool MdvReader::_sameHorizDataRequest(const HorizReadRequest &lhs,
 
 ////////////////////////////////////////////////////////
 // publish retained data as the completion of a new equivalent generation
+//
+// The state is updated now, but the signal is queued: requestHorizPlane
+// has not yet returned the generation to its caller, who must record it
+// before the completion can be matched.
 
-void MdvReader::_publishCachedHorizRequest(
-        const HorizReadRequest &request,
-        bool emitCompletion)
+void MdvReader::_publishCachedHorizRequest(const HorizReadRequest &request)
 {
   _horizCompletedGeneration = request.generation;
   h_data_valid = 1;
   _setValidH(true);
-  _setNewH(true);
-  if (emitCompletion) {
-    emit horizontalReadComplete(this, request.generation, true);
-  }
+  const int generation = request.generation;
+  QMetaObject::invokeMethod(this, [this, generation]() {
+    emit horizontalReadComplete(this, generation, true);
+  }, Qt::QueuedConnection);
 }
 
 ////////////////////////////////////////////////////////
@@ -433,184 +449,55 @@ void MdvReader::cancelHorizRequest(int generation)
   _retryTimerH->stop();
   ++_horizGeneration;
   _pendingHRequestValid = false;
-  _setNewH(false);
-}
-
-////////////////////////////////////////////////////////////////////
-// REQUEST_HORIZ_DATA_PLANE: Get data for a plane
-//
-// This is run in a separate thread.
-// Once complete, the data is copied back to the MdvReader object.
-/////////////////////////////////////////////////////////////////////
-
-int MdvReader::getHorizPlane(const HorizReadRequest &request)
-{
-  QMutexLocker libraryReadLock(&mdvLibraryReadMutex);
-
-  _pendingTimeListValid = false;
-    
-  // Construct URL, check is valid.
-  
-  string fullUrl(_getFullUrl());
-  DsURL URL(fullUrl);  
-  if(!URL.isValid()) {
-    cerr << "ERROR - MdvReader::getHorizPlane, field: " << _getFieldName() << endl;
-    cerr << "  Bad URL: " << fullUrl << endl;
-    return -1;
-  }
-
-  /////////////////////////////////////
-  // set up Mdvx object for reading
-
-  h_mdvx.clear();
-  
-  // get time list
-  
-  if (request.requestTimeList) {
-    if (_getTimeList(fullUrl, request.midTime, request.page,
-                     request.zoomBox, h_mdvx)) {
-      cerr << "MdvReader::getHorizPlane()::_getTimeList() failed" << endl;
-      return -1;
-    }
-  }
-  
-  // add field to request
-  
-  string fieldName(_getFieldName());
-  h_mdvx.addReadField(fieldName);
-  
-  // read times
-  
-  _setReadTimes(fullUrl, request.requestTime, h_mdvx);
-  
-  // vlevel
-  
-  if (request.compositeMode) {
-    // A composite must include the configured vertical domain.  Restricting
-    // this request to the selected plan-view level leaves MDV no column over
-    // which to compute the maximum.
-    h_mdvx.setReadVlevelLimits(request.compositeMinHt,
-                               request.compositeMaxHt);
-    h_mdvx.setReadComposite();
-  } else {
-    h_mdvx.setReadVlevelLimits(request.vLevel, request.vLevel);
-  }
-  
-  // clip to zoom limits
-
-  if (_params.clip_to_current_zoom_on_mdv_request) {
-    
-    double dlat = request.zoomBox.getMaxLat() -
-      request.zoomBox.getMinLat();
-    double dlon = request.zoomBox.getMaxLon() -
-      request.zoomBox.getMinLon();
-    double dlatExtra = fabs(dlat) / 4.0;
-    double dlonExtra = fabs(dlon) / 4.0;
-    
-    h_mdvx.setReadHorizLimits(request.zoomBox.getMinLat() - dlatExtra,
-                              request.zoomBox.getMinLon() - dlonExtra,
-                              request.zoomBox.getMaxLat() + dlatExtra,
-                              request.zoomBox.getMaxLon() + dlonExtra);
-
-  }
-  
-  // Mdvx Decimation is based on the sqrt of the value. - Choose the longer edge 
-
-  if (request.decimateResolution > 0) {
-    h_mdvx.setReadDecimate(request.decimateResolution);
-  }
-  
-  h_mdvx.setReadEncodingType(Mdvx::ENCODING_ASIS);
-  h_mdvx.setReadCompressionType(Mdvx::COMPRESSION_ASIS);
-  if(_params.request_compressed_data) {
-    if(_params.request_gzip_vol_compression) {
-      h_mdvx.setReadCompressionType(Mdvx::COMPRESSION_GZIP_VOL);
-    } else {
-      h_mdvx.setReadCompressionType(Mdvx::COMPRESSION_ZLIB);
-    }
-  }
-
-  // request full field header for vert info
-
-  h_mdvx.setReadFieldFileHeaders();
-  
-  if(_gd.debug1) {
-    fprintf(stderr, "Get MDVX Horiz Plane - page : %d  -  %s\n",
-            request.page, fullUrl.c_str());
-  }
-
-  //////////////////////////////////////////
-  // read the volume
-  
-  int iret = h_mdvx.readVolume();
-  if (iret) {
-    cerr << "ERROR - MdvReader::getHorizPlane, iret: " << ", " << iret << endl;
-    cerr << "MdvReader::getHorizPlane returned, iret: " << ", " << iret << endl;
-    cerr << h_mdvx.getErrStr() << endl;
-  }
-  iret_h_mdvx_read = iret;
-  last_collected = time(0);
-
-  // uncompress return field
-  
-  if (iret == 0) {
-    MdvxField *hfld = h_mdvx.getFieldByNum(0);
-    if (hfld) {
-      Mdvx::field_header_t fhdr = hfld->getFieldHeader();
-      if(fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
-        // Image data, uncompress
-        hfld->convertType(Mdvx::ENCODING_ASIS, Mdvx::COMPRESSION_NONE);
-      } else {
-        // field data, convert to fl32 if needed and uncompress
-        hfld->convertType(Mdvx::ENCODING_FLOAT32, Mdvx::COMPRESSION_NONE);
-      }
-    } // if (hfld)
-  } // if (iret == 0)
-
-  return 0;
-  
 }
 
 ////////////////////////////////////////////////////////////////////
 // HANDLE READ WHEN IT IS DONE
-// This copies data from the Mdvx object into the reader object.
+// This copies data from the worker's result into the reader object.
 // This is run in the main thread.
 /////////////////////////////////////////////////////////////////////
 
-int MdvReader::_handleHorizReadDone(const HorizReadRequest &request)
+int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
+                                    const HorizReadResult &result)
 {
 
   // save time
-  
+
   last_collected = time(0);
-  
-  if (iret_h_mdvx_read ||
-      h_mdvx.getNFields() < 1 ||
-      h_mdvx.getFieldByNum(0) == nullptr)  {
-    
+
+  if (!result.mdvx) {
+    return -1;
+  }
+  DsMdvx &mdvx = *result.mdvx;
+
+  if (result.status ||
+      mdvx.getNFields() < 1 ||
+      mdvx.getFieldByNum(0) == nullptr)  {
+
     // ERROR
     // Save the master header for the file, even if we couldn't
     // get data for this field.  This is needed in case we are
     // dealing with forecast data
-    
-    h_mhdr = h_mdvx.getMasterHeader();
-    
+
+    h_mhdr = mdvx.getMasterHeader();
+
     return -1;
-    
+
   }
 
   ////////////////////////
   // success - data is in
 
   h_data_valid = 1;
-  if (request.requestTimeList && _pendingTimeListValid) {
-    _timeList = _pendingTimeList;
+  if (request.requestTimeList && result.timeListValid &&
+      request.timeListSerial == _timeListSerial) {
+    _timeList = result.timeList;
     _timeListValid = true;
   }
-  
+
   // copy the requested field
 
-  MdvxField *hfld = h_mdvx.getFieldByNum(0);
+  MdvxField *hfld = mdvx.getFieldByNum(0);
   Mdvx::field_header_t fhdr = hfld->getFieldHeader();
   int nptsPlane = fhdr.ny * fhdr.nx;
   
@@ -634,13 +521,13 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request)
   
   // save headers for use later
   
-  h_mhdr = h_mdvx.getMasterHeader();
+  h_mhdr = mdvx.getMasterHeader();
   h_fhdr = hfld->getFieldHeader();
   h_vhdr = hfld->getVlevelHeader();
 
   // Radar metadata belongs to the same installed generation as the grid. Do
   // not expose worker-owned transient state before this result is accepted.
-  if (mdvxRadar.loadFromMdvx(h_mdvx) == 0) {
+  if (mdvxRadar.loadFromMdvx(mdvx) == 0) {
     isRadar = true;
     radarParams = mdvxRadar.getRadarParams();
   } else {
@@ -792,17 +679,13 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request)
     
   // Record the dimensional Units of the volume
   
-  units_label_cols = h_mdvx.projType2XUnits(h_fhdr.proj_type);
-  units_label_rows = h_mdvx.projType2YUnits(h_fhdr.proj_type);
-  units_label_sects = h_mdvx.vertTypeZUnits(h_vhdr.type[0]);
-    
+  units_label_cols = Mdvx::projType2XUnits(h_fhdr.proj_type);
+  units_label_rows = Mdvx::projType2YUnits(h_fhdr.proj_type);
+  units_label_sects = Mdvx::vertTypeZUnits(h_vhdr.type[0]);
+
   // Record the time
 
   h_date.set(h_mhdr.time_centroid);
-  
-  // free up
-
-  h_mdvx.clear();
 
   return 0;
   
@@ -842,7 +725,6 @@ int MdvReader::requestVertSection(const DateTime &midTime,
   request.requestGzipCompression = _params.request_gzip_vol_compression;
 
   _setValidV(false);
-  _setNewV(false);
   v_data_valid = 0;
 
   if (_gd.debug1) {
@@ -867,7 +749,6 @@ void MdvReader::cancelVertRequest(int generation)
 {
   if (generation == _vertGeneration) {
     ++_vertGeneration;
-    _setNewV(false);
   }
 }
 
@@ -903,168 +784,6 @@ void MdvReader::_computeReqTime(const DateTime &midTime,
   } // gather_data_mode
 
 }
-
-////////////////////////////////////////////////////////////
-// set read times for Mdvx object
-
-void MdvReader::_setReadTimes(const string &url,
-                              const DateTime &reqTime,
-                              Mdvx &mdvx)
-{
-  
-  switch(_params.gather_data_mode ) {
-    
-    case Params::CLOSEST_TO_FRAME_CENTER:
-      if(_gd.model_run_time != 0 && h_mhdr.data_collection_type == Mdvx::DATA_FORECAST) { 
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST,
-                          url,
-                          (int) (60 * time_allowance),
-                          _gd.model_run_time,
-                          reqTime.utime() - _gd.model_run_time);
-      } else {
-        mdvx.setReadTime(Mdvx::READ_CLOSEST,
-                          url,
-                          (int) (60 * time_allowance),
-                          reqTime.utime());
-      }
-      if(_gd.debug1) {
-        string fieldName(_getFieldName());
-        fprintf(stderr,
-                "{ READ_VOLUME CLOSEST_TIME, \"%s\", \"%s\", %d, %ld },\n",
-                url.c_str(), fieldName.c_str(),
-                (int) (60 * time_allowance), reqTime.utime() + 1);
-      }
-      return;
-      
-    case Params::FIRST_BEFORE_END_OF_FRAME:
-      if(_gd.model_run_time != 0 && h_mhdr.data_collection_type == Mdvx::DATA_FORECAST) { 
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST,
-                          url,
-                          (int) (60 * time_allowance),
-                          _gd.model_run_time,
-                          (reqTime.utime() - _gd.model_run_time));
-      } else {
-        mdvx.setReadTime(Mdvx::READ_FIRST_BEFORE,
-                          url,
-                          (int) (60 * time_allowance),
-                          reqTime.utime() + 1, 0);
-      }
-      if(_gd.debug1) {
-        string fieldName(_getFieldName());
-        fprintf(stderr,
-                "{ READ_VOLUME FIRST_BEFORE_END, \"%s\", \"%s\", %d, %ld },\n",
-                url.c_str(), fieldName.c_str(),
-                (int) (60 * time_allowance), reqTime.utime() + 1);
-      }
-      return;
-      
-    case Params::FIRST_AFTER_START_OF_FRAME:
-      if(_gd.model_run_time != 0 && h_mhdr.data_collection_type ==  Mdvx::DATA_FORECAST) { 
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST,
-                          url,
-                          (int) (60 * time_allowance),
-                          _gd.model_run_time,
-                          (reqTime.utime() - _gd.model_run_time));
-      } else {
-        mdvx.setReadTime(Mdvx::READ_FIRST_AFTER,
-                          url,
-                          (int) (60 * time_allowance),
-                          reqTime.utime()-1, 0);
-      }
-      if(_gd.debug1) {
-        string fieldName(_getFieldName());
-        fprintf(stderr,
-                "{ READ_VOLUME FIRST_AFTER_START, \"%s\", \"%s\", %d, %ld },\n",
-                url.c_str(), fieldName.c_str(),
-                (int) (60 * time_allowance), reqTime.utime() - 1);
-      }
-      return;
-      
-  } // gather_data_mode
-
-}
-
-/**********************************************************************
- * REQUEST_TIME_LIST: Query the server for a data set time list
- */
-
-int MdvReader::_getTimeList(const string &url,
-                            const DateTime &midTime,
-                            int page,
-                            const LatLonBox &zoomBox,
-                            Mdvx &mdvx)
-{
-
-  if (_gd.epoch_end <= _gd.epoch_start) {
-    return -1;
-  }
-  const DateTime listStartTime(_gd.epoch_start);
-  const DateTime listEndTime(_gd.epoch_end);
-  
-  if(_gd.debug1) {
-    cerr << "Get MDVX Time List, page: " << page << ", url: " << url << endl;
-    cerr << "  List start time: " << listStartTime.asString(0) << endl;
-    cerr << "  List end time: " << listEndTime.asString(0) << endl;
-  }
-
-  mdvx.clearTimeListMode();
-  if(_gd.model_run_time != 0 &&
-     h_mhdr.data_collection_type == Mdvx::DATA_FORECAST) { 
-    mdvx.setTimeListModeLead(url, _gd.model_run_time);
-  } else {
-    mdvx.setTimeListModeValid(url,
-                               listStartTime.utime(), listEndTime.utime());
-  }
-  if(_gd.debug1) {
-    cerr << "Gathering Time List for url: " << url << endl;
-  }
-
-  char label[1024];
-  snprintf(label, 1024, "Requesting time list for %s data", legend_name.c_str());
-
-  const double min_lat = zoomBox.getMinLat();
-  const double max_lat = zoomBox.getMaxLat();
-  const double min_lon = zoomBox.getMinLon();
-  const double max_lon = zoomBox.getMaxLon();
-  
-  if (_params.clip_to_current_zoom_on_mdv_request) {
-    mdvx.setReadHorizLimits(min_lat, min_lon, max_lat, max_lon);
-  }
-  
-  if(_gd.debug1) {
-    string fullUrl(_getFullUrl());
-    fprintf(stderr,
-            "{ TIME_LIST_REQUEST, \"%s\", \"%s\", %ld, %ld, %g, %g, %g, %g, %g },\n",
-            fullUrl.c_str(), "none",
-            _gd.epoch_start, _gd.epoch_end,
-            -99.9, min_lat, min_lon, max_lat, max_lon);
-  }
-
-  // Limit List requests to given maximum number of days 
-  if((_gd.epoch_end - _gd.epoch_start) <
-     (_params.climo_max_time_span_days * 1440  * 60)) {
-    if (mdvx.compileTimeList()) {
-      cerr << "ERROR -CIDD:  setTimeListModeValid" << endl;
-      cerr << mdvx.getErrStr();
-      // Availability is supplementary display information. Preserve the
-      // previous list and continue the primary grid read if this query fails.
-      return 0;
-    }
-    _pendingTimeList = mdvx.getTimeList();
-    _pendingTimeListValid = true;
-  } else {
-    // _gd.io_info.outstanding_request = 0;
-    _pendingTimeList.clear();
-    _pendingTimeListValid = true;
-  }
-
-  return 0;  // return from this request.
-  
-  // When the thread is done the check_for_io function will gather and store the
-  // timelist info and then set _timeListValid = 1 (true);
-  
-}
-
 
 /**********************************************************************
  * get a fully-qualified URL
@@ -1147,35 +866,6 @@ void MdvReader::_setValidV(bool state) {
   _validV = state;
 }
 
-//////////////////////////////////////////////////////
-// is the data new?
-// if new is true, sets to false and returns true
-
-bool MdvReader::isNewH() const {
-  QMutexLocker locker(&_statusMutex);
-  bool isNew = _newH;
-  _newH = false;
-  return isNew;
-}
-
-bool MdvReader::isNewV() const {
-  QMutexLocker locker(&_statusMutex);
-  bool isNew = _newV;
-  _newV = false;
-  return isNew;
-}
-
-void MdvReader::_setNewH(bool state) {
-  QMutexLocker locker(&_statusMutex);
-  _newH = state;
-}
-
-void MdvReader::_setNewV(bool state) {
-  QMutexLocker locker(&_statusMutex);
-  _newV = state;
-}
-
-
 /**************************************************************************
  * GET BOUNDING BOX
  * Compute the current lat,lon bounding box of data on the display
@@ -1185,8 +875,14 @@ void MdvReader::_getBoundingBox(double &min_lat, double &max_lat,
                                 double &min_lon, double &max_lon)
 {
 
+  // Work on a copy of the display projection: the conditioning below is
+  // for this computation only, and must not change the projection the
+  // display and route conversions use.
+
+  MdvxProj proj(_gd.proj);
+
   // init
-  
+
   max_lon = -360.0;
   min_lon = 360.0;
   max_lat = -180.0;
@@ -1200,13 +896,13 @@ void MdvReader::_getBoundingBox(double &min_lat, double &max_lat,
   // Make sure meanLon makes sense
   
   double meanLat, meanLon;
-  _gd.proj.xy2latlon(meanx, meany, meanLat, meanLon);
+  proj.xy2latlon(meanx, meany, meanLat, meanLon);
   if (meanLon > _gd.h_win.max_x) {
     meanLon -= 360.0;
   } else if (meanLon < _gd.h_win.min_x) {
     meanLon += 360.0;
   }
-  _gd.proj.setConditionLon2Ref(true, meanLon);
+  proj.setConditionLon2Ref(true, meanLon);
 
   // set box limits
   
@@ -1214,8 +910,8 @@ void MdvReader::_getBoundingBox(double &min_lat, double &max_lat,
 
     // use win limits
     
-    _gd.proj.xy2latlon(_gd.h_win.min_x, _gd.h_win.min_y, min_lat, min_lon);
-    _gd.proj.xy2latlon(_gd.h_win.max_x, _gd.h_win.max_y, max_lat, max_lon);
+    proj.xy2latlon(_gd.h_win.min_x, _gd.h_win.min_y, min_lat, min_lon);
+    proj.xy2latlon(_gd.h_win.max_x, _gd.h_win.max_y, max_lat, max_lon);
     
   } else if (_gd.display_projection == Mdvx::PROJ_LATLON) {
     
@@ -1236,8 +932,8 @@ void MdvReader::_getBoundingBox(double &min_lat, double &max_lat,
       lat2 = _gd.h_win.max_y; 
     }
     
-    _gd.proj.xy2latlon(lon1, lat1, min_lat, min_lon);
-    _gd.proj.xy2latlon(lon2, lat2, max_lat, max_lon);
+    proj.xy2latlon(lon1, lat1, min_lat, min_lon);
+    proj.xy2latlon(lon2, lat2, max_lat, max_lon);
 
   } else {
 
@@ -1249,42 +945,42 @@ void MdvReader::_getBoundingBox(double &min_lat, double &max_lat,
     
     // Lower left
     double lat,lon;
-    _gd.proj.xy2latlon(_gd.h_win.cmin_x , _gd.h_win.cmin_y, lat, lon);
+    proj.xy2latlon(_gd.h_win.cmin_x , _gd.h_win.cmin_y, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
     // Lower midpoint
-    _gd.proj.xy2latlon((_gd.h_win.cmin_x + _gd.h_win.cmax_x)/2, _gd.h_win.cmin_y, lat, lon);
+    proj.xy2latlon((_gd.h_win.cmin_x + _gd.h_win.cmax_x)/2, _gd.h_win.cmin_y, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
     // Lower right
-    _gd.proj.xy2latlon(_gd.h_win.cmax_x,_gd.h_win.cmin_y, lat, lon);
+    proj.xy2latlon(_gd.h_win.cmax_x,_gd.h_win.cmin_y, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
     // Right midpoint
-    _gd.proj.xy2latlon(_gd.h_win.cmax_x, (_gd.h_win.cmin_y + _gd.h_win.cmax_y)/2, lat, lon);
+    proj.xy2latlon(_gd.h_win.cmax_x, (_gd.h_win.cmin_y + _gd.h_win.cmax_y)/2, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
     // Upper right
-    _gd.proj.xy2latlon(_gd.h_win.cmax_x, _gd.h_win.cmax_y, lat, lon);
+    proj.xy2latlon(_gd.h_win.cmax_x, _gd.h_win.cmax_y, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
     // Upper midpoint
-    _gd.proj.xy2latlon((_gd.h_win.cmin_x + _gd.h_win.cmax_x)/2, _gd.h_win.cmax_y, lat, lon);
+    proj.xy2latlon((_gd.h_win.cmin_x + _gd.h_win.cmax_x)/2, _gd.h_win.cmax_y, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
     // Upper left
-    _gd.proj.xy2latlon(_gd.h_win.cmin_x, _gd.h_win.cmax_y, lat, lon);
+    proj.xy2latlon(_gd.h_win.cmin_x, _gd.h_win.cmax_y, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
     // Left midpoint
-    _gd.proj.xy2latlon(_gd.h_win.cmin_x, (_gd.h_win.cmin_y + _gd.h_win.cmax_y)/2, lat, lon);
+    proj.xy2latlon(_gd.h_win.cmin_x, (_gd.h_win.cmin_y + _gd.h_win.cmax_y)/2, lat, lon);
     _adjustBoundingBox(lat, lon, min_lat, max_lat, min_lon, max_lon);
     
   } // if(_params.always_get_full_domain)
   
   if(_gd.display_projection == Mdvx::PROJ_LATLON ) {
     double originLon = (min_lon + max_lon) / 2.0;
-    _gd.proj.initLatlon(originLon);
+    proj.initLatlon(originLon);
   }
   
 }
@@ -1311,33 +1007,268 @@ void MdvReader::_adjustBoundingBox(double lat, double lon,
 }
 
 ///////////////////////////////////////////////
-// Worker for read H volume in thread
+// Worker for a horizontal-plane read
+//
+// Runs in its own thread, on the request alone: the MdvReader and
+// GlobalData are not touched, so the GUI can change them meanwhile. The
+// result, including the DsMdvx read into, is handed back by readDone.
 
-ReadVolH::ReadVolH(MdvReader *parentObject,
-                   const HorizReadRequest &request,
-                   bool debug,
-                   QObject *parent) :
-        QObject(parent), _mr(parentObject), _request(request), _debug(debug)
+ReadVolH::ReadVolH(const HorizReadRequest &request, QObject *parent) :
+        QObject(parent),
+        _request(request)
 {
 }
 
-void ReadVolH::doRead() {
-  // Capture the debug policy with the immutable request so the worker does
-  // not consult mutable GUI-owned state from its background thread.
-  if (_debug) {
-    cerr << "ReadVolH thread started. Parent object:" << _mr << endl;
+void ReadVolH::doRead()
+{
+  HorizReadResultPtr result = std::make_shared<HorizReadResult>();
+  result->generation = _request.generation;
+  result->mdvx = std::make_shared<DsMdvx>();
+  DsMdvx &mdvx = *result->mdvx;
+
+  if (_request.debug) {
+    cerr << "ReadVolH thread started, generation: "
+         << _request.generation << endl;
   }
-  int iret = _mr->getHorizPlane(_request);
-  if (_debug) {
+
+  QMutexLocker libraryReadLock(&mdvLibraryReadMutex);
+
+  DsURL URL(_request.url);
+  if (!URL.isValid()) {
+    cerr << "ERROR - ReadVolH::doRead, field: " << _request.fieldName << endl;
+    cerr << "  Bad URL: " << _request.url << endl;
+    emit readDone(result);
+    return;
+  }
+
+  // get time list
+
+  if (_request.requestTimeList) {
+    _readTimeList(mdvx, *result);
+  }
+
+  // add field to request
+
+  mdvx.addReadField(_request.fieldName);
+
+  // read times
+
+  _setReadTimes(mdvx);
+
+  // vlevel
+
+  if (_request.compositeMode) {
+    // A composite must include the configured vertical domain.  Restricting
+    // this request to the selected plan-view level leaves MDV no column over
+    // which to compute the maximum.
+    mdvx.setReadVlevelLimits(_request.compositeMinHt,
+                             _request.compositeMaxHt);
+    mdvx.setReadComposite();
+  } else {
+    mdvx.setReadVlevelLimits(_request.vLevel, _request.vLevel);
+  }
+
+  // clip to zoom limits
+
+  if (_request.clipToZoom) {
+
+    double dlat = _request.zoomBox.getMaxLat() -
+      _request.zoomBox.getMinLat();
+    double dlon = _request.zoomBox.getMaxLon() -
+      _request.zoomBox.getMinLon();
+    double dlatExtra = fabs(dlat) / 4.0;
+    double dlonExtra = fabs(dlon) / 4.0;
+
+    mdvx.setReadHorizLimits(_request.zoomBox.getMinLat() - dlatExtra,
+                            _request.zoomBox.getMinLon() - dlonExtra,
+                            _request.zoomBox.getMaxLat() + dlatExtra,
+                            _request.zoomBox.getMaxLon() + dlonExtra);
+
+  }
+
+  // Mdvx Decimation is based on the sqrt of the value. - Choose the longer edge
+
+  if (_request.decimateResolution > 0) {
+    mdvx.setReadDecimate(_request.decimateResolution);
+  }
+
+  mdvx.setReadEncodingType(Mdvx::ENCODING_ASIS);
+  mdvx.setReadCompressionType(Mdvx::COMPRESSION_ASIS);
+  if (_request.requestCompressedData) {
+    if (_request.requestGzipCompression) {
+      mdvx.setReadCompressionType(Mdvx::COMPRESSION_GZIP_VOL);
+    } else {
+      mdvx.setReadCompressionType(Mdvx::COMPRESSION_ZLIB);
+    }
+  }
+
+  // request full field header for vert info
+
+  mdvx.setReadFieldFileHeaders();
+
+  if (_request.debug) {
+    fprintf(stderr, "Get MDVX Horiz Plane - page : %d  -  %s\n",
+            _request.page, _request.url.c_str());
+  }
+
+  //////////////////////////////////////////
+  // read the volume
+
+  int iret = mdvx.readVolume();
+  if (iret) {
+    cerr << "ERROR - MdvReader::getHorizPlane, iret: " << ", " << iret << endl;
+    cerr << mdvx.getErrStr() << endl;
+  }
+  result->status = iret;
+
+  // uncompress return field
+
+  if (iret == 0) {
+    MdvxField *hfld = mdvx.getFieldByNum(0);
+    if (hfld) {
+      Mdvx::field_header_t fhdr = hfld->getFieldHeader();
+      if(fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
+        // Image data, uncompress
+        hfld->convertType(Mdvx::ENCODING_ASIS, Mdvx::COMPRESSION_NONE);
+      } else {
+        // field data, convert to fl32 if needed and uncompress
+        hfld->convertType(Mdvx::ENCODING_FLOAT32, Mdvx::COMPRESSION_NONE);
+      }
+    } // if (hfld)
+  } // if (iret == 0)
+
+  if (_request.debug) {
     cerr << "ReadVolH returned, iret: " << iret << endl;
   }
-  emit readDone(iret);
+  emit readDone(result);
+}
+
+////////////////////////////////////////////////////////////
+// set read times for the horizontal read
+
+void ReadVolH::_setReadTimes(DsMdvx &mdvx) const
+{
+
+  const string &url = _request.url;
+  const time_t reqTime = _request.requestTime.utime();
+  const int margin = _request.searchMarginSecs;
+
+  switch(_request.gatherMode) {
+
+    case Params::FIRST_BEFORE_END_OF_FRAME:
+      if (_request.isForecast) {
+        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST, url, margin,
+                         _request.modelRunTime,
+                         reqTime - _request.modelRunTime);
+      } else {
+        mdvx.setReadTime(Mdvx::READ_FIRST_BEFORE, url, margin,
+                         reqTime + 1, 0);
+      }
+      if (_request.debug) {
+        fprintf(stderr,
+                "{ READ_VOLUME FIRST_BEFORE_END, \"%s\", \"%s\", %d, %ld },\n",
+                url.c_str(), _request.fieldName.c_str(), margin,
+                (long) reqTime + 1);
+      }
+      return;
+
+    case Params::FIRST_AFTER_START_OF_FRAME:
+      if (_request.isForecast) {
+        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST, url, margin,
+                         _request.modelRunTime,
+                         reqTime - _request.modelRunTime);
+      } else {
+        mdvx.setReadTime(Mdvx::READ_FIRST_AFTER, url, margin,
+                         reqTime - 1, 0);
+      }
+      if (_request.debug) {
+        fprintf(stderr,
+                "{ READ_VOLUME FIRST_AFTER_START, \"%s\", \"%s\", %d, %ld },\n",
+                url.c_str(), _request.fieldName.c_str(), margin,
+                (long) reqTime - 1);
+      }
+      return;
+
+    case Params::CLOSEST_TO_FRAME_CENTER:
+    default:
+      if (_request.isForecast) {
+        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST, url, margin,
+                         _request.modelRunTime,
+                         reqTime - _request.modelRunTime);
+      } else {
+        mdvx.setReadTime(Mdvx::READ_CLOSEST, url, margin, reqTime);
+      }
+      if (_request.debug) {
+        fprintf(stderr,
+                "{ READ_VOLUME CLOSEST_TIME, \"%s\", \"%s\", %d, %ld },\n",
+                url.c_str(), _request.fieldName.c_str(), margin,
+                (long) reqTime);
+      }
+      return;
+
+  } // gather_data_mode
+
+}
+
+/**********************************************************************
+ * Read the data set's time list over the movie's time span.
+ *
+ * The list is supplementary display information: if the query fails, the
+ * result carries no list (the reader keeps its previous one) and the grid
+ * read continues.
+ */
+
+void ReadVolH::_readTimeList(DsMdvx &mdvx, HorizReadResult &result) const
+{
+
+  if (_request.listEndTime <= _request.listStartTime) {
+    return;
+  }
+
+  if (_request.debug) {
+    cerr << "Get MDVX Time List, page: " << _request.page
+         << ", url: " << _request.url << endl;
+    cerr << "  List start time: "
+         << DateTime::strm(_request.listStartTime) << endl;
+    cerr << "  List end time: "
+         << DateTime::strm(_request.listEndTime) << endl;
+  }
+
+  mdvx.clearTimeListMode();
+  if (_request.isForecast) {
+    mdvx.setTimeListModeLead(_request.url, _request.modelRunTime);
+  } else {
+    mdvx.setTimeListModeValid(_request.url,
+                              _request.listStartTime,
+                              _request.listEndTime);
+  }
+
+  if (_request.clipToZoom) {
+    mdvx.setReadHorizLimits(_request.zoomBox.getMinLat(),
+                            _request.zoomBox.getMinLon(),
+                            _request.zoomBox.getMaxLat(),
+                            _request.zoomBox.getMaxLon());
+  }
+
+  // Limit list requests to the given maximum time span
+
+  if ((_request.listEndTime - _request.listStartTime) <
+      _request.maxListSpanSecs) {
+    if (mdvx.compileTimeList()) {
+      cerr << "ERROR - ReadVolH: compileTimeList failed" << endl;
+      cerr << mdvx.getErrStr();
+      return;
+    }
+    result.timeList = mdvx.getTimeList();
+  }
+  result.timeListValid = true;
+
 }
 
 //////////////////////////////
 // start H vol read in thread
 
-void MdvReader::startReadVolH() {
+void MdvReader::_startReadVolH() {
   if (_shuttingDown || !_activeHRequestValid ||
       _activeHRequest.generation != _horizGeneration) {
     return;
@@ -1349,11 +1280,11 @@ void MdvReader::startReadVolH() {
   const HorizReadRequest request = _activeHRequest;
 
   // Each request gets its own worker and thread.  The worker performs the
-  // blocking MDV call, while all interpretation of the result remains on the
-  // MdvReader's Qt thread.  Retain the QThread until it finishes so shutdown
-  // can wait for any worker that still refers to this MdvReader.
+  // blocking MDV call and returns an owned result, which is installed on
+  // the MdvReader's Qt thread by the queued completion. Retain the QThread
+  // until it finishes so shutdown can wait for it.
 
-  ReadVolH* worker = new ReadVolH(this, request, _gd.debug != 0);
+  ReadVolH* worker = new ReadVolH(request);
   QThread* thread = new QThread;
   _readThreadsH.insert(thread);
   worker->moveToThread(thread);
@@ -1364,10 +1295,7 @@ void MdvReader::startReadVolH() {
   // removal from the tracked set occur after the thread has actually stopped.
 
   connect(thread, &QThread::started, worker, &ReadVolH::doRead);
-  connect(worker, &ReadVolH::readDone, this,
-          [this, request](int readStatus) {
-            readDoneH(readStatus, request.generation);
-          });
+  connect(worker, &ReadVolH::readDone, this, &MdvReader::readDoneH);
   connect(worker, &ReadVolH::readDone, thread, &QThread::quit,
           Qt::DirectConnection);
   connect(thread, &QThread::finished, worker, &ReadVolH::deleteLater);
@@ -1381,8 +1309,13 @@ void MdvReader::startReadVolH() {
 ////////////////////////
 // done with H vol read
 
-void MdvReader::readDoneH(int readStatus, int generation)
+void MdvReader::readDoneH(HorizReadResultPtr result)
 {
+  if (!result) {
+    return;
+  }
+  const int generation = result->generation;
+
   // An unattended image job may abandon a request after its bounded wait.
   // The blocking library call cannot be interrupted safely, but its eventual
   // completion must neither publish data nor restart the retry sequence.
@@ -1399,19 +1332,18 @@ void MdvReader::readDoneH(int readStatus, int generation)
     return;
   }
 
-  // A successful worker read has produced raw MDV data that still needs to be
-  // installed in the display state on this Qt thread.  If either phase fails,
-  // leave the data invalid and retry the same stored request.  A subsequent
-  // user request will replace those details and restart the backoff sequence.
+  // Install the worker's result in the display state on this Qt thread.
+  // If the read or the installation fails, leave the data invalid and retry
+  // the same stored request.  A subsequent user request will replace those
+  // details and restart the backoff sequence.
 
-  int iret = readStatus;
+  int iret = result->status;
   if (iret == 0) {
-    iret = _handleHorizReadDone(_activeHRequest);
+    iret = _handleHorizReadDone(_activeHRequest, *result);
   }
   if (iret || !h_data_valid) {
     h_data_valid = 0;
     _setValidH(false);
-    _setNewH(false);
     _readBusyH = false;
     _scheduleRetryH();
     emit horizontalReadComplete(this, generation, false);
@@ -1420,8 +1352,7 @@ void MdvReader::readDoneH(int readStatus, int generation)
   _installedHRequest = _activeHRequest;
   _installedHRequestValid = true;
   _horizCompletedGeneration = generation;
-  _setValidH(iret_h_mdvx_read == 0);
-  _setNewH(true);
+  _setValidH(true);
   if (_gd.debug) {
     cerr << "readDone in ReadVolH worker thread" << endl;
   }
@@ -1447,13 +1378,13 @@ void MdvReader::_startPendingHorizRequest()
 
   if (_installedHRequestValid && _timeListValid &&
       _sameHorizDataRequest(request, _installedHRequest)) {
-    _publishCachedHorizRequest(request, true);
+    _publishCachedHorizRequest(request);
     return;
   }
 
   _activeHRequest = request;
   _activeHRequestValid = true;
-  startReadVolH();
+  _startReadVolH();
 }
 
 ////////////////////////////////////////////////////////
@@ -1703,7 +1634,6 @@ void MdvReader::readDoneV(VertReadResultPtr result)
     }
     v_data_valid = 0;
     _setValidV(false);
-    _setNewV(true);
     emit verticalReadComplete(this);
     return;
   }
@@ -1724,7 +1654,6 @@ void MdvReader::readDoneV(VertReadResultPtr result)
   vunits_label_sects = Mdvx::vertTypeZUnits(v_fhdr.vlevel_type);
   v_data_valid = 1;
   _setValidV(true);
-  _setNewV(true);
   emit verticalReadComplete(this);
 }
 
