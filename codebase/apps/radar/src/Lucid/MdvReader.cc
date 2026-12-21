@@ -1601,7 +1601,12 @@ void ReadVolV::doRead()
     emit readDone(result);
     return;
   }
-  if (field->convertType(Mdvx::ENCODING_FLOAT32,
+  // An image (RGBA32) section has no values to draw: keep its headers,
+  // so the view can say so, and complete the read without data.
+  const bool isImageField =
+    field->getFieldHeader().encoding_type == Mdvx::ENCODING_RGBA32;
+  if (!isImageField &&
+      field->convertType(Mdvx::ENCODING_FLOAT32,
                          Mdvx::COMPRESSION_NONE)) {
     result->error = field->getErrStr();
     emit readDone(result);
@@ -1611,11 +1616,13 @@ void ReadVolV::doRead()
   result->mhdr = mdvx.getMasterHeader();
   result->fhdr = field->getFieldHeader();
   result->vhdr = field->getVlevelHeader();
-  const size_t nPoints = (size_t) result->fhdr.nx *
-                         (size_t) result->fhdr.ny *
-                         (size_t) result->fhdr.nz;
-  result->data.resize(nPoints);
-  memcpy(result->data.data(), field->getVol(), nPoints * sizeof(fl32));
+  if (!isImageField) {
+    const size_t nPoints = (size_t) result->fhdr.nx *
+                           (size_t) result->fhdr.ny *
+                           (size_t) result->fhdr.nz;
+    result->data.resize(nPoints);
+    memcpy(result->data.data(), field->getVol(), nPoints * sizeof(fl32));
+  }
 
   const vector<Mdvx::vsect_waypt_t> &returned = mdvx.getVsectWayPts();
   for (const Mdvx::vsect_waypt_t &point : returned) {

@@ -487,6 +487,8 @@ class DLL_EXPORT VertView : public QWidget
 
   void _drawOverlays(QPainter &painter);
   void _drawLegends(QPainter &painter);
+  // Image (RGBA) fields have no vertical section; say so in the plot.
+  void _drawImageMessage(QPainter &painter);
 
   /**
    * @brief Initialize the full window transform to use for the widget.

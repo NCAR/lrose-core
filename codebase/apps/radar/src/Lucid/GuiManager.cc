@@ -3113,7 +3113,8 @@ void GuiManager::updateClickReport(const ClickReport &report)
     QTableWidgetItem *nameItem =
       new QTableWidgetItem(field.name.c_str());
     snprintf(text, sizeof(text), "%g", field.value);
-    QTableWidgetItem *valueItem = new QTableWidgetItem(text);
+    QTableWidgetItem *valueItem = new QTableWidgetItem
+      (field.text.empty() ? text : field.text.c_str());
     valueItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     QTableWidgetItem *unitsItem =
       new QTableWidgetItem(field.units.c_str());

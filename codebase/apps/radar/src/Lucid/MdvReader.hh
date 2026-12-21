@@ -166,6 +166,13 @@ public:
     return h_fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
   }
 
+  // Is the installed vertical section from an image field? Vertical
+  // sections are not drawn for images, so v_fl32_data is left empty.
+
+  bool isImageV() const {
+    return v_fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
+  }
+
   // is the data new?
   // if new is true, sets to false and returns true
   

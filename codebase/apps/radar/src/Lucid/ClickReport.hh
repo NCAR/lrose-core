@@ -33,6 +33,8 @@ struct ClickReportField {
   std::string name;
   std::string units;
   double value;
+  // When set, shown in place of value (e.g. "R, G, B, A" for an image).
+  std::string text;
 };
 
 // Snapshot of displayed data at a user-selected location. Keeping the report

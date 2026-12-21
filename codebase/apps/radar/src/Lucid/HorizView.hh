@@ -323,6 +323,7 @@ class DLL_EXPORT HorizView : public QWidget
     Mdvx::vlevel_header_t vhdr;
     MdvxProj proj;
     vector<fl32> data;
+    vector<ui32> rgba; // image (RGBA32) fields only; data is then empty
   };
 
   deque<HorizFieldSnapshot> _fieldDataQueue;

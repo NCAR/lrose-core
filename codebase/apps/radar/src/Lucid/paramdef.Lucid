@@ -212,12 +212,12 @@ paramdef struct field_t {
     "/nlegend_label: appears in the plot. "
     "/nurl: location of data or data server. "
     "/nfield_name: name in the file. "
-    "/ncolor_map: name of color map in color_scale_dir. "
+    "/ncolor_map: name of color map in color_scale_dir. For an image field (RGBA32 in MDV, such as a satellite picture or shaded relief), which carries its own colours, use \"none\" or leave it empty; no color scale is drawn. "
     "/nunits: units to appear on the display. "
     "/ncontour_low: contour rendering lower limit. "
     "/ncontour_high: contour rendering upper limit. "
     "/ncontour_interval: contour rendering interval. "
-    "/nrender_mode:"
+    "/nrender_mode: ignored for image fields, which are always drawn as images."
     "/n  POLYGONS: Rectangle/polygon fills of gridded data."
     "/n  FILLED_CONTOURS: false color filled contours."
     "/n  NONE: do not render filled grid data."
@@ -1889,16 +1889,20 @@ paramdef string {
   p_descr = "Used to located gridded land use data";
   p_help = "Land Use URL \n"
   " Note URL is of the form mdvp::[param_file]//host.dom::dir/dir&field_name\n"
-  " Field name follows the Ampersand. Use #N for field number override "
-  "  Use caret: ^ as a substitute for spaces in field names";
-  "\n";
+  " Field name follows the last ampersand.\n"
+  " Land use is drawn beneath all other fields, as a background. It is "
+  "usually an image (RGBA32 in MDV), such as shaded relief or a map, drawn "
+  "with its own colours; a data field is drawn with landuse_colorscale. "
+  "The file closest in time to the displayed time is used, however far "
+  "away, so a single file serves for any time.";
 } landuse_url;
 
 paramdef string {
   p_default = "terrain.colors";
   p_descr = "Color lookup table for Land use";
   p_help = "Land Use colorscale file name\n"
-  " Note: Lucid looks in the colorscale dir, then in the current dir for this file"; 
+  " Note: Lucid looks in the colorscale dir, then in the current dir for this file.\n"
+  " Not needed, and may be empty, if land use is an image (RGBA32)."; 
 } landuse_colorscale;
 
 typedef enum {
@@ -1908,12 +1912,13 @@ typedef enum {
 paramdef enum terrain_render_type_t {
   p_default = TERRAIN_RENDER_RECTANGLES;
   p_descr = "Land Use rendering style";
-  p_help = "Use Contours only for continious data like elevation";
+  p_help = "Use Contours only for continuous data like elevation. Ignored for an image (RGBA32), which is always drawn as an image.";
 } landuse_render_method;
 
 paramdef boolean {
   p_default = false;
   p_descr = "Default Display state of Land Use/ Basemap";
+  p_help = "If FALSE, land use is neither read nor drawn.";
 } landuse_active;
 
 paramdef double {
@@ -1929,6 +1934,12 @@ paramdef boolean {
   p_descr = "Blend image (RGBA) cells with the layers beneath, using their alpha.";
   p_help = "If FALSE (as CIDD), a cell with alpha 0 is transparent and any other cell is drawn opaque. If TRUE, the alpha of each cell is used, so partly transparent cells are blended with the layers beneath.";
 } image_alpha_blending;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Report the RGBA values of image cells under the cursor.";
+  p_help = "If TRUE, the cursor value report and the click report show the red, green, blue and alpha of an image (RGBA32) field's cell. If FALSE, image fields are left out of these reports, as their colours are rarely of use.";
+} image_report_rgba_values;
 
 paramdef string {
   p_default = "sienna";

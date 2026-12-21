@@ -503,6 +503,33 @@ void VertView::_drawOverlays(QPainter &painter)
 
 }
 
+/////////////////////////////////////////////////////////////
+// say that an image field has no vertical section
+
+void VertView::_drawImageMessage(QPainter &painter)
+{
+  const int left = std::min(_zoomWorld.getXMinPixel(),
+                            _zoomWorld.getXMaxPixel());
+  const int right = std::max(_zoomWorld.getXMinPixel(),
+                             _zoomWorld.getXMaxPixel());
+  const int top = std::min(_zoomWorld.getYMinPixel(),
+                           _zoomWorld.getYMaxPixel());
+  const int bottom = std::max(_zoomWorld.getYMinPixel(),
+                              _zoomWorld.getYMaxPixel());
+  const QRect plot(left, top, right - left + 1, bottom - top + 1);
+  const QString message("Vertical sections are not available for image fields");
+  const int padding = 6;
+  QRect box = painter.fontMetrics().boundingRect
+    (plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  box.adjust(-padding, -padding, padding, padding);
+  painter.save();
+  painter.fillRect(box, QColor(_params.background_color));
+  painter.setPen(QColor(_params.foreground_color));
+  painter.drawRect(box);
+  painter.drawText(plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  painter.restore();
+}
+
 /*************************************************************************
  * _drawLegends()
  */
@@ -731,8 +758,12 @@ void VertView::paintEvent(QPaintEvent *event)
     // The compact vertical window needs the scale shifted into its plot area,
     // while its units sit above the highest numeric label instead of
     // competing with it.
-    _zoomWorld.drawColorScale(_sectionReader->colorMap, painter,
-                              _params.horiz_axis_label_font_size);
+    if (_sectionReader->isImageV()) {
+      _drawImageMessage(painter);
+    } else {
+      _zoomWorld.drawColorScale(_sectionReader->colorMap, painter,
+                                _params.horiz_axis_label_font_size);
+    }
     string title = _sectionReader->fieldLabelVert();
     if (_isPolarRhi()) {
       char rhiAzimuth[128];
@@ -874,7 +905,7 @@ void VertView::setSection(int fieldIndex, const MdvReader *reader)
   if (_sectionReader != nullptr) {
     _verticalUnits = _isPolarRhi() ? "km" :
       Mdvx::vertTypeZUnits(_sectionReader->v_fhdr.vlevel_type);
-    if (_sectionReader->isValidV()) {
+    if (_sectionReader->isValidV() && !_sectionReader->isImageV()) {
       _saveFieldDataToQueue(fieldIndex, *_sectionReader);
     }
   }

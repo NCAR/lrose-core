@@ -247,6 +247,9 @@ void HorizView::_saveFieldDataToQueue(int fieldNum)
   snapshot.vhdr = mr->h_vhdr;
   snapshot.proj = mr->proj;
   snapshot.data = mr->h_fl32_data;
+  if (mr->isImage()) {
+    snapshot.rgba = mr->h_rgba32_data;
+  }
   _fieldDataQueue.push_front(std::move(snapshot));
 
   // A field selection replaces or augments the queue used by the click
@@ -569,7 +572,13 @@ void HorizView::_updateMouseValue(int mouseX, int mouseY)
   const vector<ClickReportField> fields = _getFieldValues(lat, lon);
   for (const ClickReportField &field : fields) {
     char line[1024];
-    snprintf(line, sizeof(line), "%s: %g", field.name.c_str(), field.value);
+    if (field.text.empty()) {
+      snprintf(line, sizeof(line), "%s: %g",
+               field.name.c_str(), field.value);
+    } else {
+      snprintf(line, sizeof(line), "%s: %s %s", field.name.c_str(),
+               field.units.c_str(), field.text.c_str());
+    }
     if (!_mouseValueText.empty()) {
       _mouseValueText += "\n";
     }
@@ -603,6 +612,31 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
     }
 
     const int64_t dataIndex = (int64_t) gridY * fhdr.nx + gridX;
+
+    // An image cell reports its colour, if asked; transparent cells
+    // have no data.
+    if (fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
+      if (!_params.image_report_rgba_values ||
+          dataIndex < 0 || dataIndex >= (int64_t) field.rgba.size()) {
+        continue;
+      }
+      const ui32 cell = field.rgba[dataIndex];
+      if (MdvGetA(cell) == 0) {
+        continue;
+      }
+      char text[64];
+      snprintf(text, sizeof(text), "%d, %d, %d, %d",
+               (int) MdvGetR(cell), (int) MdvGetG(cell),
+               (int) MdvGetB(cell), (int) MdvGetA(cell));
+      ClickReportField reportField;
+      reportField.name = field.fieldName;
+      reportField.units = "RGBA";
+      reportField.value = 0.0;
+      reportField.text = text;
+      values.push_back(reportField);
+      continue;
+    }
+
     if (dataIndex < 0 || dataIndex >= (int64_t) field.data.size()) {
       continue;
     }

@@ -1023,6 +1023,8 @@ public:
 
   tdrp_bool_t image_alpha_blending;
 
+  tdrp_bool_t image_report_rgba_values;
+
   char* terrain_earth_color1;
 
   char* terrain_earth_color2;
@@ -1134,7 +1136,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[315];
+  mutable TDRPtable _table[316];
 
   const char *_className;
 
