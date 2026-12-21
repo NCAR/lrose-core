@@ -21,6 +21,27 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-20: visual check in Rview and TimeHist (user, at `0931a79e6`)
+
+v5 server design, step 4, archive mode. Run by the user from
+`~/git/lrose-titan/projects/TitanDP` (lrose-titan `add6f8c`), with
+the installed build:
+
+- `scripts/run_Titan.kftg` and `scripts/run_TitanDP.kftg`: the test
+  days, params `params/Titan.kftg` and `params/TitanDP.kftg`, output
+  to `$DATA_DIR/titan/storms` and `$DATA_DIR/titanDP/storms`. These
+  are the project's own params, not the `parity/*.parity` files.
+- `scripts/start_Rview.titan` and `scripts/start_Rview.titanDP`
+  (with `TimeHist.titan` and `TimeHist.titanDP`): the tracks agree.
+  Result: pass.
+- The two `-debug` logs (`/tmp/Titan.kftg.log`,
+  `/tmp/TitanDP.kftg.log`) differ only in the run time, once
+  `Titan/Sounding.cc` printed its temperature-override message only
+  at verbose level (`0931a79e6`).
+- Real time (`MdvSim` replay) not yet checked.
+
+---
+
 ## 2026-12-20: parity run kept in `~/data/TitanDP/titandp/parity` (at `019845ab2`)
 
 For the visual check in Rview and TimeHist (v5 server design, step 4).

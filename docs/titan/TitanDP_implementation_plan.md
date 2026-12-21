@@ -1293,6 +1293,10 @@ Second pass (2026-12-19), the user's decisions:
     [TitanDP_v5_server_design.md](TitanDP_v5_server_design.md). The
     adapter goes on the v5 side of the library (`tserver`), not in
     `titan_dp`, since TitanDP code may not include v5 headers.
+  - Status 2026-12-20: steps 1 to 3 done (`TitanDPToV5`,
+    `TitanServer` serving, `parity/compare_tserver.sh`); the user's
+    Rview/TimeHist check passed in archive mode; real time not yet
+    checked. Results in [TitanDP_test_log.md](TitanDP_test_log.md).
 - Phase 2 (DP properties as extension columns, per-field histograms and
   layers, per-storm model U/V stored with the storm properties) and
   Phase 3 (consumers), as in §6.

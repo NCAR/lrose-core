@@ -1,7 +1,7 @@
 # Serving TitanDP files to Rview and TimeHist through the v5 API
 
 Design, 2026-12-20. Status: accepted 2026-12-20; steps 1 to 3 (§9)
-done; step 4 (visual check in Rview and TimeHist) next.
+done; step 4 done in archive mode (real time not yet checked).
 
 Purpose (user, 2026-12-20): Rview and TimeHist serve as a visual check
 of v5 parity. Displays of the TitanDP data itself, including the
@@ -313,6 +313,10 @@ The same expected differences as in the parity tests (plan M4):
    and track-family plots in TimeHist, following a track picked in
    Rview. Archive mode first, then real time with TitanDP running
    (`MdvSim` replay).
+   **Archive mode done** 2026-12-20 (user): Titan and TitanDP run on
+   the test days from the `lrose-titan` project
+   (`projects/TitanDP`), and viewed side by side in Rview and
+   TimeHist; the displays agree. Real time not yet checked.
 5. Docs: this page's status, the tests page (a new section), and the
    plan.
 
