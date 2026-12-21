@@ -67,7 +67,7 @@ int main(int argc, char **argv)
   _argv = argv;
 
   char   * _progName = NULL;
-  char   * _paramsPath = const_cast<char*>(string("unknown").c_str());
+  char   * _paramsPath = (char *) "unknown";
   Args   * _args = NULL;
   Params * _params = NULL;
   

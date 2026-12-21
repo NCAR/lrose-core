@@ -423,9 +423,12 @@ extern void ta_compression_debug(const void *compressed_buffer){
 	   sizeof(ui64));
     BE_to_array_64(&nbytes_coded, sizeof(ui64));
 
-    fprintf(stderr,"nbytes uncompressed : %ld\n", nbytes_uncompressed);
-    fprintf(stderr,"nbytes compressed : %ld\n", nbytes_compressed);
-    fprintf(stderr,"nbytes coded : %ld\n", nbytes_coded);
+    fprintf(stderr,"nbytes uncompressed : %llu\n",
+            (unsigned long long) nbytes_uncompressed);
+    fprintf(stderr,"nbytes compressed : %llu\n",
+            (unsigned long long) nbytes_compressed);
+    fprintf(stderr,"nbytes coded : %llu\n",
+            (unsigned long long) nbytes_coded);
 
   } else {
     

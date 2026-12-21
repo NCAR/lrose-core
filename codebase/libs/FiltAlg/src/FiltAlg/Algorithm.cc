@@ -747,7 +747,9 @@ bool Algorithm::_add_field(const time_t &t, const Data &G, DsMdvx &dout) const
   }
 
   // lots of Mdv stuff here.
-  const char *fname = G.get_name().c_str(); 
+  // get_name() returns by value: keep the string alive while fname is used
+  string name = G.get_name();
+  const char *fname = name.c_str();
   Mdvx::field_header_t loc_hdr = _hdr;
 
   // create a 3d data volume

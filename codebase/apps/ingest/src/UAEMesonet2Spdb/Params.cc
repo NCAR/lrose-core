@@ -566,7 +566,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("UAEMesonet2Spdb reads surface weather observations from the UAE Mesonet, converts them to station_report_t format and writes them to an SPDB data base.");
-    tt->comment_text = tdrpStrDup("The input files are csv ASCII, with the following contents per line:\n\nFORMAT_ONE:\nStation,Year,Month,Day,Hour (GMT),Minute,Wind.Dir [°],Wind.Speed [m/s],Temp.Dry [°C],RelHumidity [%],Radiation.Global [Wh/m2].\n\nFORMAT_TWO:\nStation,Year,Month,Day,Hour (GMT),Minute,Precip [mm/24hr].\n\nComment lines begin with ':'.");
+    tt->comment_text = tdrpStrDup("The input files are csv ASCII, with the following contents per line:\n\nFORMAT_ONE:\nStation,Year,Month,Day,Hour (GMT),Minute,Wind.Dir [deg],Wind.Speed [m/s],Temp.Dry [degC],RelHumidity [%],Radiation.Global [Wh/m2].\n\nFORMAT_TWO:\nStation,Year,Month,Day,Hour (GMT),Minute,Precip [mm/24hr].\n\nComment lines begin with ':'.");
     tt++;
     
     // Parameter 'Comment 1'

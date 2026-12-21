@@ -90,7 +90,7 @@ bool Volume::hasData(const std::string &userKey,
   {
     LOG(ERROR) << "Unknown key " << userKey;
   }
-  return NULL;
+  return false;
 }    
 
 

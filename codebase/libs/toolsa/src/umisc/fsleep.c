@@ -30,8 +30,7 @@
 
 #include <unistd.h>
 
-void fsleep_(itime)
-     int *itime;
+void fsleep_(int *itime)
 {
      sleep(*itime);
      return;

@@ -52,7 +52,7 @@ namespace rainfields {
   };
 
   // user defined literal for std::string
-  inline std::string operator"" _s(const char* str, size_t len) { return std::string(str, len); }
+  inline std::string operator""_s(const char* str, size_t len) { return std::string(str, len); }
 
   bool is_numeric(const std::string& val);
 
@@ -151,9 +151,10 @@ namespace rainfields {
   {
   public:
     msg() = default;
-    msg(const msg& rhs) = default;
+    // not copyable: std::ostringstream has no copy constructor
+    msg(const msg& rhs) = delete;
     msg(msg&& rhs) = default;
-    msg& operator=(const msg& rhs) = default;
+    msg& operator=(const msg& rhs) = delete;
     msg& operator=(msg&& rhs) = default;
     ~msg() = default;
 
