@@ -755,6 +755,26 @@
     tt->single_val.s = tdrpStrDup("./");
     tt++;
     
+    // Parameter 'output_format'
+    // ctype is '_output_format_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("output_format");
+    tt->descr = tdrpStrDup("Output file format.");
+    tt->help = tdrpStrDup("OUTPUT_MDV: native MDV, read by CIDD and older LROSE builds.\nOUTPUT_NCF: MDV NetCDF (CF). The RGBA field is stored as a 32-bit int variable with the attribute mdv_encoding_type = \"RGBA32\", and read back as RGBA by LROSE builds from December 2026 on; older builds read it as numbers, not colours.\nMdvx writes NetCDF regardless for files of 2 GB or more and for data times from 2038 on.");
+    tt->val_offset = (char *) &output_format - &_start_;
+    tt->enum_def.name = tdrpStrDup("output_format_t");
+    tt->enum_def.nfields = 2;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("OUTPUT_MDV");
+      tt->enum_def.fields[0].val = OUTPUT_MDV;
+      tt->enum_def.fields[1].name = tdrpStrDup("OUTPUT_NCF");
+      tt->enum_def.fields[1].val = OUTPUT_NCF;
+    tt->single_val.e = OUTPUT_MDV;
+    tt++;
+    
     // Parameter 'write_compressed_images'
     // ctype is 'tdrp_bool_t'
     

@@ -79,6 +79,11 @@ public:
   } data_time_source_t;
 
   typedef enum {
+    OUTPUT_MDV = 0,
+    OUTPUT_NCF = 1
+  } output_format_t;
+
+  typedef enum {
     PROJ_LATLON = 0,
     PROJ_FLAT = 1,
     PROJ_LAMBERT_CONF = 2,
@@ -430,6 +435,8 @@ public:
 
   char* output_dir;
 
+  output_format_t output_format;
+
   tdrp_bool_t write_compressed_images;
 
   tdrp_bool_t write_ldata_info;
@@ -467,7 +474,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[35];
+  mutable TDRPtable _table[36];
 
   const char *_className;
 

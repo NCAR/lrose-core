@@ -32,11 +32,13 @@ see `world_file_in_meters`). Rotated world files are rejected.
 
 ## Output format
 
-The output is always native MDV, never NetCDF: Mdvx writes NetCDF by
-default, and its NetCDF translation stores RGBA32 as FLOAT32, which
-corrupts the packed colours. For the same reason, data times must be
-before 2038 and images under 2 GB of cells, beyond which Mdvx forces
-NetCDF.
+Native MDV by default (`output_format = OUTPUT_MDV`), which CIDD and
+older LROSE builds read. `OUTPUT_NCF` writes MDV NetCDF: the RGBA field
+is a 32-bit int variable marked `mdv_encoding_type = "RGBA32"`, read
+back as RGBA by the Mdv library from December 2026 on. Earlier
+versions of the library wrote RGBA fields to NetCDF as floats,
+corrupting the colours, so older builds cannot use either the NetCDF
+files from this version or their own.
 
 ## Test images
 
@@ -64,5 +66,6 @@ still load. Differences:
   was still processed.
 - New: world files; the image's own alpha channel (`use_image_alpha`);
   `set_RGB_transparent`; `data_time_source` and `-time`;
-  `valid_period_secs`; several images in one run with `-f`.
+  `valid_period_secs`; `output_format`; several images in one run
+  with `-f`.
 - Compression is gzip, not bzip2.

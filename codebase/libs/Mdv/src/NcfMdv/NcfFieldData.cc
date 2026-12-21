@@ -83,10 +83,18 @@ NcfFieldData::NcfFieldData(bool debug,
   // save the incoming field header
   
   _fhdrIn = _mdvField.getFieldHeader();
+  _isRgba = (_fhdrIn.encoding_type == Mdvx::ENCODING_RGBA32);
 
-  // make sure we have float 32 and uncompressed
+  // make sure we have float 32 and uncompressed.
+  // RGBA images cannot be converted to float: each cell is 4 colour
+  // bytes packed in 32 bits, so they are kept as they are and written
+  // as 32-bit ints (see addToNc() and writeToFile()).
 
-  _mdvField.convertType(Mdvx::ENCODING_FLOAT32, Mdvx::COMPRESSION_NONE);
+  if (_isRgba) {
+    _mdvField.convertType(Mdvx::ENCODING_RGBA32, Mdvx::COMPRESSION_NONE);
+  } else {
+    _mdvField.convertType(Mdvx::ENCODING_FLOAT32, Mdvx::COMPRESSION_NONE);
+  }
   _mdvField.computeMinAndMax();
 
   _fhdrFl32 = _mdvField.getFieldHeader();
@@ -133,6 +141,16 @@ NcfFieldData::NcfFieldData(bool debug,
     }
   }
 
+  // RGBA: packed colours, so no packing or scaling applies.
+  // Stored as (signed) 32-bit int, available in all netCDF formats;
+  // the bits are unchanged, and netCDF handles the byte order.
+  
+  if (_isRgba) {
+    _packingUsed = DsMdvx::NCF_PACK_ASIS;
+    _ncType = nc3Int;
+    _ncElemSize = 4;
+  }
+
 }
 
 NcfFieldData::~NcfFieldData()
@@ -160,8 +178,9 @@ int NcfFieldData::addToNc(Nc3File *ncFile, Nc3Dim *timeDim,
   
   // Apply linear transform to the data (to change units for example)
   // if required to non missing data values.
+  // Not for RGBA images, whose values are colours.
 
-  if (_doLinearTransform) {
+  if (_doLinearTransform && !_isRgba) {
     if (_linearMult > 0) {
       _minOut = _linearMult * _minOut + _linearOffset;
       _maxOut = _linearMult * _maxOut + _linearOffset;
@@ -251,7 +270,24 @@ int NcfFieldData::addToNc(Nc3File *ncFile, Nc3Dim *timeDim,
   // packedVal = (unpacked - offset)/scaleFactor
   // where n is the number of bits of the packed (integer) data type
   
-  if (_packingUsed == DsMdvx::NCF_PACK_SHORT) {
+  if (_isRgba) {
+
+    // RGBA image: no scale, offset or valid range. Every 32-bit value
+    // is a valid colour, so the fill value is 0, transparent black:
+    // alpha 0 already means 'not drawn'. The encoding attribute is
+    // always written, since the reader needs it to rebuild the field
+    // as RGBA rather than as numbers.
+
+    _addOffset = 0.0;
+    _scaleFactor = 1.0;
+    iret |= !_ncVar->add_att(NcfMdv::FillValue, (int) 0);
+    iret |= !_ncVar->add_att(NcfMdv::mdv_encoding_type,
+                             NcfMdv::mdv_encoding_rgba32);
+    iret |= !_ncVar->add_att(NcfMdv::comment,
+                             "Packed RGBA colour: red in bits 0-7, "
+                             "green 8-15, blue 16-23, alpha 24-31");
+
+  } else if (_packingUsed == DsMdvx::NCF_PACK_SHORT) {
     
     si16 shortMax = 32767;
     si16 shortMin = -32767;
@@ -312,10 +348,12 @@ int NcfFieldData::addToNc(Nc3File *ncFile, Nc3Dim *timeDim,
 
   }
 
-  // min and max values
+  // min and max values; meaningless for packed colours
 
-  iret |= !_ncVar->add_att(NcfMdv::min_value, _fhdrFl32.min_value);
-  iret |= !_ncVar->add_att(NcfMdv::max_value, _fhdrFl32.max_value);
+  if (!_isRgba) {
+    iret |= !_ncVar->add_att(NcfMdv::min_value, _fhdrFl32.min_value);
+    iret |= !_ncVar->add_att(NcfMdv::max_value, _fhdrFl32.max_value);
+  }
 
   // name and units
   
@@ -431,6 +469,14 @@ int NcfFieldData::writeToFile(Nc3File *ncFile, string &errStr)
   int ny = _fhdrFl32.ny;
   int nz = _fhdrFl32.nz;
   int arraySize = nx * ny * nz;
+
+  // RGBA image: write the packed colours unchanged
+
+  if (_isRgba) {
+    const int *rgbaData = (const int *) _mdvField.getVol();
+    iret |= !_ncVar->put(rgbaData, 1, nz, ny, nx);
+    return iret;
+  }
       
   // set the data pointer to the fl32 data
   

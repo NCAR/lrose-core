@@ -128,6 +128,16 @@ paramdef string {
   p_help = "The file is written in a dated subdirectory, as yyyymmdd/hhmmss.mdv. Ignored if an output path is given with -o.";
 } output_dir;
 
+typedef enum {
+  OUTPUT_MDV, OUTPUT_NCF
+} output_format_t;
+
+paramdef enum output_format_t {
+  p_default = OUTPUT_MDV;
+  p_descr = "Output file format.";
+  p_help = "OUTPUT_MDV: native MDV, read by CIDD and older LROSE builds.\nOUTPUT_NCF: MDV NetCDF (CF). The RGBA field is stored as a 32-bit int variable with the attribute mdv_encoding_type = \"RGBA32\", and read back as RGBA by LROSE builds from December 2026 on; older builds read it as numbers, not colours.\nMdvx writes NetCDF regardless for files of 2 GB or more and for data times from 2038 on.";
+} output_format;
+
 paramdef boolean {
   p_default = FALSE;
   p_descr = "Compress the image field (gzip).";

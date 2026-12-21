@@ -468,22 +468,6 @@ int Image2Mdv::_writeMdv(const string &imagePath, const QImage &image,
   int nx = image.width();
   int ny = image.height();
 
-  // Mdvx falls back to NetCDF, which cannot hold RGBA (see below),
-  // for files of 2 GB or more and for data times from 2038 on
-
-  if ((double) nx * ny * 4.0 >= (double) SI32_MAX) {
-    cerr << "ERROR - Image2Mdv::_writeMdv" << endl;
-    cerr << "  Image too large for an MDV file: "
-         << nx << " x " << ny << endl;
-    return -1;
-  }
-  if (DateTime(dataTime).getYear() >= 2038) {
-    cerr << "ERROR - Image2Mdv::_writeMdv" << endl;
-    cerr << "  Data time must be before 2038 for an MDV file: "
-         << DateTime::strm(dataTime) << endl;
-    return -1;
-  }
-
   // MDV grids run from the south-west corner, with positive dx and
   // dy, and minx/miny at the centre of that corner's cell. Images
   // usually start at the north-west corner (negative dy), so the
@@ -605,20 +589,21 @@ int Image2Mdv::_writeMdv(const string &imagePath, const QImage &image,
     mdvx.clearWriteLdataInfo();
   }
 
-  // Write native MDV. Mdvx writes NetCDF unless MDV_WRITE_FORMAT
-  // says otherwise (it resets the format before each write, so
-  // setWriteFormat() alone is not enough), and the NetCDF translation
-  // stores an RGBA32 field as FLOAT32, which corrupts the packed
-  // colours. The program is single threaded, so setting the
-  // process-wide directive here is safe; the same approach as MdvSim.
+  // Select the output format. Mdvx resets the format to NetCDF
+  // before each write unless MDV_WRITE_FORMAT says otherwise, so
+  // setWriteFormat() alone is not enough. The program is single
+  // threaded, so setting the process-wide directive here is safe;
+  // the same approach as MdvSim. Mdvx still writes NetCDF for files
+  // of 2 GB or more, and for data times from 2038 on.
 
-  if (setenv("MDV_WRITE_FORMAT", "FORMAT_MDV", 1)) {
+  bool writeNcf = (_params.output_format == Params::OUTPUT_NCF);
+  if (setenv("MDV_WRITE_FORMAT", writeNcf ? "FORMAT_NCF" : "FORMAT_MDV", 1)) {
     int errNum = errno;
     cerr << "ERROR - Image2Mdv::_writeMdv" << endl;
-    cerr << "  Cannot select MDV output format: " << strerror(errNum) << endl;
+    cerr << "  Cannot select output format: " << strerror(errNum) << endl;
     return -1;
   }
-  mdvx.setWriteFormat(Mdvx::FORMAT_MDV);
+  mdvx.setWriteFormat(writeNcf ? Mdvx::FORMAT_NCF : Mdvx::FORMAT_MDV);
 
   int iret;
   if (_args.outputPath.size() > 0) {

@@ -63,6 +63,12 @@
 
 * **apps/mdv_utils/MdvSim** - for NetCDF inputs, copies the files and shifts the times in place (`copy_ncf_inputs`, default TRUE), instead of decoding and re-encoding: about 0.1 s per volume instead of about 40 s, and the data are not quantized again. New `output_time_mode` `ARCHIVE_TIMES` (`-archive_times`) keeps the input times, plus `time_offset_secs`, with `replay_rate` setting only the pace. `time_gen` is shifted only for forecast data or when it equals the centroid time. Warns when a product is more than 2 s late.
 
+# MDV library and images
+
+* **Mdv library: RGBA image fields now survive NetCDF.** Writing MDV as NetCDF (the default format) stored an RGBA image field (`ENCODING_RGBA32`) as floats, corrupting the colours. It is now written as a 32-bit int variable marked `mdv_encoding_type = "RGBA32"` and read back as RGBA. Other fields are written as before. Earlier versions cannot read the RGBA fields back as images, and their own NetCDF RGBA files cannot be recovered; write RGBA data as native MDV (`MDV_WRITE_FORMAT=FORMAT_MDV`) for them. CfRadial output skips RGBA fields, with a warning.
+
+* **apps/ingest/Image2Mdv is back**, rewritten with Qt (`QImage`) in place of Imlib2, which had made it hard to build. It converts PNG, JPEG, BMP and GIF images (TIFF with the Qt imageformats plugins) into RGBA MDV files, for image backgrounds in Lucid and CIDD. The grid can come from a world file (`.pgw`, `.jgw`, ...). Fixes to the projection parameters and to a one-pixel grid offset; older parameter files need `debug` changed to `DEBUG_OFF`/`DEBUG_NORM`/`DEBUG_VERBOSE`. See its `README.md`. `scripts/make_srtm_relief.py` makes shaded-relief test images from SRTM elevation tiles.
+
 # Deprecated applications
 
 * **apps/tdrp/tdrp_test, apps/titan/bearing2latlon and apps/titan/verify_grid** - moved to `deprecated/`. They used the old C version of TDRP.
