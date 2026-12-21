@@ -41,6 +41,28 @@
 
 * **apps/Radx/RadxSim, apps/mdv_utils/MdvSim and apps/spdb_utils/SpdbSim** - fixed a syntax error in the `paramdef` files, which left the program description empty.
 
+# Titan
+
+* **New: TitanDP** (`apps/titan/TitanDP`), a dual-polarization version of Titan, under development. This release identifies and tracks storms on reflectivity, and gives the same storms and tracks as Titan on the test cases; the dual-polarization storm properties come in later releases. It writes a pair of NetCDF files per day, `YYYYMMDD.storms.nc` and `YYYYMMDD.tracks.nc`, and can retrack existing storms files with other tracking parameters (`-mode RETRACK`). The file format will gain columns in later releases; files written now will stay readable. Design and test docs are in `docs/titan`.
+  * New library code in `libs/titan` (namespace `titan_dp`, headers in `titan/dp`) for the TitanDP data model and files.
+  * New apps: `PrintTitanDP` (prints TitanDP files, or with `-v5` in the Titan v5 layout) and `TitanDPTest` (unit tests and timing).
+
+* **Rview, TimeHist and the other `DsTitanServer` clients can show TitanDP output.** `TitanServer` (`libs/titan`) reads TitanDP files as well as Titan v5 files, and serves them in the v5 structures; set the storm data URL to the TitanDP storms directory. A directory holding both formats is an error. The `TitanServer` class layout changed, so programs built outside lrose-core that link `libtitan` must be rebuilt.
+
+* **Titan v5 NetCDF files: groups are now nested as in the TITAN data model** (`TitanData.pdf`). `TitanFile` (`libs/titan`), used by `Tstorms2NetCDF`, wrote every group at the root of the file; `gprops`, `layers`, `hist`, `runs` and `proj_runs` are now inside `storms`, and `simple`, `complex` and `entries` inside `tracks`. lrose-core reads both layouts, and appends to an older file in its own layout. **Other programs that read these files (Python scripts, for example) need to look for the groups in their new place**, or in both.
+
+* **Tstorms2NetCDF** - every file after the first of a multi-file run was written with the previous file's counts. Each input file now gets a new output object.
+
+* **DsTitanServer, PrintTitanServer** - a request for a single track that is not in the tracks file crashed the server; it now returns an error.
+
+* **PrintTitanFiles** - for a NetCDF file, prints storms and tracks by default; `-full` now prints the track scan index (it printed zeros).
+
+* **Titan** - the temperature-override message from the sounding is printed only at the verbose debug level.
+
+# MdvSim
+
+* **apps/mdv_utils/MdvSim** - for NetCDF inputs, copies the files and shifts the times in place (`copy_ncf_inputs`, default TRUE), instead of decoding and re-encoding: about 0.1 s per volume instead of about 40 s, and the data are not quantized again. New `output_time_mode` `ARCHIVE_TIMES` (`-archive_times`) keeps the input times, plus `time_offset_secs`, with `replay_rate` setting only the pace. `time_gen` is shifted only for forecast data or when it equals the centroid time. Warns when a product is more than 2 s late.
+
 # Deprecated applications
 
 * **apps/tdrp/tdrp_test, apps/titan/bearing2latlon and apps/titan/verify_grid** - moved to `deprecated/`. They used the old C version of TDRP.

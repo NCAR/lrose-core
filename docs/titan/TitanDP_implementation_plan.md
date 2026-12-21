@@ -1300,6 +1300,10 @@ Second pass (2026-12-19), the user's decisions:
 - Phase 2 (DP properties as extension columns, per-field histograms and
   layers, per-storm model U/V stored with the storm properties) and
   Phase 3 (consumers), as in §6.
+- **Next stage** (2026-12-21): merge into master, then DP properties,
+  then Lucid displays, then the day boundary (which replaces the
+  "Tracks across day files" item above):
+  [TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md).
 
 ---
 
