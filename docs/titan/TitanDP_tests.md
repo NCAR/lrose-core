@@ -803,16 +803,16 @@ layout changed, and an old binary with the new `libtitan.so` crashes.
 
 `compare_tserver.sh` checks this on the two test days of a finished
 parity run (section 8), with its v5 baseline. It runs
-`PrintTitanServer` on both storms dirs for 17 requests: every read
+`PrintTitanServer` on both storms dirs for 18 requests: every read
 mode (latest, latest time, closest, first before, next, previous,
 interval), every track set (all at time, all in file, single track,
 current entries), with and without layers, histograms, runs and
 projected runs, at the busiest time, across midnight and in the
-restart overlap, in the data gap, and two that must fail. Then:
+restart overlap, in the data gap, and three that must fail. Then:
 
 1. **v5 against TitanDP:** the outputs must agree, apart from the
    paths and the entry offsets (TitanDP gives row indexes); a failing
-   request must fail for both.
+   request must fail for both with an error, not a crash.
 2. **Remote:** each TitanDP request again through a `DsTitanServer`
    the script starts on a local port (`TITANDP_TSERVER_PORT`, default
    15446) and stops; the output must be the same as the local read,
@@ -823,6 +823,8 @@ restart overlap, in the data gap, and two that must fail. Then:
 4. **v5 unchanged** (optional): with `TITANDP_TSERVER_REF_BIN` (and
    `TITANDP_TSERVER_REF_LIB`, its libraries) set to an older
    `PrintTitanServer`, the v5 outputs must be byte for byte the same.
+   The two single-track error requests are skipped: their output
+   changed with the fix of 2026-12-21.
 
 ```
 TITANDP_PARITY_OUT=$HOME/data/TitanDP/titan/v5_days \
@@ -837,9 +839,11 @@ Results (2026-12-20, debug build): all 17 requests agree, locally
 and remotely; the mixed-format reads fail as they should; v5 serving
 is unchanged against the build of 2026-12-16. Found on the way:
 
-- v5 serving crashes (segmentation fault) when asked for a single
-  track that does not exist, in old and new builds alike;
-  TitanDP serving reports an error. The script expects both to fail.
+- v5 serving crashed (segmentation fault) when asked for a single
+  track that does not exist; TitanDP serving reported an error.
+  Fixed 2026-12-21: v5 serving now reports an error too (request
+  `fail_bad_track`); a simple track number that is not a complex
+  track also fails cleanly (`fail_not_complex`).
 - Through `DsTitanServer`, a latest-time request returns an empty
   `dirInUse`, for v5 files too; the remote check leaves it out.
 - Times for the display requests are in the design doc, §6.

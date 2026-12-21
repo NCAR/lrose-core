@@ -113,6 +113,7 @@ requests=(
   "in_gap|-mode first_before -time 2015_06_26_23_30_00 -track_set all_at_time"
   "fail_no_data|-mode closest -time 2015_06_20_12_00_00 -margin 600 -track_set all_at_time"
   "fail_bad_track|-mode first_before -time 2015_06_25_21_00_00 -track_set single_track -track_num 99999"
+  "fail_not_complex|-mode first_before -time 2015_06_25_21_00_00 -track_set single_track -track_num 8"
 )
 
 # split a request's arguments; times are written with _ for spaces
@@ -166,8 +167,7 @@ irequest=0
 for req in "${requests[@]}"; do
   name=${req%%|*}
   req_args args "${req#*|}"
-  # braces: a crash (v5 serving crashes for a track number that does
-  # not exist) is reported in the result line, not by the shell
+  # braces: a crash is reported in the result line, not by the shell
   set +e
   { "$pts" -url "$v5dir" "${args[@]}" > "$out/$name.v5.txt" 2>&1; } 2> /dev/null
   rv5=$?
@@ -179,9 +179,13 @@ for req in "${requests[@]}"; do
   detail=""
   if [[ $name == fail_* ]]; then
     detail="exit v5 $rv5, TitanDP $rdp"
-    if [ $rv5 -eq 0 ] || [ $rdp -eq 0 ]; then
+    # 129 to 254 is death by a signal (a crash); a clean error is
+    # exit(-1), which is 255
+    if [ $rv5 -eq 0 ] || [ $rdp -eq 0 ] ||
+       { [ $rv5 -gt 128 ] && [ $rv5 -lt 255 ]; } ||
+       { [ $rdp -gt 128 ] && [ $rdp -lt 255 ]; }; then
       result=FAIL
-      detail="expected both to fail; $detail"
+      detail="expected both to fail with an error; $detail"
     fi
   elif [ $rv5 -ne 0 ] || [ $rdp -ne 0 ]; then
     result=FAIL
@@ -245,12 +249,18 @@ ln -s "$v5dir"/20150626.* "$mixed"/
 check_mixed mixed_one_day "Both v5 and TitanDP storm files for one day" \
   -mode closest -time "2015 06 26 12 00 00"
 
-# 4: optional, v5 serving against a reference build
+# 4: optional, v5 serving against a reference build. The single-track
+# error requests are skipped: builds before 2026-12-21 crash on an
+# unknown track number and print a shorter error for a non-complex one.
 
 if [ -n "${TITANDP_TSERVER_REF_BIN:-}" ]; then
   for req in "${requests[@]}"; do
     name=${req%%|*}
     req_args args "${req#*|}"
+    if [ "$name" = fail_bad_track ] || [ "$name" = fail_not_complex ]; then
+      printf '  v5ref %-14s skipped (error output changed 2026-12-21)\n' "$name"
+      continue
+    fi
     set +e
     { LD_LIBRARY_PATH=${TITANDP_TSERVER_REF_LIB:-} "$TITANDP_TSERVER_REF_BIN" \
         -url "$v5dir" "${args[@]}" > "$out/$name.v5ref.txt" 2>&1; } 2> /dev/null

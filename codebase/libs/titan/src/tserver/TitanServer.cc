@@ -45,6 +45,7 @@
 #include <toolsa/DateTime.hh>
 #include <didss/LdataInfo.hh>
 #include <titan/TitanDPDay.hh>
+#include <algorithm>
 #include <sys/stat.h>
 #include <exception>
 #include <set>
@@ -1248,6 +1249,18 @@ int TitanServer::_compileTrackSet(TitanTrackFile &tfile)
 
   case TITAN_SERVER_SINGLE_TRACK:
     {
+      // Only numbers in the complex track list are valid: the file's
+      // offset arrays are indexed by track number and not checked on
+      // read, so an unknown number would read out of bounds.
+      const si32 *nums = tfile.complex_track_nums();
+      const si32 *end = nums + tfile.header().n_complex_tracks;
+      if (std::find(nums, end, _requestComplexNum) == end) {
+        _errStr += "ERROR - TitanServer::_compileTrackSet\n";
+        TaStr::AddInt(_errStr, "  No such complex track: ",
+                      _requestComplexNum);
+        TaStr::AddStr(_errStr, "  File: ", tfile.data_file_path());
+        return -1;
+      }
       _trackSetNums.push_back(_requestComplexNum);
     }
     break;

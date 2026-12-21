@@ -21,6 +21,33 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-21: v5 single-track crash fixed (before the fix commit)
+
+A single-track request for a track number that is not in the v5
+tracks file crashed `TitanServer` (and the `DsTitanServer` child):
+`TitanTrackFile::ReadComplexParams` indexed its offsets array with
+the number unchecked. Now `TitanServer::_compileTrackSet` checks the
+number against the file's complex track list, as the TitanDP path
+does, and `ReadComplexParams` checks the index range.
+
+- `PrintTitanServer`, track 99999 and -3, on v5 and TitanDP dirs:
+  "No such complex track", exit 255, both. Track 8 (a simple track,
+  not complex): error, exit 255, both (as before for v5).
+- The same through a `DsTitanServer` on a local port: the error
+  reaches the client; track 0 still served.
+- `compare_tserver.sh` on `~/data/TitanDP/titandp/parity`, with the
+  2026-12-16 build as v5 reference: OK, 18 requests (new
+  `fail_not_complex`); `fail_` requests must now fail without a crash
+  (exit 129 to 254 counts as a crash). The reference build still
+  crashes on `fail_bad_track` (exit 139), so check 4 skips the two
+  single-track error requests; the rest are byte for byte the same.
+- `TitanDPTest`: 9 tests, 0 failed (243 checks). `check_includes.sh`:
+  OK.
+- Not rerun: the v5 baseline (Titan itself). `ReadComplexParams` only
+  gains an early error return for an out-of-range number.
+
+---
+
 ## 2026-12-20: visual check in Rview and TimeHist (user, at `0931a79e6`)
 
 v5 server design, step 4, archive mode. Run by the user from

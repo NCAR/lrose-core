@@ -304,9 +304,10 @@ The same expected differences as in the parity tests (plan M4):
    **Done** 2026-12-20: `parity/compare_tserver.sh` (tests doc
    section 10). All 17 requests agree, locally and through
    `DsTitanServer`; mixed formats fail as they should; v5 serving
-   unchanged. Found: v5 serving crashes on a single-track request
-   for a track that does not exist (TitanDP serving reports an
-   error); `DsTitanMsg` returns an empty `dirInUse` for a latest-time
+   unchanged. Found: v5 serving crashed on a single-track request
+   for a track that does not exist (TitanDP serving reported an
+   error; fixed 2026-12-21, v5 now reports an error too);
+   `DsTitanMsg` returns an empty `dirInUse` for a latest-time
    request, for both formats.
 4. Your visual check in Rview and TimeHist, on the test days: storm
    shapes, tracks and forecasts in Rview; the time-height, histogram
