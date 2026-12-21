@@ -71,6 +71,8 @@
 
 * **apps/ingest/Image2Mdv is back**, rewritten with Qt (`QImage`) in place of Imlib2, which had made it hard to build. It converts PNG, JPEG, BMP and GIF images (TIFF with the Qt imageformats plugins) into RGBA MDV files, for image backgrounds in Lucid and CIDD. The grid can come from a world file (`.pgw`, `.jgw`, ...). Fixes to the projection parameters and to a one-pixel grid offset; older parameter files need `debug` changed to `DEBUG_OFF`/`DEBUG_NORM`/`DEBUG_VERBOSE`. See its `README.md`. `scripts/make_srtm_relief.py` makes shaded-relief test images from SRTM elevation tiles.
 
+* **apps/mdv_utils/Mdv2Image is back**, also rewritten with Qt. It writes each field and plane of an MDV file as an image: RGBA fields with their own colours, data fields through CIDD/Lucid colour scales (new: the old version only wrote RGBA fields). It can write a world file with each image, so Image2Mdv reads the image back onto the same grid. See its `README.md`.
+
 # Deprecated applications
 
 * **apps/tdrp/tdrp_test, apps/titan/bearing2latlon and apps/titan/verify_grid** - moved to `deprecated/`. They used the old C version of TDRP.

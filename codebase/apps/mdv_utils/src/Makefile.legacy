@@ -17,6 +17,7 @@ SUB_DIRS = \
 	Mdv2Axf \
 	Mdv2AxfCont \
 	Mdv2Grib \
+	Mdv2Image \
 	Mdv2Medoc \
 	Mdv2NetCDF \
 	Mdv2Plain \
