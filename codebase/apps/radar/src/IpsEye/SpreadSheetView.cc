@@ -1326,10 +1326,6 @@ void SpreadSheetView::addVariableToSpreadSheet(QString name, QJSValue value) {
     //qDebug() << "variable isUndefined " << name << endl;
     LOG(DEBUG) << "variable isUndefined " << name.toStdString();
   }
-  if (value.isVariant()) {
-    //qDebug() << "variable isVariant " << name << endl;
-    LOG(DEBUG) << "variable isVariant " << name.toStdString();
-  }
 
 }
 

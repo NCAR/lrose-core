@@ -77,6 +77,15 @@
 
 * **apps/tdrp/tdrp_test, apps/titan/bearing2latlon and apps/titan/verify_grid** - moved to `deprecated/`. They used the old C version of TDRP.
 
+# Compiler warnings
+
+Bugs found from compiler warnings (macOS clang), fixed:
+
+* **Memory errors** - pointers to temporary strings used after the string was freed (`_paramsPath` in 10 apps, libs/FiltAlg); a returned pointer to a local string (HawkEdit); `delete` on arrays from `new[]` (File2Dsr, WrfVIL2Mdv, ProSensing2Dsr); a `memset` over a class with a vtable (libs/rapformats Pirep); a reference member bound to a copy (DsrMerge); `std::string` built from NULL (libs/rapformats Amdar, libs/rapmath, libs/Ncxx, HawkEye, IpsEye).
+* **libs/toolsa logging** - the format argument of `LOGPRINT`, `LOG_STREAM_ACCUMULATE`, `LOGF` and `LOG_ACCUMULATEF` is now `const char *`: `va_start` on a `std::string` parameter was undefined.
+* **Logic errors** - RadxDealias: the first-guess wind direction was wrong by 180 degrees when U was negative and `sign` was not negative (a float compared with the double `PI`). madis2Spdb: the missing value was replaced by the fill value only when debugging, whatever the status. Metar2Symprod: wind barb ticks were placed with `=-` for `-=`. Gini2Mdv: missing `return` when the mandatory data set was not found. Pirep2Symprod, SpectraPrint, sndgIngest, Grib2toNc and Nexrad2Netcdf: smaller errors.
+* **Portability** - printf formats for 64-bit integers; variable-length arrays replaced by `std::vector` (RawIQ2NetCDF, AcPolygonStats, AdvectPolygon, Airep2Spdb). On macOS, the linker's duplicate-library warnings are turned off.
+
 # Packaging and releases
 
 * Binary releases are RPM, DEB, Homebrew and conda packages; binary tarballs are no longer produced. Source tarballs no longer include `deprecated/`.

@@ -113,7 +113,8 @@ int Process::Derive(Params *P, time_t T){
   Mdvx::field_header_t fzgLvlFhdr = hgtFhdr;
   sprintf(fzgLvlFhdr.field_name,"fzgLevel");
   sprintf(fzgLvlFhdr.field_name_long,"Freezing Level");
-  sprintf(fzgLvlFhdr.units, P->field_spec.outUnits);
+  snprintf(fzgLvlFhdr.units, sizeof(fzgLvlFhdr.units), "%s",
+           P->field_spec.outUnits);
   fzgLvlFhdr.bad_data_value = -1.0;
   fzgLvlFhdr.missing_data_value = -1.0;
   fzgLvlFhdr.nz = 1;

@@ -110,7 +110,7 @@ int Args::parse(int argc, char **argv, string &prog_name)
     } else if (!strcmp(argv[i], "-lt")) {
 
       if (i < argc - 1) {
-        sprintf(tmp_str, argv[++i]);
+        snprintf(tmp_str, sizeof(tmp_str), "%s", argv[++i]);
         if (STRequal(tmp_str, "Y"))
           sprintf(tmp_str, "data_collection_type = YEARLY;");
         else if (STRequal(tmp_str, "D"))

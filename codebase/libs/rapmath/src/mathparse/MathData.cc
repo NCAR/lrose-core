@@ -793,7 +793,7 @@ std::string MathData::getDataName(std::vector<ProcessingNode *> &args,
   if ((int)args.size() <= index)
   {
     LOG(ERROR) << "Bad interface";
-    return NULL;
+    return "";
   }
   
   string dataName = args[index]->leafName();

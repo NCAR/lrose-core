@@ -354,21 +354,21 @@ int decoded_metar_to_generic_report(const Decoded_METAR *dcdMetar,
     report->pres = STATION_NAN;
   }
   
-  if(dcdMetar->precip_24_amt != MAXINT) {
+  if(dcdMetar->precip_24_amt != (float) MAXINT) {
     valid = TRUE;
     report->liquid_accum = dcdMetar->precip_24_amt;
   } else {
     report->liquid_accum = STATION_NAN;
   }
   
-  if(dcdMetar->hourlyPrecip != MAXINT) {
+  if(dcdMetar->hourlyPrecip != (float) MAXINT) {
     valid = TRUE;
     report->precip_rate = dcdMetar->hourlyPrecip;
   } else {
     report->precip_rate = STATION_NAN;
   }
   
-  if(dcdMetar->prevail_vsbySM != MAXINT) {
+  if(dcdMetar->prevail_vsbySM != (float) MAXINT) {
     valid = TRUE;
     report->visibility = dcdMetar->prevail_vsbySM * KM_PER_MI;
   } else {

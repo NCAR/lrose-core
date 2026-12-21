@@ -1922,10 +1922,6 @@ void ScriptEditorController::addVariableToScriptEditor(QString name, QJSValue va
     //qDebug() << "variable isUndefined " << name << endl;                                                 
     LOG(DEBUG) << "variable isUndefined " << name.toStdString();
   }
-  if (value.isVariant()) {
-    //qDebug() << "variable isVariant " << name << endl;                                                   
-    LOG(DEBUG) << "variable isVariant " << name.toStdString();
-  }
 
 }
 

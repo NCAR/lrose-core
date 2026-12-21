@@ -969,7 +969,7 @@ void Beam::_storeData(const ui16* nexradData, int numGatesIn, si16** data)
 
     si16 sval;
     if (value < 2) {
-      sval = -999.99;
+      sval = -999;
     } else {
       int ival = value - 32768;
       sval = ival;
@@ -1032,7 +1032,7 @@ void Beam::_storeData(const ui16* nexradData, int numGatesOut, int numGatesIn, s
 
     si16 sval;
     if (value < 2) {
-      sval = -999.99;
+      sval = -999;
     } else {
       int ival = value - 32768;
       sval = ival;
@@ -1044,7 +1044,7 @@ void Beam::_storeData(const ui16* nexradData, int numGatesOut, int numGatesIn, s
 
   if(numGates < numGatesOut)
     for( int i = numGates; i < numGatesOut; i++ )
-      (*data)[i] = -999.99;
+      (*data)[i] = -999;
 
 }
 
@@ -1070,7 +1070,7 @@ void Beam::_storeData(const si16* nexradData, int numGatesOut, int numGatesIn, s
 
   if(numGates < numGatesOut)
     for( int i = numGates; i < numGatesOut; i++ )
-      (*data)[i] = -999.99;
+      (*data)[i] = -999;
 
 }
 

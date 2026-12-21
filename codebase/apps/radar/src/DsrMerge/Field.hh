@@ -56,7 +56,7 @@ public:
   // constructor
   
   Field(const string &inputName, const string &outputName,
-        const DsRadarParams radarParams,
+        const DsRadarParams &radarParams,
         source_t source);
   
   // destructor

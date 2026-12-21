@@ -269,8 +269,10 @@ LogState::~LogState()
 //----------------------------------------------------------------
 void LogState::logprint(LogStream::Log_t severity,
 			int nargs, const std::string &fname, const int line,
-			const std::string &method, const std::string &fmt, ...)
+			const std::string &method, const char *fmt, ...)
 {
+  // fmt is a plain C string: va_start is undefined for a reference or
+  // class-type last named parameter
   if (!_enabled[severity])
   {
     return;
@@ -282,13 +284,13 @@ void LogState::logprint(LogStream::Log_t severity,
 
   if (nargs == 1)
   {
-    snprintf(buf, sizeof(buf), "%s", fmt.c_str());
+    snprintf(buf, sizeof(buf), "%s", fmt);
   }
   else if (nargs > 1)
   {
     va_list args;
     va_start( args, fmt );
-    vsnprintf(buf, sizeof(buf), fmt.c_str(), args);
+    vsnprintf(buf, sizeof(buf), fmt, args);
     va_end( args );
   }
   else
@@ -302,19 +304,19 @@ void LogState::logprint(LogStream::Log_t severity,
 
 
 //----------------------------------------------------------------
-void LogState::accumulate(int nargs, std::string format, ...)
+void LogState::accumulate(int nargs, const char *format, ...)
 {
   char buf[1000];
 
   if (nargs == 1)
   {
-    snprintf(buf, sizeof(buf), "%s", format.c_str());
+    snprintf(buf, sizeof(buf), "%s", format);
   }
   else if (nargs > 1)
   {
     va_list args;
     va_start( args, format );
-    vsnprintf(buf, sizeof(buf), format.c_str(), args);
+    vsnprintf(buf, sizeof(buf), format, args);
     va_end( args );
   }
   else

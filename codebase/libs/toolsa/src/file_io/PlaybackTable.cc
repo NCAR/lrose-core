@@ -167,7 +167,7 @@ void PlaybackTable::write(const std::string &outputFname)
   FILE *fp = fopen(outputFname.c_str(), "w");
   if (fp != NULL)
   {
-    fprintf(fp, out.c_str());
+    fputs(out.c_str(), fp);
     fclose(fp);
     LOG(DEBUG) << "Wrote output to file " << outputFname;
   }

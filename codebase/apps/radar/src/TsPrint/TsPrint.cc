@@ -498,8 +498,8 @@ int TsPrint::_printPrtDetails()
 
     fprintf(stdout,
             "Pulse seqNum, time, timeDiff, prt, prtNext: "
-            "%10ld, %s.%.9d, %10.6f, %10.6f, %10.6f\n",
-            pulseHdr.pulse_seq_num,
+            "%10lld, %s.%.9d, %10.6f, %10.6f, %10.6f\n",
+            (long long) pulseHdr.pulse_seq_num,
             DateTime::stru(pulseTime.utime()).c_str(), 
             pulseHdr.packet.time_nano_secs,
             timeDiffSecs,
@@ -1957,10 +1957,10 @@ string TsPrint::_pulseString(const IwrfTsPulse &pulse)
   int index = gateNum * 2;
   
   snprintf(text, 4096,
-          "%lu,%d,%d"
+          "%llu,%d,%d"
           ",%.3f,%.5f,%d,%d,%.2f,%.2f"
           ",%d,%.3e",
-          pulseSeqNum, nGates, gateNum,
+          (unsigned long long) pulseSeqNum, nGates, gateNum,
           ptime, prt, volNum, sweepNum, el, az,
           (int) horiz, burstMag);
   

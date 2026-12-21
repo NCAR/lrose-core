@@ -2105,26 +2105,26 @@ int WxObs::setFromDecodedMetar(const string &metarText,
     addSeaLevelPressureInHg(dcdMetar.inches_altstng);
   }
 
-  if(dcdMetar.SLP != MAXINT) {
+  if(dcdMetar.SLP != (float) MAXINT) {
     valid = TRUE;
     addSeaLevelPressureQFFMb(dcdMetar.SLP);
   }
 
   // precip
 
-  if(dcdMetar.precip_24_amt != MAXINT) {
+  if(dcdMetar.precip_24_amt != (float) MAXINT) {
     valid = TRUE;
     addPrecipLiquidMm(dcdMetar.precip_24_amt, 86400);
   }
   
-  if(dcdMetar.hourlyPrecip != MAXINT) {
+  if(dcdMetar.hourlyPrecip != (float) MAXINT) {
     valid = TRUE;
     addPrecipRateMmPerHr(dcdMetar.hourlyPrecip, 3600);
   }
 
   // visibility
 
-  if(dcdMetar.prevail_vsbySM != MAXINT) {
+  if(dcdMetar.prevail_vsbySM != (float) MAXINT) {
     valid = TRUE;
     addVisibilityKm(dcdMetar.prevail_vsbySM * KM_PER_MI);
 

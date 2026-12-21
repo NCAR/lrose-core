@@ -472,8 +472,8 @@ int IpsTsPrint::_printPrtDetails()
 
     fprintf(stdout,
             "Pulse seqNum, time, timeDiff, prt, prtNext: "
-            "%10ld, %s.%.9d, %10.6f, %10.6f, %10.6f\n",
-            pulseHdr.pulse_seq_num,
+            "%10lld, %s.%.9d, %10.6f, %10.6f, %10.6f\n",
+            (long long) pulseHdr.pulse_seq_num,
             DateTime::strm(pulseTime.utime()).c_str(), 
             pulseHdr.packet.time_nano_secs,
             timeDiffSecs,
@@ -1964,10 +1964,10 @@ string IpsTsPrint::_pulseString(const IpsTsPulse &pulse)
   int index = gateNum * 2;
   
   sprintf(text,
-          "%lu,%d,%d"
+          "%llu,%d,%d"
           ",%.3f,%.5f,%d,%d,%.2f,%.2f"
           ",%d",
-          pulseSeqNum, nGates, gateNum,
+          (unsigned long long) pulseSeqNum, nGates, gateNum,
           ptime, prt, volNum, sweepNum, el, az,
           (int) horiz);
   
