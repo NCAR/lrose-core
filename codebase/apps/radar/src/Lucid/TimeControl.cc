@@ -809,6 +809,7 @@ void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
   _updateTimesInGui();
   _enableAcceptCancel(false);
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 /////////////////////////////////////////////////////////////
@@ -847,6 +848,7 @@ void TimeControl::restoreAfterAutomaticImages(const DateTime &startTime,
   _updateTimesInGui();
   _enableAcceptCancel(false);
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 /////////////////////////////////////////////////////////////////////
@@ -897,6 +899,7 @@ void TimeControl::_acceptGuiSelections()
     _publishSelectedFrame();
   }
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 void TimeControl::_cancelGuiSelections()
@@ -1008,6 +1011,7 @@ void TimeControl::_stopMovie(const char *reason, MovieStopPolicy policy)
   // the immutable playback image.
   _manager->restoreLiveDisplayAfterMovie();
   _timeHasChanged = true;
+  emit selectedTimeChanged();
   // _manager->statusBar()->showMessage("Movie stopped", 3000);
   if (resumeRealtime) {
     // Entering realtime schedules one immediate update, replacing the movie
@@ -1085,6 +1089,7 @@ void TimeControl::_requestMovieFrame(int frameIndex)
   // asynchronous readers are resolving the previous frame.
   _publishSelectedFrame();
   _timeHasChanged = true;
+  emit selectedTimeChanged();
   _timePlot->setRenderedFrames(_renderedMovieFrames, frameIndex);
   _manager->beginMovieFrameBuild(_movieBuildId, frameIndex);
 }
@@ -1667,6 +1672,7 @@ void TimeControl::_timeSliderReleased()
   _updateSelectedTimeInGui();
   _acceptGuiSelections();
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 void TimeControl::_timeSliderPressed() 
@@ -1847,6 +1853,7 @@ bool TimeControl::advanceRealtimeToNow()
     _enableAcceptCancel(false);
   }
   _timeHasChanged = true;
+  emit selectedTimeChanged();
   return true;
 }
 

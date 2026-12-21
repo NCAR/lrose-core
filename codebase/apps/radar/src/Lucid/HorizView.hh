@@ -171,6 +171,10 @@ class DLL_EXPORT HorizView : public QWidget
   void clickReportAvailable(const ClickReport &report);
   void verticalRouteCompleted(const VsectionRoute &route);
 
+  // The zoom or display transform changed: new data are needed. The
+  // change is also recorded for checkForZoomChange().
+  void zoomChanged();
+
   //////////////
   // Qt slots //
   //////////////

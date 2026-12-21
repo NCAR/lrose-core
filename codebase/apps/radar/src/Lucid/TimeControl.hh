@@ -202,6 +202,10 @@ class DLL_EXPORT TimeControl : public QDialog {
 
   void realtimeModeChanged(bool enabled);
 
+  // The selected time changed: the display needs new data. The change is
+  // also recorded for timeHasChanged(), which the request consumes.
+  void selectedTimeChanged();
+
  private:
 
   // Singleton instance pointer.

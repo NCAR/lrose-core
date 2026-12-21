@@ -1173,9 +1173,9 @@ QImage HorizView::captureImageWithoutInteractions()
   image.fill(QColor(QString::fromStdString(_params.background_color)));
   {
     // Render directly into an image instead of using QWidget::grab(). The
-    // latter enters the window-system capture path, where Lucid's 2 ms GUI
-    // timer can issue another data/render cycle while a movie frame is being
-    // captured. Direct rendering remains synchronous and uses the already
+    // latter enters the window-system capture path, where a scheduled
+    // horizontal request can issue another data/render cycle while a movie
+    // frame is being captured. Direct rendering remains synchronous and uses the already
     // settled layer caches for this frame.
     QScopedValueRollback<bool> suppress(
       _suppressInteractionGraphics, true);
@@ -1495,13 +1495,14 @@ bool HorizView::checkForZoomChange()
 
 void HorizView::_markZoomChanged()
 {
-  // Request and paint state are intentionally separate. The GUI timer may
-  // consume the request before Qt delivers a paint event; retaining the paint
+  // Request and paint state are intentionally separate. The request may be
+  // consumed before Qt delivers a paint event; retaining the paint
   // flag prevents a newly copied WorldPlot from exposing empty image buffers.
   _zoomRequestPending = true;
   _zoomChanged = true;
   _gridsReady = false;
   _mapsReady = false;
+  emit zoomChanged();
 }
 
 /*************************************************************************

@@ -127,8 +127,22 @@ public:
 
   // set flag to indicate changes
 
-  void setVlevelHasChanged(bool val) { _vlevelHasChanged = val; }
-  void setOverlaysHaveChanged(bool val) { _overlaysHaveChanged = val; }
+  void setVlevelHasChanged(bool val) {
+    _vlevelHasChanged = val;
+    if (val) {
+      scheduleHorizontalRequest();
+    }
+  }
+  void setOverlaysHaveChanged(bool val) {
+    _overlaysHaveChanged = val;
+    if (val) {
+      scheduleHorizontalRequest();
+    }
+  }
+
+  // Check, on the next pass of the event loop, whether new horizontal
+  // data are needed; several calls in one pass make one request.
+  void scheduleHorizontalRequest();
   void mapDisplayChanged();
   
   // set title bar str
@@ -182,8 +196,17 @@ private:
   Params &_params;
   GlobalData &_gd;
 
+  // 2 ms during startup, then the housekeeping interval: procmap,
+  // client events, product refresh, starting automatic images
   int _mainTimerId;
   int _timerEventCount;
+  static const int _housekeepingIntervalMsecs = 100;
+  bool _startupDone = false;
+
+  // horizontal request scheduling
+  QTimer *_requestTimer = nullptr;
+  bool _horizRequestDeferred = false;
+  void _serviceHorizontalRequest();
 
   // main window frame
 

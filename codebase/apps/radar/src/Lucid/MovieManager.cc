@@ -224,8 +224,8 @@ void MovieManager::checkFrameReady(bool dependenciesReady)
     std::cerr << std::endl;
   }
   if (captured && _callbacks.frameRendered) {
-    // Data readiness is normally detected inside GuiManager's 2 ms polling
-    // callback. Advance the controller only after that callback has unwound;
+    // Data readiness is normally detected inside a GuiManager completion
+    // slot. Advance the controller only after that slot has unwound;
     // requesting the next frame synchronously here lets the old reader pass
     // continue against state which already belongs to the next frame.
     QTimer::singleShot(0, this, [this, completedBuildId, completedFrame]() {

@@ -193,6 +193,14 @@ GuiManager::GuiManager() :
   _timerEventCount = 0;
   _mapsEnabled = _params.maps_enabled_at_startup;
 
+  // Created first: setting up the windows already reports state changes.
+  // Requests wait for startup (_startupDone), which schedules the first.
+
+  _requestTimer = new QTimer(this);
+  _requestTimer->setSingleShot(true);
+  connect(_requestTimer, &QTimer::timeout,
+          this, &GuiManager::_serviceHorizontalRequest);
+
   // initialize
 
   _main = NULL;
@@ -264,6 +272,7 @@ GuiManager::GuiManager() :
     _settleHorizontalLayers();
     _terrainVerticalSettled = true;
     _horizontalRequestHasChanged = true;
+    scheduleHorizontalRequest();
     if (_horiz) {
       _horiz->stopMoviePlayback();
     }
@@ -486,7 +495,16 @@ int GuiManager::run(QApplication &app)
             });
   }
 
-  // set timer running
+  // Horizontal requests follow state-change signals, merged by a 0 ms
+  // single-shot timer into one request per pass of the event loop.
+
+  connect(_horiz, &HorizView::zoomChanged,
+          this, &GuiManager::scheduleHorizontalRequest);
+  connect(_timeControl, &TimeControl::selectedTimeChanged,
+          this, &GuiManager::scheduleHorizontalRequest);
+
+  // set timer running: 2 ms ticks for the startup steps, then the slower
+  // housekeeping interval (see timerEvent)
 
   _mainTimerId = startTimer(2); // msecs
   
@@ -828,17 +846,24 @@ void GuiManager::timerEvent(QTimerEvent *event)
   // Handle widget stuff that can't be done at initial setup.  For some reason
   // the widget sizes are off until we get to this point.  There's probably
   // a better way to do this, but I couldn't figure anything out.
-  
+  // The first request waits for this setup.
+
   if (_timerEventCount == 0) {
     _handleFirstTimerEvent();
-  }    
+    _startupDone = true;
+    scheduleHorizontalRequest();
+  }
   _timerEventCount++;
 
   // get the time control into the right place
   // we need to let the windows fully draw
-  
+  // Startup is then complete: slow the timer to the housekeeping interval,
+  // since requests no longer depend on it.
+
   if (_timerEventCount == 10) {
     _placeTimeControl();
+    killTimer(_mainTimerId);
+    _mainTimerId = startTimer(_housekeepingIntervalMsecs);
   }
 
   // Wait until the initial show/resize events have settled. Automatic output
@@ -850,18 +875,21 @@ void GuiManager::timerEvent(QTimerEvent *event)
     _imageGenerationManager->start();
   }
 
-  // handle client events
-  
+  // handle client events (written to shared memory by other processes,
+  // so they must be polled)
+
   if(_gd.coord_expt->client_event != NO_MESSAGE) {
     _handleClientEvent();
   }
 
-  // is previous read still busy?
-  
-  MdvReader *mr = _gd.mread[_fieldNum];
-  if (!mr->getReadBusyH()) {
-    // read the H data if needed
-    _checkAndReadH(mr);
+  // Products whose data are invalid, e.g. after a failed request once its
+  // retry time has passed, or after new data were registered, are requested
+  // again here. (A candidate for ProductMgr's own timer, review section 3.2
+  // item 5.)
+
+  if (_startupDone && _gd.prod_mgr &&
+      _gd.prod_mgr->num_products_invalid() > 0) {
+    _gd.prod_mgr->refreshActiveProducts();
   }
 
 }
@@ -892,6 +920,7 @@ void GuiManager::_resizeFinished()
   }
   _horiz->resize(_horizFrame->width(), _horizFrame->height());
   _resized = true;
+  scheduleHorizontalRequest();
 }
 
 ////////////////////////////////////////////////////////////////
@@ -2063,10 +2092,11 @@ void GuiManager::_showFieldContextMenu(const QPoint &pos)
 
             // Column-max is an MDV request option rather than a rendering
             // choice.  Queue a new horizontal read for the active field; the
-            // normal timer path waits for an existing read and deliberately
+            // normal request path waits for an existing read and deliberately
             // leaves the vertical-section request and display unchanged.
             if (fieldNum == _fieldNum) {
               _horizontalRequestHasChanged = true;
+              scheduleHorizontalRequest();
             }
           });
 
@@ -2245,6 +2275,7 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
   }
 
   _fieldHasChanged = true;
+  scheduleHorizontalRequest();
 
   // A completed route describes display geometry rather than a particular
   // field.  Reuse it so the vertical view follows the horizontal field
@@ -2254,6 +2285,47 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
     _requestVerticalSection();
   }
   
+}
+
+//////////////////////////////////////////////////////////////
+// schedule a horizontal request check
+//
+// Every change which may need new horizontal data (field, level, time,
+// zoom, size, overlays, request options) calls this. The single-shot 0 ms
+// timer merges the changes made in one pass of the event loop into one
+// request, as the 2 ms polling timer did.
+
+void GuiManager::scheduleHorizontalRequest()
+{
+  if (_requestTimer != nullptr && !_requestTimer->isActive()) {
+    _requestTimer->start(0);
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// run a scheduled horizontal request check
+
+void GuiManager::_serviceHorizontalRequest()
+{
+  if (!_startupDone ||
+      _fieldNum < 0 || _fieldNum >= _gd.num_datafields) {
+    return;
+  }
+
+  // A blocking read of the main field cannot be interrupted. Leave the
+  // change flags set, and check again when the reader completes (the
+  // completion slot reschedules); the request then holds the latest state.
+
+  MdvReader *mr = _gd.mread[_fieldNum];
+  if (mr->getReadBusyH()) {
+    connect(mr, &MdvReader::horizontalReadComplete,
+            this, &GuiManager::_mainHorizontalReadComplete,
+            Qt::UniqueConnection);
+    _horizRequestDeferred = true;
+    return;
+  }
+  _horizRequestDeferred = false;
+  _checkAndReadH(mr);
 }
 
 //////////////////////////////////////////////////////////////
@@ -2328,9 +2400,6 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
                                 _vlevelManager.getRequestedLevel(),
                                 *_horiz->getZoomWorld());
     }
-  } else if (_gd.prod_mgr &&
-             _gd.prod_mgr->num_products_invalid() > 0) {
-    _gd.prod_mgr->refreshActiveProducts();
   }
 
 }
@@ -2345,6 +2414,11 @@ void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
                                              int generation,
                                              bool success)
 {
+  // Any completion frees the reader: run a deferred request check.
+  if (_horizRequestDeferred) {
+    scheduleHorizontalRequest();
+  }
+
   if (_fieldNum < 0 || _fieldNum >= _gd.num_datafields ||
       mr != _gd.mread[_fieldNum] ||
       generation != _mainHorizRequestGeneration) {
@@ -2491,6 +2565,7 @@ void GuiManager::_invalidateDisplayedData(bool refreshProductsImmediately)
   // Use the normal request path so a reload waits for any active horizontal
   // read and preserves the displayed image until replacement data arrive.
   _horizontalRequestHasChanged = true;
+  scheduleHorizontalRequest();
   if (_horiz) {
     // Reload must not combine newly requested data with snapshots retained
     // under the same time/level key before the explicit refresh.
@@ -2657,6 +2732,7 @@ void GuiManager::_restoreAutomaticDisplayState()
     _automaticSavedRealtime);
   _vlevelManager.requestLevel(_automaticSavedHeight);
   _vlevelHasChanged = true;
+  scheduleHorizontalRequest();
   setZoomIndex(_automaticSavedZoom);
   if (_automaticSavedField >= 0 &&
       _automaticSavedField < _gd.num_datafields) {
@@ -2704,10 +2780,11 @@ void GuiManager::_startAutomaticHorizontalJob()
   const int fieldIndex = job.fieldIndex;
 
   // Apply both outer dimensions before selecting the field. Their normal
-  // invalidation paths then let the timer issue one request containing the
+  // invalidation paths then let the scheduler issue one request containing the
   // complete height, geometry, and field state for this job.
   _vlevelManager.requestLevel(job.heightKm);
   _vlevelHasChanged = true;
+  scheduleHorizontalRequest();
   setZoomIndex(job.zoomIndex);
   _selectAutomaticImageField(fieldIndex);
 
