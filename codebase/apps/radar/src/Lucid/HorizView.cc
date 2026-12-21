@@ -410,10 +410,13 @@ void HorizView::paintEvent(QPaintEvent *event)
   _zoom->drawAxisBottom(painter, projUnits, true, true, true,
                         _params.horiz_grids_on_at_startup);
   
-  // draw the color scale
+  // draw the color scale; an image (RGBA) field carries its own colours
 
-  const ColorMap &colorMap(_gd.mread[fieldNum]->colorMap);
-  _zoom->drawColorScale(colorMap, painter, _params.horiz_axis_label_font_size);
+  if (!_gd.mread[fieldNum]->isImage()) {
+    const ColorMap &colorMap(_gd.mread[fieldNum]->colorMap);
+    _zoom->drawColorScale(colorMap, painter,
+                          _params.horiz_axis_label_font_size);
+  }
 
   // title
   
@@ -1297,25 +1300,32 @@ int HorizView::_controlRenderGrid(int page,
                              _params.terrain_earth_color2);
   };
  
-  // RENDER the LAND_USE field first
+  // Clear the grid canvas once, then draw each layer over it, bottom up,
+  // as CIDD did: land use, then the main field and the gridded overlays
+  // in the configured order. A layer with no data draws nothing, so the
+  // layers beneath it stay visible.
+
+  _zoom->beginGridLayers();
+
   if(_gd.layers.earth.landuse_active && _gd.layers.earth.land_use != NULL) {
-    _renderFieldGrid(page, _gd.layers.earth.land_use, start_time, end_time,1);
+    _renderFieldGrid(page, _gd.layers.earth.land_use, start_time, end_time);
   }
 
   if(!_params.draw_main_on_top) {
-    _renderFieldGrid(page, mr, start_time, end_time, 0);
+    _renderFieldGrid(page, mr, start_time, end_time);
     renderTerrainMask();
   }
      
   /* Render each of the gridded_overlay fields */
   for(int i=0; i < Constants::NUM_GRID_LAYERS; i++) {
-    if(_gd.layers.overlay_field_on[i] && _gd.mread[_gd.layers.overlay_field[i]] != NULL) {
-      _renderFieldGrid(page, _gd.mread[_gd.layers.overlay_field[i]],start_time,end_time,1);
+    MdvReader *overlay = _gd.mread[_gd.layers.overlay_field[i]];
+    if(_gd.layers.overlay_field_on[i] && overlay != NULL && overlay != mr) {
+      _renderFieldGrid(page, overlay, start_time, end_time);
     }
   }
   
   if(_params.draw_main_on_top) {
-    _renderFieldGrid(page, mr, start_time, end_time, 0);
+    _renderFieldGrid(page, mr, start_time, end_time);
     renderTerrainMask();
   }
 
@@ -1330,8 +1340,7 @@ int HorizView::_controlRenderGrid(int page,
 int HorizView::_renderFieldGrid(int page,
                                 MdvReader *mr,
                                 time_t start_time,
-                                time_t end_time,
-                                bool is_overlay_field)
+                                time_t end_time)
   
 {
   
@@ -1339,38 +1348,34 @@ int HorizView::_renderFieldGrid(int page,
     return Constants::CIDD_SUCCESS;
   }
 
-  // Render with appropriate rendering routine
+  // Render with appropriate rendering routine.
+  // Images (RGBA fields) are always drawn cell by cell, never contoured,
+  // whatever the field's render method.
   
   Mdvx::Mdvx::projection_type_t projType = mr->proj.getProjType();
   const PjgMath &dataMath = mr->proj.getPjgMath();
   const PjgMath &displayMath = _proj.getPjgMath();
+  const bool isImage = mr->isImage();
   
-  if (mr->render_method == NONE) {
-    _zoom->prepareGridImageForUnfilledField(is_overlay_field);
+  if (mr->render_method == NONE && !isImage) {
+    // line contours only, below
   } else if (projType == Mdvx::PROJ_POLAR_RADAR) {
-    _zoom->renderGridRadarPolar(page, mr,
-                                start_time, end_time,
-                                is_overlay_field);
-  } else if (mr->render_method == FILLED_CONTOURS) {
+    _zoom->renderGridRadarPolar(page, mr, start_time, end_time);
+  } else if (mr->render_method == FILLED_CONTOURS && !isImage) {
     // Polar data retains its gate polygons, while Cartesian grids share one
     // contour path which handles any projection distortion internally.
-    _zoom->renderFilledContours(page, mr,
-                                start_time, end_time,
-                                is_overlay_field);
+    _zoom->renderFilledContours(page, mr, start_time, end_time);
   } else if (dataMath == displayMath) {
-    _zoom->renderGridRect(page, mr,
-                          start_time, end_time,
-                          is_overlay_field);
+    _zoom->renderGridRect(page, mr, start_time, end_time);
   } else {
-    _zoom->renderGridDistorted(page, mr,
-                               start_time, end_time,
-                               is_overlay_field);
+    _zoom->renderGridDistorted(page, mr, start_time, end_time);
   }
 
   // Line contours are an overlay choice independent of how the underlying
   // colors were filled. Polar radar gates retain their native geometry and do
   // not currently have a Cartesian contour topology suitable for this path.
-  if (mr->overlay_line_contours && projType != Mdvx::PROJ_POLAR_RADAR) {
+  if (mr->overlay_line_contours && !isImage &&
+      projType != Mdvx::PROJ_POLAR_RADAR) {
     _zoom->renderLineContours(mr);
   }
 

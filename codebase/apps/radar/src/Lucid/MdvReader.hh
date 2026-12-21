@@ -159,6 +159,13 @@ public:
   bool isValidH() const;
   bool isValidV() const;
 
+  // Is the installed horizontal plane an image (RGBA32 field)?
+  // Images keep their cells in h_rgba32_data; h_fl32_data is empty.
+
+  bool isImage() const {
+    return h_fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
+  }
+
   // is the data new?
   // if new is true, sets to false and returns true
   

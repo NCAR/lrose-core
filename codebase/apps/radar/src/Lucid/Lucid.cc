@@ -740,12 +740,17 @@ int Lucid::_initGrids()
     mread->units_label_sects = "KM";
     
     mread->color_file = fld.color_map;
-    string colorscaleCachePath;
-    if (_getColorscaleCachePath(mread->color_file, colorscaleCachePath)) {
-      iret = -1;
-    }
     mread->colorMap.setDebug(_params.debug >= Params::DEBUG_EXTRA);
-    mread->colorMap.readMap(colorscaleCachePath);
+    // Image (RGBA) fields need no colour scale: allow "" or "none".
+    if (mread->color_file.empty() || mread->color_file == "none") {
+      mread->color_file.clear();
+    } else {
+      string colorscaleCachePath;
+      if (_getColorscaleCachePath(mread->color_file, colorscaleCachePath)) {
+        iret = -1;
+      }
+      mread->colorMap.readMap(colorscaleCachePath);
+    }
 
     // Interactive range edits are session state.  Retain the range loaded
     // from the configured color map so the field menu can restore it exactly.
@@ -995,11 +1000,42 @@ void Lucid::_initTerrain()
       exit(-1);
     }
     
-    _gd.layers.earth.land_use->time_allowance = 1000000000; // 30+ years
-    _gd.layers.earth.land_use->color_file = _params.landuse_colorscale;
-    _gd.layers.earth.land_use->button_name = _params.terrain_id_label;
-    _gd.layers.earth.land_use->legend_name = _params.terrain_id_label;
-    _gd.layers.earth.land_use->url = _params.landuse_url;
+    MdvReader *landUse = _gd.layers.earth.land_use;
+    // In minutes, as terrain: the reader multiplies this by 60 into an
+    // int, so it must stay below INT_MAX / 60.
+    landUse->time_allowance = 35000000; // about 66 years
+    landUse->button_name = _params.terrain_id_label;
+    landUse->legend_name = _params.terrain_id_label;
+
+    // As terrain_url: the MDV URL, then the field after the last '&',
+    // e.g. "mdvp:://host::topo/relief&RGBA".
+    const string landUseSpec(_params.landuse_url);
+    const size_t fieldSep = landUseSpec.rfind('&');
+    if (fieldSep == string::npos || fieldSep == 0 ||
+        fieldSep + 1 >= landUseSpec.size()) {
+      cerr << "ERROR - invalid landuse_url, expected URL&field: "
+           << landUseSpec << endl;
+      landUse->url = landUseSpec;
+    } else {
+      landUse->url = landUseSpec.substr(0, fieldSep);
+      landUse->field_label = landUseSpec.substr(fieldSep + 1);
+    }
+
+    // The colour scale is used if land use is a data field rather than
+    // an image. It is optional: an image needs none.
+    landUse->color_file = _params.landuse_colorscale;
+    string colorscaleCachePath;
+    if (!_gd.layers.earth.landuse_active) {
+      // not drawn, and cannot be switched on: no colour scale needed
+    } else if (landUse->color_file.empty() ||
+        _getColorscaleCachePath(landUse->color_file, colorscaleCachePath)) {
+      if (!landUse->color_file.empty()) {
+        cerr << "WARNING - cannot find landuse_colorscale: "
+             << landUse->color_file << endl;
+      }
+    } else {
+      landUse->colorMap.readMap(colorscaleCachePath);
+    }
     
     switch(_params.landuse_render_method) {
       default:

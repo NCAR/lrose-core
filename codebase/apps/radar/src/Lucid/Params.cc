@@ -4166,6 +4166,34 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.b = pFALSE;
     tt++;
     
+    // Parameter 'image_intensity'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("image_intensity");
+    tt->descr = tdrpStrDup("Intensity of image (RGBA) fields, 0 to 1.");
+    tt->help = tdrpStrDup("Images are fields stored as RGBA32 in MDV, such as a land use or shaded relief background (landuse_url) or a satellite picture. The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).");
+    tt->val_offset = (char *) &image_intensity - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.d = 0;
+    tt->max_val.d = 1;
+    tt->single_val.d = 0.8;
+    tt++;
+    
+    // Parameter 'image_alpha_blending'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("image_alpha_blending");
+    tt->descr = tdrpStrDup("Blend image (RGBA) cells with the layers beneath, using their alpha.");
+    tt->help = tdrpStrDup("If FALSE (as CIDD), a cell with alpha 0 is transparent and any other cell is drawn opaque. If TRUE, the alpha of each cell is used, so partly transparent cells are blended with the layers beneath.");
+    tt->val_offset = (char *) &image_alpha_blending - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
     // Parameter 'terrain_earth_color1'
     // ctype is 'char*'
     

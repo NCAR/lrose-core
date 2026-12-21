@@ -1916,6 +1916,20 @@ paramdef boolean {
   p_descr = "Default Display state of Land Use/ Basemap";
 } landuse_active;
 
+paramdef double {
+  p_default = 0.8;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Intensity of image (RGBA) fields, 0 to 1.";
+  p_help = "Images are fields stored as RGBA32 in MDV, such as a land use or shaded relief background (landuse_url) or a satellite picture. The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).";
+} image_intensity;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Blend image (RGBA) cells with the layers beneath, using their alpha.";
+  p_help = "If FALSE (as CIDD), a cell with alpha 0 is transparent and any other cell is drawn opaque. If TRUE, the alpha of each cell is used, so partly transparent cells are blended with the layers beneath.";
+} image_alpha_blending;
+
 paramdef string {
   p_default = "sienna";
   p_descr = "Earth's skin color";

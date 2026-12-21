@@ -1019,6 +1019,10 @@ public:
 
   tdrp_bool_t landuse_active;
 
+  double image_intensity;
+
+  tdrp_bool_t image_alpha_blending;
+
   char* terrain_earth_color1;
 
   char* terrain_earth_color2;
@@ -1130,7 +1134,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[313];
+  mutable TDRPtable _table[315];
 
   const char *_className;
 

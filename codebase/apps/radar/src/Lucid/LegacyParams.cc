@@ -1745,7 +1745,7 @@ int LegacyParams::_readMainParams()
 
   // image intensity
 
-  // _getDouble("cidd.image_inten", 0.8);
+  _getDouble("cidd.image_inten", 0.8, true, "image_intensity");
   // _getLong("cidd.inten_levels", 32);
   // _getDouble("cidd.data_inten", 1.0);
 

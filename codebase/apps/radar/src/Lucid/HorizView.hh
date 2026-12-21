@@ -400,8 +400,7 @@ class DLL_EXPORT HorizView : public QWidget
   
   int _renderFieldGrid(int page,
                        MdvReader *mr,
-                       time_t start_time, time_t end_time,
-                       bool is_overlay_field);
+                       time_t start_time, time_t end_time);
 
   // save field data to queue
 

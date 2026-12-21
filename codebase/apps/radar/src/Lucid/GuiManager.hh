@@ -53,6 +53,8 @@
 #include "VsectionRoute.hh"
 
 #include <QMainWindow>
+#include <map>
+#include <vector>
 #include <euclid/SunPosn.hh>
 
 class QActionGroup;
@@ -277,6 +279,17 @@ private:
   bool _terrainHorizontalRequestPending;
   int _terrainVerticalRequestGeneration;
   bool _terrainVerticalSettled;
+
+  // Gridded layers drawn with the main field: land use and the gridded
+  // overlay fields. Each is requested with every main-field request.
+  // They are optional, like terrain: a failed read settles, and is not
+  // retried until the next request, so movies and automatic images are
+  // not held by a missing layer.
+  struct LayerRequest {
+    int generation = -1;
+    bool settled = true;
+  };
+  std::map<MdvReader *, LayerRequest> _layerRequests;
   void _checkMovieFrameReady();
 
   // The image manager owns unattended scheduling and publication. GuiManager
@@ -428,6 +441,10 @@ private:
   int _requestVerticalTerrain(const VsectionRoute &route);
   bool _horizontalTerrainApplies() const;
   int _requestHorizontalTerrain();
+  std::vector<MdvReader *> _activeHorizontalLayers() const;
+  void _requestHorizontalLayers();
+  bool _horizontalLayersSettled() const;
+  void _settleHorizontalLayers();
                           
 private slots:
 
@@ -492,6 +509,8 @@ private slots:
   void _verticalReadComplete(MdvReader *reader);
   void _terrainHorizontalReadComplete(MdvReader *reader, int generation,
                                       bool success);
+  void _layerHorizontalReadComplete(MdvReader *reader, int generation,
+                                    bool success);
   void _terrainVerticalReadComplete(MdvReader *reader);
   
   // images

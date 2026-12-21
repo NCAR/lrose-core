@@ -32,6 +32,7 @@
 //
 ///////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <string>
 #include <cmath>
 #include <cstdlib>
@@ -260,6 +261,7 @@ GuiManager::GuiManager() :
   movieCallbacks.beginFrameRequest = [this](bool includeVertical) {
     _terrainHorizontalSettled = true;
     _terrainHorizontalRequestPending = false;
+    _settleHorizontalLayers();
     _terrainVerticalSettled = true;
     _horizontalRequestHasChanged = true;
     if (_horiz) {
@@ -340,6 +342,9 @@ GuiManager::GuiManager() :
     }
     if (!_terrainHorizontalSettled) {
       pending << tr("horizontal terrain");
+    }
+    if (!_horizontalLayersSettled()) {
+      pending << tr("land use and overlay fields");
     }
     if (_movieManager && _movieManager->includesVertical() &&
         !_terrainVerticalSettled) {
@@ -521,6 +526,7 @@ uint64_t GuiManager::prepareMovieBuild(int frameCount)
   _terrainHorizontalSettled = true;
   _terrainHorizontalRequestPending = false;
   _terrainVerticalSettled = true;
+  _settleHorizontalLayers();
   return _movieManager->prepareBuild(
     frameCount, includeVertical,
     QString::fromStdString(getSelectedFieldLabel()));
@@ -739,6 +745,7 @@ void GuiManager::_checkMovieFrameReady()
     _gd.wind_mgr->activeVerticalWindsSettled();
   const bool verticalTerrainReady =
     !_movieManager->includesVertical() || _terrainVerticalSettled;
+  const bool layersReady = _horizontalLayersSettled();
   if (_params.debug) {
     cerr << "Movie readiness: frame=" << _movieManager->buildFrame() + 1
          << " products=" << (productsReady ? "ready" : "pending")
@@ -746,7 +753,8 @@ void GuiManager::_checkMovieFrameReady()
          << " vertWinds=" << (verticalWindsReady ? "ready" : "pending")
          << " horizTerrain="
          << (_terrainHorizontalSettled ? "ready" : "pending")
-         << " vertTerrain=" << (verticalTerrainReady ? "ready" : "pending");
+         << " vertTerrain=" << (verticalTerrainReady ? "ready" : "pending")
+         << " layers=" << (layersReady ? "ready" : "pending");
     if (!productsReady && _gd.prod_mgr) {
       cerr << " productRequests="
            << (_gd.prod_mgr->activeProductRequestsSettled() ?
@@ -758,7 +766,7 @@ void GuiManager::_checkMovieFrameReady()
   }
   _movieManager->checkFrameReady(
     productsReady && horizontalWindsReady && verticalWindsReady &&
-    _terrainHorizontalSettled && verticalTerrainReady);
+    _terrainHorizontalSettled && verticalTerrainReady && layersReady);
 }
 
 //////////////////////////////////////////////////
@@ -2297,6 +2305,7 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
                                 _vlevelManager.getRequestedLevel(),
                                 _fieldNum);
     }
+    _requestHorizontalLayers();
     if (_imageGenerationManager->isActive() &&
         _imageGenerationManager->currentJobIsHorizontal() &&
         _imageGenerationManager->hasCurrentJob() &&
@@ -2782,7 +2791,8 @@ void GuiManager::_checkAutomaticImageReady()
        _gd.wind_mgr->activeWindsReady());
   const bool terrainReady =
     _imageGenerationManager->currentJobIsVertical() ?
-      _terrainVerticalSettled : _terrainHorizontalSettled;
+      _terrainVerticalSettled :
+      (_terrainHorizontalSettled && _horizontalLayersSettled());
   const int unavailableProducts =
     productsRelevant && !_params.images_require_all_symprods ?
       _gd.prod_mgr->numActiveProductsUnavailable() : 0;
@@ -3296,6 +3306,116 @@ int GuiManager::_requestHorizontalTerrain()
     _terrainHorizontalSettled = true;
   }
   return _terrainHorizontalRequestGeneration;
+}
+
+/////////////////////////////////////////////////////////////
+// gridded layers to draw with the main field: land use, if on, and the
+// gridded overlay fields which are on, except the main field itself
+
+std::vector<MdvReader *> GuiManager::_activeHorizontalLayers() const
+{
+  std::vector<MdvReader *> layers;
+  MdvReader *main = (_fieldNum >= 0 && _fieldNum < _gd.num_datafields) ?
+    _gd.mread[_fieldNum] : nullptr;
+  if (_gd.layers.earth.landuse_active &&
+      _gd.layers.earth.land_use != nullptr) {
+    layers.push_back(_gd.layers.earth.land_use);
+  }
+  for (int ii = 0; ii < Constants::NUM_GRID_LAYERS; ii++) {
+    if (!_gd.layers.overlay_field_on[ii]) {
+      continue;
+    }
+    MdvReader *overlay = _gd.mread[_gd.layers.overlay_field[ii]];
+    if (overlay != nullptr && overlay != main &&
+        std::find(layers.begin(), layers.end(), overlay) == layers.end()) {
+      layers.push_back(overlay);
+    }
+  }
+  return layers;
+}
+
+/////////////////////////////////////////////////////////////
+// request the gridded layers for the current time, level and zoom
+
+void GuiManager::_requestHorizontalLayers()
+{
+  const std::vector<MdvReader *> layers = _activeHorizontalLayers();
+
+  // Forget layers no longer drawn, e.g. an overlay field which is now
+  // the main field. Cancelling only affects the request made here: a
+  // newer request (the main field's) has a newer generation.
+  for (auto it = _layerRequests.begin(); it != _layerRequests.end(); ) {
+    if (std::find(layers.begin(), layers.end(), it->first) == layers.end()) {
+      it->first->cancelHorizRequest(it->second.generation);
+      it = _layerRequests.erase(it);
+    } else {
+      ++it;
+    }
+  }
+
+  for (MdvReader *layer : layers) {
+    connect(layer, &MdvReader::horizontalReadComplete,
+            this, &GuiManager::_layerHorizontalReadComplete,
+            Qt::UniqueConnection);
+    // Land use is static, so request level 0 and keep it cached across
+    // level changes; overlays follow the main field's level.
+    const double level = (layer == _gd.layers.earth.land_use) ?
+      0.0 : _vlevelManager.getRequestedLevel();
+    LayerRequest &request = _layerRequests[layer];
+    request.generation = layer->requestHorizPlane(
+      _timeControl->getSelectedTime(), level, _fieldNum, false);
+    // An unchanged request is answered at once from the retained data,
+    // without a completion signal.
+    request.settled =
+      layer->getHorizCompletedGeneration() == request.generation;
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// have all requested gridded layers completed (or failed)?
+
+bool GuiManager::_horizontalLayersSettled() const
+{
+  for (const auto &entry : _layerRequests) {
+    if (!entry.second.settled) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/////////////////////////////////////////////////////////////
+// a new movie frame starts from a clean readiness state, as for terrain
+
+void GuiManager::_settleHorizontalLayers()
+{
+  for (auto &entry : _layerRequests) {
+    entry.second.settled = true;
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// a gridded layer read has completed: redraw with it
+
+void GuiManager::_layerHorizontalReadComplete(MdvReader *reader,
+                                              int generation,
+                                              bool success)
+{
+  auto it = _layerRequests.find(reader);
+  if (it == _layerRequests.end() || generation != it->second.generation) {
+    return;
+  }
+  it->second.settled = true;
+  if (!success) {
+    // Layers are optional: stop MdvReader's indefinite retries, so a
+    // missing file does not keep reading. The next request tries again.
+    reader->cancelHorizRequest(generation);
+  }
+  if (_horiz != nullptr) {
+    _horiz->rerenderGrid();
+  }
+  _checkMovieFrameReady();
+  _checkAutomaticImageReady();
 }
 
 /////////////////////////////////////////////////////////////

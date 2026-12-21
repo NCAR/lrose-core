@@ -2557,6 +2557,11 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
                    _yPixOffset, _colorScaleWidth, _heightPixels,
                    QColor(_params.background_color));
 
+  // No scale for a field without a colour map, e.g. an image (RGBA)
+  if (cmap.empty()) {
+    return;
+  }
+
   // Compute the patch heights for the color scale values
   
   size_t nBlocks = cmap.size() + 2; // leave space at top and bottom, and for units
@@ -2750,21 +2755,34 @@ void WorldPlot::_createImage(QImage* &image)
 }
 
 /////////////////////////////////////////////////////////////
-// establish the shared grid canvas without erasing an existing base field
+// clear the shared grid canvas before drawing the gridded layers
 
-void WorldPlot::_prepareGridImageForField(bool isOverlayField)
+void WorldPlot::beginGridLayers()
 {
-  const bool canPreserveBase = isOverlayField && _gridImage != nullptr &&
+  _createImage(_gridImage);
+  _clearGridImage();
+}
+
+/////////////////////////////////////////////////////////////
+// make sure the grid canvas exists at the current size, without
+// erasing layers already drawn on it
+
+void WorldPlot::_ensureGridImage()
+{
+  const bool usable = _gridImage != nullptr &&
     _gridImage->width() == _widthPixels &&
     _gridImage->height() == _heightPixels;
-  _createImage(_gridImage);
-  if (canPreserveBase) {
-    return;
+  if (!usable) {
+    _createImage(_gridImage);
+    _clearGridImage();
   }
+}
 
-  // A main field owns initialization of the shared canvas. An overlay only
-  // initializes when no compatible base exists; its missing cells must
-  // otherwise leave the already-rendered field unchanged.
+/////////////////////////////////////////////////////////////
+// fill the grid canvas with the missing-data and margin colours
+
+void WorldPlot::_clearGridImage()
+{
   QPainter painter(_gridImage);
   const char *missingColor =
     string(_params.missing_data_color) == "transparent" ?
@@ -3096,14 +3114,19 @@ void WorldPlot::renderSymprods(ProductMgr &productMgr,
 void WorldPlot::renderGridRect(int fieldNum,
                                MdvReader *mr,
                                time_t start_time,
-                               time_t end_time,
-                               bool is_overlay_field)
+                               time_t end_time)
   
 {
 
   // check that image canvas is the correct size
   
-  _prepareGridImageForField(is_overlay_field);
+  _ensureGridImage();
+
+  if (mr->isImage()) {
+    _renderImageRect(mr);
+    return;
+  }
+
   QPainter painter(_gridImage);
    
   const int nx = mr->h_fhdr.nx;
@@ -3167,6 +3190,107 @@ void WorldPlot::renderGridRect(int fieldNum,
          << ", drawn: " << cellsDrawn << endl;
   }
 
+}
+
+//////////////////////////////////////////////////////////
+// colour for one image (RGBA32) cell
+// Returns false for a transparent cell, which is not drawn.
+//
+// As CIDD: alpha 0 is transparent, and the RGB is scaled by
+// image_intensity. By default any other alpha is drawn opaque; with
+// image_alpha_blending the cell's alpha is kept, so Qt blends it with
+// the layers beneath.
+
+bool WorldPlot::_imageCellColor(ui32 rgba, QColor &color) const
+{
+  const int alpha = MdvGetA(rgba);
+  if (alpha == 0) {
+    return false;
+  }
+  const double intensity = std::clamp(_params.image_intensity, 0.0, 1.0);
+  const int red = (int) (MdvGetR(rgba) * intensity + 0.5);
+  const int green = (int) (MdvGetG(rgba) * intensity + 0.5);
+  const int blue = (int) (MdvGetB(rgba) * intensity + 0.5);
+  color.setRgb(red, green, blue,
+               _params.image_alpha_blending ? alpha : 255);
+  return true;
+}
+
+//////////////////////////////////////////////////////////
+// render an image (RGBA32) field whose projection matches the display
+//
+// The visible cells are copied into one QImage, which is drawn scaled
+// into the cells' pixel rectangle: far faster than a rectangle per cell
+// for large images.
+
+void WorldPlot::_renderImageRect(MdvReader *mr)
+{
+  const int nx = mr->h_fhdr.nx;
+  const int ny = mr->h_fhdr.ny;
+  const size_t expectedDataSize = (size_t) nx * (size_t) ny;
+  if (nx <= 0 || ny <= 0 || mr->h_rgba32_data.size() < expectedDataSize) {
+    return;
+  }
+
+  GridIndexBounds bounds;
+  if (!_computeVisibleGridBounds(*mr, bounds)) {
+    bounds = {0, nx - 1, 0, ny - 1};
+  }
+  if (bounds.maxX < bounds.minX || bounds.maxY < bounds.minY) {
+    return;
+  }
+  const int width = bounds.maxX - bounds.minX + 1;
+  const int height = bounds.maxY - bounds.minY + 1;
+
+  // pixel rectangle covered by the outer edges of the visible cells
+  const double dx = mr->h_fhdr.grid_dx;
+  const double dy = mr->h_fhdr.grid_dy;
+  const double lowX = mr->h_fhdr.grid_minx - dx / 2.0;
+  const double lowY = mr->h_fhdr.grid_miny - dy / 2.0;
+  const double xLeft = getXPixel(lowX + bounds.minX * dx);
+  const double xRight = getXPixel(lowX + (bounds.maxX + 1) * dx);
+  const double yTop = getYPixel(lowY + (bounds.maxY + 1) * dy);
+  const double yBottom = getYPixel(lowY + bounds.minY * dy);
+  if (!std::isfinite(xLeft) || !std::isfinite(xRight) ||
+      !std::isfinite(yTop) || !std::isfinite(yBottom)) {
+    return;
+  }
+
+  // MDV rows normally run south to north and QImage rows top down;
+  // negative grid spacing reverses the image in that direction.
+  const bool flipX = xRight < xLeft;
+  const bool flipY = yBottom < yTop;
+  QImage image(width, height, QImage::Format_ARGB32);
+  for (int row = 0; row < height; ++row) {
+    const int iy = flipY ? bounds.minY + row : bounds.maxY - row;
+    QRgb *line = (QRgb *) image.scanLine(row);
+    const ui32 *cells =
+      mr->h_rgba32_data.data() + (size_t) iy * (size_t) nx + bounds.minX;
+    for (int col = 0; col < width; ++col) {
+      QColor color;
+      const int ix = flipX ? width - 1 - col : col;
+      line[col] = _imageCellColor(cells[ix], color) ? color.rgba() : 0;
+    }
+  }
+  const QRectF target(QPointF(std::min(xLeft, xRight),
+                              std::min(yTop, yBottom)),
+                      QPointF(std::max(xLeft, xRight),
+                              std::max(yTop, yBottom)));
+
+  QPainter painter(_gridImage);
+  painter.save();
+  painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth, _plotHeight);
+  // Smooth when the image is reduced (a detailed picture); keep sharp
+  // cell edges when it is enlarged, as for data grids.
+  painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                        target.width() < width || target.height() < height);
+  painter.drawImage(target, image);
+  painter.restore();
+
+  if (_gd.debug2) {
+    cerr << "renderImageRect visible cells: " << width << " x " << height
+         << " of " << nx << " x " << ny << endl;
+  }
 }
 
 //////////////////////////////////////////////////////////
@@ -3282,20 +3406,22 @@ bool WorldPlot::_computeVisibleGridBounds(const MdvReader &reader,
 void WorldPlot::renderGridDistorted(int fieldNum,
                                     MdvReader *mr,
                                     time_t start_time,
-                                    time_t end_time,
-                                    bool is_overlay_field)
+                                    time_t end_time)
   
 {
 
   // check that image canvas is the correct size
   
-  _prepareGridImageForField(is_overlay_field);
+  _ensureGridImage();
   QPainter painter(_gridImage);
    
   const int nx = mr->h_fhdr.nx;
   const int ny = mr->h_fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  if (nx <= 0 || ny <= 0 || mr->h_fl32_data.size() < expectedDataSize) {
+  const bool isImage = mr->isImage();
+  const size_t dataSize = isImage ?
+    mr->h_rgba32_data.size() : mr->h_fl32_data.size();
+  if (nx <= 0 || ny <= 0 || dataSize < expectedDataSize) {
     return;
   }
 
@@ -3357,10 +3483,17 @@ void WorldPlot::renderGridDistorted(int fieldNum,
     projectRow(iy + 1, upperVertices);
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
       const size_t dataIndex = (size_t) iy * (size_t) nx + (size_t) ix;
-      const fl32 fval = mr->h_fl32_data[dataIndex];
-      if (fval == miss || fval == bad || !std::isfinite(fval) ||
-          !mr->colorMap.withinValidRange(fval)) {
-        continue;
+      QColor imageColor;
+      if (isImage) {
+        if (!_imageCellColor(mr->h_rgba32_data[dataIndex], imageColor)) {
+          continue;
+        }
+      } else {
+        const fl32 fval = mr->h_fl32_data[dataIndex];
+        if (fval == miss || fval == bad || !std::isfinite(fval) ||
+            !mr->colorMap.withinValidRange(fval)) {
+          continue;
+        }
       }
 
       const int localX = ix - bounds.minX;
@@ -3386,10 +3519,13 @@ void WorldPlot::renderGridDistorted(int fieldNum,
         continue;
       }
 
-      const QBrush *brush = mr->colorMap.dataBrush(fval);
       QPolygonF polygon;
       polygon << p0 << p1 << p2 << p3;
-      painter.setBrush(*brush);
+      if (isImage) {
+        painter.setBrush(imageColor);
+      } else {
+        painter.setBrush(*mr->colorMap.dataBrush(mr->h_fl32_data[dataIndex]));
+      }
       painter.drawPolygon(polygon);
       ++cellsDrawn;
     }
@@ -3545,8 +3681,7 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
 void WorldPlot::renderFilledContours(int fieldNum,
                                      MdvReader *mr,
                                      time_t start_time,
-                                     time_t end_time,
-                                     bool is_overlay_field)
+                                     time_t end_time)
 
 {
   const PjgMath &dataMath = mr->proj.getPjgMath();
@@ -3588,11 +3723,9 @@ void WorldPlot::renderFilledContours(int fieldNum,
   }
   if (!contourGeometryValid) {
     if (distorted) {
-      renderGridDistorted(fieldNum, mr, start_time, end_time,
-                          is_overlay_field);
+      renderGridDistorted(fieldNum, mr, start_time, end_time);
     } else {
-      renderGridRect(fieldNum, mr, start_time, end_time,
-                     is_overlay_field);
+      renderGridRect(fieldNum, mr, start_time, end_time);
     }
     return;
   }
@@ -3605,7 +3738,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
   const int croppedNx = bounds.maxX - bounds.minX + 1;
   const int croppedNy = bounds.maxY - bounds.minY + 1;
   if (croppedNx < 2 || croppedNy < 2) {
-    _prepareGridImageForField(is_overlay_field);
+    _ensureGridImage();
     return;
   }
 
@@ -3665,37 +3798,28 @@ void WorldPlot::renderFilledContours(int fieldNum,
     cerr << "ERROR - WorldPlot::renderFilledContours" << endl;
     cerr << "  Cannot compute filled contour triangles" << endl;
     if (distorted) {
-      renderGridDistorted(fieldNum, mr, start_time, end_time,
-                          is_overlay_field);
+      renderGridDistorted(fieldNum, mr, start_time, end_time);
     } else {
-      renderGridRect(fieldNum, mr, start_time, end_time,
-                     is_overlay_field);
+      renderGridRect(fieldNum, mr, start_time, end_time);
     }
     return;
   }
 
-  _prepareGridImageForField(is_overlay_field);
-  QImage overlayImage;
-  QImage *contourImage = _gridImage;
-  if (is_overlay_field) {
-    // Filled-contour levels are cumulative. Render an overlay independently
-    // so its synthetic missing/out-of-range levels can clear earlier contour
-    // colors without clearing pixels from the base field.
-    overlayImage = QImage(_widthPixels, _heightPixels,
-                          QImage::Format_ARGB32);
-    overlayImage.fill(Qt::transparent);
-    contourImage = &overlayImage;
-  }
-  QPainter painter(contourImage);
-  const char *missingColor = string(_params.missing_data_color) == "transparent" ?
-    _params.background_color : _params.missing_data_color;
+  _ensureGridImage();
+
+  // Filled-contour levels are cumulative. Render them into a separate
+  // transparent image, so the synthetic missing/out-of-range levels can
+  // clear earlier contour colours without clearing the layers already
+  // drawn beneath (land use, other fields), then draw it over the grid.
+  QImage layerImage(_widthPixels, _heightPixels, QImage::Format_ARGB32);
+  layerImage.fill(Qt::transparent);
+  QPainter painter(&layerImage);
 
   // Contour vertices are expressed in the data projection.  Transform only
   // at this final drawing boundary so the same contour topology serves both
   // rectangular grids and grids distorted by the display projection.
 
   const vector<MdvxContourLevel> &levels = contours.getLevels();
-  const QBrush missingBrush{QColor(missingColor)};
   const QBrush transparentBrush{QColor(Qt::transparent)};
   QRectF visiblePixels(QPointF(std::min(_xMinPixel, _xMaxPixel),
                                std::min(_yMinPixel, _yMaxPixel)),
@@ -3713,9 +3837,8 @@ void WorldPlot::renderFilledContours(int fieldNum,
     }
 
     // Levels are cumulative and are painted from low to high. The synthetic
-    // level above the scale must remove colors inherited from lower levels.
-    // For an overlay that means clearing its temporary image; for a main
-    // field it means restoring the configured missing-data color.
+    // level above the scale must remove colors inherited from lower levels,
+    // by clearing them in the layer image.
 
     const QBrush *levelBrush = nullptr;
     const bool clearsPriorLevels =
@@ -3723,7 +3846,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
     if (!clearsPriorLevels) {
       levelBrush = entries[level.index].brush;
     } else {
-      levelBrush = is_overlay_field ? &transparentBrush : &missingBrush;
+      levelBrush = &transparentBrush;
     }
     if (levelBrush == nullptr) {
       continue;
@@ -3772,7 +3895,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
       ++trianglesDrawn;
     }
     painter.setCompositionMode(
-      is_overlay_field && clearsPriorLevels ?
+      clearsPriorLevels ?
         QPainter::CompositionMode_Source :
         QPainter::CompositionMode_SourceOver);
     painter.fillPath(levelPath, *levelBrush);
@@ -3780,11 +3903,9 @@ void WorldPlot::renderFilledContours(int fieldNum,
   painter.restore();
   painter.end();
 
-  if (is_overlay_field) {
-    QPainter basePainter(_gridImage);
-    basePainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-    basePainter.drawImage(0, 0, overlayImage);
-  }
+  QPainter basePainter(_gridImage);
+  basePainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+  basePainter.drawImage(0, 0, layerImage);
 
   if (_gd.debug2) {
     cerr << "renderFilledContours cropped grid: "
@@ -3883,26 +4004,19 @@ void WorldPlot::renderLineContours(MdvReader *mr)
 //////////////////////////////////////////////////////////
 // prepare the grid image when no filled field is rendered
 
-void WorldPlot::prepareGridImageForUnfilledField(bool is_overlay_field)
-
-{
-  _prepareGridImageForField(is_overlay_field);
-}
-
 /////////////////////////////////////////////////////
 // render polar radar grid
 
 void WorldPlot::renderGridRadarPolar(int fieldNum,
                                      MdvReader *mr,
                                      time_t start_time,
-                                     time_t end_time,
-                                     bool is_overlay_field)
+                                     time_t end_time)
   
 {
 
   // check that image canvas is the correct size
   
-  _prepareGridImageForField(is_overlay_field);
+  _ensureGridImage();
   QPainter painter(_gridImage);
    
   // the data projection type and plot projection type are not the same
@@ -3920,7 +4034,10 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   const int nx = mr->h_fhdr.nx;
   const int ny = mr->h_fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  if (nx <= 0 || ny <= 0 || mr->h_fl32_data.size() < expectedDataSize) {
+  const bool isImage = mr->isImage();
+  const size_t dataSize = isImage ?
+    mr->h_rgba32_data.size() : mr->h_fl32_data.size();
+  if (nx <= 0 || ny <= 0 || dataSize < expectedDataSize) {
     return;
   }
 
@@ -3956,7 +4073,6 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   
   // plot the polygons for each grid cell
 
-  fl32 *val = mr->h_fl32_data.data();
   fl32 miss = mr->h_fhdr.missing_data_value;
   fl32 bad = mr->h_fhdr.bad_data_value;
   
@@ -3965,13 +4081,25 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   painter.save();
   painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth, _plotHeight);
   for(int iy = 0; iy < ny; iy++) {
-    for(int ix = 0; ix < nx; ix++, val++) {
-      fl32 fval = *val;
-      if (fval == miss || fval == bad || !std::isfinite(fval) ||
-          !mr->colorMap.withinValidRange(fval)) {
-        continue;
+    for(int ix = 0; ix < nx; ix++) {
+      const size_t dataIndex = (size_t) iy * (size_t) nx + (size_t) ix;
+      QBrush imageBrush;
+      const QBrush *brush = nullptr;
+      if (isImage) {
+        QColor imageColor;
+        if (!_imageCellColor(mr->h_rgba32_data[dataIndex], imageColor)) {
+          continue;
+        }
+        imageBrush = QBrush(imageColor);
+        brush = &imageBrush;
+      } else {
+        fl32 fval = mr->h_fl32_data[dataIndex];
+        if (fval == miss || fval == bad || !std::isfinite(fval) ||
+            !mr->colorMap.withinValidRange(fval)) {
+          continue;
+        }
+        brush = mr->colorMap.dataBrush(fval);
       }
-      const QBrush *brush = mr->colorMap.dataBrush(fval);
       QVector<QPointF> points;
       points.push_back(vertices[iy][ix]);
       points.push_back(vertices[iy][ix+1]);

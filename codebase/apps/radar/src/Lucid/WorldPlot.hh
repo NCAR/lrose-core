@@ -586,31 +586,34 @@ public:
   
   void updatePixelScales();
 
+  // Gridded layers (land use, the main field, gridded overlays) share
+  // one grid image. beginGridLayers() clears it once per rendering, to
+  // the missing-data colour; each render call below then draws over
+  // what is already there, leaving it visible where the layer has no
+  // data. Images (RGBA fields) are drawn by the same calls.
+
+  void beginGridLayers();
+
   // render a data grid in Cartesian rectangular pixels
-  // returns QImage* - owned by this object
 
   void renderGridRect(int fieldNum,
                       MdvReader *mr,
                       time_t start_time,
-                      time_t end_time,
-                      bool is_overlay_field);
+                      time_t end_time);
   
   // render a data grid in distorted polygon
-  // returns QImage* - owned by this object
 
   void renderGridDistorted(int fieldNum,
                            MdvReader *mr,
                            time_t start_time,
-                           time_t end_time,
-                           bool is_overlay_field);
+                           time_t end_time);
 
   // render filled contours for either matching or differing projections
 
   void renderFilledContours(int fieldNum,
                             MdvReader *mr,
                             time_t start_time,
-                            time_t end_time,
-                            bool is_overlay_field);
+                            time_t end_time);
 
   // Add line contours to the already-rendered field without replacing its
   // polygon or filled-contour colors.
@@ -624,19 +627,12 @@ public:
                          double heightScaler,
                          const char *coreColor);
 
-  // Establish an empty grid layer for a line-only field. Main fields replace
-  // stale data; overlays preserve the field already rendered beneath them.
-
-  void prepareGridImageForUnfilledField(bool is_overlay_field);
-  
   // render a data grid for polar radar data
-  // returns QImage* - owned by this object
   
   void renderGridRadarPolar(int fieldNum,
                             MdvReader *mr,
                             time_t start_time,
-                            time_t end_time,
-                            bool is_overlay_field);
+                            time_t end_time);
 
   // overlays
   
@@ -828,7 +824,10 @@ private:
   
   void _createImage(QImage* &image);
   void _freeImages();
-  void _prepareGridImageForField(bool isOverlayField);
+  void _ensureGridImage();
+  void _clearGridImage();
+  void _renderImageRect(MdvReader *mr);
+  bool _imageCellColor(ui32 rgba, QColor &color) const;
   
   void _drawRangeRingsHoriz(QPainter &painter,
                             double originLat,
