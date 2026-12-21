@@ -84,7 +84,7 @@ Lucid::Lucid(int argc, char **argv) :
 
   // set programe name
 
-  _progName = strdup("Lucid");
+  _progName = "Lucid";
 
   // make tmp dir for params file
   
@@ -147,6 +147,10 @@ Lucid::Lucid(int argc, char **argv) :
       cerr << "Problem with TDRP parameters." << endl;
       OK = false;
       return;
+    }
+    // TDRP sets paramsPath to NULL when no params file is given
+    if (paramsPath == NULL) {
+      paramsPath = (char *) "";
     }
     _paramsPathRequested = paramsPath;
     _paramsPathUsed = paramsPath;
@@ -877,14 +881,9 @@ void Lucid::_initWindComponent(MdvReader *wrec,
   /* Replace Underscores with spaces in names */
 
   if(_params.create_images_automatically == 0 && _params.replace_underscores) {
-    for(int jj = (int) wrec->button_name.size() - 1; jj >= 0; jj--) {
-      if(wrec->button_name[jj] == '_') {
-        wrec->button_name[jj] = ' ';
-      }
-      if(wrec->legend_name[jj] == '_') {
-        wrec->legend_name[jj] = ' ';
-      }
-    } // jj
+    // each name separately: the labels differ in length
+    std::replace(wrec->button_name.begin(), wrec->button_name.end(), '_', ' ');
+    std::replace(wrec->legend_name.begin(), wrec->legend_name.end(), '_', ' ');
   }
   
   // Set the field name for this component

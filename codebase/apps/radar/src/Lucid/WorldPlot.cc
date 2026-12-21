@@ -152,6 +152,14 @@ WorldPlot::WorldPlot() :
 }
 
 ////////////////////////////////////////
+// destructor
+
+WorldPlot::~WorldPlot()
+{
+  _freeImages();
+}
+
+////////////////////////////////////////
 // copy constructor
 
 WorldPlot::WorldPlot(const WorldPlot &rhs):
@@ -190,11 +198,7 @@ WorldPlot &WorldPlot::_copy(const WorldPlot &rhs)
   _widthPixels = rhs._widthPixels;
   _heightPixels = rhs._heightPixels;
   
-  _gridImage = nullptr;
-  _mapsImage = nullptr;
-  _ringsImage = nullptr;
-  _productsImage = nullptr;
-  _windsImage = nullptr;
+  _freeImages();
   
   _xPixOffset = rhs._xPixOffset;
   _yPixOffset = rhs._yPixOffset;
@@ -2713,6 +2717,23 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
 }
 
 /////////////////////////////////////////////////////
+// free the images
+
+void WorldPlot::_freeImages()
+{
+  delete _gridImage;
+  delete _mapsImage;
+  delete _ringsImage;
+  delete _productsImage;
+  delete _windsImage;
+  _gridImage = nullptr;
+  _mapsImage = nullptr;
+  _ringsImage = nullptr;
+  _productsImage = nullptr;
+  _windsImage = nullptr;
+}
+
+/////////////////////////////////////////////////////
 // create images with size of the plot
 
 void WorldPlot::_createImage(QImage* &image)
@@ -3892,8 +3913,17 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   
   vector< vector<QPointF> > vertices;
   
-  int nx = mr->h_fhdr.nx;
-  int ny = mr->h_fhdr.ny;
+  // Draw nothing unless the float data covers the whole grid: the
+  // header can disagree with the data, and RGBA fields have no float
+  // data at all.
+
+  const int nx = mr->h_fhdr.nx;
+  const int ny = mr->h_fhdr.ny;
+  const size_t expectedDataSize = (size_t) nx * (size_t) ny;
+  if (nx <= 0 || ny <= 0 || mr->h_fl32_data.size() < expectedDataSize) {
+    return;
+  }
+
   double dy = mr->h_fhdr.grid_dy;
   double lowy = mr->h_fhdr.grid_miny - dy / 2.0;
   double dx = mr->h_fhdr.grid_dx;
@@ -3934,8 +3964,8 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   // an overlay from altering the axes and legends retained with its base.
   painter.save();
   painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth, _plotHeight);
-  for(int iy = 0; iy < mr->h_fhdr.ny; iy++) {
-    for(int ix = 0; ix < mr->h_fhdr.nx; ix++, val++) {
+  for(int iy = 0; iy < ny; iy++) {
+    for(int ix = 0; ix < nx; ix++, val++) {
       fl32 fval = *val;
       if (fval == miss || fval == bad || !std::isfinite(fval) ||
           !mr->colorMap.withinValidRange(fval)) {

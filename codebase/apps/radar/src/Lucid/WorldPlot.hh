@@ -75,6 +75,10 @@ public:
   
   WorldPlot(const WorldPlot &rhs);
 
+  // destructor - frees the images
+
+  ~WorldPlot();
+
   // Assignment.
   
   WorldPlot& operator=(const WorldPlot &rhs);
@@ -691,13 +695,15 @@ private:
   int _widthPixels;
   int _heightPixels;
 
-  // images for rendering
+  // Images for rendering, owned by this object and created on first use.
+  // Copies do not share or copy them: a copy starts with none, and
+  // assignment frees the images it held.
   
-  QImage *_gridImage;
-  QImage *_mapsImage;
-  QImage *_ringsImage;
-  QImage *_productsImage;
-  QImage *_windsImage;
+  QImage *_gridImage = nullptr;
+  QImage *_mapsImage = nullptr;
+  QImage *_ringsImage = nullptr;
+  QImage *_productsImage = nullptr;
+  QImage *_windsImage = nullptr;
 
   // offset of the window in pixels
   // from the top-left of the main canvas
@@ -821,6 +827,7 @@ private:
   // create images for rendering
   
   void _createImage(QImage* &image);
+  void _freeImages();
   void _prepareGridImageForField(bool isOverlayField);
   
   void _drawRangeRingsHoriz(QPainter &painter,

@@ -89,7 +89,7 @@ private:
 
   // main GUI
   
-  GuiManager *_guiManager;
+  GuiManager *_guiManager = nullptr; // created in RunApp(); deleted in ~Lucid
   
   // methods
   

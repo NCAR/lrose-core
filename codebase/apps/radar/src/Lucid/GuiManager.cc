@@ -2196,21 +2196,28 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
     return;
   }
 
+  const FieldTableItem *item =
+    (const FieldTableItem *) _fieldTable->item(row, col);
+  int fieldIndex = (item ? item->getFieldIndex() : -1);
+
+  // Filler cells (from "====" and "None" menu rows) have no field.
+  // Keep the current field, and put the highlight back on its cell,
+  // so that _fieldNum always indexes a valid reader.
+
+  if (fieldIndex < 0 || fieldIndex >= _params.fields_n) {
+    _fieldTable->setCurrentCell(_fieldTableRow, _fieldTableCol);
+    _fieldHasChanged = false;
+    return;
+  }
+
   _prevFieldTableCol = _fieldTableCol;
   _prevFieldTableRow = _fieldTableRow;
   
   _fieldTableCol = col;
   _fieldTableRow = row;
   
-  const FieldTableItem *item =
-    (const FieldTableItem *) _fieldTable->item(row, col);
-
   _prevFieldNum = _fieldNum;
-  _fieldNum = item->getFieldIndex();
-  if (_fieldNum < 0 || _fieldNum >= _params.fields_n) {
-    _fieldHasChanged = false;
-    return;
-  }
+  _fieldNum = fieldIndex;
   
   _gd.mread[_fieldNum]->h_data_valid = 0;
 
