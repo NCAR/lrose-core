@@ -1,7 +1,8 @@
 # TitanDP: plan for the next stage
 
 Plan, 2026-12-21. Status: agreed 2026-12-21 (decisions in §6); stage 1
-next.
+done 2026-12-21 (pull request #155, merged into master); stages 2 and
+3 next, at the user's prompt.
 
 Phase 1 (plan M0 to M10) is done: TitanDP gives the same storms and
 tracks as Titan v5 on the test days, and Rview and TimeHist show them
@@ -85,6 +86,9 @@ Steps:
 4. The tests: `TitanDPTest`, `check_includes.sh`, the parity run,
    `compare_tserver.sh`, the retrack test. Record in the test log.
 5. A pull request into master, for review; merge by the user.
+
+**Done** 2026-12-21: steps 1 to 4 passed at `54013edde` (test log);
+pull request #155 merged into master as `2964f913d`.
 
 TitanDP goes into the release with this merge (user, 2026-12-21),
 marked as under development in its docs, help text and the release
