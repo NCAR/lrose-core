@@ -307,7 +307,7 @@ bool FirstGuess::firstGuess(Volume* soundVolume, time_t soundingTime)
 	    if ( U >= 0) 
 	      dir = (acos(V/wind)+offset) * 180/PI;
 	    else {
-	      if (offset == PI)
+	      if (_sign >= 0) // offset == PI; float offset never equals double PI
 		dir = (offset-acos(V/wind)) * 180/PI;
 	      else // offset == 0
 		dir = (2*PI - acos(V/wind)) * 180/PI;
@@ -338,7 +338,7 @@ bool FirstGuess::firstGuess(Volume* soundVolume, time_t soundingTime)
 	  if (U >= 0) {
 	    dir = (acos(V/wind)+offset) * 180/PI;
 	  } else {
-	    if (offset == PI)
+	    if (_sign >= 0) // offset == PI; float offset never equals double PI
 	      dir = (offset-acos(V/wind)) * 180/PI;
 	    else // offset == 0
 	      dir = (2*PI - acos(V/wind)) * 180/PI;

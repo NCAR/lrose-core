@@ -528,7 +528,9 @@ void ScriptEditorView::displayHelp() {
     //Q_INIT_RESOURCE(resources);
     if (helpView == NULL) {
       QFile file(":/script_help.txt");
-      file.open(QIODevice::ReadOnly);
+      if (!file.open(QIODevice::ReadOnly)) {
+        LOG(ERROR) << "cannot open help resource :/script_help.txt";
+      }
       ScriptEditorHelpModel model(file.readAll());
       file.close();
 

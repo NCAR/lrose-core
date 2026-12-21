@@ -339,7 +339,7 @@ bool File2Dsr::_processData(FILE *input_file)
     cerr << "ERROR: " << method_name << endl;
     cerr << "Error disassembling message read from input file" << endl;
     
-    delete msg;
+    delete[] msg;
     
     return false;
   }

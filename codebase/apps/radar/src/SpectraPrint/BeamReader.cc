@@ -301,7 +301,7 @@ bool BeamReader::_beamReady()
     for (int i = 1; i < _nSamples; i++) {
       long long seqNum = _pulseQueue[i]->getSeqNum();
       if (seqNum != 0 && prevSeqNum != 0 &&
-	  abs(seqNum != prevSeqNum) > 1) {
+	  llabs(seqNum - prevSeqNum) > 1) {
 	cerr << "WARNING - BeamReader::_beamReady" << endl;
 	cerr << "  Sequence number out of order" << endl;
 	cerr << "  Latest seq number: " << seqNum << endl;

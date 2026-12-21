@@ -229,7 +229,7 @@ Amdar2Spdb::_initialize(int argc, char **argv)
 
   // get TDRP params
   _params = new Params();
-  char *paramsPath = const_cast<char*>(string("unknown").c_str());
+  char *paramsPath = (char *) "unknown";
   if(_params->loadFromArgs(argc, argv, _args->override.list,
 			  &paramsPath)) {
     cerr << "ERROR: " << _progName << endl;

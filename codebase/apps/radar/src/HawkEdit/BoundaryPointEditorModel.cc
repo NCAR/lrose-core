@@ -910,7 +910,7 @@ string BoundaryPointEditorModel::getBoundaryFilePathOnly(string &radarFilePath)
 
 // check if boundary files exist for boundary i, and 
 // return the file name associated with it
-const char *BoundaryPointEditorModel::refreshBoundary(
+string BoundaryPointEditorModel::refreshBoundary(
 	string &radarFilePath,
   string &fieldName, int sweepIndex, int boundaryIndex)
 {
@@ -924,10 +924,10 @@ const char *BoundaryPointEditorModel::refreshBoundary(
 
     ifstream infile(path);
     if (infile.good()) {
-      return fileName.c_str();
+      return fileName;
     } else {
       string blankCaption = fileName + " <none>";
-      return blankCaption.c_str();
+      return blankCaption;
     }
 }
 

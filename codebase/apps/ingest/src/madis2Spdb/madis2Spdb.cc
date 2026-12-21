@@ -449,7 +449,7 @@ bool madis2Spdb::processFile(char *fileName){
   bool haveStnTypes = true;
   size_t maxStaTypeLen; 
   status = nc_inq_dimid(netID, "maxStaTypeLen", &dimID);
-  if (!_checkStatus(status, "Failed to get maxStaTypeLen dimension ID, setting types to UNKOWN"), _params->debug)
+  if (!_checkStatus(status, "Failed to get maxStaTypeLen dimension ID, setting types to UNKOWN", _params->debug))
     haveStnTypes = false;
 
   if ( haveStnTypes ){
@@ -947,8 +947,8 @@ float *madis2Spdb::_readFloatVar(const int nc_id,
   status =  nc_get_att_float(nc_id, var_id,
 			     nc_missing_value_name.c_str(), &missing_value);
   if (!_checkStatus(status,
-		    string("Failed to get the missing value for ") + nc_var_name + string(" - using fill value")),
-      _params->debug)
+		    string("Failed to get the missing value for ") + nc_var_name + string(" - using fill value"),
+      _params->debug))
     missing_value = fillVal;
 
   float *data = new float[num_records];
@@ -1037,8 +1037,8 @@ double *madis2Spdb::_readDoubleVar(const int nc_id,
 			      nc_missing_value_name.c_str(), &missing_value);
 
   if (!_checkStatus(status,
-		    string("Failed to get the missing value for ") + nc_var_name + string(" - using fill value")),
-      _params->debug)
+		    string("Failed to get the missing value for ") + nc_var_name + string(" - using fill value"),
+      _params->debug))
     missing_value = fillVal;
 
   double *data = new double[num_records];

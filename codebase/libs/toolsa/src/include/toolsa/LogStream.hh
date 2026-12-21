@@ -690,7 +690,7 @@ public:
    */
   void logprint(LogStream::Log_t severity,
 		int nargs, const std::string &fname, const int line,
-		const std::string &method, const std::string &fmt, ...);
+		const std::string &method, const char *fmt, ...);
 
   /**
    * Accumulate input information into a local string without logging, with
@@ -698,7 +698,7 @@ public:
    * @param[in] format  The format for the variable args
    * @param[in] ...   Additional arguments to go with the format
    */
-  void accumulate(int nargs, std::string format, ...);
+  void accumulate(int nargs, const char *format, ...);
 
   /**
    * Log info accumulated using the accumulate() method then clear out
