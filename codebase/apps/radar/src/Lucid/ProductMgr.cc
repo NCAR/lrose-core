@@ -41,7 +41,9 @@
 #include <Spdb/DsSpdb.hh>
 #include <didss/DsURL.hh>
 #include <toolsa/DateTime.hh>
+#include <QDateTime>
 #include <QObject>
+#include <QTimer>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -199,6 +201,12 @@ string addTunnelOptions(const string &url, const Params &params)
   return result;
 }
 
+// Delay before a failed product request is retried, and before the
+// safety-net refresh after a reset (normally the display's own request
+// comes first).
+const int retryDelayMsecs = 5000;
+const int resetRefreshDelayMsecs = 100;
+
 } // namespace
 
 bool SymprodRequestKey::operator==(const SymprodRequestKey &rhs) const
@@ -218,13 +226,19 @@ bool SymprodRequestKey::operator==(const SymprodRequestKey &rhs) const
 // default constructor
 
 ProductMgr::ProductMgr() :
+        QObject(nullptr),
         _params(Params::Instance()),
         _gd(GlobalData::Instance())
-          
+
 {
   _active_Rob = nullptr;
-  _completionContext = make_unique<QObject>();
   _shuttingDown = false;
+  _refreshTimer = new QTimer(this);
+  _refreshTimer->setSingleShot(true);
+  // precise: a coarse timer may fire before a product's retry time
+  _refreshTimer->setTimerType(Qt::PreciseTimer);
+  connect(_refreshTimer, &QTimer::timeout,
+          this, &ProductMgr::refreshActiveProducts);
   _lastDisplayStateValid = false;
   _lastFrameStart = 0;
   _lastFrameEnd = 0;
@@ -243,11 +257,14 @@ ProductMgr::ProductMgr() :
 
   _generations.resize(_products.size(), 0);
   _requestInFlight.resize(_products.size(), false);
+  _pendingRequests.resize(_products.size());
+  _pendingValid.resize(_products.size(), false);
+  _desiredKeyValid.resize(_products.size(), false);
   _installedKeyValid.resize(_products.size(), false);
   _timeListValid.resize(_products.size(), false);
   _timeListStarts.resize(_products.size(), 0);
   _timeListEnds.resize(_products.size(), 0);
-  _retryNotBefore.resize(_products.size(), 0);
+  _retryNotBeforeMsecs.resize(_products.size(), 0);
   _desiredKeys.resize(_products.size());
   _installedKeys.resize(_products.size());
 
@@ -259,11 +276,12 @@ ProductMgr::ProductMgr() :
 ProductMgr::~ProductMgr()
 {
   _shuttingDown = true;
-  _productsChangedCallback = std::function<void()>();
+  _refreshTimer->stop();
 
   // A worker owns all SPDB request state, but its completion handler targets
-  // this manager. Wait for blocking calls to return before releasing the
-  // QObject owner, which also cancels queued completion lambdas.
+  // this manager. Wait for blocking calls to return; the threads, children
+  // of this QObject, are then deleted with it, which also cancels queued
+  // completion lambdas.
   const QSet<QThread *> threads = _readThreads;
   for (QThread *thread : threads) {
     QObject::disconnect(thread, nullptr, nullptr, nullptr);
@@ -276,7 +294,6 @@ ProductMgr::~ProductMgr()
     delete readThread->takeResult();
   }
   _readThreads.clear();
-  _completionContext.reset();
 
   _products.clear();
 }
@@ -342,18 +359,28 @@ void ProductMgr::_requestCapturedState()
     key.minAlt = _lastSelectedLevel;
     key.maxAlt = _lastSelectedLevel;
 
-    const bool sameDesiredKey = key == _desiredKeys[ii];
+    const bool sameDesiredKey =
+      _desiredKeyValid[ii] && key == _desiredKeys[ii];
     if (!sameDesiredKey) {
-      _retryNotBefore[ii] = 0;
-    } else if (time(nullptr) < _retryNotBefore[ii]) {
+      _retryNotBeforeMsecs[ii] = 0;
+    } else if (QDateTime::currentMSecsSinceEpoch() <
+               _retryNotBeforeMsecs[ii]) {
       continue;
     }
 
-    if (_requestInFlight[ii] && sameDesiredKey) {
+    // The latest request (running or pending) is already for this key.
+    if (sameDesiredKey && (_requestInFlight[ii] || _pendingValid[ii])) {
       continue;
     }
     if (product._data_valid && _installedKeyValid[ii] &&
         key == _installedKeys[ii]) {
+      // Back to the installed data: supersede any request for another key.
+      if (_requestInFlight[ii] || _pendingValid[ii]) {
+        ++_generations[ii];
+        _pendingValid[ii] = false;
+      }
+      _desiredKeys[ii] = key;
+      _desiredKeyValid[ii] = true;
       continue;
     }
 
@@ -377,24 +404,31 @@ void ProductMgr::_requestCapturedState()
     request.key = key;
 
     _desiredKeys[ii] = key;
-    _requestInFlight[ii] = true;
-    _startRequest(request);
+    _desiredKeyValid[ii] = true;
+    if (_requestInFlight[ii]) {
+      // A blocking SPDB call cannot be interrupted: keep only the latest
+      // request, started when the running one returns. The running
+      // request's result is then stale (older generation) and discarded.
+      _pendingRequests[ii] = request;
+      _pendingValid[ii] = true;
+    } else {
+      _startRequest(request);
+    }
   }
 }
 
 void ProductMgr::_startRequest(const SymprodReadRequest &request)
 {
-  SymprodReadThread *thread =
-    new SymprodReadThread(request, _completionContext.get());
+  SymprodReadThread *thread = new SymprodReadThread(request, this);
   _readThreads.insert(thread);
+  _requestInFlight[request.productIndex] = true;
 
-  if (_statusCallback) {
-    _statusCallback("Requesting " + request.label, false);
-  }
+  emit statusChanged(QString::fromStdString("Requesting " + request.label),
+                     false);
 
-  // A manager-owned QObject supplies the GUI-thread connection context. Its
-  // destruction cancels queued lambdas before ProductMgr itself is released.
-  QObject::connect(thread, &QThread::finished, _completionContext.get(),
+  // This manager is the GUI-thread connection context; its destruction
+  // cancels queued lambdas.
+  QObject::connect(thread, &QThread::finished, this,
                    [this, thread]() {
     _readThreads.remove(thread);
     std::unique_ptr<SymprodReadResult> result(thread->takeResult());
@@ -430,10 +464,17 @@ void ProductMgr::_handleResult(SymprodReadResult *rawResult)
          << " bytes=" << totalBytes
          << " stale=" << (stale ? "yes" : "no") << endl;
   }
+
+  // The worker is done: start the pending request, if any. A pending
+  // request is always newer, so this result is then stale.
+  _requestInFlight[index] = false;
+  if (_pendingValid[index]) {
+    _pendingValid[index] = false;
+    _startRequest(_pendingRequests[index]);
+  }
   if (stale) {
     return;
   }
-  _requestInFlight[index] = false;
 
   Product &product = *_products[index];
   if (result->timeListStatus == 0) {
@@ -453,17 +494,11 @@ void ProductMgr::_handleResult(SymprodReadResult *rawResult)
          << product._prodInfo.menu_label << endl;
     cerr << "  URL: " << product._prodInfo.url << endl;
     cerr << result->error << endl;
-    // The main GUI timer is intentionally very frequent. Bound retries here
-    // so an unavailable SPDB server cannot create a tight request loop.
-    _retryNotBefore[index] = time(nullptr) + 5;
-    if (_statusCallback) {
-      _statusCallback("Cannot retrieve " +
-                      string(product._prodInfo.menu_label) + ": " +
-                      result->error, true);
-    }
-    if (_productsChangedCallback) {
-      _productsChangedCallback();
-    }
+    emit statusChanged(QString::fromStdString(
+                         "Cannot retrieve " +
+                         string(product._prodInfo.menu_label) + ": " +
+                         result->error), true);
+    _requestFailed(index);
     return;
   }
 
@@ -472,15 +507,11 @@ void ProductMgr::_handleResult(SymprodReadResult *rawResult)
     cerr << "ERROR - ProductMgr: cannot decode "
          << product._prodInfo.menu_label << endl;
     cerr << decodeError << endl;
-    _retryNotBefore[index] = time(nullptr) + 5;
-    if (_statusCallback) {
-      _statusCallback("Cannot decode " +
-                      string(product._prodInfo.menu_label) + ": " +
-                      decodeError, true);
-    }
-    if (_productsChangedCallback) {
-      _productsChangedCallback();
-    }
+    emit statusChanged(QString::fromStdString(
+                         "Cannot decode " +
+                         string(product._prodInfo.menu_label) + ": " +
+                         decodeError), true);
+    _requestFailed(index);
     return;
   }
 
@@ -488,12 +519,39 @@ void ProductMgr::_handleResult(SymprodReadResult *rawResult)
   _active_Rob = nullptr;
   _installedKeys[index] = _desiredKeys[index];
   _installedKeyValid[index] = true;
-  _retryNotBefore[index] = 0;
-  if (_productsChangedCallback) {
-    _productsChangedCallback();
+  _retryNotBeforeMsecs[index] = 0;
+  emit productsChanged(index);
+  emit statusChanged(QString::fromStdString(
+                       string(product._prodInfo.menu_label) + " ready"),
+                     false);
+}
+
+//////////////////////////////////////////////////////////////////
+// A request failed: the previous snapshot stays installed. Retry the
+// same key after a delay, so an unavailable server cannot cause a tight
+// request loop; a new display state requests at once.
+
+void ProductMgr::_requestFailed(int index)
+{
+  _retryNotBeforeMsecs[index] =
+    QDateTime::currentMSecsSinceEpoch() + retryDelayMsecs;
+  // small margin so the refresh is not just short of the retry time
+  _scheduleRefresh(retryDelayMsecs + 20);
+  emit productsChanged(index);
+}
+
+//////////////////////////////////////////////////////////////////
+// refresh the active products after a delay; an earlier scheduled
+// refresh is kept
+
+void ProductMgr::_scheduleRefresh(int delayMsecs)
+{
+  if (_shuttingDown) {
+    return;
   }
-  if (_statusCallback) {
-    _statusCallback(string(product._prodInfo.menu_label) + " ready", false);
+  if (!_refreshTimer->isActive() ||
+      _refreshTimer->remainingTime() > delayMsecs) {
+    _refreshTimer->start(delayMsecs);
   }
 }
 
@@ -586,19 +644,33 @@ void ProductMgr::fillExportFields(vector<world_pt_t> &wpt,
 }
 
 //////////////////////////////////
-// RESET_PRODUCT_VALID_FLAGS 
+// mark a product's installed data out of date
+//
+// The next refresh makes a new request even for an unchanged key; a
+// request still running is then superseded (its result is stale). The
+// installed snapshot stays displayed until replaced. The display normally
+// requests at once after a reset; the delayed refresh is a safety net.
+
+void ProductMgr::_invalidate(size_t index)
+{
+  _installedKeyValid[index] = false;
+  _desiredKeyValid[index] = false;
+  _retryNotBeforeMsecs[index] = 0;
+  _scheduleRefresh(resetRefreshDelayMsecs);
+}
+
+//////////////////////////////////
+// RESET_PRODUCT_VALID_FLAGS
 //
 
 void ProductMgr::reset_product_valid_flags()
   
 {
   for (size_t i = 0; i < _products.size(); i++) {
-    _installedKeyValid[i] = false;
     _timeListValid[i] = false;
-    _requestInFlight[i] = false;
-    _retryNotBefore[i] = 0;
+    _invalidate(i);
   }
-  
+
 }
 
 //////////////////////////////////
@@ -610,9 +682,7 @@ void ProductMgr::reset_product_valid_flags_zoom()
 {
   for (size_t i = 0; i < _products.size(); i++) {
     if (_products[i]->_prodInfo.request_data_on_zoom) {
-      _installedKeyValid[i] = false;
-      _requestInFlight[i] = false;
-      _retryNotBefore[i] = 0;
+      _invalidate(i);
     }
   }
   
@@ -627,9 +697,7 @@ void ProductMgr::reset_product_valid_flags_vert()
 {
   for (size_t i = 0; i < _products.size(); i++) {
     if (_products[i]->_prodInfo.request_data_on_vert_change) {
-      _installedKeyValid[i] = false;
-      _requestInFlight[i] = false;
-      _retryNotBefore[i] = 0;
+      _invalidate(i);
     }
   }
   
@@ -655,9 +723,7 @@ void ProductMgr::set_product_active(int product, int active)
   if (active) {
     refreshActiveProducts();
   }
-  if (_productsChangedCallback) {
-    _productsChangedCallback();
-  }
+  emit productsChanged(-1);
 }
 
 ///////////////////////////////////////////////////////////////////////
@@ -668,7 +734,7 @@ void ProductMgr::set_product_data_valid(int product, int valid)
   if (valid) {
     _products[product]->_data_valid = 1;
   } else {
-    _installedKeyValid[product] = false;
+    _invalidate(product);
   }
 }
 
@@ -765,7 +831,7 @@ void ProductMgr::check_product_validity(time_t tm,  DmapAccess &dmap)
         // See if any data matches 
         if(strstr(info.dir,start_ptr) != NULL) {
           if(_products[i]->_last_collected < (int) info.last_reg_time) {
-            _installedKeyValid[i] = false;
+            _invalidate(i);
             // 		      fprintf(stderr,"Product %s expired: last:%s",
             // 			      _sparams._prod_info[i].menu_label,
             // 			      asctime(gmtime(&(_products[i]->_last_collected))));

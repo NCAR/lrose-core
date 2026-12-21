@@ -127,7 +127,6 @@ NORM_SRCS = \
 	LegacyParams.cc \
 	Main.cc \
 	Product.cc \
-	ProductMgr.cc \
 	ScaledLabel.cc \
 	SymprodRender.cc \
 	SymprodRenderObj.cc \
@@ -147,6 +146,7 @@ MOC_SRCS = \
 	MapMenuItem.cc \
 	MdvReader.cc \
 	ProdMenuItem.cc \
+	ProductMgr.cc \
 	TimeControl.cc \
 	VertView.cc \
 	VertManager.cc \
@@ -162,6 +162,7 @@ MOC_OUTPUT = \
 	moc_MapMenuItem.cpp \
 	moc_MdvReader.cpp \
 	moc_ProdMenuItem.cpp \
+	moc_ProductMgr.cpp \
 	moc_TimeControl.cpp \
 	moc_VertView.cpp \
 	moc_VertManager.cpp \

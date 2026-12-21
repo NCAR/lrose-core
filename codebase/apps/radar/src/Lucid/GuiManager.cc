@@ -448,12 +448,6 @@ GuiManager::~GuiManager()
   delete _movieManager;
   _movieManager = nullptr;
 
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->setProductsChangedCallback(std::function<void()>());
-    _gd.prod_mgr->setStatusCallback(
-      std::function<void(const string &, bool)>());
-  }
-
 }
 
 //////////////////////////////////////////////////
@@ -882,16 +876,6 @@ void GuiManager::timerEvent(QTimerEvent *event)
     _handleClientEvent();
   }
 
-  // Products whose data are invalid, e.g. after a failed request once its
-  // retry time has passed, or after new data were registered, are requested
-  // again here. (A candidate for ProductMgr's own timer, review section 3.2
-  // item 5.)
-
-  if (_startupDone && _gd.prod_mgr &&
-      _gd.prod_mgr->num_products_invalid() > 0) {
-    _gd.prod_mgr->refreshActiveProducts();
-  }
-
 }
 
 ///////////////////////////////////////////////
@@ -1031,7 +1015,10 @@ void GuiManager::_setupWindows()
   if (_gd.prod_mgr) {
     // SPDB workers publish data on the GUI thread. Regenerate only the
     // transparent product layer when a product snapshot is replaced.
-    _gd.prod_mgr->setProductsChangedCallback([this]() {
+    // ProductMgr retries failed requests on its own timer. The connection
+    // is dropped when either object is destroyed.
+    connect(_gd.prod_mgr, &ProductMgr::productsChanged,
+            this, [this](int) {
       if (_horiz) {
         _horiz->rerenderProducts();
       }
@@ -1041,11 +1028,11 @@ void GuiManager::_setupWindows()
       _checkMovieFrameReady();
       _checkAutomaticImageReady();
     });
-    // _gd.prod_mgr->setStatusCallback(
-    //   [this](const string &message, bool isError) {
+    // connect(_gd.prod_mgr, &ProductMgr::statusChanged,
+    //   this, [this](const QString &message, bool isError) {
     //     // Successful requests use a brief progress message. Errors remain
     //     // visible longer while the previous valid product stays displayed.
-    //     statusBar()->showMessage(QString::fromStdString(message),
+    //     statusBar()->showMessage(message,
     //                              isError ? 15000 : 3000);
     //   });
   }
