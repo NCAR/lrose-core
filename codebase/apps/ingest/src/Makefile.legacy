@@ -36,6 +36,7 @@ SUB_DIRS = \
 	Grib2toNc \
 	GtsSockIngest \
 	Hrrr15minNcf2Mdv \
+	Image2Mdv \
 	KSMesonet2Spdb \
 	LdmDynamic2Static \
 	LdmMetars2File \
