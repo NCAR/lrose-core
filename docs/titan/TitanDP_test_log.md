@@ -21,6 +21,43 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-21: stage 1 merge checks (at `54013edde`, master merged in)
+
+Next-stage plan, stage 1, steps 1 to 4, before the pull request into
+master. `54013edde` merges master (`9d37598af`, a docs link) into
+`titandp-devel`, with no conflicts.
+
+- **Clean CMake build**, Release, new build dir `build/stage1`, scratch
+  install prefix: 31 libraries and 535 apps, 0 left out; 0 errors. 9
+  warnings, none in Titan or TitanDP code (`rapformats` memcpy bounds,
+  Qt deprecations in HawkEye, IpsEye, HawkEdit). Configure warns that
+  netCDF has no CMake config file on this host; netCDF is found
+  through the system paths, as in the other builds. No tracked files
+  changed.
+- **Legacy build** (`tools/build_lrose_legacy.py`), in a throwaway git
+  worktree at the same commit, scratch prefix: completed, no make
+  errors, 592 programs installed, TitanDP, PrintTitanDP, TitanDPTest,
+  DsTitanServer, PrintTitanServer, Rview, TimeHist, Titan,
+  Tstorms2NetCDF, MdvSim and PrintTitanFiles among them; no tracked
+  files changed. The legacy `TitanDPTest`: 9 tests, 0 failed. The
+  legacy `PrintTitanServer` reads the TitanDP parity run.
+- **Unit and include checks** (Release build): `TitanDPTest` 9 tests,
+  0 failed (243 checks); `check_includes.sh` OK.
+- **Parity run** with the Release build (`TITANDP_BUILD=build/stage1`),
+  test days, `PARITY_AUTO_RESTART=1`, against `v5_days` (made by the
+  debug build), output in the scratchpad: exact on both days, 0 values
+  differing even within tolerance; print diffs OK. 641 s, slowed by the
+  legacy build running alongside.
+- **`compare_tserver.sh`** on that run, with the 2026-12-16 build as v5
+  reference: OK, all 18 requests.
+- **Retrack:** RETRACK of both days with the run's params: tracks files
+  identical to the real-time ones (`compare_tracks_files.py`); 6.9 s.
+
+Not run: the M7 restart scenarios (`restart/run_scenarios.sh`); no
+change since they last passed touches restart.
+
+---
+
 ## 2026-12-21: install to `~/lrose-debug` (at `11b70dd81`)
 
 - `make -j16 install` in `build/debug` (prefix `~/lrose-debug`): 565
