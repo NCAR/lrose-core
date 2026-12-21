@@ -127,7 +127,9 @@ Tstorms2NetCDF::~Tstorms2NetCDF()
     delete _input;
   }
 
-  _outFile.closeFile();
+  if (_outFile) {
+    _outFile->closeFile();
+  }
 
   // unregister process
 
@@ -222,18 +224,21 @@ int Tstorms2NetCDF::_processInputFile()
 
 {
   
+  _inFile = std::make_unique<TitanFile>();
+  _outFile = std::make_unique<TitanFile>();
+
   // open input files based on the provided path
   
-  if (_inFile.openFile(_inputPath, NcxxFile::FileMode::read)) {
+  if (_inFile->openFile(_inputPath, NcxxFile::FileMode::read)) {
     cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
     cerr << "  Cannot open input files, input_path: " << _inputPath << endl;
-    cerr << _inFile.getErrStr();
+    cerr << _inFile->getErrStr();
     return -1;
   }
 
-  if (_inFile.lockFile("r")) {
+  if (_inFile->lockFile("r")) {
     cerr << "ERROR - Tstorms2NetCDF::_openInputFiles" << endl;
-    cerr << "  " << _inFile.getErrStr() << endl;
+    cerr << "  " << _inFile->getErrStr() << endl;
     return -1;
   }
 
@@ -248,32 +253,32 @@ int Tstorms2NetCDF::_processInputFile()
     writeLegacy = true;
   }
 
-  if (_outFile.openFile(_params.output_dir, dataTime,
+  if (_outFile->openFile(_params.output_dir, dataTime,
                         NcxxFile::FileMode::replace, writeLegacy)) {
     cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
-    cerr << "  Cannot open output netcdf file: " << _outFile.getPathInUse() << endl;
-    cerr << "  Error: " << _outFile.getErrStr() << endl;
+    cerr << "  Cannot open output netcdf file: " << _outFile->getPathInUse() << endl;
+    cerr << "  Error: " << _outFile->getErrStr() << endl;
     return -1;
   }
 
   if (_params.debug) {
     if (writeLegacy) {
       cerr << "Tstorms2NetCDF - opened output files: " << endl;
-      cerr << "  " << _outFile.getStormFileHeaderPath() << endl;
-      cerr << "  " << _outFile.getStormFileDataPath() << endl;
-      cerr << "  " << _outFile.getTrackFileHeaderPath() << endl;
-      cerr << "  " << _outFile.getTrackFileDataPath() << endl;
+      cerr << "  " << _outFile->getStormFileHeaderPath() << endl;
+      cerr << "  " << _outFile->getStormFileDataPath() << endl;
+      cerr << "  " << _outFile->getTrackFileHeaderPath() << endl;
+      cerr << "  " << _outFile->getTrackFileDataPath() << endl;
     } else {
-      cerr << "Tstorms2NetCDF - opened output file: " << _outFile.getPathInUse() << endl;
+      cerr << "Tstorms2NetCDF - opened output file: " << _outFile->getPathInUse() << endl;
     }
   }
   
   // read storm header
 
-  if (_inFile.readStormHeader()) {
+  if (_inFile->readStormHeader()) {
     cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
     cerr << "  Cannot read storm header, input_path: " << _inputPath << endl;
-    cerr << _inFile.getErrStr() << endl;
+    cerr << _inFile->getErrStr() << endl;
     return -1;
   }
 
@@ -299,22 +304,22 @@ int Tstorms2NetCDF::_processInputFile()
   
   // write the storm header
 
-  _outFile.writeStormHeader(_inFile.stormHeader());
+  _outFile->writeStormHeader(_inFile->stormHeader());
 
   // read track header
   
-  if (_inFile.readTrackHeader()) {
+  if (_inFile->readTrackHeader()) {
     cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
     cerr << "  Cannot read track header" << endl;
     cerr << "    input_path: " << _inputPath << endl;
-    cerr << _inFile.getErrStr() << endl;
+    cerr << _inFile->getErrStr() << endl;
     return -1;
   }
-  const TitanData::TrackHeader &theader = _inFile.trackHeader();
+  const TitanData::TrackHeader &theader = _inFile->trackHeader();
   
   // get the complex track numbers array
   
-  const int32_t *complexTrackNums = _inFile.complexTrackNums().data();
+  const int32_t *complexTrackNums = _inFile->complexTrackNums().data();
   
   // loop through complex tracks, reading parameters for each
   
@@ -323,17 +328,17 @@ int Tstorms2NetCDF::_processInputFile()
     int complexNum = complexTrackNums[icomp];
 
     // read complex parameters
-    if (_inFile.readComplexTrackParams(complexNum, true)) {
+    if (_inFile->readComplexTrackParams(complexNum, true)) {
       cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
       cerr << "  Cannot read complex params" << endl;
       cerr << "    input_path: " << _inputPath << endl;
       cerr << "    index, complex_num: " << icomp << ", " << complexNum << endl;
-      cerr << _inFile.getErrStr() << endl;
+      cerr << _inFile->getErrStr() << endl;
       return -1;
     }
 
     // write the complex params
-    _outFile.writeComplexTrackParams(icomp, _inFile.complexParams());
+    _outFile->writeComplexTrackParams(icomp, _inFile->complexParams());
 
   } // icomp
   
@@ -344,17 +349,17 @@ int Tstorms2NetCDF::_processInputFile()
     int simpleTrackNum = isimp;
 
     // read simple parameters
-    if (_inFile.readSimpleTrackParams(simpleTrackNum)) {
+    if (_inFile->readSimpleTrackParams(simpleTrackNum)) {
       cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
       cerr << "  Cannot read simple params" << endl;
       cerr << "    input_path: " << _inputPath << endl;
       cerr << "    simple_num: " << simpleTrackNum << endl;
-      cerr << _inFile.getErrStr() << endl;
+      cerr << _inFile->getErrStr() << endl;
       return -1;
     }
 
     // write the simple params
-    _outFile.writeSimpleTrackParams(simpleTrackNum, _inFile.simpleParams());
+    _outFile->writeSimpleTrackParams(simpleTrackNum, _inFile->simpleParams());
 
   } // isimple
 
@@ -362,19 +367,19 @@ int Tstorms2NetCDF::_processInputFile()
 
   vector<int32_t> simpsPerComplex1D;
   vector<int32_t> simpsPerComplexOffsets;
-  _inFile.loadVecSimplesPerComplex(simpsPerComplex1D, simpsPerComplexOffsets);
-  _outFile.writeSimplesPerComplexArrays(theader.n_simple_tracks,
-                                        _inFile.nSimplesPerComplex(),
+  _inFile->loadVecSimplesPerComplex(simpsPerComplex1D, simpsPerComplexOffsets);
+  _outFile->writeSimplesPerComplexArrays(theader.n_simple_tracks,
+                                        _inFile->nSimplesPerComplex(),
                                         simpsPerComplexOffsets,
                                         simpsPerComplex1D.data());
   
   // read in track scan index
   
-  if (_inFile.readTrackScanIndex()) {
+  if (_inFile->readTrackScanIndex()) {
     cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
     cerr << "  Cannot read scan index" << endl;
     cerr << "    input_path: " << _inputPath << endl;
-    cerr << _inFile.getErrStr() << endl;
+    cerr << _inFile->getErrStr() << endl;
     return -1;
   }
 
@@ -388,39 +393,39 @@ int Tstorms2NetCDF::_processInputFile()
     
     // read simple track params
     
-    if (_inFile.readSimpleTrackParams(simpleTrackNum)) {
+    if (_inFile->readSimpleTrackParams(simpleTrackNum)) {
       cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
       cerr << "  Cannot read simple track params" << endl;
       cerr << "    input_path: " << _inputPath << endl;
       cerr << "    simpleTrackNum: " << simpleTrackNum << endl;
-      cerr << _inFile.getErrStr() << endl;
+      cerr << _inFile->getErrStr() << endl;
       return -1;
     }
-    TitanData::SimpleTrackParams sparams(_inFile.simpleParams());
+    TitanData::SimpleTrackParams sparams(_inFile->simpleParams());
     
     // rewind simple track - prepare for reading entries
     
-    if (_inFile.rewindSimpleTrack(simpleTrackNum)) {
+    if (_inFile->rewindSimpleTrack(simpleTrackNum)) {
       cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
       cerr << "  Cannot rewind simple track" << endl;
       cerr << "    input_path: " << _inputPath << endl;
       cerr << "    simpleTrackNum: " << simpleTrackNum << endl;
-      cerr << _inFile.getErrStr() << endl;
+      cerr << _inFile->getErrStr() << endl;
       return -1;
     }
 
     // loop through the entries, by scan, reading entries and writing out
 
     for (int iscan = sparams.start_scan; iscan <= sparams.end_scan; iscan++) {
-      if (_inFile.readTrackEntry()) {
+      if (_inFile->readTrackEntry()) {
         cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
         cerr << "  Cannot read simple track entry" << endl;
         cerr << "    input_path: " << _inputPath << endl;
         cerr << "    simpleTrackNum: " << simpleTrackNum << endl;
-        cerr << _inFile.getErrStr() << endl;
+        cerr << _inFile->getErrStr() << endl;
         return -1;
       }
-      int writeOffset = _outFile.writeTrackEntry(_inFile.entry());
+      int writeOffset = _outFile->writeTrackEntry(_inFile->entry());
       if (iscan == sparams.start_scan) {
         sparams.first_entry_offset = writeOffset;
       }
@@ -431,9 +436,9 @@ int Tstorms2NetCDF::_processInputFile()
     // for (size_t ientry = 0; ientry < entries.size(); ientry++) {
     //   track_file_entry_t &entry(entries[ientry]);
     //   entry.this_entry_offset =
-    //     _outFile.getStormEntryOffset(entry.scan_num, entry.storm_num);
+    //     _outFile->getStormEntryOffset(entry.scan_num, entry.storm_num);
     //   entry.next_scan_entry_offset =
-    //     _outFile.getNextScanEntryOffset(entry.scan_num, entry.storm_num);
+    //     _outFile->getNextScanEntryOffset(entry.scan_num, entry.storm_num);
     //   if (ientry == 0) {
     //     sparams.first_entry_offset = entry.this_entry_offset;
     //   }
@@ -459,49 +464,49 @@ int Tstorms2NetCDF::_processInputFile()
     
     // for (size_t ientry = 0; ientry < entries.size(); ientry++) {
     //   track_file_entry_t &entry(entries[ientry]);
-    //   if (_outFile.writeTrackEntry(entry) < 0) {
+    //   if (_outFile->writeTrackEntry(entry) < 0) {
     //     cerr << "ERROR - Tstorms2NetCDF::_processInputFile" << endl;
     //     cerr << "  Cannot write track entry" << endl;
     //     cerr << "    simpleTrackNum: " << simpleTrackNum << endl;
     //     cerr << "    scan num: " << entry.scan_num << endl;
     //     cerr << "    storm num: " << entry.storm_num << endl;
-    //     cerr << _inFile.getErrStr() << endl;
+    //     cerr << _inFile->getErrStr() << endl;
     //     return -1;
     //   }
     // } // entry
     
     // write the updated simple params
     
-    _outFile.writeSimpleTrackParams(simpleTrackNum, sparams);
+    _outFile->writeSimpleTrackParams(simpleTrackNum, sparams);
     
   } // isimple
 
   // write the track header
   
-  _outFile.writeTrackHeader(_inFile.trackHeader(),
-                            _inFile.complexTrackNums(),
-                            _inFile.nSimplesPerComplex(),
-                            _inFile.simplesPerComplex2D());
+  _outFile->writeTrackHeader(_inFile->trackHeader(),
+                            _inFile->complexTrackNums(),
+                            _inFile->nSimplesPerComplex(),
+                            _inFile->simplesPerComplex2D());
 
   // test truncate if requested
   
   if (_params.test_truncation) {
-    _outFile.truncateData(_params.truncation_scan_number);
+    _outFile->truncateData(_params.truncation_scan_number);
   }
   
   // close
 
-  _inFile.closeFile();
+  _inFile->closeFile();
   
   if (_params.debug) {
     if (writeLegacy) {
       cerr << "Tstorms2NetCDF - wrote output files: " << endl;
-      cerr << "  " << _outFile.getStormFileHeaderPath() << endl;
-      cerr << "  " << _outFile.getStormFileDataPath() << endl;
-      cerr << "  " << _outFile.getTrackFileHeaderPath() << endl;
-      cerr << "  " << _outFile.getTrackFileDataPath() << endl;
+      cerr << "  " << _outFile->getStormFileHeaderPath() << endl;
+      cerr << "  " << _outFile->getStormFileDataPath() << endl;
+      cerr << "  " << _outFile->getTrackFileHeaderPath() << endl;
+      cerr << "  " << _outFile->getTrackFileDataPath() << endl;
     } else {
-      cerr << "Tstorms2NetCDF - wrote output file: " << _outFile.getPathInUse() << endl;
+      cerr << "Tstorms2NetCDF - wrote output file: " << _outFile->getPathInUse() << endl;
     }
   }
   
@@ -517,15 +522,15 @@ int Tstorms2NetCDF::_loadScanTimes()
 {
 
   _scanTimes.clear();
-  int nScans = _inFile.stormHeader().n_scans;
+  int nScans = _inFile->stormHeader().n_scans;
   for (int i = 0; i < nScans; i++) {
     // read in scan
-    if (_inFile.readScan(i)) {
+    if (_inFile->readScan(i)) {
       cerr << "ERROR - Tstorms2NetCDF::_loadScanTimes" << endl;
-      cerr << "  " << _inFile.getErrStr() << endl;
+      cerr << "  " << _inFile->getErrStr() << endl;
       return -1;
     }
-    _scanTimes.push_back(_inFile.scan().time);
+    _scanTimes.push_back(_inFile->scan().time);
   }
 
   return 0;
@@ -553,15 +558,15 @@ int Tstorms2NetCDF::_processScan(int scan_num,
   
   // read in scan, and global properties for the storms
   
-  if (_inFile.readScan(scan_num)) {
+  if (_inFile->readScan(scan_num)) {
     cerr << "ERROR - Tstorms2NetCDF::_processScan" << endl;
     cerr << "  Cannot read scan and gprops, input_path: " << _inputPath << endl;
     cerr << "    scan_num: " << scan_num << endl;
-    cerr << _inFile.getErrStr() << endl;
+    cerr << _inFile->getErrStr() << endl;
     return -1;
   }
   
-  int nStorms = _inFile.scan().nstorms;
+  int nStorms = _inFile->scan().nstorms;
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "  n_storms: " << nStorms << endl;
   }
@@ -574,34 +579,34 @@ int Tstorms2NetCDF::_processScan(int scan_num,
 
   for (int istorm = 0; istorm < nStorms; istorm++) {
     
-    if (_inFile.readStormAux(istorm)) {
+    if (_inFile->readStormAux(istorm)) {
       cerr << "ERROR - Tstorms2NetCDF::_processScan" << endl;
       cerr << "  Cannot read properties, storm num: "
            << istorm << ", " << _inputPath << endl;
-      cerr << _inFile.getErrStr() << endl;
+      cerr << _inFile->getErrStr() << endl;
       return -1;
     }
 
     // write out secondary properties
     // side-effect - sets offsets vectors
     
-    _outFile.writeStormAux(istorm,
-                           _inFile.stormHeader(),
-                           _inFile.scan(),
-                           _inFile.gprops(),
-                           _inFile.lprops(),
-                           _inFile.hist(),
-                           _inFile.runs(),
-                           _inFile.projRuns());
+    _outFile->writeStormAux(istorm,
+                           _inFile->stormHeader(),
+                           _inFile->scan(),
+                           _inFile->gprops(),
+                           _inFile->lprops(),
+                           _inFile->hist(),
+                           _inFile->runs(),
+                           _inFile->projRuns());
     
   }
 
   // write the scan and global properties to NetCDF
   // the appropriate offsets have been set by writeSecProps()
   
-  _outFile.writeStormScan(_inFile.stormHeader(),
-                          _inFile.scan(),
-                          _inFile.gprops());
+  _outFile->writeStormScan(_inFile->stormHeader(),
+                          _inFile->scan(),
+                          _inFile->gprops());
   
   return 0;
 

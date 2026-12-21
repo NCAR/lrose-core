@@ -41,7 +41,6 @@ extern "C" {
 
 #include <titan/storm.h>
 #include <titan/track_v5.h>
-#include <titan/track_v6.h>
 
 /*
  * major rev 5, Jan 6 1996

@@ -8,7 +8,7 @@
 
 commentdef {
   p_header = "MdvSim replays archive MDV data as a realtime file feed.";
-  p_text = "MdvSim loops through a set of MDV files,  modifies the times to wall-clock time, and writes modified files to an output dir.";
+  p_text = "MdvSim loops through a set of MDV files, changes their times, and writes them to an output dir at the pace of the data, as a realtime feed. The output data times are either mapped to the wall clock, or kept as in the input (see output_time_mode).";
 }
 
 commentdef {
@@ -86,16 +86,26 @@ commentdef {
   p_header = "REPLAY CLOCK";
 }
 
+typedef enum {
+  WALL_CLOCK, ARCHIVE_TIMES
+} output_time_mode_t;
+
+paramdef enum output_time_mode_t {
+  p_default = WALL_CLOCK;
+  p_descr = "How the output data times are set.";
+  p_help = "WALL_CLOCK: the first product is given the wall-clock time at startup, plus time_offset_secs, and later products follow at their input intervals divided by replay_rate. So replay_rate compresses the data times as well as the pacing. ARCHIVE_TIMES: each product keeps its input time, plus time_offset_secs; replay_rate changes only the pacing. Use ARCHIVE_TIMES to feed archived data to an app as if in realtime, when its output is to be compared with an archive run over the same data. ARCHIVE_TIMES cannot be used with repeat_replay, since a repeat would publish the same times again.";
+} output_time_mode;
+
 paramdef double {
   p_default = 1.0;
   p_descr = "Replay speed multiplier.";
-  p_help = "Must be greater than zero. This scales intervals between input products, not the time relationships within a product.";
+  p_help = "Must be greater than zero. This scales the waits between products. With output_time_mode = WALL_CLOCK it also scales the intervals between their output data times, not the time relationships within a product.";
 } replay_rate;
 
 paramdef int {
   p_default = 0;
   p_descr = "Offset applied to output data times, seconds.";
-  p_help = "This changes header times without changing replay waits.";
+  p_help = "This changes header times without changing replay waits. With WALL_CLOCK it is added to the startup time; with ARCHIVE_TIMES to each input time (e.g. 86400 moves the data one day later).";
 } time_offset_secs;
 
 paramdef double {
@@ -143,4 +153,10 @@ paramdef boolean {
   p_default = FALSE;
   p_descr = "Add a year directory above the day directory.";
 } append_year_dir_to_output_dir;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Copy NetCDF (NCF) inputs, and change only the times in the copy.";
+  p_help = "Applies to NCF inputs written as NCF (output_format PRESERVE_INPUT or OUTPUT_NCF). The input file is copied and the time variables and MDV time attributes are changed in the copy, so the data are not decoded and compressed again. This is much faster for large files, and keeps the file contents as they are. If FALSE, or for other inputs, each product is read into memory, retimed and written with Mdvx.";
+} copy_ncf_inputs;
 

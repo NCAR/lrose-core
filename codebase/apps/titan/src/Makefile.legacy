@@ -19,6 +19,7 @@ SUB_DIRS = \
 	HailKEswath \
 	OpticalFlow \
 	PartialProps \
+	PrintTitanDP \
 	PrintTitanFiles \
 	PrintTitanServer \
 	Radx2Esd \
@@ -41,6 +42,8 @@ SUB_DIRS = \
 	TimeHist \
 	TimeProps \
 	Titan \
+	TitanDP \
+	TitanDPTest \
 	TitanSelect \
 	TitanVectors2Mdv \
 	TrackGridStats \

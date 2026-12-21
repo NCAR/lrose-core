@@ -1,0 +1,28 @@
+/**********************************************************************
+ * TitanDP params for the parity checks against v5 Titan (plan M8).
+ *
+ * Partial TDRP file: the counterpart of Titan.parity, with the same
+ * input and settings, in TitanDP's param names. Params not listed
+ * take TitanDP's defaults, which equal the v5 settings in
+ * Titan.parity. Used by run_titandp_parity.sh.
+ *
+ * Environment:
+ *   TITANDP_PARITY_DATA   input data root
+ *   TITANDP_PARITY_RUN    output: storms and tracks files in storms/
+ **********************************************************************/
+
+debug = DEBUG_OFF;
+mode = ARCHIVE;
+auto_restart = FALSE;
+
+input_url = "$(TITANDP_PARITY_DATA)/mdv/radarCart/kftg";
+dbz_field_name = "DBZ";
+vel_available = TRUE;
+vel_field_name = "VEL";
+qpe_field_name = "QPE_HYBRID";
+
+use_dual_threshold = TRUE;
+
+storm_data_dir = "$(TITANDP_PARITY_RUN)/storms";
+create_verification_files = FALSE;
+create_dual_threshold_files = FALSE;

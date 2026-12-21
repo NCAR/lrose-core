@@ -1,0 +1,119 @@
+/*********************************************************
+ * parameter definitions for PrintTitanDP
+ *
+ * Mike Dixon, EOL, NCAR
+ * P.O.Box 3000, Boulder, CO, USA, 80307-3000
+ *
+ * Dec 2026
+ */
+
+commentdef {
+  p_header = "PrintTitanDP program";
+  p_text = "PrintTitanDP prints the contents of TitanDP storms and tracks files (YYYYMMDD.storms.nc, YYYYMMDD.tracks.nc) as text. It also reads TitanFile NetCDF files, for example those written by Tstorms2NetCDF, which hold storms and tracks in one file.";
+}
+
+commentdef {
+  p_header = "DEBUGGING";
+}
+
+typedef enum {
+  DEBUG_OFF, DEBUG_NORM, DEBUG_VERBOSE
+} debug_t;
+
+paramdef enum debug_t
+{
+  p_default = DEBUG_OFF;
+  p_descr = "Debug option";
+  p_help = "If set, debug messages are printed to stderr.";
+} debug;
+
+commentdef {
+  p_header = "INPUT FILES";
+}
+
+paramdef string {
+  p_default = "";
+  p_descr = "Path of the storms file.";
+  p_help = "A TitanDP storms file (YYYYMMDD.storms.nc), or a TitanFile NetCDF file holding both storms and tracks. Set on the command line with -f.";
+} storms_path;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Path of the tracks file.";
+  p_help = "If empty: for a storms path ending in '.storms.nc' the tracks file is the same path ending in '.tracks.nc'; otherwise the storms path itself is used, as a TitanFile NetCDF file holds both. Set on the command line with -tracks.";
+} tracks_path;
+
+paramdef double {
+  p_default = 30.0;
+  p_min = 0.0;
+  p_descr = "Max time to wait for a file locked by a writer (secs).";
+  p_help = "HDF5 locks a file while it is open. If TitanDP is writing the file, the open is retried for up to this time.";
+} lock_wait_secs;
+
+commentdef {
+  p_header = "WHAT TO PRINT";
+}
+
+typedef enum {
+  PRINT_STORMS, PRINT_TRACKS, PRINT_BOTH
+} data_choice_t;
+
+paramdef enum data_choice_t {
+  p_default = PRINT_BOTH;
+  p_descr = "Which data to print.";
+  p_help = "PRINT_STORMS: the storms file only. PRINT_TRACKS: the tracks file only. PRINT_BOTH: both. The storms file is read in every case, since tracks refer to its scans.";
+} data_choice;
+
+typedef enum {
+  LEVEL_SUMMARY, LEVEL_NORMAL, LEVEL_FULL
+} print_level_t;
+
+paramdef enum print_level_t {
+  p_default = LEVEL_NORMAL;
+  p_descr = "Level of detail.";
+  p_help = "LEVEL_SUMMARY: one line per scan, and a table per track. LEVEL_NORMAL: the file header, each scan, and the track headers. LEVEL_FULL: also every storm with its detail tables (layers, histograms, runs), and every track with its entries. As PrintTitanFiles with -summary, no option, and -full.";
+} print_level;
+
+typedef enum {
+  FORMAT_FIELDS, FORMAT_V5
+} output_format_t;
+
+paramdef enum output_format_t {
+  p_default = FORMAT_FIELDS;
+  p_descr = "Output format.";
+  p_help = "FORMAT_FIELDS: generated from the TitanDP field tables, one 'name = value units' line per field, with the NetCDF variable names; detail tables as one line per row. FORMAT_V5: the same labels, order and number formats as PrintTitanFiles prints for a TitanFile NetCDF file, for comparing TitanDP with Titan v5 output.";
+} output_format;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Print the runs and projected-area runs in LEVEL_FULL.";
+  p_help = "Runs are most of the output. Set FALSE to leave them out.";
+} print_runs;
+
+commentdef {
+  p_header = "SELECTION";
+}
+
+paramdef int {
+  p_default = -1;
+  p_descr = "First scan to print.";
+  p_help = "-1: from the first scan in the file.";
+} start_scan;
+
+paramdef int {
+  p_default = -1;
+  p_descr = "Last scan to print.";
+  p_help = "-1: to the last scan in the file.";
+} end_scan;
+
+paramdef int {
+  p_default = -1;
+  p_descr = "Storm number to print.";
+  p_help = "-1: all storms. Otherwise only this storm number, in each scan of the scan range. Applies to the storms output.";
+} storm_num;
+
+paramdef int {
+  p_default = -1;
+  p_descr = "Complex track number to print.";
+  p_help = "-1: all tracks. Otherwise only this complex track. In LEVEL_FULL, the storm of each of its entries is printed too, as PrintTitanFiles -tn does.";
+} track_num;

@@ -1,0 +1,277 @@
+# TitanDP test log
+
+A dated record of the checks run during TitanDP development: what was
+run, on which commit, and the result. It is for checks that are not
+(yet) a script in the repo, and for the results of each script run
+that a change depended on. How to run the repeatable tests is in
+[TitanDP_tests.md](TitanDP_tests.md); milestone status is in
+[TitanDP_implementation_plan.md](TitanDP_implementation_plan.md).
+
+Entries are newest first. Each gives the date, the commit the check
+was run on (or "before" a commit, when it checked the change that
+commit holds), what was run, and the result. The log starts at M10;
+earlier results are in the plan (M0 to M9) and the tests doc.
+
+Conventions: "debug build" is `build/debug`. "Test days" are the KFTG
+days 2015-06-25 and 2015-06-26 (plan D6). "Parity run" is
+`run_titandp_parity.sh` over the test days with
+`PARITY_AUTO_RESTART=1`, against the v5 baseline in
+`~/data/TitanDP/titan/v5_days`. Scratch output was in the session
+scratchpad and is not kept.
+
+---
+
+## 2026-12-21: stage 1 merge checks (at `54013edde`, master merged in)
+
+Next-stage plan, stage 1, steps 1 to 4, before the pull request into
+master. `54013edde` merges master (`9d37598af`, a docs link) into
+`titandp-devel`, with no conflicts.
+
+- **Clean CMake build**, Release, new build dir `build/stage1`, scratch
+  install prefix: 31 libraries and 535 apps, 0 left out; 0 errors. 9
+  warnings, none in Titan or TitanDP code (`rapformats` memcpy bounds,
+  Qt deprecations in HawkEye, IpsEye, HawkEdit). Configure warns that
+  netCDF has no CMake config file on this host; netCDF is found
+  through the system paths, as in the other builds. No tracked files
+  changed.
+- **Legacy build** (`tools/build_lrose_legacy.py`), in a throwaway git
+  worktree at the same commit, scratch prefix: completed, no make
+  errors, 592 programs installed, TitanDP, PrintTitanDP, TitanDPTest,
+  DsTitanServer, PrintTitanServer, Rview, TimeHist, Titan,
+  Tstorms2NetCDF, MdvSim and PrintTitanFiles among them; no tracked
+  files changed. The legacy `TitanDPTest`: 9 tests, 0 failed. The
+  legacy `PrintTitanServer` reads the TitanDP parity run.
+- **Unit and include checks** (Release build): `TitanDPTest` 9 tests,
+  0 failed (243 checks); `check_includes.sh` OK.
+- **Parity run** with the Release build (`TITANDP_BUILD=build/stage1`),
+  test days, `PARITY_AUTO_RESTART=1`, against `v5_days` (made by the
+  debug build), output in the scratchpad: exact on both days, 0 values
+  differing even within tolerance; print diffs OK. 641 s, slowed by the
+  legacy build running alongside.
+- **`compare_tserver.sh`** on that run, with the 2026-12-16 build as v5
+  reference: OK, all 18 requests.
+- **Retrack:** RETRACK of both days with the run's params: tracks files
+  identical to the real-time ones (`compare_tracks_files.py`); 6.9 s.
+
+Not run: the M7 restart scenarios (`restart/run_scenarios.sh`); no
+change since they last passed touches restart.
+
+---
+
+## 2026-12-21: install to `~/lrose-debug` (at `11b70dd81`)
+
+- `make -j16 install` in `build/debug` (prefix `~/lrose-debug`): 565
+  files installed (`libtitan.so`, Rview, TimeHist, DsTitanServer,
+  PrintTitanServer among them), no errors; no tracked files changed.
+  Replaces the install of 2026-12-20, adding the single-track fix.
+- With no `LD_LIBRARY_PATH`, the installed PrintTitanServer asked for
+  track 99999 on the v5 baseline reports "No such complex track"
+  and exits 255 (no crash); the installed Rview finds
+  `~/lrose-debug/lib/libtitan.so`.
+
+---
+
+## 2026-12-21: v5 single-track crash fixed (before the fix commit)
+
+A single-track request for a track number that is not in the v5
+tracks file crashed `TitanServer` (and the `DsTitanServer` child):
+`TitanTrackFile::ReadComplexParams` indexed its offsets array with
+the number unchecked. Now `TitanServer::_compileTrackSet` checks the
+number against the file's complex track list, as the TitanDP path
+does, and `ReadComplexParams` checks the index range.
+
+- `PrintTitanServer`, track 99999 and -3, on v5 and TitanDP dirs:
+  "No such complex track", exit 255, both. Track 8 (a simple track,
+  not complex): error, exit 255, both (as before for v5).
+- The same through a `DsTitanServer` on a local port: the error
+  reaches the client; track 0 still served.
+- `compare_tserver.sh` on `~/data/TitanDP/titandp/parity`, with the
+  2026-12-16 build as v5 reference: OK, 18 requests (new
+  `fail_not_complex`); `fail_` requests must now fail without a crash
+  (exit 129 to 254 counts as a crash). The reference build still
+  crashes on `fail_bad_track` (exit 139), so check 4 skips the two
+  single-track error requests; the rest are byte for byte the same.
+- `TitanDPTest`: 9 tests, 0 failed (243 checks). `check_includes.sh`:
+  OK.
+- Not rerun: the v5 baseline (Titan itself). `ReadComplexParams` only
+  gains an early error return for an out-of-range number.
+
+---
+
+## 2026-12-20: visual check in Rview and TimeHist (user, at `0931a79e6`)
+
+v5 server design, step 4, archive mode. Run by the user from
+`~/git/lrose-titan/projects/TitanDP` (lrose-titan `add6f8c`), with
+the installed build:
+
+- `scripts/run_Titan.kftg` and `scripts/run_TitanDP.kftg`: the test
+  days, params `params/Titan.kftg` and `params/TitanDP.kftg`, output
+  to `$DATA_DIR/titan/storms` and `$DATA_DIR/titanDP/storms`. These
+  are the project's own params, not the `parity/*.parity` files.
+- `scripts/start_Rview.titan` and `scripts/start_Rview.titanDP`
+  (with `TimeHist.titan` and `TimeHist.titanDP`): the tracks agree.
+  Result: pass.
+- The two `-debug` logs (`/tmp/Titan.kftg.log`,
+  `/tmp/TitanDP.kftg.log`) differ only in the run time, once
+  `Titan/Sounding.cc` printed its temperature-override message only
+  at verbose level (`0931a79e6`).
+- Real time (`MdvSim` replay) not yet checked.
+
+---
+
+## 2026-12-20: parity run kept in `~/data/TitanDP/titandp/parity` (at `019845ab2`)
+
+For the visual check in Rview and TimeHist (v5 server design, step 4).
+
+- `run_titandp_parity.sh` over the test days, `PARITY_AUTO_RESTART=1`,
+  `TITANDP_PARITY_RUN=~/data/TitanDP/titandp/parity` (new dir):
+  exact (0 values differing within tolerance, all tracks matched with
+  the same numbers, print diffs OK); TitanDP 594 s.
+- `compare_tserver.sh` on it, with the 2026-12-16 build (saved copy)
+  as the v5 reference: OK, as in the step 3 entry.
+
+---
+
+## 2026-12-20: install to `~/lrose-debug` (at `019845ab2`)
+
+- `make -j16 install` in `build/debug` (prefix `~/lrose-debug`): 581
+  files installed, the rest up to date, no errors; no tracked files
+  changed. Replaces the install of 2026-12-16.
+- The 40 installed apps that link `libtitan.so` (Rview, TimeHist,
+  DsTitanServer, PrintTitanServer ...) are all newer than the
+  installed library; `ldd` of the installed Rview, with no
+  `LD_LIBRARY_PATH`, finds `~/lrose-debug/lib/libtitan.so`, which
+  holds the TitanDP server code. The installed PrintTitanServer reads
+  the TitanDP parity run (25th 21:00, all at time, runs: 8 tracks).
+- The old `PrintTitanServer` and `lib` of 2026-12-16 were copied to
+  the session scratchpad first, as the v5 reference for
+  `compare_tserver.sh` check 4; not kept.
+
+---
+
+## 2026-12-20: v5 server, step 3 (before the step 3 commit)
+
+- New script `parity/compare_tserver.sh` (tests doc section 10), run
+  on the parity run of the test days, with the installed build of
+  2026-12-16 as the v5 reference:
+  `TITANDP_TSERVER_REF_BIN=~/lrose-debug/bin/PrintTitanServer
+  TITANDP_TSERVER_REF_LIB=~/lrose-debug/lib`. Result: OK. All 17
+  requests agree v5 against TitanDP (only the expected differences)
+  and remote against local; the three mixed-format reads fail with
+  their messages; the 17 v5 outputs are byte for byte the same as
+  the reference build's. About 12 s.
+- First run: two findings, neither from the TitanDP code.
+  `fail_bad_track` (single track 99999): v5 serving crashes (exit
+  139), in the reference build too; TitanDP serving fails with "No
+  such complex track". `ltime` through `DsTitanServer`: `dirInUse`
+  is empty in the reply, for the v5 dir and the reference build
+  too, so the script leaves `dirInUse` out of the remote check.
+- Remote URL form that works: `titanp:://localhost:<port>:<abs dir>`
+  (`titanp://...` fails to resolve).
+
+---
+
+## 2026-12-20: v5 server, step 2 (before `da4d24c90`)
+
+`TitanServer` reading TitanDP files (design
+[TitanDP_v5_server_design.md](TitanDP_v5_server_design.md), §9 step 2).
+
+- **Server output against v5.** `PrintTitanServer` on the v5 baseline
+  storms dir and on the parity run's storms dir, same request, outputs
+  diffed and the differing fields tallied. Requests:
+  - closest 2015-06-26 20:00, all in file, `-lprops -hist -runs
+    -proj_runs` (929,103 lines);
+  - first before 2015-06-25 21:00 (busiest time, 8 tracks): all at
+    time with `-runs`; with `-lprops -hist`; with no details; current
+    entries with `-runs`; all in file with `-runs`;
+  - latest; latest time (`ltime`); next scan from 2015-06-25 23:59
+    and previous scan from 2015-06-26 00:10 (across the day
+    boundary); closest 2015-06-26 00:00:30 with `-runs`; interval
+    2015-06-25 20:00 to 21:00; single track 5 with `-lprops`; first
+    before 2015-06-26 23:30 (in the data gap).
+
+  Result: every request returned the same time, scan and line count
+  as v5. The only differing fields were `dirInUse`,
+  `stormPathInUse`, `trackPathInUse` and the entry offsets
+  (`first/prev/this/next_entry_offset`), all expected (design §7).
+  The first run also differed in `nbytes_char` (scan header and grid,
+  0 against 96): fixed in the server, then rerun clean.
+- **Timing** (debug build, `/usr/bin/time` of `PrintTitanServer`):
+  see the table in the design doc §6. Before the one-open details
+  read: 1.0 s (Rview request), 0.97 s (TimeHist), 2.23 s (all in
+  file with runs). After: 0.19, 0.15, 0.27 s.
+- **Mixed formats.** A scratch dir with symlinks to the v5 files of
+  the 25th and the TitanDP files of the 26th: closest 2015-06-26
+  01:00 fails, exit 255, with "Both v5 and TitanDP storm files among
+  the days read" and the file; latest fails with "Both v5 and TitanDP
+  storm files in dir". With the v5 files of the 26th added too:
+  "Both v5 and TitanDP storm files for one day", naming both files.
+- **v5 serving unchanged.** `PrintTitanServer` on the v5 dir, the
+  installed binary (`~/lrose-debug`, built 2026-12-16, run with its
+  own `lib`) against the new build, six requests (latest; closest
+  across midnight with runs; all in file with all details; current
+  entries; interval; single track by next scan): all byte for byte
+  identical.
+  Found: the old binary run with the new `libtitan.so` crashes
+  (`TitanServer` layout changed); apps must be rebuilt with the
+  library.
+- Rview, TimeHist, DsTitanServer, TitanSelect, Tstorms2Xml,
+  Storms2Xml, PrintTitanDP, TitanDP build. `TitanDPTest`: 9 tests, 0
+  failed (243 checks). `check_includes.sh`: OK.
+
+## 2026-12-20: v5 server, step 1 (before `fbf051ef1`)
+
+`TitanDPToV5` moved from `PrintTitanDP`'s `V5Printer` to `libs/titan`.
+
+- `PrintTitanDP -v5` dumps of both test days: md5 of the existing
+  parity-run dumps taken, `run_titandp_parity.sh -c` rerun with the
+  new binary (dumps rewritten, timestamps checked): all four dumps
+  byte for byte identical. Parity comparisons OK, print diffs OK.
+- `check_includes.sh`: OK. `TitanDPTest`: 9 tests, 0 failed.
+
+## 2026-12-20: TitanDP rejects unknown arguments (before `78b3fe052`)
+
+- `TitanDP ... -print_params` with: `-gen "..."` (error, exit 255);
+  a stray word `foo` (error); `-mode` with no value (error); `-mode
+  RETRACK -tag "" -tracks_dir /x/y -instance abc -odir /o/d` (all
+  applied, shown in the printed params); `-start/-end` with no
+  `-mode` (`mode = ARCHIVE`); `-v --print_params short`;
+  `-mode RETRACK -f a.nc b.nc -tag t -print_params norm`. All as
+  expected.
+- Real retrack, the `measure_retrack.sh` form (`-mode RETRACK -tag ""
+  -f <copy of 20150626.storms.nc>`): tracks file identical to the
+  real-time one (`compare_tracks_files.py`).
+- `TitanDPTest`: 9 tests, 0 failed.
+
+## 2026-12-19: M10 second pass (before `e3b85f23b`)
+
+Consolidation quirks fixed, FORECAST mode dropped.
+
+- Parity run: exact (0 values differing within tolerance, all
+  tracks matched with the same numbers, print diffs OK); TitanDP 591
+  s.
+- Consolidations exercised: retrack of both days with `-v`, 87
+  "Consolidating complex tracks" lines; retracked tracks files
+  identical to the real-time ones.
+- `TitanDPTest`: 9 tests, 0 failed.
+- Incident: checking that `-gen` was gone, `TitanDP -gen "..."` was
+  run with no params file. Unknown arguments were then ignored, so it
+  started in REALTIME mode with the defaults; stopped after about 2
+  minutes. Its default output dir (`$DATA_DIR/titan/storms`) was
+  checked: nothing written. Led to the change above.
+
+## 2026-12-19: M10 first pass (before `c86e9fc83`)
+
+Unused input fields no longer read; `InputMdv` fixes.
+
+- Profile (gdb sampling, case 1) before the change: most time in
+  reading the input volume (`MdvxField::computeMinAndMax`,
+  `Mdvx::_readNcf`, `_int16_to_float32`, `_check_finite`), for ZDR,
+  KDP, PID and QPE as well as DBZ and VEL.
+- Parity run after the field change: exact; TitanDP 591 s (was 1297
+  s; v5 569 s). After the remaining `InputMdv` and param changes:
+  exact again, 596 s.
+- `vel_available = TRUE` with `vel_field_name = ""` (parity params
+  edited), archive run of 2015-06-26 00:00 to 00:10: each scan fails
+  with "vel_available is set, but cannot find vel field", no crash.
+- `TitanDPTest`: 9 tests, 0 failed.

@@ -1,0 +1,38 @@
+/**********************************************************************
+ * Titan (v5) params for the TitanDP parity baseline.
+ *
+ * Partial TDRP file: params not listed here take Titan's defaults.
+ * Every param that differs between Titan and TitanDP, or that TitanDP
+ * drops, is set explicitly, so Titan and TitanDP see the same
+ * identification and tracking settings.
+ *
+ * See docs/titan/TitanDP_implementation_plan.md (M0, M8) and
+ * run_v5_baseline.sh in this directory.
+ **********************************************************************/
+
+debug = DEBUG_OFF;
+mode = ARCHIVE;
+auto_restart = FALSE;
+
+// Input: KFTG dual-pol Cartesian volumes
+
+input_url = "$(TITANDP_PARITY_DATA)/mdv/radarCart/kftg";
+dbz_field = { "DBZ", 0 };
+vel_available = TRUE;
+vel_field = { "VEL", 0 };
+
+// Features dropped from TitanDP: explicitly off here
+
+use_column_max_dbz = FALSE;
+identify_convective_regions = FALSE;
+override_early_storm_motion_using_field_tracker = FALSE;
+
+// TitanDP defaults that differ from Titan's
+
+use_dual_threshold = TRUE;
+
+// Output
+
+storm_data_dir = "$(TITANDP_PARITY_OUT)/storms";
+create_verification_files = FALSE;
+create_dual_threshold_files = FALSE;

@@ -1,0 +1,10 @@
+/**********************************************************************
+ * Tstorms2NetCDF params for the TitanDP parity baseline: converts the
+ * v5 Titan output to NetCDF for the comparison script (plan M8).
+ * Used by run_v5_baseline.sh.
+ **********************************************************************/
+
+debug = DEBUG_OFF;
+input_mode = FILELIST;
+output_dir = "$(TITANDP_PARITY_OUT)/netcdf";
+convert_to_legacy = FALSE;

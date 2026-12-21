@@ -1054,9 +1054,16 @@ int TitanTrackFile::ReadComplexParams(int track_num,
   TaStr::AddStr(_errStr, "  Reading from file: ", _data_file_path);
   TaStr::AddInt(_errStr, "  track_num: ", track_num);
 
-  // move to offset in file
+  // move to offset in file; the offsets array is allocated by
+  // number of simple tracks, so check the index against it first
   
+  if (track_num < 0 || track_num >= _n_simple_allocated) {
+    TaStr::AddStr(_errStr, "  ", "track_num out of range");
+    return -1;
+  }
+
   if (_complex_track_offsets[track_num] == 0) {
+    TaStr::AddStr(_errStr, "  ", "Not a complex track");
     return -1;
   }
   

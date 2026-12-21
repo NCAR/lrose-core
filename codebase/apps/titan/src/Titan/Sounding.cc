@@ -134,7 +134,7 @@ int Sounding::retrieveTempProfile(const DsMdvx &radarMdvx)
 
   _tempProfile.prepareForUse();
   
-  if (_params->debug) {
+  if (_params->debug >= Params::DEBUG_VERBOSE) {
     cerr << "=====================================" << endl;
     cerr << "Overriding temperature profile" << endl;
     cerr << "  scanTime: " << DateTime::strm(scanTime) << endl;

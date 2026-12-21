@@ -25,7 +25,10 @@ SUB_DIRS = \
 	file_io \
 	mdv \
 	tserver \
-	xml
+	xml \
+	TitanDP/io \
+	TitanDP/model \
+	TitanDP/schema
 
 include ../../../../deprecated/build/make_include/lrose_make_recursive_dir_targets
 
