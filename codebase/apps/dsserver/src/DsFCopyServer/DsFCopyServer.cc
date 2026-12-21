@@ -652,7 +652,7 @@ int DsFCopyServer::_handlePut(Socket * clientSocket,
   struct timeval tv;
   gettimeofday(&tv, NULL);
   sprintf(tmpPathStr, "%s.%d.%ld.%ld.tmp", putPath.c_str(), getpid(),
-          tv.tv_sec, tv.tv_usec);
+          (long) tv.tv_sec, (long) tv.tv_usec);
   
   // check for existence of env var specifying tmp dir
 

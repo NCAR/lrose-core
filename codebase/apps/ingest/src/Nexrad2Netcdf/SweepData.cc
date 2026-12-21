@@ -556,7 +556,7 @@ void SweepData::writeSummary( RIDDS_data_hdr* nexradData )
 {
    if ( summaryCount == 0 ) {
 
-      fprintf( stderr, HDR );
+      fputs( HDR, stderr );
       fprintf( stderr, "\n" );
       
       summaryCount = params->summaryInterval;     

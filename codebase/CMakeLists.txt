@@ -234,6 +234,18 @@ if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
   string(APPEND CMAKE_EXE_LINKER_FLAGS " -Wl,--enable-new-dtags")
 endif()
 
+# The Xcode 15+ linker warns about every repeated static library on the
+# link line. The repeats are deliberate (the libraries depend on each
+# other), so silence that warning where the linker supports the flag.
+if(APPLE AND NOT CMAKE_VERSION VERSION_LESS 3.18)
+  include(CheckLinkerFlag)
+  check_linker_flag(CXX "-Wl,-no_warn_duplicate_libraries"
+    LROSE_LD_NO_WARN_DUPLICATE_LIBS)
+  if(LROSE_LD_NO_WARN_DUPLICATE_LIBS)
+    string(APPEND CMAKE_EXE_LINKER_FLAGS " -Wl,-no_warn_duplicate_libraries")
+  endif()
+endif()
+
 add_subdirectory(libs)
 add_subdirectory(apps)
 

@@ -21,6 +21,7 @@
 // ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
 // ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+#include <vector>
 #include "DbzGrid.hh"
 
 //
@@ -127,7 +128,7 @@ float DbzGrid::calculateRainRate( GenPoly *polygon)
   //
   int numVertices = polygon->getNumVertices();
 
-  Point_d lonsLats[numVertices];
+  std::vector<Point_d> lonsLats(numVertices);
       
   for (int j = 0; j < numVertices; j++)
     {
@@ -159,7 +160,7 @@ float DbzGrid::calculateRainRate( GenPoly *polygon)
 	
 	  int arrayIndex = _proj.xyIndex2arrayIndex(i, j);
 	  
-	  if ( EG_inside_poly(&pt, lonsLats, numVertices) &&
+	  if ( EG_inside_poly(&pt, lonsLats.data(), numVertices) &&
 	       (_dbz[arrayIndex] != _dbzBad) && (_dbz[arrayIndex] != _dbzMissing)) 
 	    {
 	      double z = pow(10, _dbz[arrayIndex]/10);

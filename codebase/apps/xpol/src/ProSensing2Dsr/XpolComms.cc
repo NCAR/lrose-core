@@ -1350,7 +1350,7 @@ string XpolComms::_getNextString(int len)
   memcpy(txtbuf, _readBuf + _readPos, len);
   _readPos += len;
   string str(txtbuf);
-  delete txtbuf;
+  delete[] txtbuf;
   return str;
 
 }
