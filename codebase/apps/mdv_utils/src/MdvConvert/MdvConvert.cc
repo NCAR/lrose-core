@@ -1088,6 +1088,16 @@ void MdvConvert::_convertOutput(DsMdvx &mdvx)
       cerr << field->getErrStr() << endl;
     }
 
+    // When the encoding is unchanged and the data are already
+    // uncompressed in memory (as after a read), convertType() returns
+    // early without updating the requested compression, which still
+    // holds the input file's (e.g. GZIP), so the write would compress
+    // again. Set the request explicitly when compression_type is set.
+
+    if (_params.compression_type != Params::COMPRESSION_ASIS) {
+      field->requestCompression(compression);
+    }
+
     if (_params.debug >= Params::DEBUG_VERBOSE) {
       cerr << "--->>> output field <<<---" << endl;
       field->printHeaders(cerr);

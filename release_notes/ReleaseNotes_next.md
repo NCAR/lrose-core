@@ -67,6 +67,8 @@
 
 * **Mdv library: RGBA image fields now survive NetCDF.** Writing MDV as NetCDF (the default format) stored an RGBA image field (`ENCODING_RGBA32`) as floats, corrupting the colours. It is now written as a 32-bit int variable marked `mdv_encoding_type = "RGBA32"` and read back as RGBA. Other fields are written as before. Earlier versions cannot read the RGBA fields back as images, and their own NetCDF RGBA files cannot be recovered; write RGBA data as native MDV (`MDV_WRITE_FORMAT=FORMAT_MDV`) for them. CfRadial output skips RGBA fields, with a warning.
 
+* **apps/mdv_utils/MdvConvert** - `compression_type = COMPRESSION_NONE` (or another explicit type) was ignored for fields whose encoding was kept: a compressed input stayed compressed. It is now applied.
+
 * **apps/ingest/Image2Mdv is back**, rewritten with Qt (`QImage`) in place of Imlib2, which had made it hard to build. It converts PNG, JPEG, BMP and GIF images (TIFF with the Qt imageformats plugins) into RGBA MDV files, for image backgrounds in Lucid and CIDD. The grid can come from a world file (`.pgw`, `.jgw`, ...). Fixes to the projection parameters and to a one-pixel grid offset; older parameter files need `debug` changed to `DEBUG_OFF`/`DEBUG_NORM`/`DEBUG_VERBOSE`. See its `README.md`. `scripts/make_srtm_relief.py` makes shaded-relief test images from SRTM elevation tiles.
 
 # Deprecated applications
