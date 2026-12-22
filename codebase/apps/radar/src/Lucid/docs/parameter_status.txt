@@ -82,6 +82,20 @@ magnetic_variation_deg
 
 wind_w_scale_factor
 
+# Read only into GlobalData state that nothing used; that state was
+# removed 2026-12-22, so these are now not read at all:
+
+layer_legends_on
+cont_legends_on
+smooth_contours
+use_alt_contours
+add_noise
+special_contour_value
+map_bad_to_min_value
+map_missing_to_min_value
+contour_fields
+label_contours
+
 ## Functionally orphaned areas
 
 A few additional parameters are technically read, but do not appear to lead to working functionality:

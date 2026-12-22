@@ -2300,9 +2300,6 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
   _prevFieldNum = _fieldNum;
   _fieldNum = fieldIndex;
   _horiz->setSelectedField(_fieldNum);
-  
-  _gd.mread[_fieldNum]->h_data_valid = 0;
-
   if (_params.debug) {
     const Params::field_t *fparams = item->getFieldParams();
     cerr << "Changing to field: " << fparams->button_label << endl;

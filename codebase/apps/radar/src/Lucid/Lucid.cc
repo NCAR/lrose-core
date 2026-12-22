@@ -277,29 +277,9 @@ int Lucid::_initDataSpace()
   
   _gd.h_win.zoom_level = 0;
   
-  // image generation
-
-  snprintf(_gd.h_win.image_dir, MAX_PATH_LEN, "%s%s%s",
-           _params.images_output_dir, PATH_DELIM, _params.images_horiz_subdir);
-  snprintf(_gd.v_win.image_dir, MAX_PATH_LEN, "%s%s%s",
-           _params.images_output_dir, PATH_DELIM, _params.images_vsect_subdir);
-  
   if(_params.idle_reset_seconds <= 0) {
     _params.idle_reset_seconds = 1000000000; // 30+ years
   }
-
-  // layers
-  
-  _gd.layers.layer_legends_on = _params.layer_legends_on;
-  _gd.layers.cont_legends_on = _params.cont_legends_on;
-  _gd.layers.wind_legends_on = _params.wind_legends_on;
-  _gd.layers.contour_line_width = _params.contour_line_width;
-  _gd.layers.smooth_contours = _params.smooth_contours;
-  _gd.layers.use_alt_contours = _params.use_alt_contours;
-  _gd.layers.add_noise = _params.add_noise;
-  _gd.layers.special_contour_value = _params.special_contour_value;
-  _gd.layers.map_bad_to_min_value = _params.map_bad_to_min_value;
-  _gd.layers.map_missing_to_min_value = _params.map_missing_to_min_value;
 
   // products
   
@@ -327,9 +307,6 @@ int Lucid::_initDataSpace()
   _gd.h_win.origin_lon = _params.proj_origin_lon;
 
   // click location on reset
-  
-  _gd.h_win.reset_click_lat = _params.proj_origin_lat;
-  _gd.h_win.reset_click_lon = _params.proj_origin_lon;
 
   // projection
 
@@ -573,22 +550,6 @@ int Lucid::_initDataSpace()
 
   _gd.h_win.route.total_length = _gd.h_win.route.seg_length[0];
 
-  // vertical section
-  
-  _gd.v_win.origin_lat = _params.proj_origin_lat;
-  _gd.v_win.origin_lon = _params.proj_origin_lon;
-  _gd.v_win.min_x = _gd.h_win.min_x;
-  _gd.v_win.max_x = _gd.h_win.max_x;
-  _gd.v_win.min_y = _gd.h_win.min_y;
-  _gd.v_win.max_y = _gd.h_win.max_y;
-
-  // Set Vertical window route  params
-
-  _gd.v_win.cmin_x = _gd.h_win.route.x_world[0];
-  _gd.v_win.cmin_y = _gd.h_win.route.y_world[0];
-  _gd.v_win.cmax_x = _gd.h_win.route.x_world[1];
-  _gd.v_win.cmax_y = _gd.h_win.route.y_world[1];
-
   // Load the GRIDDED DATA FIELD parameters
 
   int iret = 0;
@@ -599,10 +560,6 @@ int Lucid::_initDataSpace()
   // initialize wind Rendering
 
   _gd.layers.wind_vectors = _params.winds_on_at_startup;
-  _gd.layers.init_state_wind_vectors = _gd.layers.wind_vectors;
-  _gd.layers.wind_mode = WIND_MODE_ON;
-  _gd.layers.wind_time_scale_interval = _params.wind_time_scale_interval;
-  _gd.layers.wind_scaler = _params.wind_scaler;
 
   _initWinds();
 
@@ -615,10 +572,6 @@ int Lucid::_initDataSpace()
   if (_initMaps()) {
     iret = -1;
   }
-  
-  // initialize contours
-
-  _initContours();
   
   // initialize overlay fields
 
@@ -703,40 +656,9 @@ int Lucid::_initGrids()
       mread->composite_mode = TRUE;
     }
 
-    if (fld.auto_scale) {
-      mread->auto_scale = TRUE;
-    }
-
-    if (fld.display_in_menu) {
-      mread->currently_displayed = 1;
-    } else {
-      mread->currently_displayed = 0;
-    }
-    
-    if(_params.images_creation_mode == Params::CREATE_IMAGES_THEN_EXIT) {
-      mread->auto_render = 1;
-    } else {
-      mread->auto_render = fld.auto_render;
-    }
-    
     mread->plane = 0;
-    mread->h_data_valid = 0;
-    mread->v_data_valid = 0;
-    mread->h_last_scale  = -1.0;
-    mread->h_last_bias  = -1.0;
-    mread->h_last_missing  = -1.0;
-    mread->h_last_bad  = -1.0;
-    mread->h_last_transform  = -1;
-    mread->v_last_scale  = -1.0;
-    mread->v_last_bias  = -1.0;
-    mread->v_last_missing  = -1.0;
-    mread->v_last_bad  = -1.0;
-    mread->v_last_transform  = -1;
     mread->h_fhdr.proj_origin_lat  = 0.0;
     mread->h_fhdr.proj_origin_lon  = 0.0;
-    
-    mread->units_label_cols = "KM";
-    mread->units_label_rows = "KM";
     mread->units_label_sects = "KM";
     
     mread->color_file = fld.color_map;
@@ -761,10 +683,6 @@ int Lucid::_initGrids()
     
   } // ifld
   
-  /* Make sure the first field is always on */
-
-  _gd.mread[0]->currently_displayed = 1;
-
   return iret;
 
 }
@@ -867,12 +785,7 @@ void Lucid::_initWindComponent(MdvReader *wrec,
                                bool isU, bool isV, bool isW)
   
 {
-  
-  wrec->h_data_valid = 0;
-  wrec->v_data_valid = 0;
   wrec->h_fhdr.scale = -1.0;
-  wrec->h_last_scale = 0.0;
-  
   wrec->legend_name = windp.legend_label;
   if (isW) {
     char text[Constants::NAME_LENGTH];
@@ -903,8 +816,6 @@ void Lucid::_initWindComponent(MdvReader *wrec,
   // units
   
   wrec->field_units = windp.units;
-  wrec->currently_displayed = 1;
-  
   wrec->time_allowance = _params.time_search_stretch_factor *
     _params.frame_interval_secs / 60.0;
   wrec->h_fhdr.proj_origin_lon = 0.0;
@@ -2031,7 +1942,6 @@ int Lucid::_initZooms()
     }
   } // if (!_params.create_images_automatically)
   _gd.h_win.zoom_level = _gd.h_win.start_zoom_level;
-  _gd.h_win.prev_zoom_level = _gd.h_win.zoom_level;
   
   if (_gd.display_projection == Mdvx::PROJ_LATLON) {
     _gd.h_win.min_x = max(_params.domain_limit_min_x, -360.0);
@@ -2139,71 +2049,6 @@ int Lucid::_initZooms()
   } // izoom
 
   return 0;
-
-}
-
-/////////////////////////////
-// initialize contours
-
-void Lucid::_initContours()
-
-{
-
-  for(int ii = 0; ii < Constants::NUM_CONT_LAYERS; ii++) {
-    _gd.layers.cont[ii].field = 0;
-    _gd.layers.cont[ii].min = _gd.mread[0]->cont_low;
-    _gd.layers.cont[ii].max = _gd.mread[0]->cont_high;
-    _gd.layers.cont[ii].interval = _gd.mread[0]->cont_interv;
-    _gd.layers.cont[ii].labels_on  = _params.label_contours;
-  }
-  for(int ii = 0; ii < Constants::NUM_GRID_LAYERS; ii++) {
-    _gd.layers.overlay_field[ii] = 0;
-  }
-
-  // The retained CIDD contour store has a fixed capacity. Ignore excess
-  // legacy entries rather than allowing a parameter file to corrupt the
-  // adjacent layer state during startup.
-  if (_params.contour_fields_n > Constants::NUM_CONT_LAYERS) {
-    cerr << "WARNING - contour_fields contains "
-         << _params.contour_fields_n << " entries; only the first "
-         << Constants::NUM_CONT_LAYERS << " are supported" << endl;
-  }
-  const int numContourFields =
-    min(_params.contour_fields_n, Constants::NUM_CONT_LAYERS);
-  for(int ii = 0; ii < numContourFields; ii++ ) {
-    
-    Params::contour_field_t &cfield = _params._contour_fields[ii];
-    
-    strncpy(_gd.layers.cont[ii].color_name, cfield.color, Constants::NAME_LENGTH);
-    
-    /* Replace underscores with spaces in contour field names */
-    char *contourFieldName = cfield.field_name;
-    if(_params.create_images_automatically == 0 && _params.replace_underscores) {
-      for(int jj = strlen(contourFieldName) - 1; jj >= 0; jj--) {
-        if (contourFieldName[jj] == '_') {
-          contourFieldName[jj] = ' ';
-        }
-      } // jj
-    }
-    
-    for (int jj = 0; jj < _gd.num_datafields; jj++) {
-      if (_gd.mread[jj]->button_name.compare(contourFieldName) == 0) {
-        _gd.layers.cont[ii].field = jj;
-        if(cfield.on_at_startup) {
-          _gd.layers.cont[ii].active = 1;
-        } else {
-          _gd.layers.cont[ii].active = 0;
-        }
-        _gd.layers.cont[ii].min = _gd.mread[jj]->cont_low;
-        _gd.layers.cont[ii].max = _gd.mread[jj]->cont_high;
-        _gd.layers.cont[ii].interval = _gd.mread[jj]->cont_interv;
-        strncpy(_gd.layers.cont[ii].color_name, cfield.color, Constants::NAME_LENGTH);
-        break;
-      }
-      
-    } // jj
-
-  } // ii
 
 }
 

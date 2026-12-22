@@ -178,38 +178,11 @@ MdvReader::MdvReader(QObject* parent) :
   // initialize
   
   plane = 0;
-  currently_displayed = 0;
-  auto_render = 0;
   render_method = 0;
   overlay_line_contours = false;
   composite_mode = 0;
-  auto_scale = 0;
-  num_display_pts = 0;
-  last_collected = 0;
-  h_data_valid = 0;
-  v_data_valid = 0;
-  vert_type = 0;
   detail_thresh_min = 0.0;
   detail_thresh_max = 0.0;
-  
-  ht_pixel = 0.0;
-  y_intercept = 0.0;
-  
-  h_last_scale = 0.0;
-  h_last_bias = 0.0;
-  h_last_missing = 0.0;
-  h_last_bad = 0.0;
-  h_last_transform = 0;
-  v_last_scale = 0.0;
-  v_last_bias = 0.0;
-  v_last_missing = 0.0;
-  v_last_bad = 0.0;
-  v_last_transform = 0;
-  
-  cscale_min = 0.0;
-  cscale_delta = 0.0;
-  overlay_min = 0.0;
-  overlay_max = 0.0;
   cont_low = 0.0;
   cont_high = 0.0;
   cont_interv = 0.0;
@@ -226,7 +199,6 @@ MdvReader::MdvReader(QObject* parent) :
   MEM_zero(ds_fhdr);
   MEM_zero(ds_vhdr);
   
-  MEM_zero(v_mhdr);
   MEM_zero(v_fhdr);
   MEM_zero(v_vhdr);
 
@@ -311,8 +283,6 @@ int MdvReader::requestHorizPlane(const DateTime &midTime,
   // Installed data remains intact, but is not advertised as current until the
   // new request either reuses that exact cache key or installs a fresh result.
   _setValidH(false);
-  h_data_valid = 0;
-  
   if(_gd.debug1) {
     cerr << "=====>>> MdvReader::requestHorizPlane()" << endl;
     cerr << "   midTime: " << midTime.asString(0) << endl;
@@ -376,10 +346,6 @@ HorizReadRequest MdvReader::_createHorizReadRequest(
   request.fieldName = _getFieldName();
   request.gatherMode = _params.gather_data_mode;
   request.searchMarginSecs = (int) (60 * time_allowance);
-  request.modelRunTime = _gd.model_run_time;
-  request.isForecast =
-    (_gd.model_run_time != 0 &&
-     h_mhdr.data_collection_type == Mdvx::DATA_FORECAST);
   request.clipToZoom = _params.clip_to_current_zoom_on_mdv_request;
   request.requestCompressedData = _params.request_compressed_data;
   request.requestGzipCompression = _params.request_gzip_vol_compression;
@@ -442,7 +408,6 @@ bool MdvReader::_sameHorizDataRequest(const HorizReadRequest &lhs,
 void MdvReader::_publishCachedHorizRequest(const HorizReadRequest &request)
 {
   _horizCompletedGeneration = request.generation;
-  h_data_valid = 1;
   _setValidH(true);
   _horizReadFailed = false;
   const int generation = request.generation;
@@ -472,10 +437,6 @@ void MdvReader::cancelHorizRequest(int generation)
 int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
                                     const HorizReadResult &result)
 {
-
-  // save time
-
-  last_collected = time(0);
 
   if (!result.mdvx) {
     return -1;
@@ -521,8 +482,6 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
 
   ////////////////////////
   // success - data is in
-
-  h_data_valid = 1;
   if (request.requestTimeList && result.timeListValid &&
       request.timeListSerial == _timeListSerial) {
     _timeList = result.timeList;
@@ -557,6 +516,7 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
 
   // Radar metadata belongs to the same installed generation as the grid. Do
   // not expose worker-owned transient state before this result is accepted.
+  MdvxRadar mdvxRadar;
   if (mdvxRadar.loadFromMdvx(mdvx) == 0) {
     isRadar = true;
     radarParams = mdvxRadar.getRadarParams();
@@ -710,9 +670,6 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
   }
     
   // Record the dimensional Units of the volume
-  
-  units_label_cols = Mdvx::projType2XUnits(h_fhdr.proj_type);
-  units_label_rows = Mdvx::projType2YUnits(h_fhdr.proj_type);
   units_label_sects = Mdvx::vertTypeZUnits(h_vhdr.type[0]);
 
   // Record the time
@@ -749,16 +706,10 @@ int MdvReader::requestVertSection(const DateTime &midTime,
   request.generation = ++_vertGeneration;
   request.gatherMode = _params.gather_data_mode;
   request.searchMarginSecs = (int) (60 * time_allowance);
-  request.modelRunTime = _gd.model_run_time;
-  request.isForecast =
-    (_gd.model_run_time != 0 &&
-     h_mhdr.data_collection_type == Mdvx::DATA_FORECAST);
   request.requestCompressedData = _params.request_compressed_data;
   request.requestGzipCompression = _params.request_gzip_vol_compression;
 
   _setValidV(false);
-  v_data_valid = 0;
-
   if (_gd.debug1) {
     cerr << "Get MDVX vertical section" << endl;
     cerr << "  page: " << page << endl;
@@ -874,29 +825,6 @@ string MdvReader::_getFieldName()
     tmpName.replace(pos, 1, '_', 1);
   }
   return tmpName;
-}
-
-//////////////////////////////////////////////////////
-// is the data valid?
-
-bool MdvReader::isValidH() const {
-  QMutexLocker locker(&_statusMutex);
-  return _validH;
-}
-
-bool MdvReader::isValidV() const {
-  QMutexLocker locker(&_statusMutex);
-  return _validV;
-}
-
-void MdvReader::_setValidH(bool state) {
-  QMutexLocker locker(&_statusMutex);
-  _validH = state;
-}
-
-void MdvReader::_setValidV(bool state) {
-  QMutexLocker locker(&_statusMutex);
-  _validV = state;
 }
 
 /**************************************************************************
@@ -1193,14 +1121,8 @@ void ReadVolH::_setReadTimes(DsMdvx &mdvx) const
   switch(_request.gatherMode) {
 
     case Params::FIRST_BEFORE_END_OF_FRAME:
-      if (_request.isForecast) {
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST, url, margin,
-                         _request.modelRunTime,
-                         reqTime - _request.modelRunTime);
-      } else {
-        mdvx.setReadTime(Mdvx::READ_FIRST_BEFORE, url, margin,
-                         reqTime + 1, 0);
-      }
+      mdvx.setReadTime(Mdvx::READ_FIRST_BEFORE, url, margin,
+                       reqTime + 1, 0);
       if (_request.debug) {
         fprintf(stderr,
                 "{ READ_VOLUME FIRST_BEFORE_END, \"%s\", \"%s\", %d, %ld },\n",
@@ -1210,14 +1132,8 @@ void ReadVolH::_setReadTimes(DsMdvx &mdvx) const
       return;
 
     case Params::FIRST_AFTER_START_OF_FRAME:
-      if (_request.isForecast) {
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST, url, margin,
-                         _request.modelRunTime,
-                         reqTime - _request.modelRunTime);
-      } else {
-        mdvx.setReadTime(Mdvx::READ_FIRST_AFTER, url, margin,
-                         reqTime - 1, 0);
-      }
+      mdvx.setReadTime(Mdvx::READ_FIRST_AFTER, url, margin,
+                       reqTime - 1, 0);
       if (_request.debug) {
         fprintf(stderr,
                 "{ READ_VOLUME FIRST_AFTER_START, \"%s\", \"%s\", %d, %ld },\n",
@@ -1228,13 +1144,7 @@ void ReadVolH::_setReadTimes(DsMdvx &mdvx) const
 
     case Params::CLOSEST_TO_FRAME_CENTER:
     default:
-      if (_request.isForecast) {
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST, url, margin,
-                         _request.modelRunTime,
-                         reqTime - _request.modelRunTime);
-      } else {
-        mdvx.setReadTime(Mdvx::READ_CLOSEST, url, margin, reqTime);
-      }
+      mdvx.setReadTime(Mdvx::READ_CLOSEST, url, margin, reqTime);
       if (_request.debug) {
         fprintf(stderr,
                 "{ READ_VOLUME CLOSEST_TIME, \"%s\", \"%s\", %d, %ld },\n",
@@ -1272,13 +1182,9 @@ void ReadVolH::_readTimeList(DsMdvx &mdvx, HorizReadResult &result) const
   }
 
   mdvx.clearTimeListMode();
-  if (_request.isForecast) {
-    mdvx.setTimeListModeLead(_request.url, _request.modelRunTime);
-  } else {
-    mdvx.setTimeListModeValid(_request.url,
-                              _request.listStartTime,
-                              _request.listEndTime);
-  }
+  mdvx.setTimeListModeValid(_request.url,
+                            _request.listStartTime,
+                            _request.listEndTime);
 
   if (_request.clipToZoom) {
     mdvx.setReadHorizLimits(_request.zoomBox.getMinLat(),
@@ -1380,8 +1286,7 @@ void MdvReader::readDoneH(HorizReadResultPtr result)
   if (iret == 0) {
     iret = _handleHorizReadDone(_activeHRequest, *result);
   }
-  if (iret || !h_data_valid) {
-    h_data_valid = 0;
+  if (iret) {
     _setValidH(false);
     _readBusyH = false;
     _horizReadFailed = true;
@@ -1466,52 +1371,25 @@ void ReadVolV::doRead()
 
   switch (_request.gatherMode) {
     case Params::FIRST_BEFORE_END_OF_FRAME:
-      if (_request.isForecast) {
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST,
-                         _request.url,
-                         _request.searchMarginSecs,
-                         _request.modelRunTime,
-                         _request.requestTime.utime() -
-                         _request.modelRunTime);
-      } else {
-        mdvx.setReadTime(Mdvx::READ_FIRST_BEFORE,
-                         _request.url,
-                         _request.searchMarginSecs,
-                         _request.requestTime.utime() + 1, 0);
-      }
+      mdvx.setReadTime(Mdvx::READ_FIRST_BEFORE,
+                       _request.url,
+                       _request.searchMarginSecs,
+                       _request.requestTime.utime() + 1, 0);
       break;
 
     case Params::FIRST_AFTER_START_OF_FRAME:
-      if (_request.isForecast) {
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST,
-                         _request.url,
-                         _request.searchMarginSecs,
-                         _request.modelRunTime,
-                         _request.requestTime.utime() -
-                         _request.modelRunTime);
-      } else {
-        mdvx.setReadTime(Mdvx::READ_FIRST_AFTER,
-                         _request.url,
-                         _request.searchMarginSecs,
-                         _request.requestTime.utime() - 1, 0);
-      }
+      mdvx.setReadTime(Mdvx::READ_FIRST_AFTER,
+                       _request.url,
+                       _request.searchMarginSecs,
+                       _request.requestTime.utime() - 1, 0);
       break;
 
     case Params::CLOSEST_TO_FRAME_CENTER:
     default:
-      if (_request.isForecast) {
-        mdvx.setReadTime(Mdvx::READ_SPECIFIED_FORECAST,
-                         _request.url,
-                         _request.searchMarginSecs,
-                         _request.modelRunTime,
-                         _request.requestTime.utime() -
-                         _request.modelRunTime);
-      } else {
-        mdvx.setReadTime(Mdvx::READ_CLOSEST,
-                         _request.url,
-                         _request.searchMarginSecs,
-                         _request.requestTime.utime());
-      }
+      mdvx.setReadTime(Mdvx::READ_CLOSEST,
+                       _request.url,
+                       _request.searchMarginSecs,
+                       _request.requestTime.utime());
       break;
   }
 
@@ -1663,7 +1541,6 @@ void MdvReader::readDoneV(VertReadResultPtr result)
     if (!result->error.empty()) {
       cerr << result->error << endl;
     }
-    v_data_valid = 0;
     _setValidV(false);
     emit verticalReadComplete(this);
     return;
@@ -1682,13 +1559,9 @@ void MdvReader::readDoneV(VertReadResultPtr result)
   section->sampleSpacingKm = result->sampleSpacingKm;
   section->totalLengthKm = result->totalLengthKm;
   _vertSection = std::move(section);
-  v_mhdr = result->mhdr;
   v_fhdr = result->fhdr;
   v_vhdr = result->vhdr;
-  v_date.set(v_mhdr.time_centroid);
-  vunits_label_cols = "km";
-  vunits_label_sects = Mdvx::vertTypeZUnits(v_fhdr.vlevel_type);
-  v_data_valid = 1;
+  v_date.set(result->mhdr.time_centroid);
   _setValidV(true);
   emit verticalReadComplete(this);
 }

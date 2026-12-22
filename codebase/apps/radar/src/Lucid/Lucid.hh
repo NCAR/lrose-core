@@ -118,7 +118,6 @@ private:
   void _calcMapCoordsLatLon();
   
   int _initZooms();
-  void _initContours();
   void _initOverlayFields();
   void _initSymprods();
   
