@@ -216,8 +216,9 @@ void HorizView::timerEvent(QTimerEvent *event)
 void HorizView::_saveFieldDataToQueue(int fieldNum)
 {
   if (fieldNum < 0 || fieldNum >= _gd.num_datafields ||
-      _gd.mread[fieldNum] == nullptr) {
-    return;
+      _gd.mread[fieldNum] == nullptr ||
+      !_gd.mread[fieldNum]->getHorizPlane()) {
+    return; // no reader, or nothing installed yet
   }
 
   MdvReader *mr = _gd.mread[fieldNum];
@@ -246,10 +247,7 @@ void HorizView::_saveFieldDataToQueue(int fieldNum)
   snapshot.fhdr = mr->h_fhdr;
   snapshot.vhdr = mr->h_vhdr;
   snapshot.proj = mr->proj;
-  snapshot.data = mr->h_fl32_data;
-  if (mr->isImage()) {
-    snapshot.rgba = mr->h_rgba32_data;
-  }
+  snapshot.plane = mr->getHorizPlane();
   _fieldDataQueue.push_front(std::move(snapshot));
 
   // A field selection replaces or augments the queue used by the click
@@ -378,7 +376,8 @@ void HorizView::paintEvent(QPaintEvent *event)
   
   if (_params.plot_range_rings_fixed || _params.plot_range_rings_from_data) {
     MdvReader *mr = _gd.mread[fieldNum];
-    _zoom->drawRangeRingsHoriz(fieldNum, mr);
+    _zoom->drawRangeRingsHoriz(fieldNum,
+                               mr ? mr->getHorizPlane().get() : nullptr);
     painter.drawImage(0, 0, *_zoom->getRingsImage());
   }
 
@@ -617,10 +616,10 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
     // have no data.
     if (fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
       if (!_params.image_report_rgba_values ||
-          dataIndex < 0 || dataIndex >= (int64_t) field.rgba.size()) {
+          dataIndex < 0 || dataIndex >= (int64_t) field.plane->rgba32Data.size()) {
         continue;
       }
-      const ui32 cell = field.rgba[dataIndex];
+      const ui32 cell = field.plane->rgba32Data[dataIndex];
       if (MdvGetA(cell) == 0) {
         continue;
       }
@@ -637,11 +636,11 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
       continue;
     }
 
-    if (dataIndex < 0 || dataIndex >= (int64_t) field.data.size()) {
+    if (dataIndex < 0 || dataIndex >= (int64_t) field.plane->fl32Data.size()) {
       continue;
     }
 
-    double value = field.data[dataIndex];
+    double value = field.plane->fl32Data[dataIndex];
     if (!std::isfinite(value) ||
         value == fhdr.missing_data_value ||
         value == fhdr.bad_data_value) {
@@ -1112,7 +1111,31 @@ void HorizView::_renderWinds()
   if (!_zoom || !_gd.wind_mgr) {
     return;
   }
-  _zoom->renderWinds(*_gd.wind_mgr);
+
+  // WorldPlot draws from plain inputs: the planes and settings of the
+  // layers whose U and V data are ready.
+  vector<WindLayerDisplay> layers;
+  if (_gd.wind_mgr->isEnabled()) {
+    for (int ii = 0; ii < _gd.wind_mgr->layerCount(); ++ii) {
+      if (!_gd.wind_mgr->layerReady(ii)) {
+        continue;
+      }
+      const wind_data_t &wind = _gd.layers.wind[ii];
+      WindLayerDisplay layer;
+      layer.u = wind.wind_u->getHorizPlane();
+      layer.v = wind.wind_v->getHorizPlane();
+      layer.markerType = wind.marker_type;
+      layer.lineWidth = wind.line_width;
+      layer.unitsScaleFactor = wind.units_scale_factor;
+      layer.dataUnitsScaleToMps = wind.data_units_scale_to_mps;
+      layer.referenceSpeed = wind.reference_speed;
+      layer.colorName = wind.color_name;
+      layer.unitsLabel = wind.units_label ? wind.units_label : "";
+      layer.legendName = wind.wind_u->legend_name;
+      layers.push_back(std::move(layer));
+    }
+  }
+  _zoom->renderWinds(layers);
 }
 
 /////////////////////////////////////////////////////////////
@@ -1293,7 +1316,8 @@ void HorizView::_renderProducts()
   _zoom->renderSymprods(*_gd.prod_mgr,
                         _gd.epoch_start, _gd.epoch_end,
                         frame->start, frame->end,
-                        dataTime, _gd.h_win.km_across_screen);
+                        dataTime, _gd.h_win.km_across_screen,
+                        _gd.prod.products_on);
 }
 
 /**********************************************************************
@@ -1341,7 +1365,7 @@ int HorizView::_controlRenderGrid(int page,
 
     // Use the actual level returned by MDV rather than the requested value;
     // a closest-plane request may legitimately select a neighboring level.
-    _zoom->renderTerrainMask(terrain, mr->h_vhdr.level[0],
+    _zoom->renderTerrainMask(terrain->getHorizPlane(), mr->h_vhdr.level[0],
                              _params.terrain_height_scaler,
                              _params.terrain_earth_color2);
   };
@@ -1403,18 +1427,25 @@ int HorizView::_renderFieldGrid(int page,
   const PjgMath &displayMath = _proj.getPjgMath();
   const bool isImage = mr->isImage();
   
+  // WorldPlot draws from a snapshot: the installed plane, shared, and a
+  // copy of the field's settings.
+  const HorizGrid grid{mr->getHorizPlane(), mr->fieldStyle()};
+  if (!grid.plane) {
+    return Constants::CIDD_SUCCESS; // nothing installed yet
+  }
+
   if (mr->render_method == NONE && !isImage) {
     // line contours only, below
   } else if (projType == Mdvx::PROJ_POLAR_RADAR) {
-    _zoom->renderGridRadarPolar(page, mr, start_time, end_time);
+    _zoom->renderGridRadarPolar(page, grid, start_time, end_time);
   } else if (mr->render_method == FILLED_CONTOURS && !isImage) {
     // Polar data retains its gate polygons, while Cartesian grids share one
     // contour path which handles any projection distortion internally.
-    _zoom->renderFilledContours(page, mr, start_time, end_time);
+    _zoom->renderFilledContours(page, grid, start_time, end_time);
   } else if (dataMath == displayMath) {
-    _zoom->renderGridRect(page, mr, start_time, end_time);
+    _zoom->renderGridRect(page, grid, start_time, end_time);
   } else {
-    _zoom->renderGridDistorted(page, mr, start_time, end_time);
+    _zoom->renderGridDistorted(page, grid, start_time, end_time);
   }
 
   // Line contours are an overlay choice independent of how the underlying
@@ -1422,7 +1453,7 @@ int HorizView::_renderFieldGrid(int page,
   // not currently have a Cartesian contour topology suitable for this path.
   if (mr->overlay_line_contours && !isImage &&
       projType != Mdvx::PROJ_POLAR_RADAR) {
-    _zoom->renderLineContours(mr);
+    _zoom->renderLineContours(grid);
   }
 
   return Constants::CIDD_SUCCESS;
@@ -2178,7 +2209,11 @@ void HorizView::resize(const int width, const int height)
 void HorizView::_renderMaps()
 {
 
-  _zoom->drawMaps();
+  vector<const MapOverlay_t *> overlays;
+  for (int ii = 0; ii < _gd.num_map_overlays; ii++) {
+    overlays.push_back(_gd.overlays[ii]);
+  }
+  _zoom->drawMaps(overlays, _gd.h_win.km_across_screen);
   _mapsReady = true;
   
 }

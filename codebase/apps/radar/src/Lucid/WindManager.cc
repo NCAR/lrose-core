@@ -391,8 +391,8 @@ bool WindManager::_validatePair(int index, string &error) const
   }
   const size_t expected = static_cast<size_t>(uh.nx) *
     static_cast<size_t>(uh.ny);
-  if (u->h_fl32_data.size() != expected ||
-      v->h_fl32_data.size() != expected) {
+  if (u->horizData().size() != expected ||
+      v->horizData().size() != expected) {
     error = "U or V data size does not match its grid";
     return false;
   }
@@ -439,8 +439,8 @@ bool WindManager::_validateVerticalPair(int index, string &error) const
     return false;
   }
   const size_t expected = static_cast<size_t>(uh.nx) * uh.nz;
-  if (u->v_fl32_data.size() != expected ||
-      v->v_fl32_data.size() != expected) {
+  if (u->vertData().size() != expected ||
+      v->vertData().size() != expected) {
     error = "U or V section data size does not match its grid";
     return false;
   }

@@ -52,12 +52,11 @@
 #include <Mdv/MdvxProj.hh>
 #include "GlobalData.hh"
 #include "Params.hh"
-#include "MdvReader.hh"
+#include "FieldData.hh"
 #include "ScaledLabel.hh"
 
 class ColorMap;
 class ProductMgr;
-class WindManager;
 
 using namespace std;
 
@@ -597,32 +596,32 @@ public:
   // render a data grid in Cartesian rectangular pixels
 
   void renderGridRect(int fieldNum,
-                      MdvReader *mr,
+                      const HorizGrid &grid,
                       time_t start_time,
                       time_t end_time);
   
   // render a data grid in distorted polygon
 
   void renderGridDistorted(int fieldNum,
-                           MdvReader *mr,
+                           const HorizGrid &grid,
                            time_t start_time,
                            time_t end_time);
 
   // render filled contours for either matching or differing projections
 
   void renderFilledContours(int fieldNum,
-                            MdvReader *mr,
+                            const HorizGrid &grid,
                             time_t start_time,
                             time_t end_time);
 
   // Add line contours to the already-rendered field without replacing its
   // polygon or filled-contour colors.
 
-  void renderLineContours(MdvReader *mr);
+  void renderLineContours(const HorizGrid &grid);
 
   // Mask plan-view cells where the physical terrain surface reaches or
   // exceeds the selected height of the primary field.
-  void renderTerrainMask(MdvReader *terrain,
+  void renderTerrainMask(const HorizPlanePtr &terrainPlane,
                          double selectedHeight,
                          double heightScaler,
                          const char *coreColor);
@@ -630,16 +629,19 @@ public:
   // render a data grid for polar radar data
   
   void renderGridRadarPolar(int fieldNum,
-                            MdvReader *mr,
+                            const HorizGrid &grid,
                             time_t start_time,
                             time_t end_time);
 
   // overlays
   
-  void drawMaps();
+  void drawMaps(const vector<const MapOverlay_t *> &overlays,
+                double kmAcrossScreen);
   
+  // Data-driven rings use the plane's radar or grid origin; with a null
+  // plane only the fixed rings are drawn.
   void drawRangeRingsHoriz(int fieldNum,
-                           MdvReader *mr);
+                           const HorizPlane *plane);
 
   // Render symbolic products into a transparent cached overlay. Keeping this
   // separate from the grid avoids repeating projection work on mouse moves.
@@ -650,10 +652,12 @@ public:
                       time_t frameStart,
                       time_t frameEnd,
                       time_t dataTime,
-                      double kmAcrossScreen);
+                      double kmAcrossScreen,
+                      bool productsOn);
 
-  // Render all ready model-wind layers into an independent transparent cache.
-  void renderWinds(const WindManager &windManager);
+  // Render model-wind layers into an independent transparent cache. The
+  // caller passes only the layers ready to draw.
+  void renderWinds(const vector<WindLayerDisplay> &layers);
   
   // get images after rendering
   
@@ -813,7 +817,7 @@ private:
   void _computePixPerKm();
   void _computeTransform();
 
-  bool _computeVisibleGridBounds(const MdvReader &reader,
+  bool _computeVisibleGridBounds(const HorizPlane &reader,
                                  GridIndexBounds &bounds) const;
 
   // copy method for assignment and copy constructor
@@ -826,7 +830,7 @@ private:
   void _freeImages();
   void _ensureGridImage();
   void _clearGridImage();
-  void _renderImageRect(MdvReader *mr);
+  void _renderImageRect(const HorizPlane &plane);
   bool _imageCellColor(ui32 rgba, QColor &color) const;
   
   void _drawRangeRingsHoriz(QPainter &painter,

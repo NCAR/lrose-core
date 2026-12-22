@@ -56,34 +56,13 @@
 
 #include "LatLonBox.hh"
 #include "WayPts.hh"
+#include "FieldData.hh"
 
 class MdvReader;
 class ReadVolH;
 class ReadVolV;
 class QThread;
 class QTimer;
-
-// Lucid permits interactive color-scale edits while retaining the detailed
-// spacing defined by the source color map.  ColorMap's standard range setters
-// rebuild equal-width entries, so this specialization exposes that distinct
-// rescaling operation while keeping its lookup-table internals encapsulated.
-class LucidColorMap : public ColorMap {
-public:
-  LucidColorMap() :
-          _originalRangeSet(false),
-          _originalRangeMin(0.0),
-          _originalRangeMax(0.0) {}
-
-  bool saveOriginalRange();
-  bool rescaleRange(double rangeMin, double rangeMax);
-  bool resetRange();
-  bool hasOriginalRange() const { return _originalRangeSet; }
-
-private:
-  bool _originalRangeSet;
-  double _originalRangeMin;
-  double _originalRangeMax;
-};
 
 // Horizontal workers read one immutable request. MdvReader retains at most one
 // newer pending request, replacing it as the display changes, so completion of
@@ -194,15 +173,22 @@ public:
   bool isValidH() const;
   bool isValidV() const;
 
+  // The latest installed horizontal plane, kept after a failed or newer
+  // request (check isValidH()); null before the first. Its data are
+  // horizData() (gridded fields) or horizRgba() (images).
+
+  HorizPlanePtr getHorizPlane() const { return _horizPlane; }
+  const vector<fl32> &horizData() const;
+  const vector<ui32> &horizRgba() const;
+
   // Is the installed horizontal plane an image (RGBA32 field)?
-  // Images keep their cells in h_rgba32_data; h_fl32_data is empty.
 
   bool isImage() const {
     return h_fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
   }
 
   // Is the installed vertical section from an image field? Vertical
-  // sections are not drawn for images, so v_fl32_data is left empty.
+  // sections are not drawn for images, so their data are left empty.
 
   bool isImageV() const {
     return v_fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
@@ -252,12 +238,23 @@ public:
                          int page,
                          const WayPts &wayPts);
 
-  const WayPts &getVertWayPts() const { return _vertWayPts; }
-  const vector<Mdvx::vsect_segment_t> &getVertSegments() const {
-    return _vertSegments;
+  // The latest installed section, kept after a failed or newer request
+  // (check isValidV()); null before the first. Its data are vertData().
+
+  VertSectionPtr getVertSection() const { return _vertSection; }
+  const vector<fl32> &vertData() const;
+  const WayPts &getVertWayPts() const;
+  const vector<Mdvx::vsect_segment_t> &getVertSegments() const;
+  double getVertSampleSpacingKm() const {
+    return _vertSection ? _vertSection->sampleSpacingKm : 0.0;
   }
-  double getVertSampleSpacingKm() const { return _vertSampleSpacingKm; }
-  double getVertTotalLengthKm() const { return _vertTotalLengthKm; }
+  double getVertTotalLengthKm() const {
+    return _vertSection ? _vertSection->totalLengthKm : 0.0;
+  }
+
+  // the field's presentation settings, with a copy of its colour map
+
+  FieldStyle fieldStyle() const;
   int getVertGeneration() const { return _vertGeneration; }
   int getVertCompletedGeneration() const {
     return _vertCompletedGeneration;
@@ -356,9 +353,6 @@ public:
   // vector<unsigned short> h_data; /* pointer to Horizontal int8 data */
   // vector<unsigned short> v_data; /* pointer to Vertical d int8 data */ 
   
-  vector<ui32> h_rgba32_data; /* image data - i.e. for maps */
-  vector<fl32> h_fl32_data; /* horizontal fl32 data */
-  vector<fl32> v_fl32_data; /* vertical fl32 data */ 
   
   // time_list_t time_list; // A list of data times
   
@@ -442,14 +436,8 @@ private:
   int _retryCountH;
   bool _shuttingDown;
 
-  // Geometry returned by MDV can differ slightly from the requested route.
-  // Preserve the returned definition with the data so rendering and labels
-  // describe the section which was actually sampled.
-
-  WayPts _vertWayPts;
-  vector<Mdvx::vsect_segment_t> _vertSegments;
-  double _vertSampleSpacingKm;
-  double _vertTotalLengthKm;
+  VertSectionPtr _vertSection;
+  HorizPlanePtr _horizPlane;
   int _vertGeneration;
   int _vertCompletedGeneration;
 

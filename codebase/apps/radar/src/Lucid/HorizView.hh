@@ -352,8 +352,9 @@ class DLL_EXPORT HorizView : public QWidget
     Mdvx::field_header_t fhdr;
     Mdvx::vlevel_header_t vhdr;
     MdvxProj proj;
-    vector<fl32> data;
-    vector<ui32> rgba; // image (RGBA32) fields only; data is then empty
+    // shared data, not a copy: plane->fl32Data, or plane->rgba32Data for
+    // image (RGBA32) fields
+    HorizPlanePtr plane;
   };
 
   deque<HorizFieldSnapshot> _fieldDataQueue;

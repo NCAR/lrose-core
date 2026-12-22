@@ -55,7 +55,6 @@
 #include "ProductMgr.hh"
 #include "SymprodRenderContext.hh"
 #include "WindGlyphRenderer.hh"
-#include "WindManager.hh"
 
 using namespace std;
 
@@ -2839,11 +2838,11 @@ const QImage *WorldPlot::getWindsImage()
 ////////////////////////////////////////////////////////
 // render model winds into their transparent layer
 
-void WorldPlot::renderWinds(const WindManager &windManager)
+void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
 {
   _createImage(_windsImage);
   _windsImage->fill(Qt::transparent);
-  if (!windManager.isEnabled()) {
+  if (layers.empty()) {
     return;
   }
 
@@ -2856,17 +2855,14 @@ void WorldPlot::renderWinds(const WindManager &windManager)
                             qAbs(_yMaxPixel - _yMinPixel) + 1));
 
   bool referenceDrawn = false;
-  for (int layerIndex = 0;
-       layerIndex < windManager.layerCount(); ++layerIndex) {
-    if (!windManager.layerReady(layerIndex)) {
+  for (const WindLayerDisplay &wind : layers) {
+    if (!wind.u || !wind.v) {
       continue;
     }
-
-    const wind_data_t &wind = _gd.layers.wind[layerIndex];
-    const MdvReader *uReader = wind.wind_u;
-    const MdvReader *vReader = wind.wind_v;
-    const int nx = uReader->h_fhdr.nx;
-    const int ny = uReader->h_fhdr.ny;
+    const HorizPlane *uReader = wind.u.get();
+    const HorizPlane *vReader = wind.v.get();
+    const int nx = uReader->fhdr.nx;
+    const int ny = uReader->fhdr.ny;
     GridIndexBounds bounds;
     if (!_computeVisibleGridBounds(*uReader, bounds)) {
       bounds = {0, nx - 1, 0, ny - 1};
@@ -2889,39 +2885,39 @@ void WorldPlot::renderWinds(const WindManager &windManager)
     const int firstX = ((bounds.minX + xStride - 1) / xStride) * xStride;
     const int firstY = ((bounds.minY + yStride - 1) / yStride) * yStride;
 
-    QColor color(wind.color_name);
+    QColor color(QString::fromStdString(wind.colorName));
     if (!color.isValid()) {
       color = Qt::white;
     }
-    const double lineWidth = max(1, wind.line_width);
+    const double lineWidth = max(1, wind.lineWidth);
     const double scaleSeconds = _params.wind_scaler *
       _params.wind_time_scale_interval * 60.0;
-    const fl32 uMissing = uReader->h_fhdr.missing_data_value;
-    const fl32 uBad = uReader->h_fhdr.bad_data_value;
-    const fl32 vMissing = vReader->h_fhdr.missing_data_value;
-    const fl32 vBad = vReader->h_fhdr.bad_data_value;
+    const fl32 uMissing = uReader->fhdr.missing_data_value;
+    const fl32 uBad = uReader->fhdr.bad_data_value;
+    const fl32 vMissing = vReader->fhdr.missing_data_value;
+    const fl32 vBad = vReader->fhdr.bad_data_value;
 
     for (int iy = firstY; iy <= bounds.maxY; iy += yStride) {
       for (int ix = firstX; ix <= bounds.maxX; ix += xStride) {
         const size_t dataIndex = static_cast<size_t>(iy) * nx + ix;
-        const fl32 rawU = uReader->h_fl32_data[dataIndex];
-        const fl32 rawV = vReader->h_fl32_data[dataIndex];
+        const fl32 rawU = uReader->fl32Data[dataIndex];
+        const fl32 rawV = vReader->fl32Data[dataIndex];
         if (!isfinite(rawU) || !isfinite(rawV) || rawU == uMissing ||
             rawU == uBad || rawV == vMissing || rawV == vBad) {
           continue;
         }
 
-        const double uMps = rawU * wind.data_units_scale_to_mps;
-        const double vMps = rawV * wind.data_units_scale_to_mps;
+        const double uMps = rawU * wind.dataUnitsScaleToMps;
+        const double vMps = rawV * wind.dataUnitsScaleToMps;
         const double speedMps = hypot(uMps, vMps);
         if (!isfinite(speedMps)) {
           continue;
         }
 
-        const double dataX = uReader->h_fhdr.grid_minx +
-          ix * uReader->h_fhdr.grid_dx;
-        const double dataY = uReader->h_fhdr.grid_miny +
-          iy * uReader->h_fhdr.grid_dy;
+        const double dataX = uReader->fhdr.grid_minx +
+          ix * uReader->fhdr.grid_dx;
+        const double dataY = uReader->fhdr.grid_miny +
+          iy * uReader->fhdr.grid_dy;
         double lat = 0.0;
         double lon = 0.0;
         uReader->proj.xy2latlon(dataX, dataY, lat, lon);
@@ -2951,18 +2947,18 @@ void WorldPlot::renderWinds(const WindManager &windManager)
         const QPointF vectorEnd = getPixelPointF(endX, endY);
         const QPointF screenVelocity = vectorEnd - anchor;
 
-        if (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-            wind.marker_type == TUFT || wind.marker_type == TICKVECTOR) {
+        if (wind.markerType == ARROWS || wind.markerType == VECTOR ||
+            wind.markerType == TUFT || wind.markerType == TICKVECTOR) {
           if (speedMps < 0.1 ||
               fabs(screenVelocity.x()) >= _plotWidth / 4.0 ||
               fabs(screenVelocity.y()) >= _plotHeight / 4.0) {
             continue;
           }
-          const QPointF tail = wind.marker_type == ARROWS ?
+          const QPointF tail = wind.markerType == ARROWS ?
             anchor - 0.5 * screenVelocity : anchor;
-          const QPointF head = wind.marker_type == ARROWS ?
+          const QPointF head = wind.markerType == ARROWS ?
             anchor + 0.5 * screenVelocity : vectorEnd;
-          if (wind.marker_type == TUFT) {
+          if (wind.markerType == TUFT) {
             painter.save();
             painter.setPen(QPen(color, lineWidth));
             painter.drawEllipse(anchor, 1.5, 1.5);
@@ -2974,7 +2970,7 @@ void WorldPlot::renderWinds(const WindManager &windManager)
                                          _params.wind_head_size +
                                            3.0 * (lineWidth - 1.0),
                                          _params.wind_head_angle);
-            if (wind.marker_type == TICKVECTOR) {
+            if (wind.markerType == TICKVECTOR) {
               const int tickCount = max(1, _params.wind_scaler - 1);
               const double length = hypot(screenVelocity.x(),
                                           screenVelocity.y());
@@ -3016,16 +3012,16 @@ void WorldPlot::renderWinds(const WindManager &windManager)
         bool southern = false;
         WindGlyphRenderer::LabelStyle labelStyle =
           WindGlyphRenderer::LabelStyle::None;
-        if (wind.marker_type == BARB_SH ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.markerType == BARB_SH ||
+            wind.markerType == LABELEDBARB_SH) {
           southern = true;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.markerType == METBARB) {
           southern = lat < 0.0;
         }
-        if (wind.marker_type == LABELEDBARB ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.markerType == LABELEDBARB ||
+            wind.markerType == LABELEDBARB_SH) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionAtOrigin;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.markerType == METBARB) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionTensAtTip;
         }
         WindGlyphRenderer::drawBarb(
@@ -3037,10 +3033,10 @@ void WorldPlot::renderWinds(const WindManager &windManager)
 
     if (!referenceDrawn && _params.display_ref_lines &&
         _params.wind_legends_on &&
-        (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-         wind.marker_type == TUFT || wind.marker_type == TICKVECTOR)) {
-      const double referenceKm = wind.reference_speed *
-        wind.units_scale_factor * scaleSeconds / 1000.0;
+        (wind.markerType == ARROWS || wind.markerType == VECTOR ||
+         wind.markerType == TUFT || wind.markerType == TICKVECTOR)) {
+      const double referenceKm = wind.referenceSpeed *
+        wind.unitsScaleFactor * scaleSeconds / 1000.0;
       const double pixelsPerKm = fabs(_xPixelsPerKm);
       const double referencePixels = referenceKm * pixelsPerKm;
       if (referencePixels > 1.0 && referencePixels < _plotWidth / 2.0) {
@@ -3054,10 +3050,9 @@ void WorldPlot::renderWinds(const WindManager &windManager)
         painter.setPen(color);
         painter.drawText(head + QPointF(5.0, 4.0),
                          QString("%1: %2 %3")
-                           .arg(QString::fromStdString(
-                             wind.wind_u->legend_name))
-                           .arg(wind.reference_speed)
-                           .arg(wind.units_label ? wind.units_label : ""));
+                           .arg(QString::fromStdString(wind.legendName))
+                           .arg(wind.referenceSpeed)
+                           .arg(QString::fromStdString(wind.unitsLabel)));
         painter.restore();
         referenceDrawn = true;
       }
@@ -3074,12 +3069,13 @@ void WorldPlot::renderSymprods(ProductMgr &productMgr,
                                time_t frameStart,
                                time_t frameEnd,
                                time_t dataTime,
-                               double kmAcrossScreen)
+                               double kmAcrossScreen,
+                               bool productsOn)
 {
   _createImage(_productsImage);
   _productsImage->fill(Qt::transparent);
 
-  if (!_gd.prod.products_on || kmAcrossScreen <= 0.0) {
+  if (!productsOn || kmAcrossScreen <= 0.0) {
     return;
   }
 
@@ -3112,44 +3108,49 @@ void WorldPlot::renderSymprods(ProductMgr &productMgr,
 // used if there is no distortion
 
 void WorldPlot::renderGridRect(int fieldNum,
-                               MdvReader *mr,
+                               const HorizGrid &grid,
                                time_t start_time,
                                time_t end_time)
   
 {
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
 
   // check that image canvas is the correct size
   
   _ensureGridImage();
 
-  if (mr->isImage()) {
-    _renderImageRect(mr);
+  if (plane.isImage()) {
+    _renderImageRect(plane);
     return;
   }
 
   QPainter painter(_gridImage);
    
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  if (nx <= 0 || ny <= 0 || mr->h_fl32_data.size() < expectedDataSize) {
+  if (nx <= 0 || ny <= 0 || plane.fl32Data.size() < expectedDataSize) {
     return;
   }
 
   GridIndexBounds bounds;
-  if (!_computeVisibleGridBounds(*mr, bounds)) {
+  if (!_computeVisibleGridBounds(plane, bounds)) {
     bounds = {0, nx - 1, 0, ny - 1};
   }
   if (bounds.maxX < bounds.minX || bounds.maxY < bounds.minY) {
     return;
   }
 
-  const double dx = mr->h_fhdr.grid_dx;
-  const double dy = mr->h_fhdr.grid_dy;
-  const double lowX = mr->h_fhdr.grid_minx - dx / 2.0;
-  const double lowY = mr->h_fhdr.grid_miny - dy / 2.0;
-  const fl32 miss = mr->h_fhdr.missing_data_value;
-  const fl32 bad = mr->h_fhdr.bad_data_value;
+  const double dx = plane.fhdr.grid_dx;
+  const double dy = plane.fhdr.grid_dy;
+  const double lowX = plane.fhdr.grid_minx - dx / 2.0;
+  const double lowY = plane.fhdr.grid_miny - dy / 2.0;
+  const fl32 miss = plane.fhdr.missing_data_value;
+  const fl32 bad = plane.fhdr.bad_data_value;
 
   // Matching projections make each cell rectangular in display space.  Draw
   // only the conservative visible index window and install clipping once for
@@ -3165,12 +3166,12 @@ void WorldPlot::renderGridRect(int fieldNum,
     const double height = std::abs(y1 - y0) + 1.0;
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
       const size_t dataIndex = (size_t) iy * (size_t) nx + (size_t) ix;
-      const fl32 fval = mr->h_fl32_data[dataIndex];
+      const fl32 fval = plane.fl32Data[dataIndex];
       if (fval == miss || fval == bad || !std::isfinite(fval) ||
-          !mr->colorMap.withinValidRange(fval)) {
+          !style.colorMap->withinValidRange(fval)) {
         continue;
       }
-      const QBrush *brush = mr->colorMap.dataBrush(fval);
+      const QBrush *brush = style.colorMap->dataBrush(fval);
       const double x0 = getXPixel(lowX + ix * dx);
       const double x1 = getXPixel(lowX + (ix + 1) * dx);
       const double left = std::min(x0, x1);
@@ -3223,17 +3224,17 @@ bool WorldPlot::_imageCellColor(ui32 rgba, QColor &color) const
 // into the cells' pixel rectangle: far faster than a rectangle per cell
 // for large images.
 
-void WorldPlot::_renderImageRect(MdvReader *mr)
+void WorldPlot::_renderImageRect(const HorizPlane &plane)
 {
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  if (nx <= 0 || ny <= 0 || mr->h_rgba32_data.size() < expectedDataSize) {
+  if (nx <= 0 || ny <= 0 || plane.rgba32Data.size() < expectedDataSize) {
     return;
   }
 
   GridIndexBounds bounds;
-  if (!_computeVisibleGridBounds(*mr, bounds)) {
+  if (!_computeVisibleGridBounds(plane, bounds)) {
     bounds = {0, nx - 1, 0, ny - 1};
   }
   if (bounds.maxX < bounds.minX || bounds.maxY < bounds.minY) {
@@ -3243,10 +3244,10 @@ void WorldPlot::_renderImageRect(MdvReader *mr)
   const int height = bounds.maxY - bounds.minY + 1;
 
   // pixel rectangle covered by the outer edges of the visible cells
-  const double dx = mr->h_fhdr.grid_dx;
-  const double dy = mr->h_fhdr.grid_dy;
-  const double lowX = mr->h_fhdr.grid_minx - dx / 2.0;
-  const double lowY = mr->h_fhdr.grid_miny - dy / 2.0;
+  const double dx = plane.fhdr.grid_dx;
+  const double dy = plane.fhdr.grid_dy;
+  const double lowX = plane.fhdr.grid_minx - dx / 2.0;
+  const double lowY = plane.fhdr.grid_miny - dy / 2.0;
   const double xLeft = getXPixel(lowX + bounds.minX * dx);
   const double xRight = getXPixel(lowX + (bounds.maxX + 1) * dx);
   const double yTop = getYPixel(lowY + (bounds.maxY + 1) * dy);
@@ -3265,7 +3266,7 @@ void WorldPlot::_renderImageRect(MdvReader *mr)
     const int iy = flipY ? bounds.minY + row : bounds.maxY - row;
     QRgb *line = (QRgb *) image.scanLine(row);
     const ui32 *cells =
-      mr->h_rgba32_data.data() + (size_t) iy * (size_t) nx + bounds.minX;
+      plane.rgba32Data.data() + (size_t) iy * (size_t) nx + bounds.minX;
     for (int col = 0; col < width; ++col) {
       QColor color;
       const int ix = flipX ? width - 1 - col : col;
@@ -3296,15 +3297,15 @@ void WorldPlot::_renderImageRect(MdvReader *mr)
 //////////////////////////////////////////////////////////
 // conservatively map the visible display into data-grid indices
 
-bool WorldPlot::_computeVisibleGridBounds(const MdvReader &reader,
+bool WorldPlot::_computeVisibleGridBounds(const HorizPlane &reader,
                                           GridIndexBounds &bounds) const
 {
-  const int nx = reader.h_fhdr.nx;
-  const int ny = reader.h_fhdr.ny;
-  const double dx = reader.h_fhdr.grid_dx;
-  const double dy = reader.h_fhdr.grid_dy;
-  const double gridMinX = reader.h_fhdr.grid_minx;
-  const double gridMinY = reader.h_fhdr.grid_miny;
+  const int nx = reader.fhdr.nx;
+  const int ny = reader.fhdr.ny;
+  const double dx = reader.fhdr.grid_dx;
+  const double dy = reader.fhdr.grid_dy;
+  const double gridMinX = reader.fhdr.grid_minx;
+  const double gridMinY = reader.fhdr.grid_miny;
 
   bounds = {0, nx - 1, 0, ny - 1};
   if (nx <= 0 || ny <= 0 || !std::isfinite(dx) || dx == 0.0 ||
@@ -3404,29 +3405,34 @@ bool WorldPlot::_computeVisibleGridBounds(const MdvReader &reader,
 // i.e. where the data and display projection do not match
 
 void WorldPlot::renderGridDistorted(int fieldNum,
-                                    MdvReader *mr,
+                                    const HorizGrid &grid,
                                     time_t start_time,
                                     time_t end_time)
   
 {
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
 
   // check that image canvas is the correct size
   
   _ensureGridImage();
   QPainter painter(_gridImage);
    
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  const bool isImage = mr->isImage();
+  const bool isImage = plane.isImage();
   const size_t dataSize = isImage ?
-    mr->h_rgba32_data.size() : mr->h_fl32_data.size();
+    plane.rgba32Data.size() : plane.fl32Data.size();
   if (nx <= 0 || ny <= 0 || dataSize < expectedDataSize) {
     return;
   }
 
   GridIndexBounds bounds;
-  const bool boundsEstimated = _computeVisibleGridBounds(*mr, bounds);
+  const bool boundsEstimated = _computeVisibleGridBounds(plane, bounds);
   if (!boundsEstimated) {
     bounds = {0, nx - 1, 0, ny - 1};
   }
@@ -3434,15 +3440,15 @@ void WorldPlot::renderGridDistorted(int fieldNum,
     return;
   }
 
-  const double dx = mr->h_fhdr.grid_dx;
-  const double dy = mr->h_fhdr.grid_dy;
-  const double lowX = mr->h_fhdr.grid_minx - dx / 2.0;
-  const double lowY = mr->h_fhdr.grid_miny - dy / 2.0;
+  const double dx = plane.fhdr.grid_dx;
+  const double dy = plane.fhdr.grid_dy;
+  const double lowX = plane.fhdr.grid_minx - dx / 2.0;
+  const double lowY = plane.fhdr.grid_miny - dy / 2.0;
   const int nVisibleVerticesX = bounds.maxX - bounds.minX + 2;
 
   // Retain only adjacent projected rows.  This bounds temporary memory by
   // visible width and transforms each candidate vertex exactly once.
-  auto projectRow = [this, mr, lowX, lowY, dx, dy,
+  auto projectRow = [this, &plane, lowX, lowY, dx, dy,
                      &bounds, nVisibleVerticesX]
                     (int gridY, vector<QPointF> &row) {
     row.clear();
@@ -3452,7 +3458,7 @@ void WorldPlot::renderGridDistorted(int fieldNum,
       const int gridX = bounds.minX + localX;
       const double dataX = lowX + gridX * dx;
       double lat, lon;
-      mr->proj.xy2latlon(dataX, dataY, lat, lon);
+      plane.proj.xy2latlon(dataX, dataY, lat, lon);
       double displayX, displayY;
       _proj.latlon2xy(lat, lon, displayX, displayY);
       row.push_back(getPixelPointF(displayX, displayY));
@@ -3469,8 +3475,8 @@ void WorldPlot::renderGridDistorted(int fieldNum,
                                std::max(_yMinPixel, _yMaxPixel)));
   visiblePixels.adjust(-1.0, -1.0, 1.0, 1.0);
 
-  const fl32 miss = mr->h_fhdr.missing_data_value;
-  const fl32 bad = mr->h_fhdr.bad_data_value;
+  const fl32 miss = plane.fhdr.missing_data_value;
+  const fl32 bad = plane.fhdr.bad_data_value;
   size_t cellsDrawn = 0;
   size_t cellsOutside = 0;
 
@@ -3485,13 +3491,13 @@ void WorldPlot::renderGridDistorted(int fieldNum,
       const size_t dataIndex = (size_t) iy * (size_t) nx + (size_t) ix;
       QColor imageColor;
       if (isImage) {
-        if (!_imageCellColor(mr->h_rgba32_data[dataIndex], imageColor)) {
+        if (!_imageCellColor(plane.rgba32Data[dataIndex], imageColor)) {
           continue;
         }
       } else {
-        const fl32 fval = mr->h_fl32_data[dataIndex];
+        const fl32 fval = plane.fl32Data[dataIndex];
         if (fval == miss || fval == bad || !std::isfinite(fval) ||
-            !mr->colorMap.withinValidRange(fval)) {
+            !style.colorMap->withinValidRange(fval)) {
           continue;
         }
       }
@@ -3524,7 +3530,7 @@ void WorldPlot::renderGridDistorted(int fieldNum,
       if (isImage) {
         painter.setBrush(imageColor);
       } else {
-        painter.setBrush(*mr->colorMap.dataBrush(mr->h_fl32_data[dataIndex]));
+        painter.setBrush(*style.colorMap->dataBrush(plane.fl32Data[dataIndex]));
       }
       painter.drawPolygon(polygon);
       ++cellsDrawn;
@@ -3548,22 +3554,23 @@ void WorldPlot::renderGridDistorted(int fieldNum,
 //////////////////////////////////////////////////////////
 // mask horizontal data where terrain reaches the selected height
 
-void WorldPlot::renderTerrainMask(MdvReader *terrain,
+void WorldPlot::renderTerrainMask(const HorizPlanePtr &terrainPlane,
                                   double selectedHeight,
                                   double heightScaler,
                                   const char *coreColor)
 {
-  if (terrain == nullptr || !terrain->isValidH() ||
+  if (!terrainPlane ||
       !std::isfinite(selectedHeight) || !std::isfinite(heightScaler)) {
     return;
   }
+  const HorizPlane *terrain = terrainPlane.get();
 
-  const int nx = terrain->h_fhdr.nx;
-  const int ny = terrain->h_fhdr.ny;
+  const int nx = terrain->fhdr.nx;
+  const int ny = terrain->fhdr.ny;
   const size_t expectedDataSize = static_cast<size_t>(nx) *
                                   static_cast<size_t>(ny);
   if (_gridImage == nullptr || nx <= 0 || ny <= 0 ||
-      terrain->h_fl32_data.size() < expectedDataSize) {
+      terrain->fl32Data.size() < expectedDataSize) {
     return;
   }
 
@@ -3586,12 +3593,12 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
   painter.setPen(Qt::NoPen);
   painter.setBrush(terrainColor);
 
-  const double dx = terrain->h_fhdr.grid_dx;
-  const double dy = terrain->h_fhdr.grid_dy;
-  const double lowX = terrain->h_fhdr.grid_minx - dx / 2.0;
-  const double lowY = terrain->h_fhdr.grid_miny - dy / 2.0;
-  const fl32 missing = terrain->h_fhdr.missing_data_value;
-  const fl32 bad = terrain->h_fhdr.bad_data_value;
+  const double dx = terrain->fhdr.grid_dx;
+  const double dy = terrain->fhdr.grid_dy;
+  const double lowX = terrain->fhdr.grid_minx - dx / 2.0;
+  const double lowY = terrain->fhdr.grid_miny - dy / 2.0;
+  const fl32 missing = terrain->fhdr.missing_data_value;
+  const fl32 bad = terrain->fhdr.bad_data_value;
   const bool matchingProjection =
     terrain->proj.getPjgMath() == _proj.getPjgMath();
 
@@ -3603,7 +3610,7 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
       const double height = std::abs(y1 - y0) + 1.0;
       for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
         const size_t dataIndex = static_cast<size_t>(iy) * nx + ix;
-        const fl32 rawHeight = terrain->h_fl32_data[dataIndex];
+        const fl32 rawHeight = terrain->fl32Data[dataIndex];
         if (!std::isfinite(rawHeight) || rawHeight == missing ||
             rawHeight == bad || rawHeight * heightScaler < selectedHeight) {
           continue;
@@ -3648,7 +3655,7 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
     projectRow(iy + 1, upperVertices);
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
       const size_t dataIndex = static_cast<size_t>(iy) * nx + ix;
-      const fl32 rawHeight = terrain->h_fl32_data[dataIndex];
+      const fl32 rawHeight = terrain->fl32Data[dataIndex];
       if (!std::isfinite(rawHeight) || rawHeight == missing ||
           rawHeight == bad || rawHeight * heightScaler < selectedHeight) {
         continue;
@@ -3679,18 +3686,23 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
 // handles both matching and differing data/display projections
 
 void WorldPlot::renderFilledContours(int fieldNum,
-                                     MdvReader *mr,
+                                     const HorizGrid &grid,
                                      time_t start_time,
                                      time_t end_time)
 
 {
-  const PjgMath &dataMath = mr->proj.getPjgMath();
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
+  const PjgMath &dataMath = plane.proj.getPjgMath();
   const PjgMath &displayMath = _proj.getPjgMath();
   const bool distorted = (dataMath != displayMath);
 
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
-  const vector<ColorMap::CmapEntry> &entries = mr->colorMap.getEntries();
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
+  const vector<ColorMap::CmapEntry> &entries = style.colorMap->getEntries();
 
   // ColorMap's lookup table starts at the first entry minimum and changes
   // color at each entry maximum.  getTransitions() is only populated while
@@ -3711,7 +3723,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
 
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
   bool contourGeometryValid = (nx >= 2 && ny >= 2 &&
-                               mr->h_fl32_data.size() == expectedDataSize &&
+                               plane.fl32Data.size() == expectedDataSize &&
                                contourValues.size() == entries.size() + 1);
   for (size_t ii = 1; ii < contourValues.size(); ii++) {
     if (!std::isfinite(contourValues[ii - 1]) ||
@@ -3723,15 +3735,15 @@ void WorldPlot::renderFilledContours(int fieldNum,
   }
   if (!contourGeometryValid) {
     if (distorted) {
-      renderGridDistorted(fieldNum, mr, start_time, end_time);
+      renderGridDistorted(fieldNum, grid, start_time, end_time);
     } else {
-      renderGridRect(fieldNum, mr, start_time, end_time);
+      renderGridRect(fieldNum, grid, start_time, end_time);
     }
     return;
   }
 
   GridIndexBounds bounds;
-  if (!_computeVisibleGridBounds(*mr, bounds)) {
+  if (!_computeVisibleGridBounds(plane, bounds)) {
     bounds = {0, nx - 1, 0, ny - 1};
   }
 
@@ -3742,8 +3754,8 @@ void WorldPlot::renderFilledContours(int fieldNum,
     return;
   }
 
-  const fl32 missing = mr->h_fhdr.missing_data_value;
-  const fl32 bad = mr->h_fhdr.bad_data_value;
+  const fl32 missing = plane.fhdr.missing_data_value;
+  const fl32 bad = plane.fhdr.bad_data_value;
 
   vector<fl32> contourData;
   contourData.reserve((size_t) croppedNx * (size_t) croppedNy);
@@ -3757,17 +3769,17 @@ void WorldPlot::renderFilledContours(int fieldNum,
 
   for (int iy = bounds.minY; iy <= bounds.maxY; ++iy) {
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
-      fl32 value = mr->h_fl32_data[(size_t) iy * (size_t) nx + (size_t) ix];
+      fl32 value = plane.fl32Data[(size_t) iy * (size_t) nx + (size_t) ix];
       if (!std::isfinite(value) || value == missing || value == bad) {
         contourData.push_back(missing);
         continue;
       }
       double displayValue = value;
-      if (mr->h_fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
+      if (plane.fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
         displayValue = exp(displayValue);
       }
       if (!std::isfinite(displayValue) ||
-          !mr->colorMap.withinValidRange(displayValue)) {
+          !style.colorMap->withinValidRange(displayValue)) {
         value = missing;
       }
       contourData.push_back(value);
@@ -3778,7 +3790,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
   // the contour library an owned, uncompressed FLOAT32 field so its internal
   // plane copy and any MDV transform remain independent of later requests.
 
-  Mdvx::field_header_t contourHeader = mr->h_fhdr;
+  Mdvx::field_header_t contourHeader = plane.fhdr;
   contourHeader.nx = croppedNx;
   contourHeader.ny = croppedNy;
   contourHeader.nz = 1;
@@ -3788,7 +3800,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
   contourHeader.compression_type = Mdvx::COMPRESSION_NONE;
   contourHeader.data_element_nbytes = sizeof(fl32);
   contourHeader.volume_size = croppedNx * croppedNy * sizeof(fl32);
-  MdvxField contourField(contourHeader, mr->h_vhdr, contourData.data());
+  MdvxField contourField(contourHeader, plane.vhdr, contourData.data());
 
   MdvxContour contours;
   for (size_t ii = 0; ii < contourValues.size(); ii++) {
@@ -3798,9 +3810,9 @@ void WorldPlot::renderFilledContours(int fieldNum,
     cerr << "ERROR - WorldPlot::renderFilledContours" << endl;
     cerr << "  Cannot compute filled contour triangles" << endl;
     if (distorted) {
-      renderGridDistorted(fieldNum, mr, start_time, end_time);
+      renderGridDistorted(fieldNum, grid, start_time, end_time);
     } else {
-      renderGridRect(fieldNum, mr, start_time, end_time);
+      renderGridRect(fieldNum, grid, start_time, end_time);
     }
     return;
   }
@@ -3867,7 +3879,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
         double yy = triangle.vertex[ivert].y;
         if (distorted) {
           double lat, lon;
-          mr->proj.xy2latlon(xx, yy, lat, lon);
+          plane.proj.xy2latlon(xx, yy, lat, lon);
           _proj.latlon2xy(lat, lon, xx, yy);
         }
         points[ivert] = getPixelPointF(xx, yy);
@@ -3920,26 +3932,31 @@ void WorldPlot::renderFilledContours(int fieldNum,
 //////////////////////////////////////////////////////////
 // render line contours over the existing filled field
 
-void WorldPlot::renderLineContours(MdvReader *mr)
+void WorldPlot::renderLineContours(const HorizGrid &grid)
 
 {
-  if (mr == nullptr || _gridImage == nullptr ||
-      mr->h_fhdr.nx < 2 || mr->h_fhdr.ny < 2 ||
-      mr->h_fl32_data.size() !=
-        (size_t) mr->h_fhdr.nx * (size_t) mr->h_fhdr.ny ||
-      !std::isfinite(mr->cont_low) || !std::isfinite(mr->cont_high) ||
-      !std::isfinite(mr->cont_interv) || mr->cont_interv <= 0.0 ||
-      mr->cont_high < mr->cont_low) {
+  if (!grid.plane) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
+  if (_gridImage == nullptr ||
+      plane.fhdr.nx < 2 || plane.fhdr.ny < 2 ||
+      plane.fl32Data.size() !=
+        (size_t) plane.fhdr.nx * (size_t) plane.fhdr.ny ||
+      !std::isfinite(style.contLow) || !std::isfinite(style.contHigh) ||
+      !std::isfinite(style.contInterv) || style.contInterv <= 0.0 ||
+      style.contHigh < style.contLow) {
     return;
   }
 
   MdvxContour contours;
   const int maxContourLevels = 10000;
   int nlevels = 0;
-  for (double value = mr->cont_low;
-       value <= mr->cont_high + mr->cont_interv * 1.0e-6 &&
+  for (double value = style.contLow;
+       value <= style.contHigh + style.contInterv * 1.0e-6 &&
          nlevels < maxContourLevels;
-       value = mr->cont_low + (++nlevels) * mr->cont_interv) {
+       value = style.contLow + (++nlevels) * style.contInterv) {
     contours.addVal(value);
   }
   if (nlevels == 0 || nlevels >= maxContourLevels) {
@@ -3949,21 +3966,21 @@ void WorldPlot::renderLineContours(MdvReader *mr)
   // The reader retains only the selected FLOAT32 plane after releasing the
   // source volume. Give MdvxContour a self-contained field whose lifetime
   // covers the complete line construction operation.
-  Mdvx::field_header_t contourHeader = mr->h_fhdr;
+  Mdvx::field_header_t contourHeader = plane.fhdr;
   contourHeader.nz = 1;
   contourHeader.encoding_type = Mdvx::ENCODING_FLOAT32;
   contourHeader.compression_type = Mdvx::COMPRESSION_NONE;
   contourHeader.data_element_nbytes = sizeof(fl32);
   contourHeader.volume_size = contourHeader.nx * contourHeader.ny * sizeof(fl32);
-  MdvxField contourField(contourHeader, mr->h_vhdr,
-                         mr->h_fl32_data.data());
+  MdvxField contourField(contourHeader, plane.vhdr,
+                         plane.fl32Data.data());
   if (contours.computeLines(contourField)) {
     cerr << "ERROR - WorldPlot::renderLineContours" << endl;
     cerr << "  Cannot compute contour lines" << endl;
     return;
   }
 
-  const bool distorted = mr->proj.getPjgMath() != _proj.getPjgMath();
+  const bool distorted = plane.proj.getPjgMath() != _proj.getPjgMath();
   QPainter painter(_gridImage);
   painter.save();
   painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth, _plotHeight);
@@ -3985,7 +4002,7 @@ void WorldPlot::renderLineContours(MdvReader *mr)
         double yy = line.pts[ipt].y;
         if (distorted) {
           double lat, lon;
-          mr->proj.xy2latlon(xx, yy, lat, lon);
+          plane.proj.xy2latlon(xx, yy, lat, lon);
           _proj.latlon2xy(lat, lon, xx, yy);
         }
         const QPointF point = getPixelPointF(xx, yy);
@@ -4008,11 +4025,16 @@ void WorldPlot::renderLineContours(MdvReader *mr)
 // render polar radar grid
 
 void WorldPlot::renderGridRadarPolar(int fieldNum,
-                                     MdvReader *mr,
+                                     const HorizGrid &grid,
                                      time_t start_time,
                                      time_t end_time)
   
 {
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
 
   // check that image canvas is the correct size
   
@@ -4031,21 +4053,21 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   // header can disagree with the data, and RGBA fields have no float
   // data at all.
 
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  const bool isImage = mr->isImage();
+  const bool isImage = plane.isImage();
   const size_t dataSize = isImage ?
-    mr->h_rgba32_data.size() : mr->h_fl32_data.size();
+    plane.rgba32Data.size() : plane.fl32Data.size();
   if (nx <= 0 || ny <= 0 || dataSize < expectedDataSize) {
     return;
   }
 
-  double dy = mr->h_fhdr.grid_dy;
-  double lowy = mr->h_fhdr.grid_miny - dy / 2.0;
-  double dx = mr->h_fhdr.grid_dx;
-  double lowx = mr->h_fhdr.grid_minx - dx / 2.0;
-  double elevDeg = mr->h_fhdr.grid_minz;
+  double dy = plane.fhdr.grid_dy;
+  double lowy = plane.fhdr.grid_miny - dy / 2.0;
+  double dx = plane.fhdr.grid_dx;
+  double lowx = plane.fhdr.grid_minx - dx / 2.0;
+  double elevDeg = plane.fhdr.grid_minz;
   if (!_params.use_cosine_correction) {
     // set elevation angle to 0 so cosine correction is not applied
     elevDeg = 0.0;
@@ -4060,7 +4082,7 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
     for(int ix = 0; ix <= nx; ix++, xx += dx) {
       // compute lat/lon from data projection
       double lat, lon;
-      mr->proj.xy2latlon(xx, yy, lat, lon, elevDeg);
+      plane.proj.xy2latlon(xx, yy, lat, lon, elevDeg);
       // compute x(x,y) in display projection
       double xx1, yy1;
       _proj.latlon2xy(lat, lon, xx1, yy1, elevDeg);
@@ -4073,8 +4095,8 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   
   // plot the polygons for each grid cell
 
-  fl32 miss = mr->h_fhdr.missing_data_value;
-  fl32 bad = mr->h_fhdr.bad_data_value;
+  fl32 miss = plane.fhdr.missing_data_value;
+  fl32 bad = plane.fhdr.bad_data_value;
   
   // Radar gates can extend beyond the plot rectangle after projection. Keep
   // an overlay from altering the axes and legends retained with its base.
@@ -4087,18 +4109,18 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
       const QBrush *brush = nullptr;
       if (isImage) {
         QColor imageColor;
-        if (!_imageCellColor(mr->h_rgba32_data[dataIndex], imageColor)) {
+        if (!_imageCellColor(plane.rgba32Data[dataIndex], imageColor)) {
           continue;
         }
         imageBrush = QBrush(imageColor);
         brush = &imageBrush;
       } else {
-        fl32 fval = mr->h_fl32_data[dataIndex];
+        fl32 fval = plane.fl32Data[dataIndex];
         if (fval == miss || fval == bad || !std::isfinite(fval) ||
-            !mr->colorMap.withinValidRange(fval)) {
+            !style.colorMap->withinValidRange(fval)) {
           continue;
         }
-        brush = mr->colorMap.dataBrush(fval);
+        brush = style.colorMap->dataBrush(fval);
       }
       QVector<QPointF> points;
       points.push_back(vertices[iy][ix]);
@@ -4116,7 +4138,8 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
  * draw map overlays
  */
 
-void WorldPlot::drawMaps()
+void WorldPlot::drawMaps(const vector<const MapOverlay_t *> &overlays,
+                         double kmAcrossScreen)
 
 {
 
@@ -4134,15 +4157,14 @@ void WorldPlot::drawMaps()
 
   // Loop throughs maps
   
-  for(int ii = _gd.num_map_overlays - 1; ii >= 0; ii--) {
+  for(int ii = (int) overlays.size() - 1; ii >= 0; ii--) {
     
-    if(!_gd.overlays[ii]->active ||
-       (_gd.overlays[ii]->detail_thresh_min > _gd.h_win.km_across_screen) ||
-       (_gd.overlays[ii]->detail_thresh_max < _gd.h_win.km_across_screen))  {
+    const MapOverlay_t *ov = overlays[ii];
+    if(!ov->active ||
+       (ov->detail_thresh_min > kmAcrossScreen) ||
+       (ov->detail_thresh_max < kmAcrossScreen))  {
       continue;
     }
-      
-    MapOverlay_t *ov = _gd.overlays[ii];
 
     // create the pen for this map
     
@@ -4283,7 +4305,7 @@ void WorldPlot::drawMaps()
 // draw the overlays - maps, range rings etc.
 
 void WorldPlot::drawRangeRingsHoriz(int fieldNum,
-                                    MdvReader *mr)
+                                    const HorizPlane *plane)
   
 {
   
@@ -4327,10 +4349,10 @@ void WorldPlot::drawRangeRingsHoriz(int fieldNum,
     }
   }
   
-  if (_params.plot_range_rings_from_data) {
+  if (_params.plot_range_rings_from_data && plane != nullptr) {
     if (_params.range_rings_for_radar_only) {
-      if (mr->isRadar) {
-        const DsRadarParams &rparams = mr->radarParams;
+      if (plane->isRadar) {
+        const DsRadarParams &rparams = plane->radarParams;
         double maxRange = rparams.startRange + rparams.numGates * rparams.gateSpacing;
         if (maxRange < 0) {
           maxRange = _params.max_ring_range_km;
@@ -4342,8 +4364,8 @@ void WorldPlot::drawRangeRingsHoriz(int fieldNum,
       }
     } else {
       _drawRangeRingsHoriz(painter,
-                           mr->h_fhdr.proj_origin_lat,
-                           mr->h_fhdr.proj_origin_lon,
+                           plane->fhdr.proj_origin_lat,
+                           plane->fhdr.proj_origin_lon,
                            _params.max_ring_range_km);
     }
   }

@@ -63,8 +63,24 @@
 #include "ScaledLabel.hh"
 #include "VsectionRoute.hh"
 #include "WorldPlot.hh"
+#include "MdvReader.hh" // VertSectionPtr, FieldStyle
 
-class MdvReader;
+// What VertView draws: a field's vertical section and the settings to
+// draw it with, copied from the reader when the section is installed.
+
+struct VertSectionDisplay {
+  int fieldIndex = -1;
+  // the reader's latest section (null before the first), and whether it
+  // is the field's current data (false after a failed read)
+  VertSectionPtr section;
+  bool valid = false;
+  FieldStyle style;
+  string title; // the field's vertical-section label
+  // The horizontal headers: the radar location when the section lacks
+  // one, and whether the field is polar radar data.
+  Mdvx::master_header_t hMhdr{};
+  Mdvx::field_header_t hFhdr{};
+};
 
 // Widget for vertical display.
 
@@ -112,11 +128,11 @@ class DLL_EXPORT VertView : public QWidget
                            const VsectionRoute &route);
   void clearFieldDataQueue();
 
-  // Install the latest MDV vertical section. MdvReader is owned for the
-  // lifetime of the application; this view retains a non-owning pointer for
-  // rendering and an immutable snapshot for cursor and click sampling.
+  // Install a vertical section to draw. The view keeps the snapshot it is
+  // given, not the reader, so a later request cannot change what is drawn
+  // until the next setSection().
 
-  void setSection(int fieldIndex, const MdvReader *reader);
+  void setSection(const VertSectionDisplay &display);
 
   // Immutable widget composites keep vertical playback synchronized with the
   // horizontal loop without retaining mutable MDV buffers for every frame.
@@ -219,14 +235,10 @@ class DLL_EXPORT VertView : public QWidget
 
   void paintEvent(QPaintEvent *event);
 
-  /**
-   * @brief Slot called when a beam has finished rendering.
-   *
-   * @params[in] field_num   The index of the field that was rendered.  This
-   *                         is used to check if this was the selected field.
-   */
+  // Replace the presentation settings (colour map, render method,
+  // contours) of the field shown, after an edit; other fields are ignored.
 
-  void displayImage(const size_t field_num);
+  void setSectionStyle(int fieldIndex, const FieldStyle &style);
 
   /**
    * @brief go back to prev zoom
@@ -373,10 +385,17 @@ class DLL_EXPORT VertView : public QWidget
   WorldPlot _zoomWorld;
   vector<WorldPlot> _savedZooms;
 
-  // Current gridded MDV vertical section.
+  // Current gridded MDV vertical section (see VertSectionDisplay).
+  // _section may be kept from before a failed read; _sectionValid says
+  // whether it is the field's current data.
 
-  const MdvReader *_sectionReader;
   int _sectionFieldIndex;
+  VertSectionPtr _section;
+  bool _sectionValid;
+  FieldStyle _sectionStyle;
+  string _sectionTitle;
+  Mdvx::master_header_t _sectionHMhdr{};
+  Mdvx::field_header_t _sectionHFhdr{};
   string _verticalUnits;
 
   // Value reporting owns immutable copies because an MdvReader may publish a
@@ -390,7 +409,7 @@ class DLL_EXPORT VertView : public QWidget
     Mdvx::master_header_t mhdr;
     Mdvx::field_header_t fhdr;
     Mdvx::vlevel_header_t vhdr;
-    vector<fl32> data;
+    VertSectionPtr section; // shared data, not a copy
     vector<QPointF> route;
     double totalLengthKm = 0.0;
     bool polarRhi = false;
@@ -455,7 +474,7 @@ class DLL_EXPORT VertView : public QWidget
   vector<double> _computeVerticalEdges() const;
   bool _isPolarRhi() const;
   bool _buildPolarRhiCorners(vector<QPointF> &corners) const;
-  void _saveFieldDataToQueue(int fieldIndex, const MdvReader &reader);
+  void _saveFieldDataToQueue(int fieldIndex, const VertSectionPtr &section);
   bool _getSectionCoordinates(int mouseX, int mouseY,
                               SectionSample &sample) const;
   bool _sampleFieldValue(const VertFieldSnapshot &field,

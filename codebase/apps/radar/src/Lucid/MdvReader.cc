@@ -220,8 +220,6 @@ MdvReader::MdvReader(QObject* parent) :
   _activeHRequestValid = false;
   _pendingHRequestValid = false;
   _installedHRequestValid = false;
-  _vertSampleSpacingKm = 0.0;
-  _vertTotalLengthKm = 0.0;
   _vertGeneration = 0;
   _vertCompletedGeneration = -1;
 
@@ -500,23 +498,19 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
   MdvxField *hfld = mdvx.getFieldByNum(0);
   Mdvx::field_header_t fhdr = hfld->getFieldHeader();
   int nptsPlane = fhdr.ny * fhdr.nx;
-  
-  if(fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
 
-    // save the data to the rgba32 vector
-    
-    h_fl32_data.clear();
-    h_rgba32_data.resize(nptsPlane);
-    memcpy(h_rgba32_data.data(), hfld->getVol(), nptsPlane * sizeof(ui32));
-    
+  // The plane is built complete, then replaces the previous one, which a
+  // rendering may still share.
+
+  auto horizPlane = std::make_shared<HorizPlane>();
+  if(fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
+    horizPlane->rgba32Data.resize(nptsPlane);
+    memcpy(horizPlane->rgba32Data.data(), hfld->getVol(),
+           nptsPlane * sizeof(ui32));
   } else {
-    
-    // save the data to the fl32 vector
-    
-    h_rgba32_data.clear();
-    h_fl32_data.resize(nptsPlane);
-    memcpy(h_fl32_data.data(), hfld->getVol(), nptsPlane * sizeof(fl32));
-    
+    horizPlane->fl32Data.resize(nptsPlane);
+    memcpy(horizPlane->fl32Data.data(), hfld->getVol(),
+           nptsPlane * sizeof(fl32));
   }
   
   // save headers for use later
@@ -541,6 +535,15 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
   // condition longitudes to be in same hemisphere
   // as origin
   proj.setConditionLon2Origin(true);
+
+  horizPlane->fhdr = h_fhdr;
+  horizPlane->vhdr = h_vhdr;
+  horizPlane->proj = proj;
+  horizPlane->isRadar = isRadar;
+  if (isRadar) {
+    horizPlane->radarParams = radarParams;
+  }
+  _horizPlane = std::move(horizPlane);
     
   // Implemented for MOBILE RADARS - 
 
@@ -1641,20 +1644,70 @@ void MdvReader::readDoneV(VertReadResultPtr result)
   // Replace the complete section atomically from the GUI thread.  VertView
   // will never observe headers from one request with data from another.
 
+  auto section = std::make_shared<VertSection>();
+  section->mhdr = result->mhdr;
+  section->fhdr = result->fhdr;
+  section->vhdr = result->vhdr;
+  section->data = std::move(result->data);
+  section->wayPts = result->returnedWayPts;
+  section->segments = std::move(result->segments);
+  section->sampleSpacingKm = result->sampleSpacingKm;
+  section->totalLengthKm = result->totalLengthKm;
+  _vertSection = std::move(section);
   v_mhdr = result->mhdr;
   v_fhdr = result->fhdr;
   v_vhdr = result->vhdr;
-  v_fl32_data = std::move(result->data);
-  _vertWayPts = result->returnedWayPts;
-  _vertSegments = std::move(result->segments);
-  _vertSampleSpacingKm = result->sampleSpacingKm;
-  _vertTotalLengthKm = result->totalLengthKm;
   v_date.set(v_mhdr.time_centroid);
   vunits_label_cols = "km";
   vunits_label_sects = Mdvx::vertTypeZUnits(v_fhdr.vlevel_type);
   v_data_valid = 1;
   _setValidV(true);
   emit verticalReadComplete(this);
+}
+
+////////////////////////////////////////////////////////
+// accessors for the installed vertical section
+
+const vector<fl32> &MdvReader::horizData() const
+{
+  static const vector<fl32> empty;
+  return _horizPlane ? _horizPlane->fl32Data : empty;
+}
+
+const vector<ui32> &MdvReader::horizRgba() const
+{
+  static const vector<ui32> empty;
+  return _horizPlane ? _horizPlane->rgba32Data : empty;
+}
+
+const vector<fl32> &MdvReader::vertData() const
+{
+  static const vector<fl32> empty;
+  return _vertSection ? _vertSection->data : empty;
+}
+
+const WayPts &MdvReader::getVertWayPts() const
+{
+  static const WayPts empty;
+  return _vertSection ? _vertSection->wayPts : empty;
+}
+
+const vector<Mdvx::vsect_segment_t> &MdvReader::getVertSegments() const
+{
+  static const vector<Mdvx::vsect_segment_t> empty;
+  return _vertSection ? _vertSection->segments : empty;
+}
+
+FieldStyle MdvReader::fieldStyle() const
+{
+  FieldStyle style;
+  style.colorMap = std::make_shared<const LucidColorMap>(colorMap);
+  style.renderMethod = render_method;
+  style.overlayLineContours = overlay_line_contours;
+  style.contLow = cont_low;
+  style.contHigh = cont_high;
+  style.contInterv = cont_interv;
+  return style;
 }
 
 /**********************************************************************

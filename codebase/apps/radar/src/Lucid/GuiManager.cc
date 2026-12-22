@@ -2173,7 +2173,7 @@ void GuiManager::_applyFieldRenderingChange(int fieldNum)
     _horiz->rerenderGrid();
   }
   if (_vert != nullptr) {
-    _vert->displayImage(fieldNum);
+    _vert->setSectionStyle(fieldNum, _gd.mread[fieldNum]->fieldStyle());
   }
 }
 
@@ -3606,7 +3606,15 @@ void GuiManager::_verticalReadComplete(MdvReader *reader)
     }
   }
 
-  _vert->setSection(_fieldNum, reader);
+  VertSectionDisplay display;
+  display.fieldIndex = _fieldNum;
+  display.section = reader->getVertSection();
+  display.valid = reader->isValidV();
+  display.style = reader->fieldStyle();
+  display.title = reader->fieldLabelVert();
+  display.hMhdr = reader->h_mhdr;
+  display.hFhdr = reader->h_fhdr;
+  _vert->setSection(display);
   _vertWindow->setSectionInfo(_params._fields[_fieldNum].field_name,
                               reader->v_date,
                               reader->getVertTotalLengthKm());
