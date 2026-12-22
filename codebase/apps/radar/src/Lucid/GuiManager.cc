@@ -3126,12 +3126,9 @@ void GuiManager::_saveViewImages()
     return;
   }
 
-  QString outputDirPath = QString::fromUtf8(_params.images_output_dir);
-  outputDirPath.replace("$(HOME)", QDir::homePath());
-  if (outputDirPath.startsWith("$HOME")) {
-    outputDirPath.replace(0, 5, QDir::homePath());
-  }
-  if (outputDirPath.trimmed().isEmpty()) {
+  QString outputDirPath =
+    AutomaticImageGenerator::expandedOutputDir(_params);
+  if (outputDirPath.isEmpty()) {
     QMessageBox::critical(this, tr("Cannot save images"),
                           tr("images_output_dir is empty."));
     return;

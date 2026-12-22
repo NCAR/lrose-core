@@ -71,6 +71,12 @@ public:
   void recordFailure();
   int failureCount() const;
 
+  // images_output_dir, trimmed, with a leading $HOME or any $(HOME)
+  // replaced by the home directory; empty if not set. Every image and
+  // movie writer resolves the output directory through this, so they
+  // all write to the same place.
+  static QString expandedOutputDir(const Params &params);
+
   bool prepareOutput(const Params &params,
                      const DateTime &imageTime,
                      QString &path,

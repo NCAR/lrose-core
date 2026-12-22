@@ -7,6 +7,7 @@
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
 
 #include "MovieManager.hh"
+#include "AutomaticImageGenerator.hh"
 
 #include <algorithm>
 #include <iostream>
@@ -322,12 +323,9 @@ bool MovieManager::exportLoop(int frameCount,
     }
   }
 
-  QString outputDirPath = QString::fromUtf8(_params.images_output_dir);
-  outputDirPath.replace("$(HOME)", QDir::homePath());
-  if (outputDirPath.startsWith("$HOME")) {
-    outputDirPath.replace(0, 5, QDir::homePath());
-  }
-  if (outputDirPath.trimmed().isEmpty()) {
+  QString outputDirPath =
+    AutomaticImageGenerator::expandedOutputDir(_params);
+  if (outputDirPath.isEmpty()) {
     message = tr("images_output_dir is empty.");
     return false;
   }

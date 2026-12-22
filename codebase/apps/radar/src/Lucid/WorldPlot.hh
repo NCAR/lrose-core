@@ -96,7 +96,10 @@ public:
   // set world coord limits for window
   // side effect - recomputes transform
 
-  void setProjection(const MdvxProj &proj) { _proj = proj; }
+  void setProjection(const MdvxProj &proj) {
+    _proj = proj;
+    _ringsKey.clear();
+  }
 
   void setPreserveAspectRatio(bool state);
      
@@ -459,24 +462,15 @@ public:
 
   // render a data grid in Cartesian rectangular pixels
 
-  void renderGridRect(int fieldNum,
-                      const HorizGrid &grid,
-                      time_t start_time,
-                      time_t end_time);
+  void renderGridRect(const HorizGrid &grid);
   
   // render a data grid in distorted polygon
 
-  void renderGridDistorted(int fieldNum,
-                           const HorizGrid &grid,
-                           time_t start_time,
-                           time_t end_time);
+  void renderGridDistorted(const HorizGrid &grid);
 
   // render filled contours for either matching or differing projections
 
-  void renderFilledContours(int fieldNum,
-                            const HorizGrid &grid,
-                            time_t start_time,
-                            time_t end_time);
+  void renderFilledContours(const HorizGrid &grid);
 
   // Add line contours to the already-rendered field without replacing its
   // polygon or filled-contour colors.
@@ -492,10 +486,7 @@ public:
 
   // render a data grid for polar radar data
   
-  void renderGridRadarPolar(int fieldNum,
-                            const HorizGrid &grid,
-                            time_t start_time,
-                            time_t end_time);
+  void renderGridRadarPolar(const HorizGrid &grid);
 
   // overlays
   
@@ -504,8 +495,7 @@ public:
   
   // Data-driven rings use the plane's radar or grid origin; with a null
   // plane only the fixed rings are drawn.
-  void drawRangeRingsHoriz(int fieldNum,
-                           const HorizPlane *plane);
+  void drawRangeRingsHoriz(const HorizPlane *plane);
 
   // Render symbolic products into a transparent cached overlay. Keeping this
   // separate from the grid avoids repeating projection work on mouse moves.
@@ -570,6 +560,11 @@ private:
   QImage *_ringsImage = nullptr;
   QImage *_productsImage = nullptr;
   QImage *_windsImage = nullptr;
+
+  // What the rings image was last drawn for (see drawRangeRingsHoriz).
+  // Not copied: a copy has no rings image, so it draws its own.
+
+  std::vector<double> _ringsKey;
 
   // offset of the window in pixels
   // from the top-left of the main canvas

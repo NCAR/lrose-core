@@ -67,10 +67,6 @@ TimeControl::TimeControl(GuiManager *parent) :
         
 {
 
-  if (_instance != nullptr) {
-    return;
-  }
-
   // initialize variables
   
   _timePanel = NULL;
@@ -172,9 +168,13 @@ TimeControl::TimeControl(GuiManager *parent) :
   _enableAcceptCancel(false);
   _updateResetButton();
 
-  // set instance
-  
-  _instance = this;
+  // GuiManager makes one TimeControl. Should another be made, it is
+  // still fully constructed, but the first stays the instance that
+  // getInstance() returns.
+
+  if (_instance == nullptr) {
+    _instance = this;
+  }
 
 }
 
@@ -194,7 +194,9 @@ TimeControl *TimeControl::getInstance()
 TimeControl::~TimeControl()
   
 {
-
+  if (_instance == this) {
+    _instance = nullptr;
+  }
 }
 
 //////////////////////////////////////////////

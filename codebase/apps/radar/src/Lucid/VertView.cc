@@ -2580,43 +2580,6 @@ void VertView::setSectionStyle(int fieldIndex, const FieldStyle &style)
 
 
 /*************************************************************************
- * backgroundColor()
- */
-
-void VertView::backgroundColor(const QColor &color)
-{
-  _backgroundBrush.setColor(color);
-  QPalette new_palette = palette();
-  new_palette.setColor(QPalette::Dark, _backgroundBrush.color());
-  setPalette(new_palette);
-  _refreshImages();
-}
-
-
-/*************************************************************************
- * getImage()
- */
-
-QImage* VertView::getImage()
-{
-  QPixmap pixmap = grab();
-  QImage* image = new QImage(pixmap.toImage());
-  return image;
-}
-
-
-/*************************************************************************
- * getPixmap()
- */
-
-QPixmap* VertView::getPixmap()
-{
-  QPixmap* pixmap = new QPixmap(grab());
-  return pixmap;
-}
-
-
-/*************************************************************************
  * Slots
  *************************************************************************/
 

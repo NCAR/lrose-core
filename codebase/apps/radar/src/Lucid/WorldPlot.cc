@@ -2319,10 +2319,7 @@ void WorldPlot::renderSymprods(const vector<const Product *> &products,
 // render a data grid in Cartesian rectangular pixels
 // used if there is no distortion
 
-void WorldPlot::renderGridRect(int fieldNum,
-                               const HorizGrid &grid,
-                               time_t start_time,
-                               time_t end_time)
+void WorldPlot::renderGridRect(const HorizGrid &grid)
   
 {
   if (!grid.plane || !grid.style.colorMap) {
@@ -2616,10 +2613,7 @@ bool WorldPlot::_computeVisibleGridBounds(const HorizPlane &reader,
 // render a data grid which is distorted
 // i.e. where the data and display projection do not match
 
-void WorldPlot::renderGridDistorted(int fieldNum,
-                                    const HorizGrid &grid,
-                                    time_t start_time,
-                                    time_t end_time)
+void WorldPlot::renderGridDistorted(const HorizGrid &grid)
   
 {
   if (!grid.plane || !grid.style.colorMap) {
@@ -2907,10 +2901,7 @@ void WorldPlot::renderTerrainMask(const HorizPlanePtr &terrainPlane,
 // render filled contours
 // handles both matching and differing data/display projections
 
-void WorldPlot::renderFilledContours(int fieldNum,
-                                     const HorizGrid &grid,
-                                     time_t start_time,
-                                     time_t end_time)
+void WorldPlot::renderFilledContours(const HorizGrid &grid)
 
 {
   if (!grid.plane || !grid.style.colorMap) {
@@ -2957,9 +2948,9 @@ void WorldPlot::renderFilledContours(int fieldNum,
   }
   if (!contourGeometryValid) {
     if (distorted) {
-      renderGridDistorted(fieldNum, grid, start_time, end_time);
+      renderGridDistorted(grid);
     } else {
-      renderGridRect(fieldNum, grid, start_time, end_time);
+      renderGridRect(grid);
     }
     return;
   }
@@ -3027,9 +3018,9 @@ void WorldPlot::renderFilledContours(int fieldNum,
     cerr << "ERROR - WorldPlot::renderFilledContours" << endl;
     cerr << "  Cannot compute filled contour triangles" << endl;
     if (distorted) {
-      renderGridDistorted(fieldNum, grid, start_time, end_time);
+      renderGridDistorted(grid);
     } else {
-      renderGridRect(fieldNum, grid, start_time, end_time);
+      renderGridRect(grid);
     }
     return;
   }
@@ -3241,10 +3232,7 @@ void WorldPlot::renderLineContours(const HorizGrid &grid)
 /////////////////////////////////////////////////////
 // render polar radar grid
 
-void WorldPlot::renderGridRadarPolar(int fieldNum,
-                                     const HorizGrid &grid,
-                                     time_t start_time,
-                                     time_t end_time)
+void WorldPlot::renderGridRadarPolar(const HorizGrid &grid)
   
 {
   if (!grid.plane || !grid.style.colorMap) {
@@ -3519,74 +3507,88 @@ void WorldPlot::drawMaps(const vector<const MapOverlay_t *> &overlays,
 }
 
 /////////////////////////////////////////////////////
-// draw the overlays - maps, range rings etc.
+// draw the range rings into their overlay image
 
-void WorldPlot::drawRangeRingsHoriz(int fieldNum,
-                                    const HorizPlane *plane)
-  
+void WorldPlot::drawRangeRingsHoriz(const HorizPlane *plane)
 {
-  
-  // check that overlay canvas is the correct size
-  
-  _createImage(_ringsImage);
-  
-  // make transparent
-  
-  _ringsImage->fill(Qt::transparent);
 
-  // check if rings are too small at this zoom
-  // if so do not render
-  
-  double nPixPerRing = _xPixelsPerKm * _params.range_ring_spacing_km;
-  if (nPixPerRing< _params.min_pixels_per_range_ring) {
-    return;
-  }
-  
-  
-  // get painter
-  
-  QPainter painter(_ringsImage);
-  
-  // render range rings and az line
-  
+  // ring centres: the fixed ones from the params, and the data origin
+
+  struct Centre {
+    double lat, lon, maxRangeKm;
+  };
+  vector<Centre> centres;
+
   if (_params.plot_range_rings_fixed) {
     if (_params.plot_fixed_rings_at_origin) {
-      _drawRangeRingsHoriz(painter,
-                           _params.proj_origin_lat,
-                           _params.proj_origin_lon,
-                           _params.max_ring_range_km);
+      centres.push_back({_params.proj_origin_lat,
+                         _params.proj_origin_lon,
+                         _params.max_ring_range_km});
     }
     if (_params.plot_fixed_rings_at_added_locations) {
       for (int ii = 0; ii < _params.fixed_ring_locations_n; ii++) {
-        _drawRangeRingsHoriz(painter,
-                             _params._fixed_ring_locations[ii].latitude_deg,
-                             _params._fixed_ring_locations[ii].longitude_deg,
-                             _params.max_ring_range_km);
+        centres.push_back({_params._fixed_ring_locations[ii].latitude_deg,
+                           _params._fixed_ring_locations[ii].longitude_deg,
+                           _params.max_ring_range_km});
       }
     }
   }
-  
+
   if (_params.plot_range_rings_from_data && plane != nullptr) {
     if (_params.range_rings_for_radar_only) {
       if (plane->isRadar) {
         const DsRadarParams &rparams = plane->radarParams;
-        double maxRange = rparams.startRange + rparams.numGates * rparams.gateSpacing;
+        double maxRange =
+          rparams.startRange + rparams.numGates * rparams.gateSpacing;
         if (maxRange < 0) {
           maxRange = _params.max_ring_range_km;
         }
-        _drawRangeRingsHoriz(painter,
-                             rparams.latitude,
-                             rparams.longitude,
-                             maxRange);
+        centres.push_back({rparams.latitude, rparams.longitude, maxRange});
       }
     } else {
-      _drawRangeRingsHoriz(painter,
-                           plane->fhdr.proj_origin_lat,
-                           plane->fhdr.proj_origin_lon,
-                           _params.max_ring_range_km);
+      centres.push_back({plane->fhdr.proj_origin_lat,
+                         plane->fhdr.proj_origin_lon,
+                         _params.max_ring_range_km});
     }
   }
-  
+
+  // The view's paintEvent calls this on every repaint, mouse moves
+  // included. Redraw only when what the rings depend on has changed:
+  // the image size, the world-to-pixel mapping and the centres. The
+  // other ring params do not change while Lucid runs, and
+  // setProjection() clears the key.
+
+  vector<double> key = {
+    (double) _widthPixels, (double) _heightPixels,
+    _xMinWorld, _xMaxWorld, _yMinWorld, _yMaxWorld,
+    (double) _xMinPixel, (double) _yMinPixel,
+    (double) _xMaxPixel, (double) _yMaxPixel
+  };
+  for (const Centre &centre : centres) {
+    key.push_back(centre.lat);
+    key.push_back(centre.lon);
+    key.push_back(centre.maxRangeKm);
+  }
+  if (_ringsImage != nullptr && key == _ringsKey) {
+    return;
+  }
+  _ringsKey = key;
+
+  _createImage(_ringsImage);
+  _ringsImage->fill(Qt::transparent);
+
+  // rings too close together at this zoom are not drawn
+
+  double nPixPerRing = _xPixelsPerKm * _params.range_ring_spacing_km;
+  if (nPixPerRing < _params.min_pixels_per_range_ring) {
+    return;
+  }
+
+  QPainter painter(_ringsImage);
+  for (const Centre &centre : centres) {
+    _drawRangeRingsHoriz(painter, centre.lat, centre.lon, centre.maxRangeKm);
+  }
+
 }
 
 /*************************************************************************

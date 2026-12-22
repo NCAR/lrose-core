@@ -597,17 +597,11 @@ bool ImageGenerationManager::_writeGeoXml(const QString &imagePath,
 }
 
 /////////////////////////////////////////////////////////////
-// images_output_dir with $(HOME) expanded, as AutomaticImageGenerator
-// resolves it for the image paths; empty if not set
+// images_output_dir expanded and made absolute; empty if not set
 
 QString ImageGenerationManager::_resolvedOutputRoot() const
 {
-  QString outputRoot = QString::fromUtf8(
-    _params.images_output_dir).trimmed();
-  outputRoot.replace("$(HOME)", QDir::homePath());
-  if (outputRoot.startsWith("$HOME")) {
-    outputRoot.replace(0, 5, QDir::homePath());
-  }
+  QString outputRoot = AutomaticImageGenerator::expandedOutputDir(_params);
   if (outputRoot.isEmpty()) {
     return outputRoot;
   }

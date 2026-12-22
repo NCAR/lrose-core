@@ -97,17 +97,6 @@ class DLL_EXPORT HorizView : public QWidget
 
   virtual ~HorizView();
 
-  // Capture an image of the display.
-  // Returns the image. The caller must delete it when finished
-  // with it.
-
-  QImage *getImage();
-
-  // Capture a pixmap of the display.
-  // Returns the pixmap. The caller must delete it when finished
-  // with it.
-
-  QPixmap *getPixmap();
 		      
   // zooms
   
@@ -247,10 +236,6 @@ class DLL_EXPORT HorizView : public QWidget
   Params &_params;
   GlobalData &_gd;
 
-  // pixmap for rendering
-  
-  QPixmap _pixmap;
-  
   // color scale
 
   int _colorScaleWidth;
@@ -403,10 +388,6 @@ class DLL_EXPORT HorizView : public QWidget
 
   virtual void resizeEvent(QResizeEvent * event) override;
 
-  // used to detect shift key pressed for boundary editor (switches cursor)
-  
-  virtual void timerEvent(QTimerEvent * event);
-
   // render the grid data
 
   void _renderGrids();
@@ -433,12 +414,9 @@ class DLL_EXPORT HorizView : public QWidget
 
   // grid rendering
   
-  int _controlRenderGrid(int page,
-                         time_t start_time, time_t end_time);
+  int _controlRenderGrid(int page);
   
-  int _renderFieldGrid(int page,
-                       MdvReader *mr,
-                       time_t start_time, time_t end_time);
+  int _renderFieldGrid(MdvReader *mr);
 
   // save field data to queue
 

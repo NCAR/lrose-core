@@ -167,11 +167,6 @@ HorizView::HorizView(QWidget* parent) :
 
   _initZooms();
 
-  // timer ??
-  // fires every 50ms. used for boundary editor to
-  // (1) detect shift key down (changes cursor)
-  // (2) get notified if user zooms in or out so the boundary can be rescaled
-  // startTimer(5000);
 
 }
 
@@ -191,24 +186,6 @@ HorizView::~HorizView() = default;
 void HorizView::clear()
 {
   _renderMaps();
-}
-
-////////////////////////////////////////////////////////////////////////
-// Used to notify BoundaryPointEditor if the user has zoomed in/out
-// or is pressing the Shift key
-// Todo: investigate implementing a listener pattern instead
-
-void HorizView::timerEvent(QTimerEvent *event)
-{
-
-  bool doUpdate = false;
-  this->setCursor(Qt::ArrowCursor);
-
-  cerr << "111111111111111111111111111 HorizView::timerEvent" << endl;
-  if (doUpdate) {  //only update if something has changed
-    cerr << "3333333333333333333333333333 HorizView::timerEvent" << endl;
-    update();
-  }
 }
 
 ////////////////////////////////////////////////////////////////////////
@@ -404,8 +381,7 @@ void HorizView::paintEvent(QPaintEvent *event)
   
   if (_params.plot_range_rings_fixed || _params.plot_range_rings_from_data) {
     MdvReader *mr = _gd.mread[fieldNum];
-    _zoom->drawRangeRingsHoriz(fieldNum,
-                               mr ? mr->getHorizPlane().get() : nullptr);
+    _zoom->drawRangeRingsHoriz(mr ? mr->getHorizPlane().get() : nullptr);
     painter.drawImage(0, 0, *_zoom->getRingsImage());
   }
 
@@ -1329,7 +1305,7 @@ void HorizView::_renderGrids()
     return;
   }
   const TimelineFrame *frame = &_renderFrame;
-  _controlRenderGrid(_renderFramePage, frame->start, frame->end);
+  _controlRenderGrid(_renderFramePage);
   
 
   _gridsReady = true;
@@ -1370,9 +1346,7 @@ void HorizView::_renderProducts()
  *        and its associated overlays and labels  labels. 
  */
 
-int HorizView::_controlRenderGrid(int page,
-                                  time_t start_time,
-                                  time_t end_time)
+int HorizView::_controlRenderGrid(int page)
 {
 
   if(_params.images_creation_mode != Params::CREATE_IMAGES_THEN_EXIT) {
@@ -1423,11 +1397,11 @@ int HorizView::_controlRenderGrid(int page,
   _zoom->beginGridLayers();
 
   if (_gd.layers.earth.basemap != nullptr && _gd.layers.earth.basemap_active) {
-    _renderFieldGrid(page, _gd.layers.earth.basemap, start_time, end_time);
+    _renderFieldGrid(_gd.layers.earth.basemap);
   }
 
   if(!_params.draw_main_on_top) {
-    _renderFieldGrid(page, mr, start_time, end_time);
+    _renderFieldGrid(mr);
     renderTerrainMask();
   }
      
@@ -1435,12 +1409,12 @@ int HorizView::_controlRenderGrid(int page,
   for(int i=0; i < Constants::NUM_GRID_LAYERS; i++) {
     MdvReader *overlay = _gd.mread[_gd.layers.overlay_field[i]];
     if(_gd.layers.overlay_field_on[i] && overlay != NULL && overlay != mr) {
-      _renderFieldGrid(page, overlay, start_time, end_time);
+      _renderFieldGrid(overlay);
     }
   }
   
   if(_params.draw_main_on_top) {
-    _renderFieldGrid(page, mr, start_time, end_time);
+    _renderFieldGrid(mr);
     renderTerrainMask();
   }
 
@@ -1452,10 +1426,7 @@ int HorizView::_controlRenderGrid(int page,
  *    Returns 1 on success, 0 on failure
  */
 
-int HorizView::_renderFieldGrid(int page,
-                                MdvReader *mr,
-                                time_t start_time,
-                                time_t end_time)
+int HorizView::_renderFieldGrid(MdvReader *mr)
   
 {
   
@@ -1467,7 +1438,7 @@ int HorizView::_renderFieldGrid(int page,
   // Images (RGBA fields) are always drawn cell by cell, never contoured,
   // whatever the field's render method.
   
-  Mdvx::Mdvx::projection_type_t projType = mr->proj.getProjType();
+  Mdvx::projection_type_t projType = mr->proj.getProjType();
   const PjgMath &dataMath = mr->proj.getPjgMath();
   const PjgMath &displayMath = _proj.getPjgMath();
   const bool isImage = mr->isImage();
@@ -1484,15 +1455,15 @@ int HorizView::_renderFieldGrid(int page,
   if (mr->render_method == NONE && !isImage) {
     // line contours only, below
   } else if (projType == Mdvx::PROJ_POLAR_RADAR) {
-    _zoom->renderGridRadarPolar(page, grid, start_time, end_time);
+    _zoom->renderGridRadarPolar(grid);
   } else if (mr->render_method == FILLED_CONTOURS && !isImage) {
     // Polar data retains its gate polygons, while Cartesian grids share one
     // contour path which handles any projection distortion internally.
-    _zoom->renderFilledContours(page, grid, start_time, end_time);
+    _zoom->renderFilledContours(grid);
   } else if (dataMath == displayMath) {
-    _zoom->renderGridRect(page, grid, start_time, end_time);
+    _zoom->renderGridRect(grid);
   } else {
-    _zoom->renderGridDistorted(page, grid, start_time, end_time);
+    _zoom->renderGridDistorted(grid);
   }
 
   // Line contours are an overlay choice independent of how the underlying
@@ -1620,29 +1591,6 @@ void HorizView::setGrids(const bool enabled)
 {
   _params.horiz_grids_on_at_startup = (enabled?pTRUE:pFALSE);
   emit overlaysChanged();
-}
-
-
-/*************************************************************************
- * getImage()
- */
-
-QImage* HorizView::getImage()
-{
-  QPixmap pixmap = grab();
-  QImage* image = new QImage(pixmap.toImage());
-  return image;
-}
-
-
-/*************************************************************************
- * getPixmap()
- */
-
-QPixmap* HorizView::getPixmap()
-{
-  QPixmap* pixmap = new QPixmap(grab());
-  return pixmap;
 }
 
 
@@ -2220,9 +2168,6 @@ void HorizView::resizeEvent(QResizeEvent * e)
   }
   for (size_t ii = 0; ii < _customZooms.size(); ii++) {
     _customZooms[ii].resize(width(), height());
-  }
-  if (!_pixmap.isNull()) {
-    _pixmap = _pixmap.scaled(width(), height());
   }
   _sizeChanged = true;
   

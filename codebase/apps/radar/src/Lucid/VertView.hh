@@ -145,40 +145,6 @@ class DLL_EXPORT VertView : public QWidget
   void stopMoviePlayback();
   void setMovieInteractionActive(bool active);
 
-  // render frame based on movie index
-  
-  /**
-   * @brief Specify the background color.
-   *
-   * @param[in] color     The background color.
-   *
-   * @notes This method is not currently called anywhere.
-   */
-
-  void backgroundColor(const QColor &color);
-
-  /**
-   * @brief Capture an image of the display.
-   *
-   * @return Returns the image. The caller must delete it when finished
-   *         with it.
-   *
-   * @notes This method is not currently called anywhere.
-   */
-
-  QImage *getImage();
-
-  /**
-   * @brief Capture a pixmap of the display.
-   *
-   * @return Returns the pixmap. The caller must delete it when finished
-   *         with it.
-   *
-   * @notes This method is not currently called anywhere.
-   */
-
-  QPixmap *getPixmap();
-		      
   /**
    * @brief Get the aspect ratio of the display.
    *
