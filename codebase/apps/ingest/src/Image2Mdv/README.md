@@ -48,7 +48,7 @@ projections.
 
 For terrain, render the elevation data into a lat/lon image first: a
 shaded relief, for example, as `scripts/make_srtm_relief.py` does from
-SRTM tiles. Elevation GeoTIFFs (16-bit or float) are data, not images,
+SRTM tiles (see [srtm_relief.md](srtm_relief.md)). Elevation GeoTIFFs (16-bit or float) are data, not images,
 and are not read.
 
 ## Grid
@@ -84,8 +84,8 @@ files from this version or their own.
 ## Test images
 
 `scripts/make_srtm_relief.py` makes a shaded-relief PNG and world file
-from SRTM elevation tiles. See its header for the KFTG (Colorado Front
-Range) example.
+from SRTM elevation tiles. See [srtm_relief.md](srtm_relief.md) for
+the procedure and the KFTG (Colorado Front Range) example.
 
 ## Changes from the earlier Image2Mdv
 
