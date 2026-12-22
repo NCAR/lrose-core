@@ -2757,9 +2757,9 @@ int LegacyParams::_readTerrainTdrp()
   if (terrain_active) {
     
     // CIDD's id_label and land_use_render_method have no Lucid
-    // equivalent: the layers are labelled "Terrain" and "Background",
-    // and a data-field background is drawn as cells. CIDD's land use
-    // is Lucid's background.
+    // equivalent: the layers are labelled "Terrain" and "Basemap",
+    // and a data-field basemap is drawn as cells. CIDD's land use
+    // is Lucid's basemap, and landuse_active its startup state.
     //
     // terrain_height_scaler is always 0.001 (terrain in m, height
     // levels in km). CIDD files often carry other values, such as the
@@ -2773,8 +2773,18 @@ int LegacyParams::_readTerrainTdrp()
             terrain.earth_color1);
     fprintf(_tdrpFile, "terrain_fill_color = \"%s\";\n",
             terrain.earth_color2);
-    fprintf(_tdrpFile, "background_url = \"%s\";\n", terrain.landuse_url);
-    fprintf(_tdrpFile, "background_colorscale = \"%s\";\n",
+
+    // A <TERRAIN> section without landuse_url gets Cterrain_P's
+    // built-in default, a URL on a retired host (tempest). Treat that
+    // as no land use, so Lucid does not try to read from it.
+    string landuseUrl = terrain.landuse_url;
+    if (landuseUrl == "mdvp:://tempest:0:topo/relief/mdv&RGBA") {
+      landuseUrl.clear();
+    }
+    fprintf(_tdrpFile, "basemap_url = \"%s\";\n", landuseUrl.c_str());
+    fprintf(_tdrpFile, "basemap_active = %s;\n",
+            terrain.landuse_active ? "TRUE" : "FALSE");
+    fprintf(_tdrpFile, "basemap_colorscale = \"%s\";\n",
             terrain.landuse_colorscale);
 
   } else {

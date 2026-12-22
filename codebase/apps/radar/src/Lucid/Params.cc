@@ -603,7 +603,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 1");
     tt->comment_hdr = tdrpStrDup("Parameter sections in this file:");
-    tt->comment_text = tdrpStrDup("\t<DEBUGGING> - diagnostic output levels\n\t<PROCESS_CONTROL> - process registration, caching, and startup mode\n\t<FIELDS> - gridded data fields and their rendering configuration\n\t<DATA_RETRIEVAL> - data request and server-access policies\n\t<MAPS> - map overlay sources and display options\n\t<PROJECTION> - horizontal display projection and origin\n\t<MOVIE_LOOPS> - movie timing and playback controls\n\t<ZOOM_DOMAINS> - predefined display domains\n\t<GUI> - menus, controls, and vertical-level selector\n\t<HORIZ_VIEW> - horizontal-view window and plot layout\n\t<VSECTION_VIEW> - vertical-section selection, window, and plot layout\n\t<COLORS> - shared display colors\n\t<OVERLAYS> - range rings, labels, and other plot overlays\n\t<RENDERING> - contours, overlay fields, and rendering details\n\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n\t<BACKGROUND> - the background beneath all fields (CIDD's land use)\n\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n\t<WINDS> - gridded wind fields and rendering\n\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n\n");
+    tt->comment_text = tdrpStrDup("\t<DEBUGGING> - diagnostic output levels\n\t<PROCESS_CONTROL> - process registration, caching, and startup mode\n\t<FIELDS> - gridded data fields and their rendering configuration\n\t<DATA_RETRIEVAL> - data request and server-access policies\n\t<MAPS> - map overlay sources and display options\n\t<PROJECTION> - horizontal display projection and origin\n\t<MOVIE_LOOPS> - movie timing and playback controls\n\t<ZOOM_DOMAINS> - predefined display domains\n\t<GUI> - menus, controls, and vertical-level selector\n\t<HORIZ_VIEW> - horizontal-view window and plot layout\n\t<VSECTION_VIEW> - vertical-section selection, window, and plot layout\n\t<COLORS> - shared display colors\n\t<OVERLAYS> - range rings, labels, and other plot overlays\n\t<RENDERING> - contours, overlay fields, and rendering details\n\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n\t<BASEMAP> - the basemap beneath all fields (CIDD's land use)\n\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n\t<WINDS> - gridded wind fields and rendering\n\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n\n");
     tt++;
     
     // Parameter 'Comment 2'
@@ -4134,31 +4134,43 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 42");
-    tt->comment_hdr = tdrpStrDup("<BACKGROUND>");
-    tt->comment_text = tdrpStrDup("A background drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use.");
+    tt->comment_hdr = tdrpStrDup("<BASEMAP>");
+    tt->comment_text = tdrpStrDup("A basemap drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use. Not to be confused with the background colours of the windows.");
     tt++;
     
-    // Parameter 'background_url'
+    // Parameter 'basemap_url'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("background_url");
-    tt->descr = tdrpStrDup("URL and field of the background. Empty for no background.");
+    tt->param_name = tdrpStrDup("basemap_url");
+    tt->descr = tdrpStrDup("URL and field of the basemap. Empty for no basemap.");
     tt->help = tdrpStrDup("The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.");
-    tt->val_offset = (char *) &background_url - &_start_;
+    tt->val_offset = (char *) &basemap_url - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;
     
-    // Parameter 'background_colorscale'
+    // Parameter 'basemap_active'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("basemap_active");
+    tt->descr = tdrpStrDup("Show the basemap at startup.");
+    tt->help = tdrpStrDup("The basemap can be switched on and off in the Overlays menu; this sets its state at startup. Ignored if basemap_url is empty.");
+    tt->val_offset = (char *) &basemap_active - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'basemap_colorscale'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("background_colorscale");
-    tt->descr = tdrpStrDup("Colour scale for a background that is a data field.");
+    tt->param_name = tdrpStrDup("basemap_colorscale");
+    tt->descr = tdrpStrDup("Colour scale for a basemap that is a data field.");
     tt->help = tdrpStrDup("Not needed for an image, which carries its own colours: leave empty, or 'none'. A data field is drawn as filled grid cells with this scale. Lucid looks in the colour scale dir, then in the current dir.");
-    tt->val_offset = (char *) &background_colorscale - &_start_;
+    tt->val_offset = (char *) &basemap_colorscale - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;
     
@@ -4167,7 +4179,7 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 43");
-    tt->comment_hdr = tdrpStrDup("</BACKGROUND>");
+    tt->comment_hdr = tdrpStrDup("</BASEMAP>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
@@ -4177,7 +4189,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 44");
     tt->comment_hdr = tdrpStrDup("<IMAGE_FIELDS>");
-    tt->comment_text = tdrpStrDup("Image fields are fields stored as RGBA32 in MDV, such as a background, shaded relief or a satellite picture. These settings apply to all of them: background, main field or overlay.");
+    tt->comment_text = tdrpStrDup("Image fields are fields stored as RGBA32 in MDV, such as a basemap, shaded relief or a satellite picture. These settings apply to all of them: basemap, main field or overlay.");
     tt++;
     
     // Parameter 'image_intensity'

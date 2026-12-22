@@ -1007,9 +1007,11 @@ public:
 
   char* terrain_fill_color;
 
-  char* background_url;
+  char* basemap_url;
 
-  char* background_colorscale;
+  tdrp_bool_t basemap_active;
+
+  char* basemap_colorscale;
 
   double image_intensity;
 
@@ -1124,7 +1126,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[317];
+  mutable TDRPtable _table[318];
 
   const char *_className;
 

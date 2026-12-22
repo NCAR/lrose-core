@@ -197,12 +197,14 @@ class earth_data_t
 public:
   earth_data_t() {
     terrain_active = 0;
+    basemap_active = 0;
     terr = nullptr;
-    background = nullptr;
+    basemap = nullptr;
   }
   int terrain_active;       /* if True - draw terrain features */
+  int basemap_active;       // if True - draw (and request) the basemap
   MdvReader *terr;          // terrain heights, if configured
-  MdvReader *background;    // background, drawn if configured
+  MdvReader *basemap;       // basemap beneath all fields, if configured
 };
 
 class route_track_t {  // Route track

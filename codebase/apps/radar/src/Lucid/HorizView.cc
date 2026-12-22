@@ -1385,14 +1385,14 @@ int HorizView::_controlRenderGrid(int page,
   };
  
   // Clear the grid canvas once, then draw each layer over it, bottom up,
-  // as CIDD did: the background (CIDD's land use), then the main field
+  // as CIDD did: the basemap (CIDD's land use), then the main field
   // and the gridded overlays in the configured order. A layer with no
   // data draws nothing, so the layers beneath it stay visible.
 
   _zoom->beginGridLayers();
 
-  if (_gd.layers.earth.background != nullptr) {
-    _renderFieldGrid(page, _gd.layers.earth.background, start_time, end_time);
+  if (_gd.layers.earth.basemap != nullptr && _gd.layers.earth.basemap_active) {
+    _renderFieldGrid(page, _gd.layers.earth.basemap, start_time, end_time);
   }
 
   if(!_params.draw_main_on_top) {

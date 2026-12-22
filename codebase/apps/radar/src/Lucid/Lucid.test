@@ -4351,9 +4351,9 @@ terrain_url = "";
 
 terrain_height_scaler = 0.001;
 
-///////////// background_url //////////////////////////
+///////////// basemap_url /////////////////////////////
 //
-// URL and field of the background. Empty for no background.
+// URL and field of the basemap. Empty for no basemap.
 //
 // The MDV URL, then the field name after the last '&', e.g. 
 //   'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any 
@@ -4362,11 +4362,22 @@ terrain_height_scaler = 0.001;
 //
 // Type: string
 
-background_url = "";
+basemap_url = "";
 
-///////////// background_colorscale ///////////////////
+///////////// basemap_active //////////////////////////
 //
-// Colour scale for a background that is a data field.
+// Show the basemap at startup.
+//
+// The basemap can be switched on and off in the Overlays menu; this 
+//   sets its state at startup. Ignored if basemap_url is empty.
+//
+// Type: boolean
+
+basemap_active = TRUE;
+
+///////////// basemap_colorscale //////////////////////
+//
+// Colour scale for a basemap that is a data field.
 //
 // Not needed for an image, which carries its own colours: leave empty, 
 //   or 'none'. A data field is drawn as filled grid cells with this 
@@ -4374,7 +4385,7 @@ background_url = "";
 //
 // Type: string
 
-background_colorscale = "";
+basemap_colorscale = "";
 
 ///////////// land_use_render_method //////////////////
 //

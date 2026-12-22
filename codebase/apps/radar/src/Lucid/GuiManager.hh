@@ -257,6 +257,7 @@ private:
   QAction *_gridsAct;
   QAction *_fixedRingsAct;
   QAction *_dataRingsAct;
+  QAction *_basemapAct;
   QAction *_showVertAct;
 
   QAction *_exitAct;
@@ -508,6 +509,7 @@ private slots:
   // maps
 
   void _setMapsEnabled(bool enable);
+  void _setBasemapActive(bool active);
 
   // products
 

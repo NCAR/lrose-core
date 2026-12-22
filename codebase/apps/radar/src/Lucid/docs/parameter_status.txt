@@ -94,7 +94,7 @@ Several old overlay parameters remain around active contour/layer code. contour_
 
 ## Significant oddities
 
-Legacy image generation changes terrain state
+Legacy image generation changes terrain state (RESOLVED: _readImageGenTdrp no longer writes terrain_active)
 
 In LegacyParams.cc (LegacyParams.cc:3034), _readImageGenTdrp() writes:
 
@@ -138,7 +138,7 @@ Projection options are advertised but not implemented
 
 The false-easting, false-northing, offset-origin, and vertical-perspective-radius parameters are not read. A user could configure them believing they affect projection setup, but they currently do nothing.
 
-terrain_active is ignored
+terrain_active is ignored (RESOLVED 2026-12-22: Lucid.cc _initTerrain honours it; the vertical window toggles it)
 
 Lucid.cc (Lucid.cc:1163) creates and enables terrain whenever terrain_url is nonempty. It never checks the documented terrain_active parameter.
 

@@ -32,7 +32,7 @@ commentdef {
     "\t<RENDERING> - contours, overlay fields, and rendering details\n"
     "\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n"
     "\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n"
-    "\t<BACKGROUND> - the background beneath all fields (CIDD's land use)\n"
+    "\t<BASEMAP> - the basemap beneath all fields (CIDD's land use)\n"
     "\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n"
     "\t<WINDS> - gridded wind fields and rendering\n"
     "\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n"
@@ -1891,27 +1891,33 @@ commentdef {
 }
 
 //////////////////////////////////////////////////////////
-// Background
+// Basemap
 
 commentdef {
-  p_header = "<BACKGROUND>";
-  p_text = "A background drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use.";
+  p_header = "<BASEMAP>";
+  p_text = "A basemap drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use. Not to be confused with the background colours of the windows.";
 }
 
 paramdef string {
   p_default = "";
-  p_descr = "URL and field of the background. Empty for no background.";
+  p_descr = "URL and field of the basemap. Empty for no basemap.";
   p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.";
-} background_url;
+} basemap_url;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "Show the basemap at startup.";
+  p_help = "The basemap can be switched on and off in the Overlays menu; this sets its state at startup. Ignored if basemap_url is empty.";
+} basemap_active;
 
 paramdef string {
   p_default = "";
-  p_descr = "Colour scale for a background that is a data field.";
+  p_descr = "Colour scale for a basemap that is a data field.";
   p_help = "Not needed for an image, which carries its own colours: leave empty, or 'none'. A data field is drawn as filled grid cells with this scale. Lucid looks in the colour scale dir, then in the current dir.";
-} background_colorscale;
+} basemap_colorscale;
 
 commentdef {
-  p_header = "</BACKGROUND>";
+  p_header = "</BASEMAP>";
 }
 
 //////////////////////////////////////////////////////////
@@ -1919,7 +1925,7 @@ commentdef {
 
 commentdef {
   p_header = "<IMAGE_FIELDS>";
-  p_text = "Image fields are fields stored as RGBA32 in MDV, such as a background, shaded relief or a satellite picture. These settings apply to all of them: background, main field or overlay.";
+  p_text = "Image fields are fields stored as RGBA32 in MDV, such as a basemap, shaded relief or a satellite picture. These settings apply to all of them: basemap, main field or overlay.";
 }
 
 paramdef double {

@@ -1386,6 +1386,18 @@ void GuiManager::_createActions()
   _dataRingsAct->setCheckable(true);
   _dataRingsAct->setChecked(_params.plot_range_rings_from_data);
   connect(_dataRingsAct, &QAction::triggered, _horiz, &HorizView::setRingsDataDriven);
+
+  // show basemap, if one is configured (CIDD's land use on/off)
+
+  _basemapAct = nullptr;
+  if (_gd.layers.earth.basemap != nullptr) {
+    _basemapAct = new QAction(tr("Basemap"), this);
+    _basemapAct->setStatusTip(tr("Turn the basemap on/off"));
+    _basemapAct->setCheckable(true);
+    _basemapAct->setChecked(_gd.layers.earth.basemap_active != 0);
+    connect(_basemapAct, &QAction::toggled,
+            this, &GuiManager::_setBasemapActive);
+  }
   
   // show values in data window
 
@@ -1583,6 +1595,22 @@ void GuiManager::_setMapsEnabled(bool enable)
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "==>> maps enabled? " << (_mapsEnabled?"Y":"N") << endl;
   }
+}
+
+/////////////////////////////////////////////////////////////
+// show or hide the basemap
+//
+// The basemap is one of the gridded layers, so this goes through the
+// overlay-change path: the next request pass requests it, or cancels
+// its pending request so a hidden basemap cannot hold up a movie frame
+// or automatic image, and the view is redrawn.
+
+void GuiManager::_setBasemapActive(bool active)
+{
+  _gd.layers.earth.basemap_active =
+    (active && _gd.layers.earth.basemap != nullptr) ? 1 : 0;
+  _params.basemap_active = _gd.layers.earth.basemap_active ? pTRUE : pFALSE;
+  setOverlaysHaveChanged(true);
 }
 
 /////////////////////////////////////////////////////////////
@@ -1837,6 +1865,9 @@ void GuiManager::_populateOverlaysMenu()
   _overlaysMenu->addAction(_gridsAct);
   _overlaysMenu->addAction(_fixedRingsAct);
   _overlaysMenu->addAction(_dataRingsAct);
+  if (_basemapAct != nullptr) {
+    _overlaysMenu->addAction(_basemapAct);
+  }
   _overlaysMenu->addSeparator();
 
 }
@@ -3487,7 +3518,7 @@ int GuiManager::_requestHorizontalTerrain()
 }
 
 /////////////////////////////////////////////////////////////
-// gridded layers to draw with the main field: the background, if any,
+// gridded layers to draw with the main field: the basemap, if on,
 // and the gridded overlay fields which are on, except the main field
 
 std::vector<MdvReader *> GuiManager::_activeHorizontalLayers() const
@@ -3495,8 +3526,8 @@ std::vector<MdvReader *> GuiManager::_activeHorizontalLayers() const
   std::vector<MdvReader *> layers;
   MdvReader *main = (_fieldNum >= 0 && _fieldNum < _gd.num_datafields) ?
     _gd.mread[_fieldNum] : nullptr;
-  if (_gd.layers.earth.background != nullptr) {
-    layers.push_back(_gd.layers.earth.background);
+  if (_gd.layers.earth.basemap != nullptr && _gd.layers.earth.basemap_active) {
+    layers.push_back(_gd.layers.earth.basemap);
   }
   for (int ii = 0; ii < Constants::NUM_GRID_LAYERS; ii++) {
     if (!_gd.layers.overlay_field_on[ii]) {
@@ -3534,9 +3565,9 @@ void GuiManager::_requestHorizontalLayers()
     connect(layer, &MdvReader::horizontalReadComplete,
             this, &GuiManager::_layerHorizontalReadComplete,
             Qt::UniqueConnection);
-    // The background is static, so request level 0 and keep it cached
+    // The basemap is static, so request level 0 and keep it cached
     // across level changes; overlays follow the main field's level.
-    const double level = (layer == _gd.layers.earth.background) ?
+    const double level = (layer == _gd.layers.earth.basemap) ?
       0.0 : _vlevelManager.getRequestedLevel();
     LayerRequest &request = _layerRequests[layer];
     request.generation = layer->requestHorizPlane(

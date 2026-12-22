@@ -979,7 +979,7 @@ MdvReader *Lucid::_initStaticLayer(const string &spec,
 }
 
 ////////////////////////////////////////////////////////////////
-// initialize terrain and the background
+// initialize terrain and the basemap
 
 void Lucid::_initTerrain()
 {
@@ -993,31 +993,32 @@ void Lucid::_initTerrain()
       (_gd.layers.earth.terr != nullptr && _params.terrain_active) ? 1 : 0;
   }
 
-  // Background: drawn whenever configured, beneath all other fields
+  // Basemap: drawn beneath all other fields. As for terrain, the reader
+  // is made even when it starts hidden, so the Overlays menu can show it.
 
-  if (strlen(_params.background_url) > 0) {
+  if (strlen(_params.basemap_url) > 0) {
 
-    MdvReader *background =
-      _initStaticLayer(_params.background_url, "Background");
-    _gd.layers.earth.background = background;
-    if (background == nullptr) {
+    MdvReader *basemap = _initStaticLayer(_params.basemap_url, "Basemap");
+    _gd.layers.earth.basemap = basemap;
+    if (basemap == nullptr) {
       return;
     }
+    _gd.layers.earth.basemap_active = _params.basemap_active ? 1 : 0;
 
-    // The colour scale is only for a background that is a data field;
+    // The colour scale is only for a basemap that is a data field;
     // an image carries its own colours. A data field is drawn as cells.
-    background->render_method = POLYGONS;
-    background->color_file = _params.background_colorscale;
+    basemap->render_method = POLYGONS;
+    basemap->color_file = _params.basemap_colorscale;
     string colorscaleCachePath;
-    if (background->color_file.empty() ||
-        background->color_file == "none") {
+    if (basemap->color_file.empty() ||
+        basemap->color_file == "none") {
       // an image: no colour scale
-    } else if (_getColorscaleCachePath(background->color_file,
+    } else if (_getColorscaleCachePath(basemap->color_file,
                                        colorscaleCachePath)) {
-      cerr << "WARNING - cannot find background_colorscale: "
-           << background->color_file << endl;
+      cerr << "WARNING - cannot find basemap_colorscale: "
+           << basemap->color_file << endl;
     } else {
-      background->colorMap.readMap(colorscaleCachePath);
+      basemap->colorMap.readMap(colorscaleCachePath);
     }
 
   }

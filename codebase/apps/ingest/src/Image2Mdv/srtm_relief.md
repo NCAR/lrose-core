@@ -3,7 +3,7 @@
 `scripts/make_srtm_relief.py` makes a shaded-relief image, with a
 world file, from SRTM elevation tiles. The image is on a regular
 lat/lon grid, so Image2Mdv can turn it into an RGBA MDV field, such as
-a background for Lucid or CIDD, from the world file alone. This is the
+a basemap for Lucid (CIDD's land use), from the world file alone. This is the
 recommended way to get terrain into an image (see the README):
 elevation data is turned into a picture first, then converted.
 
@@ -30,8 +30,10 @@ Image2Mdv -f front_range.png -outdir $DATA_DIR/mdv/relief \
 ```
 
 Image2Mdv takes the grid from the `.pgw` (`in_projection =
-PROJ_LATLON`, the default). Choose a data time near the data the
-image will be shown with, so that the display's time search finds it.
+PROJ_LATLON`, the default). As a basemap, any data time will do:
+Lucid searches for it across about 66 years. As a main field or
+overlay, choose a time near the data the image will be shown with, so
+that the field's time search finds it.
 
 ## Procedure
 

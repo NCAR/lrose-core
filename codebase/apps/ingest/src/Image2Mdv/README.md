@@ -2,7 +2,7 @@
 
 Converts image files into MDV files holding one RGBA image field
 (`Mdvx::ENCODING_RGBA32`), for display as images by Lucid and CIDD:
-background relief or land-use maps, for example.
+basemap relief or land-use maps, for example.
 
 The image is read with Qt (`QImage`, QtCore and QtGui only; no display
 needed). PNG, JPEG, BMP and GIF work with a standard Qt install; TIFF
@@ -13,7 +13,7 @@ and Fedora, `qt6-image-formats-plugins` on Debian and Ubuntu).
 
 ```
 Image2Mdv -f front_range.png -outdir $DATA_DIR/mdv/relief \
-  -time "2015 06 25 00 00 00"
+  -time "2015 06 26 00 00 00"
 Image2Mdv -i image.jpg -o /tmp/image.mdv
 Image2Mdv -params Image2Mdv.params        # realtime_mode = TRUE
 ```

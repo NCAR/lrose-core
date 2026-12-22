@@ -40,7 +40,7 @@ no colon at all is a plain path, read from local disk.
 
 Some applications add a field or product name after the URL. For
 example, CIDD accepts `landuse_url` and `terrain_url`, and Lucid
-`background_url` and `terrain_url`, as `URL&field_name`. That suffix belongs to the application, not to the
+`basemap_url` and `terrain_url`, as `URL&field_name`. That suffix belongs to the application, not to the
 URL.
 
 --------------------------------------
