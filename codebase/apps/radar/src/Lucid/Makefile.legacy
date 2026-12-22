@@ -113,7 +113,6 @@ NORM_SRCS = \
 	$(PARAMS_CC) \
 	AutomaticImageGenerator.cc \
 	ImageGenerationManager.cc \
-	MovieManager.cc \
 	Args.cc \
 	Cdraw_P.cc \
 	Cgui_P.cc \
@@ -131,7 +130,6 @@ NORM_SRCS = \
 	SymprodRender.cc \
 	SymprodRenderObj.cc \
 	TimeList.cc \
-	TimePlotWidget.cc \
 	VlevelManager.cc \
 	VsectionRoute.cc \
 	WayPts.cc \
@@ -145,9 +143,11 @@ MOC_SRCS = \
 	HorizView.cc \
 	MapMenuItem.cc \
 	MdvReader.cc \
+	MovieManager.cc \
 	ProdMenuItem.cc \
 	ProductMgr.cc \
 	TimeControl.cc \
+	TimePlotWidget.cc \
 	VertView.cc \
 	VertManager.cc \
 	VlevelSelector.cc \
@@ -161,9 +161,11 @@ MOC_OUTPUT = \
 	moc_HorizView.cpp \
 	moc_MapMenuItem.cpp \
 	moc_MdvReader.cpp \
+	moc_MovieManager.cpp \
 	moc_ProdMenuItem.cpp \
 	moc_ProductMgr.cpp \
 	moc_TimeControl.cpp \
+	moc_TimePlotWidget.cpp \
 	moc_VertView.cpp \
 	moc_VertManager.cpp \
 	moc_VlevelSelector.cpp \

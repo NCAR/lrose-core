@@ -536,6 +536,7 @@ private slots:
                                       bool success);
   void _layerHorizontalReadComplete(MdvReader *reader, int generation,
                                     bool success);
+  void _timelineRangeChanged(time_t startTime, time_t endTime);
   void _mainHorizontalReadComplete(MdvReader *reader, int generation,
                                    bool success);
   void _terrainVerticalReadComplete(MdvReader *reader);

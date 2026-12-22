@@ -327,6 +327,55 @@ void ImageGenerationManager::checkReady(bool dependenciesReady,
 /////////////////////////////////////////////////////////////
 // fail one job immediately and continue the unattended batch
 
+void ImageGenerationManager::horizontalRequestIssued(int fieldIndex,
+                                                     int generation)
+{
+  if (_active && _generator.hasCurrentJob() &&
+      _generator.currentJobIsHorizontal() &&
+      fieldIndex == _generator.currentJob().fieldIndex) {
+    _generator.setExpectedGeneration(generation);
+  }
+}
+
+ImageGenerationManager::DataCompletion
+  ImageGenerationManager::horizontalDataCompleted(int fieldIndex,
+                                                  int generation,
+                                                  bool valid)
+{
+  if (!_active || !_generator.hasCurrentJob() ||
+      !_generator.currentJobIsHorizontal() ||
+      fieldIndex != _generator.currentJob().fieldIndex) {
+    return DataCompletion::NotCurrentJob;
+  }
+  if (!valid || !_generator.acceptDataCompletion(generation)) {
+    return DataCompletion::Rejected;
+  }
+  return DataCompletion::Accepted;
+}
+
+ImageGenerationManager::DataCompletion
+  ImageGenerationManager::verticalDataCompleted(int fieldIndex,
+                                                int generation,
+                                                bool valid)
+{
+  // Only the exact request issued for the job is matched; other vertical
+  // completions are ordinary display updates.
+  if (!_active || !_generator.hasCurrentJob() ||
+      !_generator.currentJobIsVertical() ||
+      fieldIndex != _generator.currentJob().fieldIndex ||
+      generation != _generator.expectedGeneration()) {
+    return DataCompletion::NotCurrentJob;
+  }
+  if (!valid) {
+    // The MDV layer has answered: fail now rather than wait for the timeout.
+    failCurrentJob(tr("Vertical-section data are not available for %1")
+                     .arg(_params._fields[fieldIndex].field_name));
+    return DataCompletion::Rejected;
+  }
+  return _generator.acceptDataCompletion(generation) ?
+    DataCompletion::Accepted : DataCompletion::Rejected;
+}
+
 void ImageGenerationManager::failCurrentJob(const QString &error)
 {
   if (!_active || !_generator.hasCurrentJob()) {

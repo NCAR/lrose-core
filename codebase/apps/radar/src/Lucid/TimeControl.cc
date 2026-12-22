@@ -245,14 +245,10 @@ void TimeControl::_populateGui()
   // Keep the time canvas inside the dialog so it follows the controller's
   // window lifetime, movement, and resizing automatically.
   _timePlot = new TimePlotWidget(_timePanel, _params);
-  _timePlot->setRangeEditCallback(
-    [this](time_t startTime, int nFrames) {
-      _applyPendingMovieRange(startTime, nFrames);
-    });
-  _timePlot->setFrameSelectedCallback(
-    [this](int frameIndex) {
-      _selectFrameFromTimePlot(frameIndex);
-    });
+  connect(_timePlot, &TimePlotWidget::rangeEdited,
+          this, &TimeControl::_applyPendingMovieRange);
+  connect(_timePlot, &TimePlotWidget::frameSelected,
+          this, &TimeControl::_selectFrameFromTimePlot);
   _timeLayout->addWidget(_timePlot);
   
   //////////////////////////////////////////////////////////////////////
@@ -797,14 +793,7 @@ void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
   _computeFrameTimes();
 
   _publishTimelineRange();
-  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-    if (_gd.mread[ii]) {
-      _gd.mread[ii]->invalidateTimeList();
-    }
-  }
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->reset_product_valid_flags();
-  }
+  emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
 
   _updateTimesInGui();
   _enableAcceptCancel(false);
@@ -837,14 +826,7 @@ void TimeControl::restoreAfterAutomaticImages(const DateTime &startTime,
   _setRealtimeMode(realtime);
   _computeFrameTimes();
   _publishTimelineRange();
-  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-    if (_gd.mread[ii]) {
-      _gd.mread[ii]->invalidateTimeList();
-    }
-  }
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->reset_product_valid_flags();
-  }
+  emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   _updateTimesInGui();
   _enableAcceptCancel(false);
   _timeHasChanged = true;
@@ -885,16 +867,7 @@ void TimeControl::_acceptGuiSelections()
     // Keep the legacy request epoch synchronized with this dialog. Its end is
     // the end of the final frame, matching the canvas band and CIDD semantics.
     _publishTimelineRange();
-    // MDV time lists are queried over the movie domain. Force each field to
-    // publish a matching list after a pending movie edit is accepted.
-    for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-      if (_gd.mread[ii]) {
-        _gd.mread[ii]->invalidateTimeList();
-      }
-    }
-    if (_gd.prod_mgr) {
-      _gd.prod_mgr->reset_product_valid_flags();
-    }
+    emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   } else {
     _publishSelectedFrame();
   }
@@ -1831,13 +1804,7 @@ bool TimeControl::advanceRealtimeToNow()
   _publishTimelineRange();
 
   if (rangeChanged) {
-    // Availability lists cover the complete timeline, so every field must
-    // discard its old range even though only the displayed field is re-read.
-    for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-      if (_gd.mread[ii]) {
-        _gd.mread[ii]->invalidateTimeList();
-      }
-    }
+    emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   }
 
   if (!pendingGuiEdits) {

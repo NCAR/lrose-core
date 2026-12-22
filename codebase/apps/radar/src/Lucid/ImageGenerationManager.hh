@@ -71,11 +71,29 @@ public:
   int jobCount() const { return _generator.jobCount(); }
   int expectedGeneration() const { return _generator.expectedGeneration(); }
 
+  // Outcome of a reader completion, matched against the current job.
+  enum class DataCompletion {
+    NotCurrentJob, // not for this job: the display handles it as usual
+    Accepted,      // the job's data are in: check readiness and capture
+    Rejected       // for this job, but not usable (failed, or superseded)
+  };
+
   void start();
   void setExpectedGeneration(int generation)
     { _generator.setExpectedGeneration(generation); }
-  bool acceptDataCompletion(int generation)
-    { return _generator.acceptDataCompletion(generation); }
+
+  // The display issued a horizontal request for this field: if it is the
+  // current horizontal job's field, the job waits for this generation.
+  void horizontalRequestIssued(int fieldIndex, int generation);
+
+  // A reader completed. The caller renders before acting on Accepted, so
+  // the capture sees the new data. A failed vertical read fails the job at
+  // once; a failed horizontal read is retried by the reader, so the job
+  // keeps waiting (up to its timeout).
+  DataCompletion horizontalDataCompleted(int fieldIndex, int generation,
+                                         bool valid);
+  DataCompletion verticalDataCompleted(int fieldIndex, int generation,
+                                       bool valid);
   void checkReady(bool dependenciesReady, int unavailableProducts);
   void failCurrentJob(const QString &error);
 

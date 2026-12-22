@@ -325,17 +325,6 @@ GuiManager::GuiManager() :
       _vert->stopMoviePlayback();
     }
   };
-  movieCallbacks.frameRendered = [this](uint64_t buildId, int frameIndex) {
-    if (_timeControl) {
-      _timeControl->movieFrameRendered(buildId, frameIndex);
-    }
-  };
-  movieCallbacks.frameCaptureFailed =
-    [this](uint64_t buildId, int frameIndex, const QString &error) {
-      if (_timeControl) {
-        _timeControl->movieFrameCaptureFailed(buildId, frameIndex, error);
-      }
-    };
   movieCallbacks.pendingDependencies = [this]() {
     QStringList pending;
     if (_gd.prod.products_on && _gd.prod_mgr &&
@@ -496,6 +485,18 @@ int GuiManager::run(QApplication &app)
           this, &GuiManager::scheduleHorizontalRequest);
   connect(_timeControl, &TimeControl::selectedTimeChanged,
           this, &GuiManager::scheduleHorizontalRequest);
+  connect(_timeControl, &TimeControl::timelineRangeChanged,
+          this, &GuiManager::_timelineRangeChanged);
+
+  // Movie frame outcomes go straight to the time controller. A captured
+  // frame is queued: it is detected inside a reader completion slot, and
+  // TimeControl then requests the next frame. A failure is synchronous, so
+  // the build stops before anything else runs.
+  connect(_movieManager, &MovieManager::frameCaptured,
+          _timeControl, &TimeControl::movieFrameRendered,
+          Qt::QueuedConnection);
+  connect(_movieManager, &MovieManager::frameCaptureFailed,
+          _timeControl, &TimeControl::movieFrameCaptureFailed);
 
   // set timer running: 2 ms ticks for the startup steps, then the slower
   // housekeeping interval (see timerEvent)
@@ -2374,13 +2375,7 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
                                 _fieldNum);
     }
     _requestHorizontalLayers();
-    if (_imageGenerationManager->isActive() &&
-        _imageGenerationManager->currentJobIsHorizontal() &&
-        _imageGenerationManager->hasCurrentJob() &&
-        _fieldNum == _imageGenerationManager->currentJob().fieldIndex &&
-        mr == _gd.mread[_fieldNum]) {
-      _imageGenerationManager->setExpectedGeneration(generation);
-    }
+    _imageGenerationManager->horizontalRequestIssued(_fieldNum, generation);
     if (_gd.prod_mgr && frame) {
       _gd.prod_mgr->requestData(frame->start, frame->end,
                                 _timeControl->getSelectedTime().utime(),
@@ -2389,6 +2384,25 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
     }
   }
 
+}
+
+//////////////////////////////////////////////////////////////
+// the movie timeline changed
+//
+// Availability lists cover the whole timeline, so every field discards
+// its list, not only the displayed one; products are requested again.
+
+void GuiManager::_timelineRangeChanged(time_t /* startTime */,
+                                       time_t /* endTime */)
+{
+  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
+    if (_gd.mread[ii]) {
+      _gd.mread[ii]->invalidateTimeList();
+    }
+  }
+  if (_gd.prod_mgr) {
+    _gd.prod_mgr->reset_product_valid_flags();
+  }
 }
 
 //////////////////////////////////////////////////////////////
@@ -2426,13 +2440,9 @@ void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
   // before rendering so a retained terrain plane can be used immediately.
   _requestHorizontalTerrain();
   _horiz->triggerGridRendering(_fieldNum, frameIndex);
-  if (_imageGenerationManager->isActive() &&
-      _imageGenerationManager->currentJobIsHorizontal() &&
-      _imageGenerationManager->hasCurrentJob() &&
-      _fieldNum == _imageGenerationManager->currentJob().fieldIndex &&
-      mr->isValidH() &&
-      _imageGenerationManager->acceptDataCompletion(
-        generation)) {
+  if (_imageGenerationManager->horizontalDataCompleted(
+        _fieldNum, generation, mr->isValidH()) ==
+      ImageGenerationManager::DataCompletion::Accepted) {
     _checkAutomaticImageReady();
   }
   if (_movieManager->markGridReady(
@@ -3582,21 +3592,14 @@ void GuiManager::_verticalReadComplete(MdvReader *reader)
                               reader->v_date,
                               reader->getVertTotalLengthKm());
 
-  // Automatic vertical output is tied to the exact request generation. A
-  // failed completion advances immediately; waiting for the timeout would
-  // only delay an unattended batch after the MDV layer has already answered.
-  if (_imageGenerationManager->isActive() &&
-      _imageGenerationManager->currentJobIsVertical() &&
-      reader == _gd.mread[
-        _imageGenerationManager->currentJob().fieldIndex] &&
-      reader->getVertGeneration() ==
-        _imageGenerationManager->expectedGeneration()) {
-    if (!reader->isValidV()) {
-      _imageGenerationManager->failCurrentJob(
-        tr("Vertical-section data are not available for %1")
-          .arg(_params._fields[_fieldNum].field_name));
-    } else if (_imageGenerationManager->acceptDataCompletion(
-                 reader->getVertGeneration())) {
+  // Automatic vertical output is tied to the exact request generation.
+  const ImageGenerationManager::DataCompletion imageCompletion =
+    _imageGenerationManager->verticalDataCompleted(
+      _fieldNum, reader->getVertGeneration(), reader->isValidV());
+  if (imageCompletion !=
+      ImageGenerationManager::DataCompletion::NotCurrentJob) {
+    if (imageCompletion ==
+        ImageGenerationManager::DataCompletion::Accepted) {
       _checkAutomaticImageReady();
     }
     return;

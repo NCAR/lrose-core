@@ -26,9 +26,12 @@ class QTimer;
 // Own the immutable movie cache lifecycle without owning display widgets.
 // GuiManager supplies synchronous callbacks for view capture and MDV request
 // operations; it owns this object and therefore outlives those callbacks.
+// Frame outcomes are signals, connected to TimeControl.
 
 class MovieManager : public QObject
 {
+  Q_OBJECT
+
 public:
 
   struct Callbacks {
@@ -40,8 +43,6 @@ public:
     std::function<bool(int, bool)> hasFrame;
     std::function<QImage(int, bool)> frameImage;
     std::function<void()> stopPlayback;
-    std::function<void(uint64_t, int)> frameRendered;
-    std::function<void(uint64_t, int, const QString &)> frameCaptureFailed;
     std::function<QStringList()> pendingDependencies;
     std::function<void(const QString &)> showProgress;
   };
@@ -71,6 +72,16 @@ public:
   bool includesVertical() const { return _includesVertical; }
   int verticalRequestGeneration() const
     { return _verticalRequestGeneration; }
+
+signals:
+
+  // A frame was captured. Connect queued: readiness is detected inside a
+  // reader completion slot, and the receiver starts the next frame.
+  void frameCaptured(uint64_t buildId, int frameIndex);
+
+  // A ready frame could not be captured, or a frame timed out.
+  void frameCaptureFailed(uint64_t buildId, int frameIndex,
+                          const QString &error);
 
 private:
 

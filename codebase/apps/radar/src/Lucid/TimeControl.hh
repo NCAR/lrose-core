@@ -206,6 +206,11 @@ class DLL_EXPORT TimeControl : public QDialog {
   // also recorded for timeHasChanged(), which the request consumes.
   void selectedTimeChanged();
 
+  // The movie timeline (epoch) moved or changed length: time lists and
+  // product data covering the old range are out of date. Emitted after
+  // _gd.epoch_start/end are updated, and before selectedTimeChanged.
+  void timelineRangeChanged(time_t startTime, time_t endTime);
+
  private:
 
   // Singleton instance pointer.
