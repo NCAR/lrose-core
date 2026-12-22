@@ -73,7 +73,6 @@ public:
 
   // default params
 
-  static constexpr int REDRAW_INTERVAL = 1000;
   static constexpr int UPDATE_INTERVAL = 120;
 
   // math and physical constants

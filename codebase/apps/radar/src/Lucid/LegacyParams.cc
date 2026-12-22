@@ -36,7 +36,6 @@
 #include "Cimages_P.hh"
 #include "Csyprod_P.hh"
 #include "Cterrain_P.hh"
-#include "Cdraw_P.hh"
 #include <cerrno>
 #include <iostream>
 #include <cstdio>
@@ -817,7 +816,6 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
 
   Cgui_P gui_P;
   Csyprod_P syprod_P;
-  Cdraw_P draw_P;
   Cimages_P images_P;
   Cterrain_P terrain_P;
   
@@ -827,7 +825,6 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
   params_text += ParamsTextWinds;
   params_text += ParamsTextMaps;
   params_text += ParamsTextMainParams;
-  // params_text += _getDefaultTdrpParams("DRAW_EXPORT", &draw_P);
   params_text += _getDefaultTdrpParams("IMAGE_GENERATION", &images_P);
   params_text += _getDefaultTdrpParams("SYMPRODS", &syprod_P);
   params_text += _getDefaultTdrpParams("TERRAIN", &terrain_P);
@@ -1061,10 +1058,6 @@ int LegacyParams::_readMainParams()
   _getDouble("cidd.frame_span", 10.0, true, "climo_frame_span_mins");
 
   // movies
-  _getDouble("cidd.forecast_interval", 2.0, true, "forecast_interval_hours");
-  _getDouble("cidd.past_interval", 0.0, true, "past_interval_hours");
-  _getDouble("cidd.movie_magnify_factor",1.0);
-  _getBoolean("cidd.check_data_times", 0);
   // _getString("cidd.movieframe_time_format", "%H%M");
   // _getLong("cidd.movieframe_time_mode", 0);
 
@@ -1082,9 +1075,7 @@ int LegacyParams::_readMainParams()
     fprintf(_tdrpFile, "gather_data_mode = CLOSEST_TO_FRAME_CENTER;\n");
   }
   
-  _getLong("cidd.redraw_interval", Constants::REDRAW_INTERVAL);
   _getLong("cidd.update_interval", Constants::UPDATE_INTERVAL);
-  _getString("cidd.datamap_host", "");
   _getLong("cidd.data_timeout_secs", 10);
   // _getLong("cidd.simple_command_timeout_secs",30);
   // _getLong("cidd.complex_command_timeout_secs",180);
@@ -1094,7 +1085,6 @@ int LegacyParams::_readMainParams()
   _getBoolean("cidd.movie_on", 0);
   _getLong("cidd.movie_delay", 3000, true, "loop_delay_msecs");
   _getLong("cidd.movie_speed_msec", 75, true, "movie_dwell_msecs");
-  _getBoolean("cidd.reset_frames", 0);
 
   // model data
 
@@ -1217,8 +1207,6 @@ int LegacyParams::_readMainParams()
 
   // _getBoolean("cidd.enable_status_window", 0);
   // _getBoolean("cidd.report_clicks_in_status_window", 0);
-  _getBoolean("cidd.report_clicks_in_degM_and_nm", 0);
-  _getDouble("cidd.magnetic_variation_deg", 0);
   
   /* Toggle for enabling a Save Image Panel */
 
@@ -1332,7 +1320,6 @@ int LegacyParams::_readMainParams()
   _getString("cidd.map_file_subdir", "$(HOME)/git/lrose-displays/maps",
              true, "map_urls");
   // _getDouble("cidd.locator_margin_km", 50.0);
-  _getString("cidd.station_loc_url", "");
 
   int maps_font_mode = _getLong("cidd.font_display_mode", 1, false);
   if (maps_font_mode == 0) {
@@ -1405,13 +1392,10 @@ int LegacyParams::_readMainParams()
   // time labels
 
   _getString("cidd.label_time_format", "%m/%d/%y %H:%M:%S");
-  _getString("cidd.moviestart_time_format", "%H:%M %m/%d/%Y");
   // _getString("cidd.frame_range_time_format", "%H:%M");
 
   // Get the on/off state of the extra legend plotting - Force to either 0 or 1
 
-  _getBoolean("cidd.layer_legends_on", 1);
-  _getBoolean("cidd.cont_legends_on", 1);
   _getBoolean("cidd.wind_legends_on", 1);
 
   /* Toggle for displaying data labels */
@@ -1548,84 +1532,17 @@ int LegacyParams::_readMainParams()
   //   fprintf(_tdrpFile, "wind_marker_type = WIND_ARROW;\n");
   // }
     
-  _getDouble("cidd.wind_w_scale_factor", 10.0);
   _getDouble("cidd.wind_units_scale_factor", 1.0);
   _getDouble("cidd.wind_reference_speed", 10.0);
   _getString("cidd.wind_units_label", "m/sec");
 
-  // bad and missing values
-  _getBoolean("cidd.map_bad_to_min_value", 0);
-  _getBoolean("cidd.map_missing_to_min_value", 0);
-
   ////////////////////////////////////////////////////////
-  // fields to be contoured
-  
-  fprintf(_tdrpFile, "// <CONTOURS>\n");
-
-  vector<ContourField> contours;
-  
-  for(int ii = 0; ii < 20; ii++) {
-    
-    // get entry
-    
-    char str_buf[1024];
-    snprintf(str_buf, 1023, "cidd.contour%d_field", ii + 1);
-    string val = _getString(str_buf, "not_found", false);
-    if (val.find("not_found") == 0) {
-      continue;
-    }
-    
-    // tokenize based on spaces, min of 2 tokens
-    
-    vector<string> toks;
-    TaStr::tokenize(val, " ", toks);
-    if (toks.size() < 2) {
-      continue;
-    }
-    
-    ContourField contour;
-    contour.field_name = toks[0];
-    contour.color = toks[1];
-    contour.on_at_startup = true;
-
-    // check third token for "off"
-    
-    if (toks.size() > 2) {
-      if (toks[2].find("off") != string::npos) {
-        contour.on_at_startup = false;
-      }
-    }
-    
-    contours.push_back(contour);
-    
-  } // i
-
-  // write to TDRP
-  
-  fprintf(_tdrpFile, "contour_fields = {\n");
-  for(size_t ii = 0; ii < contours.size(); ii++) {
-    ContourField &contour = contours[ii];
-    fprintf(_tdrpFile, "  {\n");
-    fprintf(_tdrpFile, "    field_name = \"%s\",\n", contour.field_name.c_str());
-    fprintf(_tdrpFile, "    color = \"%s\",\n", contour.color.c_str());
-    fprintf(_tdrpFile, "    on_at_startup = %s\n", (contour.on_at_startup?"true":"false"));
-    fprintf(_tdrpFile, "  }\n");
-    if (ii < contours.size() - 1) {
-      fprintf(_tdrpFile, "  ,\n");
-    }
-  } // izoom
-  fprintf(_tdrpFile, "};\n");
-
   // contours
-  _getBoolean("cidd.label_contours",1);
-  _getLong("cidd.contour_line_width", 1);
-  _getLong("cidd.smooth_contours", 0);
-  _getBoolean("cidd.use_alt_contours", 0);
-  _getBoolean("cidd.add_noise", 0);
-  _getDouble("cidd.special_contour_value", 0.0);
+  // CIDD contourN_field overlays and their rendering options are not
+  // supported by Lucid, so only the line width is translated.
 
-  fprintf(_tdrpFile, "// </CONTOURS>\n");
-  
+  _getLong("cidd.contour_line_width", 1);
+
   ////////////////////////////////////////////////////////
   // layer overlay fields
   
@@ -1727,7 +1644,6 @@ int LegacyParams::_readMainParams()
   // labels
 
   _getString("cidd.horiz_frame_label", "Lucid");
-  _getString("cidd.no_data_message", "NO DATA FOUND (in this area at the selected time)");
   // _getString("cidd.status_info_file", "");
   // _getString("cidd.help_command", "");
 
@@ -2891,7 +2807,6 @@ void LegacyParams::printLegacyDefaults(ostream &out)
 
   Cgui_P gui_P;
   Csyprod_P syprod_P;
-  Cdraw_P draw_P;
   Cimages_P images_P;
   Cterrain_P terrain_P;
   
@@ -2904,7 +2819,6 @@ void LegacyParams::printLegacyDefaults(ostream &out)
   params_text += _getDefaultTdrpParams("IMAGE_GENERATION", &images_P);
   params_text += _getDefaultTdrpParams("SYMPRODS", &syprod_P);
   params_text += _getDefaultTdrpParams("TERRAIN", &terrain_P);
-  // params_text += _getDefaultTdrpParams("DRAW_EXPORT", &draw_P);
 
   out << params_text << endl;
 

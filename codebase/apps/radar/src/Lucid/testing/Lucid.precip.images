@@ -353,18 +353,6 @@ replace_underscores = TRUE;
 //
 //======================================================================
  
-///////////// check_data_times ////////////////////////
-//
-// Used to reject 'out of date' data.
-//
-// Set this param to TRUE to check and reject for rendering any data 
-//   that falls outside the movie frame interval + the 
-//   slop/stretch_factor.
-//
-// Type: boolean
-
-check_data_times = FALSE;
-
 ///////////// time_search_stretch_factor //////////////
 //
 // Sets the allowable time error for data to appear in movie frames.
@@ -412,16 +400,6 @@ gather_data_mode = FIRST_BEFORE_END_OF_FRAME;
 
 update_interval = 30;
 
-///////////// datamap_host ////////////////////////////
-//
-// DataMapper Host.
-//
-// Host on which the DataMapper app is running.
-//
-// Type: string
-
-datamap_host = "";
-
 ///////////// data_timeout_secs ///////////////////////
 //
 // Number of seconds to wait for data to come in before giving up.
@@ -463,28 +441,6 @@ request_gzip_vol_compression = FALSE;
 // Type: int
 
 model_run_list_hours = 24;
-
-///////////// forecast_interval_hours /////////////////
-//
-// This parameter sets the maximum number of hours in the future a user 
-//   can select from the quick forecast menu.
-//
-// See SHOW_FORECAST_MENU menu bar button.
-//
-// Type: double
-
-forecast_interval_hours = 24;
-
-///////////// past_interval_hours /////////////////////
-//
-// The maximum number of hours in the PAST a user can selectfrom the 
-//   quick forecast menu.
-//
-// See SHOW_PAST_MENU menu bar button.
-//
-// Type: double
-
-past_interval_hours = 96;
 
 ///////////// clip_to_current_zoom_on_mdv_request /////
 //
@@ -598,16 +554,6 @@ http_proxy_url = "";
 // Type: double
 
 locator_margin_km = 50;
-
-///////////// station_loc_url /////////////////////////
-//
-// Full Path File name or http URL to a station data file.
-//
-// The format of each line is:  ID, LAT, LON, ALT(m), TYPE.
-//
-// Type: string
-
-station_loc_url = "";
 
 ///////////// field_data_queue_max_size ///////////////
 //
@@ -925,26 +871,6 @@ proj_offset_origin_longitude = 0;
 
 use_cosine_correction = TRUE;
 
-///////////// report_clicks_in_degM_and_nm ////////////
-//
-// Report click position in degrees magnetic and nautical miles.
-//
-// By default distance are in km and bearings in deg T.
-//
-// Type: boolean
-
-report_clicks_in_degM_and_nm = FALSE;
-
-///////////// magnetic_variation_deg //////////////////
-//
-// Set the magnetic variation for the display location.
-//
-// Variation is true minus magnetic.
-//
-// Type: double
-
-magnetic_variation_deg = 0;
-
 //======================================================================
 //
 // </PROJECTION>.
@@ -1055,43 +981,6 @@ movie_min_dwell_msecs = 30;
 
 movie_max_dwell_msecs = 500;
 
-///////////// reset_frames ////////////////////////////
-//
-// Forces reload of all data every time the movie frames rotate one old 
-//   frame out and generate a new frame.
-//
-// If TRUE, this will slow down data gathering for movie rendering.
-//
-// Type: boolean
-
-reset_frames = FALSE;
-
-///////////// movie_magnify_factor ////////////////////
-//
-// When a Forecast hour is chosen, magnify the time interval by this 
-//   factor.
-//
-// This adjusts the frame time_interval to be more appropriate for 
-//   forecast (model) data, which is often output on a more coarse time 
-//   interval. When 'Now' is selected the magnification is undone.
-//
-// Type: double
-
-movie_magnify_factor = 1;
-
-///////////// moviestart_time_format //////////////////
-//
-// Set the format for the time string in the movie start time text field 
-//   of the movie pop-up window.
-//
-// This is set separately from the general time string because you 
-//   generally don't want any extra text and want to display things in an 
-//   order that allows for easier entry.
-//
-// Type: string
-
-moviestart_time_format = "%H:%M %m/%d/%Y";
-
 ///////////// climo_mode //////////////////////////////
 //
 // Sets the interval over which the climatology is computed.
@@ -1129,17 +1018,6 @@ climo_max_time_span_days = 365;
 // Type: double
 
 climo_frame_span_mins = 10;
-
-///////////// redraw_interval /////////////////////////
-//
-// Number of milliseconds between checks for images needing redrawn.
-//
-// Set this lower on faster hardware - Recommended 50-250. This sets the 
-//   ultimate speed of the movie looping.
-//
-// Type: int
-
-redraw_interval = 100;
 
 //======================================================================
 //
@@ -1715,22 +1593,6 @@ label_time_format = "%Y/%m/%d %H:%M:%S";
 // Type: string
 
 frame_range_time_format = "%H:%M";
-
-///////////// layer_legends_on ////////////////////////
-//
-// Plot a Legend for each Grid overlay.
-//
-// Type: boolean
-
-layer_legends_on = TRUE;
-
-///////////// cont_legends_on /////////////////////////
-//
-// Plot a Legend for each Contour overlay.
-//
-// Type: boolean
-
-cont_legends_on = TRUE;
 
 ///////////// wind_legends_on /////////////////////////
 //
@@ -2684,14 +2546,6 @@ clip_overlay_fields = FALSE;
 
 horiz_frame_label = "PRECIP";
 
-///////////// no_data_message /////////////////////////
-//
-// Message to display when no data is found.
-//
-// Type: string
-
-no_data_message = "NO DATA FOUND (in this area at the selected time)";
-
 //======================================================================
 //
 // </OVERLAYS>.
@@ -2712,33 +2566,6 @@ no_data_message = "NO DATA FOUND (in this area at the selected time)";
 //
 //======================================================================
  
-///////////// contour_fields //////////////////////////
-//
-// Fields to be contoured.
-//
-// /nfield_name: name of field in GRIDS list. /ncolor: color for contour 
-//   lines. /non_at_startup: field on when app starts./n.
-//
-// Type: struct
-//   typedef struct {
-//      string field_name;
-//      string color;
-//      boolean on_at_startup;
-//   }
-//
-// 1D array - variable length.
-
-contour_fields = {
-};
-
-///////////// label_contours //////////////////////////
-//
-// Set to TRUE to have numeric labels on line contours.
-//
-// Type: boolean
-
-label_contours = FALSE;
-
 ///////////// contour_line_width //////////////////////
 //
 // Width of contour lines.
@@ -2746,74 +2573,6 @@ label_contours = FALSE;
 // Type: int
 
 contour_line_width = 1;
-
-///////////// smooth_contours /////////////////////////
-//
-// Apply smoothing to data grids before contouring.
-//
-// 0 = Off, 1 = single pass, 2 = double pass.
-//
-// Type: int
-
-smooth_contours = 0;
-
-///////////// use_alt_contours ////////////////////////
-//
-// Use Alternate (Mdvx) Contouring Routines.
-//
-// Slower - Nicer labeling - Less smooth. Warning - Does not work 
-//   correctly when data and display origins are different. Works fine in 
-//   lat/lon projections.
-//
-// Type: boolean
-
-use_alt_contours = FALSE;
-
-///////////// add_noise ///////////////////////////////
-//
-// Add 1 part in 250 Noise to help smooth contours.
-//
-// Type: boolean
-
-add_noise = FALSE;
-
-///////////// special_contour_value ///////////////////
-//
-// Specify special contour value.
-//
-// Contours at this value will have a wider line.
-//
-// Type: double
-
-special_contour_value = 0.25;
-
-///////////// map_bad_to_min_value ////////////////////
-//
-// Contour the bad value, by setting bad cells to have min value in 
-//   data.
-//
-// Sometimes, for CONTOURING it is useful to make the assumption that 
-//   the bad and/or missing values should be considered at the minimum of 
-//   the dynamic range of the data. i.e. if you want bad contoured, set 
-//   this to TRUE.
-//
-// Type: boolean
-
-map_bad_to_min_value = FALSE;
-
-///////////// map_missing_to_min_value ////////////////
-//
-// Contour the missing value, by setting missing cells to have min value 
-//   in data.
-//
-// Sometimes, for CONTOURING it is useful to make the assumption that 
-//   the missing and/or missing values should be considered at the minimum 
-//   of the dynamic range of the data. i.e. if you want missing contoured, 
-//   set this to TRUE.
-//
-// Type: boolean
-
-map_missing_to_min_value = FALSE;
 
 //======================================================================
 //
@@ -3466,17 +3225,6 @@ wind_time_scale_interval = 10;
 //     WIND_LABELEDBARB_SH
 
 wind_marker_type = WIND_METBARB;
-
-///////////// wind_w_scale_factor /////////////////////
-//
-// Scale the vertical velocity by this factor, relative to the U/V. .
-//
-// W tends to be small compared to U/V. Scaling it up makes the 
-//   rendering more meaningful.
-//
-// Type: double
-
-wind_w_scale_factor = 10;
 
 ///////////// wind_units_scale_factor /////////////////
 //

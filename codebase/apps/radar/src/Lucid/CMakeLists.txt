@@ -19,7 +19,6 @@ set (SRCS
       ImageGenerationManager.cc
       MovieManager.cc
       Args.cc
-      Cdraw_P.cc
       Cgui_P.cc
       Cimages_P.cc
       Csyprod_P.cc

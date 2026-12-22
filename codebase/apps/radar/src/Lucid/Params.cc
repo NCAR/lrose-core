@@ -994,18 +994,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'check_data_times'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("check_data_times");
-    tt->descr = tdrpStrDup("Used to reject 'out of date' data.");
-    tt->help = tdrpStrDup("Set this param to TRUE to check and reject for rendering any data that falls outside the movie frame interval + the slop/stretch_factor.");
-    tt->val_offset = (char *) &check_data_times - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
     // Parameter 'time_search_stretch_factor'
     // ctype is 'double'
     
@@ -1052,18 +1040,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.i = 120;
     tt++;
     
-    // Parameter 'datamap_host'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("datamap_host");
-    tt->descr = tdrpStrDup("DataMapper Host");
-    tt->help = tdrpStrDup("Host on which the DataMapper app is running.");
-    tt->val_offset = (char *) &datamap_host - &_start_;
-    tt->single_val.s = tdrpStrDup("localhost");
-    tt++;
-    
     // Parameter 'data_timeout_secs'
     // ctype is 'int'
     
@@ -1098,30 +1074,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("See 'request_compressed_data'.");
     tt->val_offset = (char *) &request_gzip_vol_compression - &_start_;
     tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'forecast_interval_hours'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("forecast_interval_hours");
-    tt->descr = tdrpStrDup("This parameter sets the maximum number of hours in the future a user can select from the quick forecast menu");
-    tt->help = tdrpStrDup("See SHOW_FORECAST_MENU menu bar button");
-    tt->val_offset = (char *) &forecast_interval_hours - &_start_;
-    tt->single_val.d = 24;
-    tt++;
-    
-    // Parameter 'past_interval_hours'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("past_interval_hours");
-    tt->descr = tdrpStrDup("The maximum number of hours in the PAST a user can selectfrom the quick forecast menu");
-    tt->help = tdrpStrDup("See SHOW_PAST_MENU menu bar button.");
-    tt->val_offset = (char *) &past_interval_hours - &_start_;
-    tt->single_val.d = 0;
     tt++;
     
     // Parameter 'clip_to_current_zoom_on_mdv_request'
@@ -1191,18 +1143,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->param_name = tdrpStrDup("Comment 10");
     tt->comment_hdr = tdrpStrDup("Another view of the possible Service Topologies.");
     tt->comment_text = tdrpStrDup("All Local - No Firewalls - Standard Setup\n--------- Local Lan --------------\nLucid<--- MDVP --->DsMdvServer\n\nData Services Behind a firewall\n----- Internet ----|Firewall|------ Local Lan ----------------\nLucid<---HTTP--->DsServer Tunnel<---MDVP--->DsMdvServer\n\nBoth Client and Data Services behind Firewalls\n---Local Lan ---|Firewall|--Internet----|Firewall|--------Local Lan ----------\nLucid<---HTTP--->Http Proxy<---HTTP--->DsServer Tunnel<---MDVP--->DsMdvServer");
-    tt++;
-    
-    // Parameter 'station_loc_url'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("station_loc_url");
-    tt->descr = tdrpStrDup("Full Path File name or http URL to a station data file.");
-    tt->help = tdrpStrDup("The format of each line is:  ID, LAT, LON, ALT(m), TYPE.");
-    tt->val_offset = (char *) &station_loc_url - &_start_;
-    tt->single_val.s = tdrpStrDup("http://www.rap.ucar.edu/maps/Taiwan_stations.dat");
     tt++;
     
     // Parameter 'field_data_queue_max_size'
@@ -1542,30 +1482,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'report_clicks_in_degM_and_nm'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("report_clicks_in_degM_and_nm");
-    tt->descr = tdrpStrDup("Report click position in degrees magnetic and nautical miles.");
-    tt->help = tdrpStrDup("By default distance are in km and bearings in deg T.");
-    tt->val_offset = (char *) &report_clicks_in_degM_and_nm - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'magnetic_variation_deg'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("magnetic_variation_deg");
-    tt->descr = tdrpStrDup("Set the magnetic variation for the display location.");
-    tt->help = tdrpStrDup("Variation is true minus magnetic.");
-    tt->val_offset = (char *) &magnetic_variation_deg - &_start_;
-    tt->single_val.d = 0;
-    tt++;
-    
     // Parameter 'Comment 15'
     
     memset(tt, 0, sizeof(TDRPtable));
@@ -1722,42 +1638,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.i = 500;
     tt++;
     
-    // Parameter 'reset_frames'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("reset_frames");
-    tt->descr = tdrpStrDup("Forces reload of all data every time the movie frames rotate one old frame out and generate a new frame.");
-    tt->help = tdrpStrDup("If TRUE, this will slow down data gathering for movie rendering.");
-    tt->val_offset = (char *) &reset_frames - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'movie_magnify_factor'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("movie_magnify_factor");
-    tt->descr = tdrpStrDup("When a Forecast hour is chosen, magnify the time interval by this factor.");
-    tt->help = tdrpStrDup("This adjusts the frame time_interval to be more appropriate for forecast (model) data, which is often output on a more coarse time interval. When 'Now' is selected the magnification is undone.");
-    tt->val_offset = (char *) &movie_magnify_factor - &_start_;
-    tt->single_val.d = 1;
-    tt++;
-    
-    // Parameter 'moviestart_time_format'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("moviestart_time_format");
-    tt->descr = tdrpStrDup("Set the format for the time string in the movie start time text field of the movie pop-up window.");
-    tt->help = tdrpStrDup("This is set separately from the general time string because you generally don't want any extra text and want to display things in an order that allows for easier entry.");
-    tt->val_offset = (char *) &moviestart_time_format - &_start_;
-    tt->single_val.s = tdrpStrDup("%Y/%m/%d %H:%M:%S");
-    tt++;
-    
     // Parameter 'climo_mode'
     // ctype is '_climo_mode_t'
     
@@ -1802,18 +1682,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("The time_interval will be either '1 day' or '1 year'");
     tt->val_offset = (char *) &climo_frame_span_mins - &_start_;
     tt->single_val.d = 10;
-    tt++;
-    
-    // Parameter 'redraw_interval'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("redraw_interval");
-    tt->descr = tdrpStrDup("Number of milliseconds between checks for images needing redrawn.");
-    tt->help = tdrpStrDup("Set this lower on faster hardware - Recommended 50-250. This sets the ultimate speed of the movie looping.");
-    tt->val_offset = (char *) &redraw_interval - &_start_;
-    tt->single_val.i = 100;
     tt++;
     
     // Parameter 'Comment 17'
@@ -2402,30 +2270,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("See 'man strftime' for format options. Can add additional text as part of the Time string.");
     tt->val_offset = (char *) &label_time_format - &_start_;
     tt->single_val.s = tdrpStrDup("%Y/%m/%d %H:%M:%S");
-    tt++;
-    
-    // Parameter 'layer_legends_on'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("layer_legends_on");
-    tt->descr = tdrpStrDup("Plot a Legend for each Grid overlay.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &layer_legends_on - &_start_;
-    tt->single_val.b = pTRUE;
-    tt++;
-    
-    // Parameter 'cont_legends_on'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("cont_legends_on");
-    tt->descr = tdrpStrDup("Plot a Legend for each Contour overlay.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &cont_legends_on - &_start_;
-    tt->single_val.b = pTRUE;
     tt++;
     
     // Parameter 'wind_legends_on'
@@ -3519,18 +3363,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.s = tdrpStrDup("Lucid");
     tt++;
     
-    // Parameter 'no_data_message'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("no_data_message");
-    tt->descr = tdrpStrDup("Message to display when no data is found.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &no_data_message - &_start_;
-    tt->single_val.s = tdrpStrDup("NO DATA FOUND (in this area at the selected time)");
-    tt++;
-    
     // Parameter 'Comment 31'
     
     memset(tt, 0, sizeof(TDRPtable));
@@ -3558,62 +3390,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->comment_text = tdrpStrDup("In the FIELDS section you can select contour plotting.");
     tt++;
     
-    // Parameter 'contour_fields'
-    // ctype is '_contour_field_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("contour_fields");
-    tt->descr = tdrpStrDup("Fields to be contoured.");
-    tt->help = tdrpStrDup("/nfield_name: name of field in GRIDS list. /ncolor: color for contour lines. /non_at_startup: field on when app starts./n");
-    tt->array_offset = (char *) &_contour_fields - &_start_;
-    tt->array_n_offset = (char *) &contour_fields_n - &_start_;
-    tt->is_array = TRUE;
-    tt->array_len_fixed = FALSE;
-    tt->array_elem_size = sizeof(contour_field_t);
-    tt->array_n = 2;
-    tt->struct_def.name = tdrpStrDup("contour_field_t");
-    tt->struct_def.nfields = 3;
-    tt->struct_def.fields = (struct_field_t *)
-        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
-      tt->struct_def.fields[0].ftype = tdrpStrDup("string");
-      tt->struct_def.fields[0].fname = tdrpStrDup("field_name");
-      tt->struct_def.fields[0].ptype = STRING_TYPE;
-      tt->struct_def.fields[0].rel_offset = 
-        (char *) &_contour_fields->field_name - (char *) _contour_fields;
-      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
-      tt->struct_def.fields[1].fname = tdrpStrDup("color");
-      tt->struct_def.fields[1].ptype = STRING_TYPE;
-      tt->struct_def.fields[1].rel_offset = 
-        (char *) &_contour_fields->color - (char *) _contour_fields;
-      tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
-      tt->struct_def.fields[2].fname = tdrpStrDup("on_at_startup");
-      tt->struct_def.fields[2].ptype = BOOL_TYPE;
-      tt->struct_def.fields[2].rel_offset = 
-        (char *) &_contour_fields->on_at_startup - (char *) _contour_fields;
-    tt->n_struct_vals = 6;
-    tt->struct_vals = (tdrpVal_t *)
-        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
-      tt->struct_vals[0].s = tdrpStrDup("FzLevel");
-      tt->struct_vals[1].s = tdrpStrDup("red");
-      tt->struct_vals[2].b = pFALSE;
-      tt->struct_vals[3].s = tdrpStrDup("SURF_T");
-      tt->struct_vals[4].s = tdrpStrDup("white");
-      tt->struct_vals[5].b = pTRUE;
-    tt++;
-    
-    // Parameter 'label_contours'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("label_contours");
-    tt->descr = tdrpStrDup("Set to TRUE to have numeric labels on line contours.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &label_contours - &_start_;
-    tt->single_val.b = pTRUE;
-    tt++;
-    
     // Parameter 'contour_line_width'
     // ctype is 'int'
     
@@ -3624,78 +3400,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &contour_line_width - &_start_;
     tt->single_val.i = 1;
-    tt++;
-    
-    // Parameter 'smooth_contours'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("smooth_contours");
-    tt->descr = tdrpStrDup("Apply smoothing to data grids before contouring.");
-    tt->help = tdrpStrDup("0 = Off, 1 = single pass, 2 = double pass.");
-    tt->val_offset = (char *) &smooth_contours - &_start_;
-    tt->single_val.i = 0;
-    tt++;
-    
-    // Parameter 'use_alt_contours'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("use_alt_contours");
-    tt->descr = tdrpStrDup("Use Alternate (Mdvx) Contouring Routines.");
-    tt->help = tdrpStrDup("Slower - Nicer labeling - Less smooth. Warning - Does not work correctly when data and display origins are different. Works fine in lat/lon projections");
-    tt->val_offset = (char *) &use_alt_contours - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'add_noise'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("add_noise");
-    tt->descr = tdrpStrDup("Add 1 part in 250 Noise to help smooth contours.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &add_noise - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'special_contour_value'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("special_contour_value");
-    tt->descr = tdrpStrDup("Specify special contour value.");
-    tt->help = tdrpStrDup("Contours at this value will have a wider line.");
-    tt->val_offset = (char *) &special_contour_value - &_start_;
-    tt->single_val.d = 0;
-    tt++;
-    
-    // Parameter 'map_bad_to_min_value'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("map_bad_to_min_value");
-    tt->descr = tdrpStrDup("Contour the bad value, by setting bad cells to have min value in data.");
-    tt->help = tdrpStrDup("Sometimes, for CONTOURING it is useful to make the assumption that the bad and/or missing values should be considered at the minimum of the dynamic range of the data. i.e. if you want bad contoured, set this to TRUE.");
-    tt->val_offset = (char *) &map_bad_to_min_value - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'map_missing_to_min_value'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("map_missing_to_min_value");
-    tt->descr = tdrpStrDup("Contour the missing value, by setting missing cells to have min value in data.");
-    tt->help = tdrpStrDup("Sometimes, for CONTOURING it is useful to make the assumption that the missing and/or missing values should be considered at the minimum of the dynamic range of the data. i.e. if you want missing contoured, set this to TRUE.");
-    tt->val_offset = (char *) &map_missing_to_min_value - &_start_;
-    tt->single_val.b = pFALSE;
     tt++;
     
     // Parameter 'Comment 34'
@@ -4465,18 +4169,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->descr = tdrpStrDup("inutes between steps on the wind scaling slider.");
     tt->help = tdrpStrDup("Wind vector length = wind_scaler * wind_time_scale_interval *  wind velocity");
     tt->val_offset = (char *) &wind_time_scale_interval - &_start_;
-    tt->single_val.d = 10;
-    tt++;
-    
-    // Parameter 'wind_w_scale_factor'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("wind_w_scale_factor");
-    tt->descr = tdrpStrDup("Scale the vertical velocity by this factor, relative to the U/V. ");
-    tt->help = tdrpStrDup("W tends to be small compared to U/V. Scaling it up makes the rendering more meaningful.");
-    tt->val_offset = (char *) &wind_w_scale_factor - &_start_;
     tt->single_val.d = 10;
     tt++;
     
