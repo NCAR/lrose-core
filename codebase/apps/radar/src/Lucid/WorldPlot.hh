@@ -48,7 +48,6 @@
 #include <QColor>
 #include <QFont>
 #include <QImage>
-#include <toolsa/DateTime.hh>
 #include <Mdv/MdvxProj.hh>
 #include "GlobalData.hh"
 #include "Params.hh"
@@ -112,19 +111,6 @@ public:
   void setWorldLimitsY(double yMinWorld,
                        double yMaxWorld);
 
-  // set zoom limits from pixel space
-  
-  void setPixelLimits(int xMin,
-                      int yMin,
-                      int xMax,
-                      int yMax);
-  
-  void setPixelLimitsX(int xMin,
-                       int xMax);
-
-  void setPixelLimitsY(int yMin,
-                       int yMax);
-
   // set margins
 
   inline void setLeftMargin(int val) { _leftMargin = val; }
@@ -181,16 +167,6 @@ public:
   
   void resize(int width, int height);
 
-  // reset the offsets
-  
-  void setWindowOffsets(int xOffset, int yOffset);
-
-  // set the y scale from the x scale - for plotting with aspect ration 1.0
-  // or vice versa
-
-  void setYscaleFromXscale();
-  void setXscaleFromYscale();
-  
   // get methods
 
   inline int getWidthPixels() const { return _widthPixels; }
@@ -235,7 +211,6 @@ public:
   inline double getYMinWindow() const { return _yMinWindow; }
   inline double getYMaxWindow() const { return _yMaxWindow; }
 
-  QRect getWorldWindow() const;
   QTransform getTransform() const { return _transform; }
   
   inline double getXPixel(double xWorld) const {
@@ -269,26 +244,6 @@ public:
     return (yPixel - _yMinPixel) / _yPixelsPerWorld + _yMinWorld;
   }
   
-  // draw a point in pixel coords
-  
-  void drawPixelPoint(QPainter &painter,
-                      double xx, double yy);
-
-  // draw a point in world coords
-  
-  void drawPoint(QPainter &painter,
-                 double xx, double yy);
-
-  // draw points in pixel coords
-  
-  void drawPixelPoints(QPainter &painter,
-                       const QVector<QPointF> &points);
-
-  // draw points in world coords
-  
-  void drawPoints(QPainter &painter,
-                  const QVector<QPointF> &points);
-
   // draw a line in pixel coords
   
   void drawPixelLine(QPainter &painter,
@@ -300,23 +255,6 @@ public:
   void drawLine(QPainter &painter,
                 double x1, double y1,
                 double x2, double y2);
-
-  // draw lines between consecutive points
-
-  void drawLines(QPainter &painter, const QVector<QPointF> &points);
-
-  // draw a rectangle
-  
-  void drawRectangle(QPainter &painter,
-                     double x, double y,
-                     double w, double h);
-
-  // fill a rectangle
-
-  void fillRectangle(QPainter &painter,
-                     const QBrush &brush,
-                     double x, double y,
-                     double w, double h);
 
   // fill a rectangle in pixel coords
   
@@ -337,15 +275,6 @@ public:
                               const QBrush &brush,
                               const QVector<QPointF> &points);
   
-  // fill a trapezium
-  
-  void fillTrap(QPainter &painter,
-                const QBrush &brush,
-                double x0, double y0,
-                double x1, double y1,
-                double x2, double y2,
-                double x3, double y3);
-
   // fill the entire canvas with a color
   
   void fillCanvas(QPainter &painter,
@@ -359,20 +288,9 @@ public:
   void fillMargins(QPainter &painter,
                    const char *colorName);
   
-  // draw an arc
-
-  void drawArc(QPainter &painter,
-               double x, double y,
-               double w, double h,
-               double startAngle, double arcAngle);
-
   // draw a general path
 
   void drawPath(QPainter &painter, QPainterPath &path);
-
-  // draw a general path clipped to within the margins
-
-  void drawPathClipped(QPainter &painter, QPainterPath &path);
 
   // draw a general path clipped to within the margins
   // points in screen coords
@@ -402,10 +320,6 @@ public:
                 double text_x, double text_y,
                 int flags);
   
-  void drawRotatedText(QPainter &painter, const string &text,
-                       double text_x, double text_y,
-                       int flags, double rotationDeg);
-  
   void drawTextCentered(QPainter &painter, const string &text,
                         double text_x, double text_y);
 	
@@ -415,13 +329,6 @@ public:
                             int text_ix, int text_iy,
                             int flags);
   
-  void drawRotatedTextScreenCoords(QPainter &painter, const string &text,
-                                   int text_ix, int text_iy,
-                                   int flags, double rotationDeg);
-  
-  void drawTextCenteredScreenCoords(QPainter &painter, const string &text,
-                                    int text_ix, int text_iy);
-	
   // Title
     
   void drawTitleTopCenter(QPainter &painter,
@@ -430,10 +337,6 @@ public:
   void drawTitlesTopCenter(QPainter &painter,
                            const vector<string> &titles);
   
-  // Y axis label
-    
-  void drawYAxisLabelLeft(QPainter &painter, const string &label);
-
   // draw legends
   
   void drawLegends(QPainter &painter,
@@ -495,45 +398,6 @@ public:
                    bool doLabels,
                    bool doGrid,
                    bool doTickLabels);
-  
-  // draw range axes left and right, for bscan
-  
-  void drawRangeAxes(QPainter &painter,
-                     const string &units,
-                     bool drawGrid,
-                     const QColor &lineColor,
-                     const QColor &gridColor,
-                     const QColor &textColor,
-                     const QFont &labelFont,
-                     const QFont &valuesFont,
-                     bool unitsInFeet);
-  
-  // top and bottom axes as time variable, for bscan
-  
-  void drawTimeAxes(QPainter &painter,
-                    const DateTime &startTime,
-                    const DateTime &endTime,
-                    bool drawGrid,
-                    const QColor &lineColor,
-                    const QColor &gridColor,
-                    const QColor &textColor,
-                    const QFont &labelFont,
-                    const QFont &valuesFont,
-                    bool drawDistTicks = false);
-	
-  // distance ticks on time axis
-
-  void drawDistanceTicks(QPainter &painter,
-                         const DateTime &startTime,
-                         const vector<double> &tickDists,
-                         const vector<DateTime> &tickTimes,
-                         const QColor &lineColor,
-                         const QColor &textColor,
-                         const QFont &valuesFont);
-  
-  // draw axes bounding box
-  
-  void drawAxesBox(QPainter &painter);
   
   // compute linear ticks
   
