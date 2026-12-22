@@ -104,8 +104,6 @@ private:
   void _initTerrain();
   MdvReader *_initStaticLayer(const string &spec, const string &label);
   
-  // void _initRouteWinds();
-
   int _initMaps();
   int _loadRapMap(MapOverlay_t *ov,
                   const string &mapFilePath);

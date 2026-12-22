@@ -34,7 +34,6 @@
 #include "Constants.hh"
 #include "LegacyParams.hh"
 #include "Cimages_P.hh"
-// #include "Croutes_P.hh"
 #include "Csyprod_P.hh"
 #include "Cterrain_P.hh"
 #include "Cdraw_P.hh"
@@ -170,18 +169,6 @@ int LegacyParams::translateToTdrp(const string &legacyParamsPath,
   if (_readTerrainTdrp()) {
     return -1;
   }
-    
-  // read in route winds from old tdrp section, write to main params
-  
-  // if (_readRouteWindsTdrp()) {
-  //   return -1;
-  // }
-    
-  // read in draw export from old tdrp section, write to main params
-  
-  // if (_readDrawExportTdrp()) {
-  //   return -1;
-  // }
     
   // read in image generation from old tdrp section, write to main params
   
@@ -833,7 +820,6 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
   Cdraw_P draw_P;
   Cimages_P images_P;
   Cterrain_P terrain_P;
-  // Croutes_P routes_P;
   
   string params_text = ParamsTextMasterHeader;
   params_text += _getDefaultTdrpParams("GUI_CONFIG", &gui_P);
@@ -845,7 +831,6 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
   params_text += _getDefaultTdrpParams("IMAGE_GENERATION", &images_P);
   params_text += _getDefaultTdrpParams("SYMPRODS", &syprod_P);
   params_text += _getDefaultTdrpParams("TERRAIN", &terrain_P);
-  // params_text += _getDefaultTdrpParams("ROUTE_WINDS", &routes_P);
   
   // Allocate space for the buffer copy
   
@@ -2909,7 +2894,6 @@ void LegacyParams::printLegacyDefaults(ostream &out)
   Cdraw_P draw_P;
   Cimages_P images_P;
   Cterrain_P terrain_P;
-  // Croutes_P routes_P;
   
   string params_text = ParamsTextMasterHeader;
   params_text += _getDefaultTdrpParams("GUI_CONFIG", &gui_P);
@@ -2921,7 +2905,6 @@ void LegacyParams::printLegacyDefaults(ostream &out)
   params_text += _getDefaultTdrpParams("SYMPRODS", &syprod_P);
   params_text += _getDefaultTdrpParams("TERRAIN", &terrain_P);
   // params_text += _getDefaultTdrpParams("DRAW_EXPORT", &draw_P);
-  // params_text += _getDefaultTdrpParams("ROUTE_WINDS", &routes_P);
 
   out << params_text << endl;
 
@@ -2995,193 +2978,4 @@ void LegacyParams::_parseStringIntoTime(const string &timeStr, DateTime &dtime)
   dtime.set(year, month, day, hour, min, sec);
 
 }
-
-#ifdef NOT_ANY_MORE
-
-/************************************************************************
- * Read in route winds params
- */
-
-int LegacyParams::_readRouteWindsTdrp()
-  
-{
-
-  // Instantiate the route winds params object
-  
-  Croutes_P routes;
-  
-  // read in buffer
-  
-  long param_text_len = 0, param_text_line_no = 0;
-  const char *param_text =
-    _findTagText(_paramsBuf, "ROUTE_WINDS",
-                 &param_text_len, &param_text_line_no);
-  
-  if(param_text == NULL || param_text_len <=0 ) {
-    fprintf(stderr,"Warning: No ROUTE_WINDS Section in params\n");
-    fprintf(_tdrpFile, "route_winds_active = FALSE;\n");
-  } else {
-    // Set the routes object from the buffer
-    if(routes.loadFromBuf("ROUTE WINDS TDRP Section",
-                          NULL,param_text,
-                          param_text_len,
-                          param_text_line_no,
-                          TRUE, FALSE) < 0) {
-      fprintf(stderr,
-              "Problems with <ROUTE_WINDS> params in legacy params file.\n");
-      fprintf(stderr,"Please fix.\n");
-      return -1;
-    }
-  }
-  
-  // write it out to tdrp file, changing param names as appropriate
-  
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// <ROUTE_VSECTIONS>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  
-  fprintf(_tdrpFile, "route_winds_active = TRUE;\n");
-  
-  switch (routes.debug) {
-    case Croutes_P::DEBUG_OFF:
-      fprintf(_tdrpFile, "route_debug = ROUTE_DEBUG_OFF;\n");
-      break;
-    case Croutes_P::DEBUG_NORM:
-      fprintf(_tdrpFile, "route_debug = ROUTE_DEBUG_NORM;\n");
-      break;
-    case Croutes_P::DEBUG_VERBOSE:
-      fprintf(_tdrpFile, "route_debug = ROUTE_DEBUG_VERBOSE;\n");
-      break;
-  }
-  
-  fprintf(_tdrpFile, "route_font_height = %d;\n",
-          routes.font_height);
-  fprintf(_tdrpFile, "route_add_waypoints_labels = %d;\n",
-          routes.add_waypoints_labels);
-  fprintf(_tdrpFile, "route_add_wind_text = %d;\n",
-          routes.add_wind_text);
-  
-  switch (routes.label_style) {
-    case Croutes_P::REGULAR_INTERVALS:
-      fprintf(_tdrpFile,
-              "route_label_style = ROUTE_REGULAR_INTERVALS;\n");
-      break;
-    case Croutes_P::EQUAL_DIVISIONS:
-      fprintf(_tdrpFile,
-              "route_label_style = ROUTE_EQUAL_DIVISIONS;\n");
-      break;
-  }
-  
-  fprintf(_tdrpFile, "route_label_interval = %lg;\n",
-          routes.label_interval);
-  fprintf(_tdrpFile, "route_num_labels = %d;\n",
-          routes.num_route_labels);
-  fprintf(_tdrpFile, "route_track_line_width = %d;\n",
-          routes.route_track_line_width);
-
-  fprintf(_tdrpFile, "route_u_url = \"%s\";\n", routes.u_url);
-  fprintf(_tdrpFile, "route_v_url = \"%s\";\n", routes.v_url);
-
-  fprintf(_tdrpFile, "route_paths = {\n");
-  for (int ii = 0; ii < routes.route_paths_n; ii++) {
-    fprintf(_tdrpFile, "  \"%s\"", routes._route_paths[ii]);
-    if (ii == routes.route_paths_n - 1) {
-      fprintf(_tdrpFile, "\n");
-    } else {
-      fprintf(_tdrpFile, ",\n");
-    }
-  }
-  fprintf(_tdrpFile, "};\n");
-
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// </ROUTE_VSECTIONS>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  
-  return 0;
-  
-}
-
-/************************************************************************
- * Read in draw export params
- */
-
-int LegacyParams::_readDrawExportTdrp()
-  
-{
-
-  // Instantiate the draw params object, which will load the defaults
-  
-  Cdraw_P draw;
-
-  // read in DRAW buffer
-
-  bool draw_export_active = true;
-  long param_text_len = 0, param_text_line_no = 0;
-  const char *param_text =
-    _findTagText(_paramsBuf,"DRAW_EXPORT",
-                 &param_text_len, &param_text_line_no);
-  
-  if(param_text == NULL || param_text_len <=0 ) {
-    fprintf(stderr,"Warning: No DRAW_EXPORT Section in params\n");
-    fprintf(stderr,"Will be disabled\n");
-    draw_export_active = false;
-  } else {
-    // Set the symprod object from the buffer
-    if(draw.loadFromBuf("DRAW_EXPORT TDRP Section",
-                        NULL,param_text,
-                        param_text_len,
-                        param_text_line_no,
-                        TRUE, FALSE) < 0) {
-      fprintf(stderr,"Problems with <DRAW_EXPORT> params in legacy params file.\n");
-      fprintf(stderr,"Please fix.\n");
-      fprintf(stderr,"Will be disabled\n");
-      draw_export_active = false;
-    }
-  }
-
-  // write it out to tdrp file, changing param names as appropriate
-  
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// <DRAW_EXPORT>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-
-  if (draw_export_active) {
-    
-    fprintf(_tdrpFile, "draw_export_active = TRUE;\n");
-
-    fprintf(_tdrpFile, "draw_export_info = {\n");
-    
-    for (int ii = 0; ii < draw.dexport_info_n; ii++) {
-      
-      Cdraw_P::dexport_t &info = draw._dexport_info[ii];
-      
-      fprintf(_tdrpFile, "  {\n");
-      fprintf(_tdrpFile, "    id_label = \"%s\",\n", info.id_label);
-      fprintf(_tdrpFile, "    url = \"%s\",\n", info.url);
-      fprintf(_tdrpFile, "    valid_minutes = %lg,\n", info.valid_minutes);
-      fprintf(_tdrpFile, "    default_id_no = %d,\n",
-              info.default_id_no);
-      fprintf(_tdrpFile, "    default_label = \"%s\"\n", info.default_label);
-      fprintf(_tdrpFile, "  }\n");
-      if (ii < draw.dexport_info_n - 1) {
-        fprintf(_tdrpFile, "  ,\n");
-      }
-    } // ii
-    fprintf(_tdrpFile, "};\n");
-
-  } else {
-
-    fprintf(_tdrpFile, "draw_export_active = FALSE;\n");
-
-  }
-  
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// </DRAW_EXPORT>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  
-  return 0;
-  
-}
-
-#endif
 

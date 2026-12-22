@@ -405,8 +405,6 @@ private:
   string _lineWithEnv(const char *start, int len);
   int _readSymprodsTdrp();
   int _readTerrainTdrp();
-  // int _readRouteWindsTdrp();
-  // int _readDrawExportTdrp();
   int _readImageGenTdrp();
   void _parseStringIntoTime(const string &timeStr, DateTime &dtime);
 

@@ -103,6 +103,7 @@ A few additional parameters are technically read, but do not appear to lead to w
 draw_export_info is copied into GlobalData, but nothing subsequently consumes it. draw_export_active is not checked at all.
 
 # The route-wind URLs, paths, and enable flag initialize old CIDD structures, but I found no current rendering or request path that consumes those structures afterward. route_debug can still affect diagnostic output.
+# RESOLVED 2026-12-22: route winds removed entirely (Croutes_P, the LegacyParams reader); Lucid has no route-wind parameters.
 
 Several old overlay parameters remain around active contour/layer code. contour_fields and layer_fields are still used, but some related controls in the unused list above are not.
 

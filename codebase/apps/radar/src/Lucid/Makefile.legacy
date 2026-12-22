@@ -61,7 +61,6 @@ HDRS = \
 	Cdraw_P.hh \
 	Cgui_P.hh \
 	Cimages_P.hh \
-	Croutes_P.hh \
 	Csyprod_P.hh \
 	Cterrain_P.hh \
 	ClickReport.hh \
@@ -118,7 +117,6 @@ NORM_SRCS = \
 	Cdraw_P.cc \
 	Cgui_P.cc \
 	Cimages_P.cc \
-	Croutes_P.cc \
 	Csyprod_P.cc \
 	Cterrain_P.cc \
 	FieldTableItem.cc \
@@ -215,9 +213,6 @@ include ../../../../../deprecated/build/make_include/lrose_make_tdrp_singleton_t
 #Cterrain_P.cc: paramdef.Cidd_terrain
 #	tdrp_gen -f paramdef.Cidd_terrain -c++ -class Cterrain_P -prog CIDD -add_ncar_copyright
 
-#Croutes_P.cc: paramdef.Cidd_routes
-#	tdrp_gen -f paramdef.Cidd_routes -c++ -class Croutes_P -prog CIDD -add_ncar_copyright
-
 depend: cidd_macros.h $(TDRP_C) depend_generic
 
 #clean_tdrp:
@@ -225,8 +220,7 @@ depend: cidd_macros.h $(TDRP_C) depend_generic
 #	Cdraw_P.cc Cdraw_P.hh \
 #	Cgui_P.cc Cgui_P.hh \
 #	Cimages_P.cc Cimages_P.hh \
-#	Cterrain_P.cc  Cterrain_P.hh \
-#	Croutes_P.cc Croutes_P.hh
+#	Cterrain_P.cc  Cterrain_P.hh
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
 

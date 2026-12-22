@@ -22,7 +22,6 @@ set (SRCS
       Cdraw_P.cc
       Cgui_P.cc
       Cimages_P.cc
-      Croutes_P.cc
       Csyprod_P.cc
       Cterrain_P.cc
       FieldTableItem.cc
