@@ -326,7 +326,7 @@ sidecars, transparency, multiple heights/zooms, and vertical images.
   uses CIDD parameter files through `LegacyParams`; checked-in Lucid parameter
   files under `testing/` may lag the generated schema.
 - `tdrp_gen` regenerates `Params.hh` and `Params.cc` automatically when
-  `paramdef.Lucid` changes and `make` runs.
+  `paramdef.Lucid` changes and the CMake build runs.
 
 ## Recent reliability and cleanup work
 
@@ -442,13 +442,21 @@ sidecars, transparency, multiple heights/zooms, and vertical images.
 
 ## Build and test
 
-From `codebase/apps/radar/src/Lucid`, with the LROSE environment and Qt 6:
+Build out of source with CMake, from the top of lrose-core (see the
+top-level `CLAUDE.md`; run `cmake --preset default` once first), then run
+from `codebase/apps/radar/src/Lucid`:
 
 ```bash
-make -j4
+cmake --build build/default --target Lucid -j8
 git diff --check
-./Lucid -p testing/CIDD.precip.test -debug
+../../../../../build/default/codebase/apps/radar/src/Lucid/Lucid \
+  -p testing/CIDD.precip.test -debug
 ```
+
+Do not build in the source directory. `Makefile.legacy` is only for
+the legacy fall-back build; it runs qmake and moc in place, leaving
+`Makefile.qmake`, `.qmake.stash` and `moc_*.cpp` here (ignored by git,
+but stale copies can be picked up by mistake). Remove them after using it.
 
 Suggested interactive smoke test:
 
