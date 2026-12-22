@@ -439,6 +439,7 @@ void MdvReader::_publishCachedHorizRequest(const HorizReadRequest &request)
   _horizCompletedGeneration = request.generation;
   h_data_valid = 1;
   _setValidH(true);
+  _horizReadFailed = false;
   const int generation = request.generation;
   QMetaObject::invokeMethod(this, [this, generation]() {
     emit horizontalReadComplete(this, generation, true);
@@ -1378,6 +1379,7 @@ void MdvReader::readDoneH(HorizReadResultPtr result)
     h_data_valid = 0;
     _setValidH(false);
     _readBusyH = false;
+    _horizReadFailed = true;
     emit horizontalReadComplete(this, generation, false);
     return;
   }
@@ -1385,6 +1387,7 @@ void MdvReader::readDoneH(HorizReadResultPtr result)
   _installedHRequestValid = true;
   _horizCompletedGeneration = generation;
   _setValidH(true);
+  _horizReadFailed = false;
   if (_gd.debug) {
     cerr << "readDone in ReadVolH worker thread" << endl;
   }

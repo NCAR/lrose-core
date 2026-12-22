@@ -459,6 +459,7 @@ class DLL_EXPORT HorizView : public QWidget
   // draw the transient data-value overlay
 
   void _drawMouseValue(QPainter &painter);
+  void _drawNoDataMessage(QPainter &painter, const string &label);
 
   void _drawPickedProduct(QPainter &painter);
   void _updateProductPick(int mouseX, int mouseY);

@@ -200,6 +200,16 @@ public:
 
   bool getReadBusyH() { return _readBusyH; }
 
+  // did the latest completed horizontal read fail?
+  //
+  // Set when a read fails, and cleared only when one succeeds (or is
+  // served from the installed data), so it stays set while the next read
+  // is in flight. The installed plane may then be from an older request,
+  // so views draw nothing for the field rather than show stale data;
+  // with no failure, the previous plane stays drawn until new data come.
+
+  bool horizReadFailed() const { return _horizReadFailed; }
+
   // time list
 
   // A list being read when this is called belongs to the old time span:
@@ -412,6 +422,7 @@ private:
   int _timeListSerial;
   vector<time_t> _timeList;
   bool _readBusyH;
+  bool _horizReadFailed = false;
   int _horizGeneration;
   int _horizCompletedGeneration;
 

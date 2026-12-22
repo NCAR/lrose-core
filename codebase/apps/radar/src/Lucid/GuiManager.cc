@@ -2484,15 +2484,21 @@ void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
       generation != _mainHorizRequestGeneration) {
     return;
   }
+  const int frameIndex = _timeControl->getFrameIndex();
+
   if (!success) {
     if (_params.debug) {
       cerr << "WARNING - GuiManager: read failed for field "
            << mr->button_name << endl;
     }
+    // Redraw without the field (the view skips a field whose read
+    // failed), so the display shows the field selected, with its layers,
+    // rather than keeping the previous field's picture.
+    if (const TimelineFrame *frame = _timeControl->getFrame(frameIndex)) {
+      _horiz->triggerGridRendering(_fieldNum, frameIndex, *frame);
+    }
     return;
   }
-
-  const int frameIndex = _timeControl->getFrameIndex();
 
   // The main header determines whether its vertical coordinate can be
   // compared meaningfully with MSL terrain. Start that optional request

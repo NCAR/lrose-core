@@ -218,8 +218,9 @@ void HorizView::_saveFieldDataToQueue(int fieldNum)
 {
   if (fieldNum < 0 || fieldNum >= _gd.num_datafields ||
       _gd.mread[fieldNum] == nullptr ||
-      !_gd.mread[fieldNum]->getHorizPlane()) {
-    return; // no reader, or nothing installed yet
+      !_gd.mread[fieldNum]->getHorizPlane() ||
+      _gd.mread[fieldNum]->horizReadFailed()) {
+    return; // no reader, nothing installed yet, or the latest read failed
   }
 
   MdvReader *mr = _gd.mread[fieldNum];
@@ -263,6 +264,30 @@ void HorizView::_saveFieldDataToQueue(int fieldNum)
     _updateMouseValue(_mouseValueX, _mouseValueY);
   }
 
+}
+
+/////////////////////////////////////////////////////////////
+// say that the selected field has no data for the time shown
+//
+// Drawn on the widget, not into the cached grid image, so it goes as
+// soon as a read succeeds. Details of the failure are in the log.
+
+void HorizView::_drawNoDataMessage(QPainter &painter, const string &label)
+{
+  const QRect plot(_zoom->getXMinPixel(), _zoom->getYMaxPixel(),
+                   _zoom->getPlotWidth(), _zoom->getPlotHeight());
+  const QString message =
+    QString("No data for %1").arg(QString::fromStdString(label));
+  const int padding = 6;
+  QRect box = painter.fontMetrics().boundingRect
+    (plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  box.adjust(-padding, -padding, padding, padding);
+  painter.save();
+  painter.fillRect(box, QColor(_params.background_color));
+  painter.setPen(QColor(_params.foreground_color));
+  painter.drawRect(box);
+  painter.drawText(plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  painter.restore();
 }
 
 ////////////////////////////////////////////////////////
@@ -427,6 +452,12 @@ void HorizView::paintEvent(QPaintEvent *event)
   
   painter.setPen(_params.foreground_color);
   _zoom->drawTitleTopCenter(painter, _params.horiz_frame_label);
+
+  // the selected field's latest read failed: say so over the plot
+
+  if (_gd.mread[fieldNum]->horizReadFailed()) {
+    _drawNoDataMessage(painter, _gd.mread[fieldNum]->button_name);
+  }
 
   // Keep the selected route as a widget overlay rather than baking it into a
   // cached data layer.  It therefore remains visible while fields rerender and
@@ -1443,9 +1474,11 @@ int HorizView::_renderFieldGrid(int page,
   
   // WorldPlot draws from a snapshot: the installed plane, shared, and a
   // copy of the field's settings.
+  // Nothing installed yet, or the latest read failed: the installed
+  // plane, if any, belongs to an older request, so draw nothing.
   const HorizGrid grid{mr->getHorizPlane(), mr->fieldStyle()};
-  if (!grid.plane) {
-    return Constants::CIDD_SUCCESS; // nothing installed yet
+  if (!grid.plane || mr->horizReadFailed()) {
+    return Constants::CIDD_SUCCESS;
   }
 
   if (mr->render_method == NONE && !isImage) {
