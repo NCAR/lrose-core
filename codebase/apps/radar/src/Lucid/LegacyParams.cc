@@ -1278,7 +1278,7 @@ int LegacyParams::_readMainParams()
     
   } // i
   
-  fprintf(_tdrpFile, "start_zoom_label = %s;\n", startZoomLabel.c_str());
+  fprintf(_tdrpFile, "start_zoom_label = \"%s\";\n", startZoomLabel.c_str());
   
   fprintf(_tdrpFile, "zoom_levels = {\n");
   for(size_t izoom = 0; izoom < zooms.size(); izoom++) {
