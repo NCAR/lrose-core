@@ -59,7 +59,6 @@
 #include "GlobalData.hh"
 #include "MdvReader.hh"
 #include "WindGlyphRenderer.hh"
-#include "WindManager.hh"
 
 using namespace std;
 
@@ -67,7 +66,6 @@ VertView::VertView(QWidget* parent) :
         QWidget(parent),
         _parent(parent),
         _params(Params::Instance()),
-        _gd(GlobalData::Instance()),
         _movieActive(false),
         _backgroundBrush(QColor(_params.background_color)),
         _heightGridEnabled(_params.vsection_ht_grid_on_at_startup),
@@ -662,16 +660,23 @@ void VertView::refresh()
   _refreshImages();
 }
 
-void VertView::rerenderWinds()
+void VertView::setWinds(const vector<VertWindLayerDisplay> &layers,
+                        bool redraw)
 {
-  _windsPixmapDirty = true;
-  update();
+  _winds = layers;
+  if (redraw) {
+    _windsPixmapDirty = true;
+    update();
+  }
 }
 
-void VertView::rerenderTerrain()
+void VertView::setTerrain(const VertSectionPtr &terrain, bool redraw)
 {
-  _terrainPixmapDirty = true;
-  update();
+  _terrain = terrain;
+  if (redraw) {
+    _terrainPixmapDirty = true;
+    update();
+  }
 }
 
 /*************************************************************************
@@ -2167,8 +2172,7 @@ void VertView::_drawSectionContourLines(QPainter &painter)
 
 void VertView::_drawWinds(QPainter &painter)
 {
-  if (!_sectionValid ||
-      _gd.wind_mgr == nullptr || !_gd.wind_mgr->isEnabled()) {
+  if (!_sectionValid || _winds.empty()) {
     return;
   }
 
@@ -2195,43 +2199,38 @@ void VertView::_drawWinds(QPainter &painter)
                                  _zoomWorld.getYMinPixel());
 
   bool referenceDrawn = false;
-  for (int layerIndex = 0;
-       layerIndex < _gd.wind_mgr->layerCount(); ++layerIndex) {
-    if (!_gd.wind_mgr->verticalLayerReady(layerIndex)) {
-      continue;
-    }
-
-    const wind_data_t &wind = _gd.layers.wind[layerIndex];
-    const MdvReader *uReader = wind.wind_u;
-    const MdvReader *vReader = wind.wind_v;
+  for (size_t layerIndex = 0; layerIndex < _winds.size(); ++layerIndex) {
+    const VertWindLayerDisplay &wind = _winds[layerIndex];
+    const VertSection *uReader = wind.u.get();
+    const VertSection *vReader = wind.v.get();
     if (uReader == nullptr || vReader == nullptr ||
-        uReader->v_fhdr.vlevel_type != _section->fhdr.vlevel_type) {
+        uReader->fhdr.vlevel_type != _section->fhdr.vlevel_type) {
       // A glyph can be compass-oriented independently of the plot axes, but
       // its anchor height cannot be translated reliably between unlike MDV
       // vertical coordinates. Suppress such a layer rather than misplacing it.
       if (_params.debug >= Params::DEBUG_VERBOSE && uReader != nullptr &&
-          uReader->v_fhdr.vlevel_type != _section->fhdr.vlevel_type) {
+          uReader->fhdr.vlevel_type != _section->fhdr.vlevel_type) {
         cerr << "Vertical wind layer " << layerIndex
              << " uses an incompatible vertical coordinate" << endl;
       }
       continue;
     }
 
-    const int nx = uReader->v_fhdr.nx;
-    const int nz = uReader->v_fhdr.nz;
+    const int nx = uReader->fhdr.nx;
+    const int nz = uReader->fhdr.nz;
     vector<int> visibleX;
     vector<int> visibleZ;
     visibleX.reserve(nx);
     visibleZ.reserve(nz);
     for (int ix = 0; ix < nx; ++ix) {
-      const double distanceKm = uReader->v_fhdr.grid_minx +
-        ix * uReader->v_fhdr.grid_dx;
+      const double distanceKm = uReader->fhdr.grid_minx +
+        ix * uReader->fhdr.grid_dx;
       if (distanceKm >= xMin && distanceKm <= xMax) {
         visibleX.push_back(ix);
       }
     }
     for (int iz = 0; iz < nz; ++iz) {
-      const double level = uReader->v_vhdr.level[iz];
+      const double level = uReader->vhdr.level[iz];
       if (level >= yMin && level <= yMax) {
         visibleZ.push_back(iz);
       }
@@ -2249,37 +2248,37 @@ void VertView::_drawWinds(QPainter &painter)
       visibleZ.size() /
         static_cast<double>(max(1, _params.wind_ideal_y_vectors)) + 0.5)));
 
-    QColor color(wind.color_name);
+    QColor color(QString::fromStdString(wind.style.colorName));
     if (!color.isValid()) {
       color = Qt::white;
     }
-    const double lineWidth = max(1, wind.line_width);
-    const fl32 uMissing = uReader->v_fhdr.missing_data_value;
-    const fl32 uBad = uReader->v_fhdr.bad_data_value;
-    const fl32 vMissing = vReader->v_fhdr.missing_data_value;
-    const fl32 vBad = vReader->v_fhdr.bad_data_value;
+    const double lineWidth = max(1, wind.style.lineWidth);
+    const fl32 uMissing = uReader->fhdr.missing_data_value;
+    const fl32 uBad = uReader->fhdr.bad_data_value;
+    const fl32 vMissing = vReader->fhdr.missing_data_value;
+    const fl32 vBad = vReader->fhdr.bad_data_value;
 
     for (size_t jz = 0; jz < visibleZ.size(); jz += zStride) {
       const int iz = visibleZ[jz];
-      const double level = uReader->v_vhdr.level[iz];
+      const double level = uReader->vhdr.level[iz];
       for (size_t jx = 0; jx < visibleX.size(); jx += xStride) {
         const int ix = visibleX[jx];
         const size_t dataIndex = static_cast<size_t>(iz) * nx + ix;
-        const fl32 rawU = uReader->vertData()[dataIndex];
-        const fl32 rawV = vReader->vertData()[dataIndex];
+        const fl32 rawU = uReader->data[dataIndex];
+        const fl32 rawV = vReader->data[dataIndex];
         if (!isfinite(rawU) || !isfinite(rawV) || rawU == uMissing ||
             rawU == uBad || rawV == vMissing || rawV == vBad) {
           continue;
         }
 
-        const double uMps = rawU * wind.data_units_scale_to_mps;
-        const double vMps = rawV * wind.data_units_scale_to_mps;
+        const double uMps = rawU * wind.style.dataUnitsScaleToMps;
+        const double vMps = rawV * wind.style.dataUnitsScaleToMps;
         const double speedMps = hypot(uMps, vMps);
         if (!isfinite(speedMps)) {
           continue;
         }
-        const double distanceKm = uReader->v_fhdr.grid_minx +
-          ix * uReader->v_fhdr.grid_dx;
+        const double distanceKm = uReader->fhdr.grid_minx +
+          ix * uReader->fhdr.grid_dx;
         const QPointF anchor =
           _zoomWorld.getPixelPointF(distanceKm, level);
 
@@ -2290,18 +2289,18 @@ void VertView::_drawWinds(QPainter &painter)
         const QPointF screenVelocity(
           uMps * scaleSeconds / 1000.0 * pixelsPerKm,
           -vMps * scaleSeconds / 1000.0 * pixelsPerKm);
-        if (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-            wind.marker_type == TUFT || wind.marker_type == TICKVECTOR) {
+        if (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+            wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR) {
           if (speedMps < 0.1 ||
               fabs(screenVelocity.x()) >= plotWidth / 4.0 ||
               fabs(screenVelocity.y()) >= plotHeight / 4.0) {
             continue;
           }
-          const QPointF tail = wind.marker_type == ARROWS ?
+          const QPointF tail = wind.style.markerType == ARROWS ?
             anchor - 0.5 * screenVelocity : anchor;
-          const QPointF head = wind.marker_type == ARROWS ?
+          const QPointF head = wind.style.markerType == ARROWS ?
             anchor + 0.5 * screenVelocity : anchor + screenVelocity;
-          if (wind.marker_type == TUFT) {
+          if (wind.style.markerType == TUFT) {
             painter.setPen(QPen(color, lineWidth));
             painter.drawEllipse(anchor, 1.5, 1.5);
             painter.drawLine(anchor, head);
@@ -2310,7 +2309,7 @@ void VertView::_drawWinds(QPainter &painter)
               painter, tail, head, color, lineWidth,
               _params.wind_head_size + 3.0 * (lineWidth - 1.0),
               _params.wind_head_angle);
-            if (wind.marker_type == TICKVECTOR) {
+            if (wind.style.markerType == TICKVECTOR) {
               const int tickCount = max(1, _params.wind_scaler - 1);
               const double length = hypot(screenVelocity.x(),
                                           screenVelocity.y());
@@ -2338,20 +2337,20 @@ void VertView::_drawWinds(QPainter &painter)
         bool southern = false;
         WindGlyphRenderer::LabelStyle labelStyle =
           WindGlyphRenderer::LabelStyle::None;
-        if (wind.marker_type == BARB_SH ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.style.markerType == BARB_SH ||
+            wind.style.markerType == LABELEDBARB_SH) {
           southern = true;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           double lat = 0.0;
           double lon = 0.0;
           if (_routeLocation(distanceKm, lat, lon)) {
             southern = lat < 0.0;
           }
         }
-        if (wind.marker_type == LABELEDBARB ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.style.markerType == LABELEDBARB ||
+            wind.style.markerType == LABELEDBARB_SH) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionAtOrigin;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionTensAtTip;
         }
         WindGlyphRenderer::drawBarb(
@@ -2363,10 +2362,10 @@ void VertView::_drawWinds(QPainter &painter)
 
     if (!referenceDrawn && _params.display_ref_lines &&
         _params.wind_legends_on && pixelsPerKm > 0.0 &&
-        (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-         wind.marker_type == TUFT || wind.marker_type == TICKVECTOR)) {
-      const double referencePixels = wind.reference_speed *
-        wind.units_scale_factor * scaleSeconds / 1000.0 * pixelsPerKm;
+        (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+         wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR)) {
+      const double referencePixels = wind.style.referenceSpeed *
+        wind.style.unitsScaleFactor * scaleSeconds / 1000.0 * pixelsPerKm;
       if (referencePixels > 1.0 && referencePixels < plotWidth / 2.0) {
         const QPointF tail(min(_zoomWorld.getXMinPixel(),
                                _zoomWorld.getXMaxPixel()) + 12.0,
@@ -2380,9 +2379,10 @@ void VertView::_drawWinds(QPainter &painter)
         painter.drawText(head + QPointF(5.0, 4.0),
                          QString("%1: %2 %3")
                            .arg(QString::fromStdString(
-                             wind.wind_u->legend_name))
-                           .arg(wind.reference_speed)
-                           .arg(wind.units_label ? wind.units_label : ""));
+                             wind.style.legendName))
+                           .arg(wind.style.referenceSpeed)
+                           .arg(QString::fromStdString(
+                             wind.style.unitsLabel)));
         referenceDrawn = true;
       }
     }
@@ -2395,18 +2395,17 @@ void VertView::_drawWinds(QPainter &painter)
 
 void VertView::_drawTerrain(QPainter &painter)
 {
-  const MdvReader *terrain = _gd.layers.earth.terr;
+  const VertSection *terrain = _terrain.get();
   if (!_sectionValid ||
       (_section->fhdr.vlevel_type != Mdvx::VERT_TYPE_Z &&
        !_isPolarRhi()) ||
-      !_gd.layers.earth.terrain_active || terrain == nullptr ||
-      !terrain->isValidV() ||
+      terrain == nullptr ||
       !isfinite(_params.terrain_height_scaler)) {
     return;
   }
 
-  const int nx = terrain->v_fhdr.nx;
-  if (nx < 2 || terrain->vertData().size() < static_cast<size_t>(nx)) {
+  const int nx = terrain->fhdr.nx;
+  if (nx < 2 || terrain->data.size() < static_cast<size_t>(nx)) {
     return;
   }
 
@@ -2425,8 +2424,8 @@ void VertView::_drawTerrain(QPainter &painter)
 
   const double plotBottom = max(_zoomWorld.getYMinPixel(),
                                 _zoomWorld.getYMaxPixel());
-  const fl32 missing = terrain->v_fhdr.missing_data_value;
-  const fl32 bad = terrain->v_fhdr.bad_data_value;
+  const fl32 missing = terrain->fhdr.missing_data_value;
+  const fl32 bad = terrain->fhdr.bad_data_value;
   vector<QPointF> surface;
   surface.reserve(nx);
 
@@ -2463,14 +2462,14 @@ void VertView::_drawTerrain(QPainter &painter)
   };
 
   for (int ix = 0; ix < nx; ++ix) {
-    const fl32 rawHeight = terrain->vertData()[ix];
+    const fl32 rawHeight = terrain->data[ix];
     if (!isfinite(rawHeight) || rawHeight == missing || rawHeight == bad) {
       drawSurface();
       continue;
     }
 
-    const double distanceKm = terrain->v_fhdr.grid_minx +
-      ix * terrain->v_fhdr.grid_dx;
+    const double distanceKm = terrain->fhdr.grid_minx +
+      ix * terrain->fhdr.grid_dx;
     const double height = rawHeight * _params.terrain_height_scaler;
     if (!isfinite(distanceKm) || !isfinite(height)) {
       drawSurface();

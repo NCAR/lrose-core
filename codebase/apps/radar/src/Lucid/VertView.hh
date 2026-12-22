@@ -225,11 +225,13 @@ class DLL_EXPORT VertView : public QWidget
   
   void refresh();
 
-  // Rebuild only the inexpensive wind overlay; the gridded section cache may
-  // contain filled contours and remains valid across an asynchronous U/V
-  // completion or a wind-menu change.
-  void rerenderWinds();
-  void rerenderTerrain();
+  // Set the wind layers (ready ones only) and the terrain section (null:
+  // none) drawn over the section. With redraw, only that overlay is
+  // rebuilt: the gridded section cache, which may hold filled contours,
+  // stays valid. Without, the new state is drawn at the next redraw.
+  void setWinds(const vector<VertWindLayerDisplay> &layers,
+                bool redraw = true);
+  void setTerrain(const VertSectionPtr &terrain, bool redraw = true);
 
   // paint event
 
@@ -284,7 +286,6 @@ class DLL_EXPORT VertView : public QWidget
   QWidget *_parent;
 
   Params &_params;
-  GlobalData &_gd;
 
   // Movie build or playback is active: canvas interaction is blocked.
   // Set by the owner through setMovieInteractionActive().
@@ -396,6 +397,10 @@ class DLL_EXPORT VertView : public QWidget
   string _sectionTitle;
   Mdvx::master_header_t _sectionHMhdr{};
   Mdvx::field_header_t _sectionHFhdr{};
+
+  // Wind and terrain overlays, pushed by the owner (setWinds, setTerrain).
+  vector<VertWindLayerDisplay> _winds;
+  VertSectionPtr _terrain;
   string _verticalUnits;
 
   // Value reporting owns immutable copies because an MdvReader may publish a

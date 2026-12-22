@@ -115,12 +115,9 @@ struct HorizGrid {
   FieldStyle style;
 };
 
-// One wind layer to render: the U and V planes (same grid) and the
-// layer's display settings.
+// A wind layer's display settings.
 
-struct WindLayerDisplay {
-  HorizPlanePtr u;
-  HorizPlanePtr v;
+struct WindStyle {
   wind_marker_t markerType = ARROWS;
   int lineWidth = 0;
   double unitsScaleFactor = 0.0;
@@ -129,6 +126,23 @@ struct WindLayerDisplay {
   string colorName;
   string unitsLabel;
   string legendName;
+};
+
+// One wind layer to render in plan view: the U and V planes (same grid).
+
+struct WindLayerDisplay {
+  HorizPlanePtr u;
+  HorizPlanePtr v;
+  WindStyle style;
+};
+
+// One wind layer to render in a vertical section: the U and V sections
+// (same route and grid).
+
+struct VertWindLayerDisplay {
+  VertSectionPtr u;
+  VertSectionPtr v;
+  WindStyle style;
 };
 
 #endif

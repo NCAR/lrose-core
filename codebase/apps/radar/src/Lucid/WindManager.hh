@@ -19,6 +19,7 @@
 
 #include "GlobalData.hh"
 #include "WayPts.hh"
+#include "FieldData.hh"
 
 class MdvReader;
 
@@ -59,6 +60,11 @@ public:
   bool layerReady(int index) const;
   bool verticalLayerReady(int index) const;
   int layerCount() const;
+
+  // Snapshots of the ready layers, for the renderers: empty when winds
+  // are off. A layer whose next request is in flight is not ready.
+  vector<WindLayerDisplay> horizontalLayers() const;
+  vector<VertWindLayerDisplay> verticalLayers() const;
   int requestSerial() const { return _requestSerial; }
   const std::string &layerError(int index) const;
 

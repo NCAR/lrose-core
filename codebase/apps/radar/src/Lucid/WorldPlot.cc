@@ -2885,11 +2885,11 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
     const int firstX = ((bounds.minX + xStride - 1) / xStride) * xStride;
     const int firstY = ((bounds.minY + yStride - 1) / yStride) * yStride;
 
-    QColor color(QString::fromStdString(wind.colorName));
+    QColor color(QString::fromStdString(wind.style.colorName));
     if (!color.isValid()) {
       color = Qt::white;
     }
-    const double lineWidth = max(1, wind.lineWidth);
+    const double lineWidth = max(1, wind.style.lineWidth);
     const double scaleSeconds = _params.wind_scaler *
       _params.wind_time_scale_interval * 60.0;
     const fl32 uMissing = uReader->fhdr.missing_data_value;
@@ -2907,8 +2907,8 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
           continue;
         }
 
-        const double uMps = rawU * wind.dataUnitsScaleToMps;
-        const double vMps = rawV * wind.dataUnitsScaleToMps;
+        const double uMps = rawU * wind.style.dataUnitsScaleToMps;
+        const double vMps = rawV * wind.style.dataUnitsScaleToMps;
         const double speedMps = hypot(uMps, vMps);
         if (!isfinite(speedMps)) {
           continue;
@@ -2947,18 +2947,18 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
         const QPointF vectorEnd = getPixelPointF(endX, endY);
         const QPointF screenVelocity = vectorEnd - anchor;
 
-        if (wind.markerType == ARROWS || wind.markerType == VECTOR ||
-            wind.markerType == TUFT || wind.markerType == TICKVECTOR) {
+        if (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+            wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR) {
           if (speedMps < 0.1 ||
               fabs(screenVelocity.x()) >= _plotWidth / 4.0 ||
               fabs(screenVelocity.y()) >= _plotHeight / 4.0) {
             continue;
           }
-          const QPointF tail = wind.markerType == ARROWS ?
+          const QPointF tail = wind.style.markerType == ARROWS ?
             anchor - 0.5 * screenVelocity : anchor;
-          const QPointF head = wind.markerType == ARROWS ?
+          const QPointF head = wind.style.markerType == ARROWS ?
             anchor + 0.5 * screenVelocity : vectorEnd;
-          if (wind.markerType == TUFT) {
+          if (wind.style.markerType == TUFT) {
             painter.save();
             painter.setPen(QPen(color, lineWidth));
             painter.drawEllipse(anchor, 1.5, 1.5);
@@ -2970,7 +2970,7 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
                                          _params.wind_head_size +
                                            3.0 * (lineWidth - 1.0),
                                          _params.wind_head_angle);
-            if (wind.markerType == TICKVECTOR) {
+            if (wind.style.markerType == TICKVECTOR) {
               const int tickCount = max(1, _params.wind_scaler - 1);
               const double length = hypot(screenVelocity.x(),
                                           screenVelocity.y());
@@ -3012,16 +3012,16 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
         bool southern = false;
         WindGlyphRenderer::LabelStyle labelStyle =
           WindGlyphRenderer::LabelStyle::None;
-        if (wind.markerType == BARB_SH ||
-            wind.markerType == LABELEDBARB_SH) {
+        if (wind.style.markerType == BARB_SH ||
+            wind.style.markerType == LABELEDBARB_SH) {
           southern = true;
-        } else if (wind.markerType == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           southern = lat < 0.0;
         }
-        if (wind.markerType == LABELEDBARB ||
-            wind.markerType == LABELEDBARB_SH) {
+        if (wind.style.markerType == LABELEDBARB ||
+            wind.style.markerType == LABELEDBARB_SH) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionAtOrigin;
-        } else if (wind.markerType == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionTensAtTip;
         }
         WindGlyphRenderer::drawBarb(
@@ -3033,10 +3033,10 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
 
     if (!referenceDrawn && _params.display_ref_lines &&
         _params.wind_legends_on &&
-        (wind.markerType == ARROWS || wind.markerType == VECTOR ||
-         wind.markerType == TUFT || wind.markerType == TICKVECTOR)) {
-      const double referenceKm = wind.referenceSpeed *
-        wind.unitsScaleFactor * scaleSeconds / 1000.0;
+        (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+         wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR)) {
+      const double referenceKm = wind.style.referenceSpeed *
+        wind.style.unitsScaleFactor * scaleSeconds / 1000.0;
       const double pixelsPerKm = fabs(_xPixelsPerKm);
       const double referencePixels = referenceKm * pixelsPerKm;
       if (referencePixels > 1.0 && referencePixels < _plotWidth / 2.0) {
@@ -3050,9 +3050,9 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
         painter.setPen(color);
         painter.drawText(head + QPointF(5.0, 4.0),
                          QString("%1: %2 %3")
-                           .arg(QString::fromStdString(wind.legendName))
-                           .arg(wind.referenceSpeed)
-                           .arg(QString::fromStdString(wind.unitsLabel)));
+                           .arg(QString::fromStdString(wind.style.legendName))
+                           .arg(wind.style.referenceSpeed)
+                           .arg(QString::fromStdString(wind.style.unitsLabel)));
         painter.restore();
         referenceDrawn = true;
       }

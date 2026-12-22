@@ -457,6 +457,8 @@ private:
        
   int _requestVerticalSection();
   int _requestVerticalWinds();
+  void _pushVerticalWinds(bool redraw = true);
+  void _pushVerticalTerrain(bool redraw = true);
   int _requestVerticalTerrain();
   int _requestVerticalTerrain(const VsectionRoute &route);
   bool _horizontalTerrainApplies() const;

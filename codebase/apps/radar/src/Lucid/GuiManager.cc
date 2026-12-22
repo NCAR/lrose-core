@@ -471,7 +471,7 @@ int GuiManager::run(QApplication &app)
     connect(_gd.wind_mgr, &WindManager::verticalWindsChanged, this,
             [this]() {
               if (_vert) {
-                _vert->rerenderWinds();
+                _pushVerticalWinds();
               }
               _checkMovieFrameReady();
               _checkAutomaticImageReady();
@@ -732,7 +732,7 @@ void GuiManager::setTerrainEnabled(bool enabled)
       _horiz->rerenderGrid();
     }
     if (_vert != nullptr) {
-      _vert->rerenderTerrain();
+      _pushVerticalTerrain();
     }
     _checkMovieFrameReady();
     _checkAutomaticImageReady();
@@ -747,7 +747,7 @@ void GuiManager::setTerrainEnabled(bool enabled)
     _horiz->rerenderGrid();
   }
   if (_vert != nullptr) {
-    _vert->rerenderTerrain();
+    _pushVerticalTerrain();
   }
 }
 
@@ -1719,7 +1719,7 @@ void GuiManager::_populateWindsMenu()
         _horiz->rerenderWinds();
       }
       if (_vert) {
-        _vert->rerenderWinds();
+        _pushVerticalWinds();
       }
       _checkAutomaticImageReady();
     });
@@ -1750,7 +1750,7 @@ void GuiManager::_setWindsEnabled(bool enable)
     _horiz->rerenderWinds();
   }
   if (_vert) {
-    _vert->rerenderWinds();
+    _pushVerticalWinds();
   }
   _checkAutomaticImageReady();
   if (_params.debug >= Params::DEBUG_VERBOSE) {
@@ -3362,8 +3362,41 @@ int GuiManager::_requestVerticalWinds()
   for (const VsectionRoute::Point &point : _vsectionRoute.points()) {
     wayPts.addPoint(point.lat, point.lon);
   }
-  return _gd.wind_mgr->requestVerticalData(
+  const int serial = _gd.wind_mgr->requestVerticalData(
     _timeControl->getSelectedTime(), _fieldNum, wayPts);
+  // The layers are now waiting for data; the view drops them at its next
+  // redraw, as it did when it read the manager live.
+  _pushVerticalWinds(false);
+  return serial;
+}
+
+/////////////////////////////////////////////////////////////
+// push the vertical wind layers and terrain profile into VertView
+//
+// VertView draws only what it is given. Push on completion and on menu
+// changes (redraw), and when a request starts (no redraw: the layer was
+// not ready from then on, but stayed drawn until the view's next redraw).
+
+void GuiManager::_pushVerticalWinds(bool redraw)
+{
+  if (_vert == nullptr) {
+    return;
+  }
+  _vert->setWinds(_gd.wind_mgr ? _gd.wind_mgr->verticalLayers() :
+                                 vector<VertWindLayerDisplay>(),
+                  redraw);
+}
+
+void GuiManager::_pushVerticalTerrain(bool redraw)
+{
+  if (_vert == nullptr) {
+    return;
+  }
+  MdvReader *terrain = _gd.layers.earth.terr;
+  const bool ready = _gd.layers.earth.terrain_active &&
+    terrain != nullptr && terrain->isValidV();
+  _vert->setTerrain(ready ? terrain->getVertSection() : VertSectionPtr(),
+                    redraw);
 }
 
 /////////////////////////////////////////////////////////////
@@ -3558,6 +3591,9 @@ int GuiManager::_requestVerticalTerrain(const VsectionRoute &route)
   _terrainVerticalRequestGeneration = terrain->requestVertSection(
     _timeControl->getSelectedTime(), _fieldNum, wayPts);
   _terrainVerticalSettled = _terrainVerticalRequestGeneration < 0;
+  // The reader is now waiting for data; the view drops the old profile at
+  // its next redraw, as it did when it read the reader live.
+  _pushVerticalTerrain(false);
   return _terrainVerticalRequestGeneration;
 }
 
@@ -3714,7 +3750,7 @@ void GuiManager::_terrainVerticalReadComplete(MdvReader *reader)
   // the profile when the reader is invalid.
   _terrainVerticalSettled = true;
   if (_vert) {
-    _vert->rerenderTerrain();
+    _pushVerticalTerrain();
   }
   _checkMovieFrameReady();
   _checkAutomaticImageReady();

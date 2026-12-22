@@ -1112,30 +1112,9 @@ void HorizView::_renderWinds()
     return;
   }
 
-  // WorldPlot draws from plain inputs: the planes and settings of the
-  // layers whose U and V data are ready.
-  vector<WindLayerDisplay> layers;
-  if (_gd.wind_mgr->isEnabled()) {
-    for (int ii = 0; ii < _gd.wind_mgr->layerCount(); ++ii) {
-      if (!_gd.wind_mgr->layerReady(ii)) {
-        continue;
-      }
-      const wind_data_t &wind = _gd.layers.wind[ii];
-      WindLayerDisplay layer;
-      layer.u = wind.wind_u->getHorizPlane();
-      layer.v = wind.wind_v->getHorizPlane();
-      layer.markerType = wind.marker_type;
-      layer.lineWidth = wind.line_width;
-      layer.unitsScaleFactor = wind.units_scale_factor;
-      layer.dataUnitsScaleToMps = wind.data_units_scale_to_mps;
-      layer.referenceSpeed = wind.reference_speed;
-      layer.colorName = wind.color_name;
-      layer.unitsLabel = wind.units_label ? wind.units_label : "";
-      layer.legendName = wind.wind_u->legend_name;
-      layers.push_back(std::move(layer));
-    }
-  }
-  _zoom->renderWinds(layers);
+  // WorldPlot draws from plain inputs: the ready layers' planes and
+  // settings.
+  _zoom->renderWinds(_gd.wind_mgr->horizontalLayers());
 }
 
 /////////////////////////////////////////////////////////////

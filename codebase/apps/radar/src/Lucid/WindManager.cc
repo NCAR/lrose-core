@@ -352,6 +352,58 @@ bool WindManager::layerReady(int index) const
     _gd.layers.wind[index].active && _states[index].ready;
 }
 
+namespace {
+
+WindStyle layerStyle(const wind_data_t &wind)
+{
+  WindStyle style;
+  style.markerType = wind.marker_type;
+  style.lineWidth = wind.line_width;
+  style.unitsScaleFactor = wind.units_scale_factor;
+  style.dataUnitsScaleToMps = wind.data_units_scale_to_mps;
+  style.referenceSpeed = wind.reference_speed;
+  style.colorName = wind.color_name;
+  style.unitsLabel = wind.units_label ? wind.units_label : "";
+  style.legendName = wind.wind_u ? wind.wind_u->legend_name : "";
+  return style;
+}
+
+} // namespace
+
+vector<WindLayerDisplay> WindManager::horizontalLayers() const
+{
+  vector<WindLayerDisplay> layers;
+  for (int ii = 0; ii < layerCount(); ++ii) {
+    if (!layerReady(ii)) {
+      continue;
+    }
+    const wind_data_t &wind = _gd.layers.wind[ii];
+    WindLayerDisplay layer;
+    layer.u = wind.wind_u->getHorizPlane();
+    layer.v = wind.wind_v->getHorizPlane();
+    layer.style = layerStyle(wind);
+    layers.push_back(std::move(layer));
+  }
+  return layers;
+}
+
+vector<VertWindLayerDisplay> WindManager::verticalLayers() const
+{
+  vector<VertWindLayerDisplay> layers;
+  for (int ii = 0; ii < layerCount(); ++ii) {
+    if (!verticalLayerReady(ii)) {
+      continue;
+    }
+    const wind_data_t &wind = _gd.layers.wind[ii];
+    VertWindLayerDisplay layer;
+    layer.u = wind.wind_u->getVertSection();
+    layer.v = wind.wind_v->getVertSection();
+    layer.style = layerStyle(wind);
+    layers.push_back(std::move(layer));
+  }
+  return layers;
+}
+
 bool WindManager::verticalLayerReady(int index) const
 {
   return _enabled && index >= 0 &&
