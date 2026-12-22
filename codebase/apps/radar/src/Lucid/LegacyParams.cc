@@ -1045,8 +1045,9 @@ int LegacyParams::_readMainParams()
   
   // IF demo_time is set in the params, set to start in archive mode
   
+  // CIDD took any demo_time of 8 or more characters, e.g. "12:00 6/26".
   string demoTimeStr = _getString("cidd.demo_time", "", false);
-  if (demoTimeStr.size() >= 12) {
+  if (demoTimeStr.size() >= 8) {
     DateTime dtime;
     _parseStringIntoTime(demoTimeStr, dtime);
     fprintf(_tdrpFile, "start_mode = MODE_ARCHIVE;\n");
@@ -1070,7 +1071,8 @@ int LegacyParams::_readMainParams()
   } else if (climoStr.find("yearly") != string::npos) {
     fprintf(_tdrpFile, "climo_mode = CLIMO_YEARLY_INTERVAL;\n");
   }
-  // _getBoolean("cidd.use_local_timestamps", 0);
+  // cidd.use_local_timestamps is deliberately not translated: Lucid uses
+  // UTC times everywhere.
 
   /* movies */
   _getLong("cidd.max_time_list_span", 365, true, "climo_max_time_span_days");
@@ -1130,7 +1132,7 @@ int LegacyParams::_readMainParams()
           _runOnceAndExit ? "CREATE_IMAGES_THEN_EXIT" :
                             "CREATE_IMAGES_ON_REALTIME_SCHEDULE");
   const string imageDemoTime = _getString("cidd.demo_time", "", false);
-  if (htmlMode && imageDemoTime.size() >= 12) {
+  if (htmlMode && imageDemoTime.size() >= 8) {
     DateTime imageTime;
     _parseStringIntoTime(imageDemoTime, imageTime);
     fprintf(_tdrpFile,
@@ -1997,8 +1999,9 @@ int LegacyParams::_readGrids()
       fld.render_mode = FILLED_CONTOURS;
     }
 
+    // CIDD drew lcont fields as line contours only, with no fill.
     if (strncasecmp(cfield[8],"lcont",4) == 0) {
-      fld.render_mode = POLYGONS;
+      fld.render_mode = NO_FILL;
       fld.overlay_line_contours = true;
     }
 
@@ -2124,6 +2127,9 @@ int LegacyParams::_readGrids()
         break;
       case FILLED_CONTOURS:
         fprintf(_tdrpFile, "    render_mode = FILLED_CONTOURS,\n");
+        break;
+      case NO_FILL:
+        fprintf(_tdrpFile, "    render_mode = NONE,\n");
         break;
     }
     fprintf(_tdrpFile, "    overlay_line_contours = %s,\n",
@@ -2935,9 +2941,15 @@ void LegacyParams::printLegacyDefaults(ostream &out)
 void LegacyParams::_parseStringIntoTime(const string &timeStr, DateTime &dtime)
 {
 
+  // As in CIDD, the short forms set only the fields they give, over the
+  // current time. All times are UTC: CIDD's use_local_timestamps is not
+  // supported.
+
   double field[16];
   int num_fields = STRparse_double(timeStr.c_str(), field, 40, 16);
-  int year = 0, month = 0, day= 0, hour = 0, min = 0, sec = 0;
+  DateTime now(time(nullptr));
+  int year = now.getYear(), month = now.getMonth(), day = now.getDay();
+  int hour = now.getHour(), min = now.getMin(), sec = now.getSec();
   
   switch(num_fields) {
     
@@ -2973,6 +2985,7 @@ void LegacyParams::_parseStringIntoTime(const string &timeStr, DateTime &dtime)
       min = (int)(field[1]) % 60;
       month = (int)(field[2]) % 13;
       day = (int)(field[3]) % 32;
+      sec = 0;
       break;
       
     case 2:     /* min:sec */
@@ -2982,6 +2995,7 @@ void LegacyParams::_parseStringIntoTime(const string &timeStr, DateTime &dtime)
       
     case 1:     /* min */
       min = (int)(field[0]) % 60;
+      sec = 0;
       break;
   }
 

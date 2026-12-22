@@ -97,7 +97,8 @@ private:
   
   typedef enum {
     POLYGONS,
-    FILLED_CONTOURS
+    FILLED_CONTOURS,
+    NO_FILL
   } GridRenderMode;
 
   class Field {

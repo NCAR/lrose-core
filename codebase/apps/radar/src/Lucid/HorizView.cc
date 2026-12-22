@@ -309,7 +309,7 @@ void HorizView::_printNow(int ndecimals,
   auto fraction = now_us.time_since_epoch().count() % 1000000; // microseconds part
   
   // Format and print time
-  out << std::put_time(std::localtime(&now_time_t), "%H:%M:%S");
+  out << std::put_time(std::gmtime(&now_time_t), "%H:%M:%S");
   out << "." << std::setw(ndecimals) << std::setfill('0') << fraction << std::endl;
   
 }
