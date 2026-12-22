@@ -320,7 +320,8 @@ int MdvReader::requestHorizPlane(const DateTime &midTime,
     cerr << "   page: " << page << endl;
   }
   
-  if (!_readBusyH && _installedHRequestValid && _timeListValid &&
+  if (!_readBusyH && _installedHRequestValid &&
+      (_timeListValid || staticLayer) &&
       _sameHorizDataRequest(request, _installedHRequest)) {
     if (_gd.debug1) {
       cerr << "MdvReader: reusing cached horizontal data"
@@ -369,7 +370,8 @@ HorizReadRequest MdvReader::_createHorizReadRequest(
   // vertical window's own height range does not change it.
   request.compositeMinHt = _params.vsection_min_ht_km;
   request.compositeMaxHt = _params.vsection_max_ht_km;
-  request.requestTimeList = !_timeListValid;
+  // A static layer has no use for a list of data times.
+  request.requestTimeList = !_timeListValid && !staticLayer;
   request.url = _getFullUrl();
   request.fieldName = _getFieldName();
   request.gatherMode = _params.gather_data_mode;
@@ -406,7 +408,7 @@ HorizReadRequest MdvReader::_createHorizReadRequest(
 // compare every option which changes the returned horizontal grid
 
 bool MdvReader::_sameHorizDataRequest(const HorizReadRequest &lhs,
-                                      const HorizReadRequest &rhs)
+                                      const HorizReadRequest &rhs) const
 {
   const auto close = [](double aa, double bb) {
     return fabs(aa - bb) <= 1.0e-5;
@@ -421,7 +423,10 @@ bool MdvReader::_sameHorizDataRequest(const HorizReadRequest &lhs,
       close(lhs.compositeMaxHt, rhs.compositeMaxHt) :
     close(lhs.vLevel, rhs.vLevel);
 
-  return lhs.requestTime == rhs.requestTime && sameZoom &&
+  // A static layer's data do not depend on the requested time.
+  const bool sameTime = staticLayer || lhs.requestTime == rhs.requestTime;
+
+  return sameTime && sameZoom &&
     lhs.compositeMode == rhs.compositeMode && sameVerticalRequest &&
     lhs.primaryDisplayField == rhs.primaryDisplayField &&
     lhs.decimateResolution == rhs.decimateResolution;
@@ -1410,7 +1415,7 @@ void MdvReader::_startPendingHorizRequest()
     return;
   }
 
-  if (_installedHRequestValid && _timeListValid &&
+  if (_installedHRequestValid && (_timeListValid || staticLayer) &&
       _sameHorizDataRequest(request, _installedHRequest)) {
     _publishCachedHorizRequest(request);
     return;

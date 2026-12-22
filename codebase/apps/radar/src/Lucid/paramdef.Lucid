@@ -1861,7 +1861,7 @@ commentdef {
 paramdef string {
   p_default = "";
   p_descr = "URL and field of the terrain heights. Empty for no terrain.";
-  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/terrain&Elevation'. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.";
+  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/terrain&Elevation'. It is read once, from the file closest in time to the first time displayed, however far away, and kept as the time changes, so a single file serves for any time.";
 } terrain_url;
 
 paramdef boolean {
@@ -1901,7 +1901,7 @@ commentdef {
 paramdef string {
   p_default = "";
   p_descr = "URL and field of the basemap. Empty for no basemap.";
-  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.";
+  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. It is read once, from the file closest in time to the first time displayed, however far away, and kept as the time changes, so a single file serves for any time.";
 } basemap_url;
 
 paramdef boolean {

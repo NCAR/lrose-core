@@ -38,6 +38,9 @@ public:
     DateTime dataTime;
     const WorldPlot *world = nullptr;
     bool writeGeoXml = false;
+    // the field's read failed: the image has no field, and is named for
+    // the batch time, as there is no data time
+    bool fieldMissing = false;
   };
 
   struct Callbacks {
@@ -118,6 +121,7 @@ private:
   int _batchSaved;
   int _batchTimedOut;
   int _batchProductOmissions;
+  int _batchFieldOmissions = 0;
   QElapsedTimer _batchElapsedTimer;
 
   int _totalFailures;
@@ -125,6 +129,7 @@ private:
   int _totalSaved;
   int _totalTimedOut;
   int _totalProductOmissions;
+  int _totalFieldOmissions = 0;
   int _completedBatches;
 
   bool _validateConfiguration(QString &error) const;

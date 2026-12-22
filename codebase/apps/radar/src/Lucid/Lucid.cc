@@ -973,6 +973,7 @@ MdvReader *Lucid::_initStaticLayer(const string &spec,
   // limit used when MdvReader packages an asynchronous request (the
   // allowance is in minutes and multiplied by 60 into an int).
   reader->time_allowance = 35000000; // about 66 years
+  reader->staticLayer = true;
 
   return reader;
 

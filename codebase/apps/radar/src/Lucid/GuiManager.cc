@@ -400,7 +400,7 @@ GuiManager::GuiManager() :
     [this](ImageGenerationManager::Capture &capture, QString &error) {
       return _captureAutomaticImage(
         capture.image, capture.dataTime, capture.world,
-        capture.writeGeoXml, error);
+        capture.writeGeoXml, capture.fieldMissing, error);
     };
   imageCallbacks.runFinished = [](bool success) {
     QTimer::singleShot(0, qApp, [success]() {
@@ -2497,6 +2497,21 @@ void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
     if (const TimelineFrame *frame = _timeControl->getFrame(frameIndex)) {
       _horiz->triggerGridRendering(_fieldNum, frameIndex, *frame);
     }
+    // The read has settled, with no data: an automatic image or movie
+    // frame waiting for it goes ahead without the field, rather than
+    // waiting for its timeout.
+    if (_imageGenerationManager->horizontalDataCompleted(
+          _fieldNum, generation, false) ==
+        ImageGenerationManager::DataCompletion::Accepted) {
+      _checkAutomaticImageReady();
+    }
+    if (_movieManager->markGridReady(frameIndex, generation)) {
+      if (_params.debug) {
+        cerr << "Movie readiness: no data for frame " << frameIndex + 1
+             << ", captured without the field" << endl;
+      }
+      _checkMovieFrameReady();
+    }
     return;
   }
 
@@ -2997,11 +3012,13 @@ bool GuiManager::_captureAutomaticImage(QImage &image,
                                         DateTime &dataTime,
                                         const WorldPlot *&world,
                                         bool &writeGeoXml,
+                                        bool &fieldMissing,
                                         QString &error)
 {
   image = QImage();
   world = nullptr;
   writeGeoXml = false;
+  fieldMissing = false;
   error.clear();
   if (!_imageGenerationManager->hasCurrentJob()) {
     error = tr("No automatic image job is active");
@@ -3042,9 +3059,15 @@ bool GuiManager::_captureAutomaticImage(QImage &image,
     return true;
   }
 
-  if (!_horiz || !reader || !reader->isValidH() ||
-      reader->getHorizCompletedGeneration() !=
-        _imageGenerationManager->expectedGeneration()) {
+  // The job's read either installed data, or failed (the image is then
+  // written without the field).
+  const int expected = _imageGenerationManager->expectedGeneration();
+  const bool noData = reader != nullptr &&
+    reader->horizReadFailed() && reader->getHorizGeneration() == expected;
+  if (!_horiz || !reader ||
+      (!noData &&
+       (!reader->isValidH() ||
+        reader->getHorizCompletedGeneration() != expected))) {
     error = tr("The completed horizontal data do not match the requested field");
     return false;
   }
@@ -3057,7 +3080,10 @@ bool GuiManager::_captureAutomaticImage(QImage &image,
     error = tr("Could not capture the horizontal view");
     return false;
   }
-  dataTime = DateTime(reader->h_date);
+  if (!noData) {
+    dataTime = DateTime(reader->h_date);
+  }
+  fieldMissing = noData;
   world = _horiz->getZoomWorld();
   writeGeoXml = true;
   return true;

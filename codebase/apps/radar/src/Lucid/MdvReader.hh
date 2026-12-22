@@ -333,6 +333,13 @@ public:
   double cont_interv; /* contour interval */
   
   double time_allowance; /* Valid while less than this number of minutes out of date */
+
+  // A static layer (terrain, basemap) does not change with time: once
+  // read, a request at another time reuses the installed data, and only
+  // a change to the requested grid (level, zoom clipping, decimation)
+  // reads again. Without this, every time step and movie frame re-read
+  // the whole layer.
+  bool staticLayer = false;
   // double time_offset; /* Offsets data requests by this amount - minutes*/
   
   string units_label_cols; /* units of columns- "km", etc */
@@ -468,8 +475,8 @@ private:
                                            int page,
                                            bool primaryDisplayField,
                                            int generation);
-  static bool _sameHorizDataRequest(const HorizReadRequest &lhs,
-                                    const HorizReadRequest &rhs);
+  bool _sameHorizDataRequest(const HorizReadRequest &lhs,
+                             const HorizReadRequest &rhs) const;
 
   void _startReadVolV(const VertReadRequest &request);
   

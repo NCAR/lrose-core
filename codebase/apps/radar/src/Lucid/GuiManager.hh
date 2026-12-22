@@ -349,6 +349,7 @@ private:
                               DateTime &dataTime,
                               const WorldPlot *&world,
                               bool &writeGeoXml,
+                              bool &fieldMissing,
                               QString &error);
   void _cancelTimedOutImageRequest(int fieldIndex,
                                    bool vertical,

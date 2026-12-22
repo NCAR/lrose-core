@@ -253,6 +253,7 @@ void ImageGenerationManager::_startBatch(const DateTime &imageTime)
   _batchSaved = 0;
   _batchTimedOut = 0;
   _batchProductOmissions = 0;
+  _batchFieldOmissions = 0;
   _batchElapsedTimer.start();
   _active = true;
 
@@ -313,8 +314,13 @@ void ImageGenerationManager::checkReady(bool dependenciesReady,
   Capture capture;
   QString error;
   QString path;
-  const bool captured = _callbacks.captureCurrentJob &&
+  bool captured = _callbacks.captureCurrentJob &&
     _callbacks.captureCurrentJob(capture, error);
+  if (captured && capture.fieldMissing) {
+    // No data time: name and announce the image for the batch time.
+    capture.dataTime = _batchTime;
+    ++_batchFieldOmissions;
+  }
   const bool saved = captured && _publishImage(capture, path, error);
   _completeCurrentJob(saved, path, error);
 }
@@ -342,8 +348,16 @@ ImageGenerationManager::DataCompletion
       fieldIndex != _generator.currentJob().fieldIndex) {
     return DataCompletion::NotCurrentJob;
   }
-  if (!valid || !_generator.acceptDataCompletion(generation)) {
+  if (!_generator.acceptDataCompletion(generation)) {
     return DataCompletion::Rejected;
+  }
+  if (!valid) {
+    // The MDV layer has answered with no data. Write the image without
+    // the field (it says "No data" over the plot) rather than wait for
+    // the timeout or fail the job: the other layers are still of use.
+    cerr << "WARNING - automatic image: no data for field "
+         << _params._fields[fieldIndex].field_name
+         << ", saving the image without it" << endl;
   }
   return DataCompletion::Accepted;
 }
@@ -653,6 +667,7 @@ void ImageGenerationManager::_completeBatch()
   _totalSaved += _batchSaved;
   _totalTimedOut += _batchTimedOut;
   _totalProductOmissions += _batchProductOmissions;
+  _totalFieldOmissions += _batchFieldOmissions;
   ++_completedBatches;
 
   cerr << "Automatic image batch for " << _batchTime.asString()
@@ -662,6 +677,8 @@ void ImageGenerationManager::_completeBatch()
        << ", timed_out=" << _batchTimedOut
        << ", images_with_product_omissions="
        << _batchProductOmissions
+       << ", images_without_field_data="
+       << _batchFieldOmissions
        << ", elapsed_secs="
        << (_batchElapsedTimer.isValid() ?
              _batchElapsedTimer.elapsed() / 1000.0 : 0.0)
@@ -761,7 +778,9 @@ void ImageGenerationManager::_finishRun(const QString &fatalError)
        << ", failed=" << _totalFailures
        << ", timed_out=" << _totalTimedOut
        << ", images_with_product_omissions="
-       << _totalProductOmissions << endl;
+       << _totalProductOmissions
+       << ", images_without_field_data="
+       << _totalFieldOmissions << endl;
   if (_callbacks.runFinished) {
     _callbacks.runFinished(success);
   }
