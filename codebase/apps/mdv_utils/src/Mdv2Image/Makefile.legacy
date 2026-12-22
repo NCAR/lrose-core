@@ -26,6 +26,7 @@
 # Makefile for Mdv2Image
 #
 # Qt app: uses QtCore and QtGui (QImage) only; colour scales from libqtplot
+# libtiff: writes TIFFs with GeoTIFF tags
 #
 ###########################################################################
 
@@ -39,22 +40,24 @@ LOC_LIBS = \
 	-lqtplot -lMdv -lrapformats -ldsserver -ldidss \
 	-leuclid -lrapmath -ltoolsa -ldataport \
 	-ltdrp -lRadx -lNcxx -lphysics \
-	$(QT_LIBS) -lpthread $(NETCDF4_LIBS) -lbz2 -lz \
+	$(QT_LIBS) -ltiff -lpthread $(NETCDF4_LIBS) -lbz2 -lz \
 	-lm
 
 LOC_LDFLAGS = $(QT_LDFLAGS) $(NETCDF4_LDFLAGS)
 
-LOC_CPPC_CFLAGS = $(QT_CPPC_CFLAGS)
+LOC_CPPC_CFLAGS = $(QT_CPPC_CFLAGS) -DHAVE_LIBTIFF
 
 HDRS = \
 	$(PARAMS_HH) \
 	Args.hh \
-	Mdv2Image.hh
+	Mdv2Image.hh \
+	TiffWriter.hh
 
 CPPC_SRCS = \
 	$(PARAMS_CC) \
 	Args.cc \
 	Mdv2Image.cc \
+	TiffWriter.cc \
 	Main.cc
 
 #

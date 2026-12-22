@@ -37,7 +37,8 @@
 // read it back on the same grid.
 //
 // Images are written with Qt's QImage (QtCore and QtGui only, so it
-// runs without a display). It replaces the earlier Imlib2 version,
+// runs without a display); TIFFs with libtiff, if the build has it,
+// with GeoTIFF tags for lat/lon grids (TiffWriter). It replaces the earlier Imlib2 version,
 // now in deprecated/apps/mdv_utils/src/Mdv2Image.
 //
 /////////////////////////////////////////////////////////////
@@ -47,6 +48,7 @@
 
 #include "Args.hh"
 #include "Params.hh"
+#include <Mdv/Mdvx.hh>
 #include <qtplot/ColorMap.hh>
 #include <map>
 #include <string>
@@ -95,6 +97,10 @@ private:
   int _writeImage(const MdvxField &field, int plane, QImage &image) const;
   int _writeWorldFile(const MdvxField &field, const string &imagePath,
                       int width, int height) const;
+  static void _imageGrid(const Mdvx::field_header_t &fhdr,
+                         int width, int height,
+                         double &dx, double &dy, double &ulx, double &uly);
+  bool _useTiffWriter() const;
   string _buildFileName(const MdvxField &field, int plane) const;
 
 };

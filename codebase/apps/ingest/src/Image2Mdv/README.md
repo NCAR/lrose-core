@@ -33,7 +33,9 @@ Lat/lon images are placed exactly, and Lucid draws them under data on
 any display projection. From a GIS tool, export in EPSG:4326, or
 reproject: `gdalwarp -t_srs EPSG:4326 in.tif out.tif`. QGIS writes a
 world file with an exported map image, and
-`gdal_translate -co TFW=YES` adds one to a GeoTIFF.
+`gdal_translate -co TFW=YES` adds one to a GeoTIFF. Mdv2Image writes
+lat/lon fields as GeoTIFFs (`-type tif`), so they convert back
+without a world file.
 
 Projected images (UTM, Lambert, Web Mercator, ...) are not
 recommended. MDV projections use a spherical earth, while GIS

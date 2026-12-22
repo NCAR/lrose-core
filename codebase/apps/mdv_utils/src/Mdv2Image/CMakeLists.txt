@@ -18,6 +18,7 @@ set (SRCS
       Params.cc
       Args.cc
       Mdv2Image.cc
+      TiffWriter.cc
       Main.cc
     )
 
@@ -150,6 +151,16 @@ link_libraries (z)
 link_libraries (bz2)
 link_libraries (m)
 
+# libtiff, to write TIFFs with GeoTIFF tags. Optional: without it
+# TIFFs are written through the Qt imageformats plugins, untagged.
+
+find_package (TIFF QUIET)
+if (TIFF_FOUND)
+  message(STATUS "Mdv2Image - found libtiff: GeoTIFF tags supported")
+else()
+  message(STATUS "Mdv2Image - libtiff not found: GeoTIFF tags not supported")
+endif()
+
 # If needed, generate TDRP Params.cc and Params.hh files
 # from their associated paramdef.<app> file
 
@@ -161,6 +172,11 @@ add_executable (Mdv2Image ${SRCS})
 
 # the imported Qt targets bring their include dirs and flags (-fPIC)
 target_link_libraries (Mdv2Image ${MDV2IMAGE_QT_LIBS})
+
+if (TIFF_FOUND)
+  target_compile_definitions (Mdv2Image PRIVATE HAVE_LIBTIFF)
+  target_link_libraries (Mdv2Image TIFF::TIFF)
+endif()
 
 # add tdrp_gen as a dependency
 add_dependencies(${PROJECT_NAME} tdrp_gen)

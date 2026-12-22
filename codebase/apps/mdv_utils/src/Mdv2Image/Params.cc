@@ -566,7 +566,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("Mdv2Image");
-    tt->comment_text = tdrpStrDup("Writes MDV fields as images, one per field and plane. RGBA image fields (ENCODING_RGBA32) are written with their own colours. Data fields are coloured with a colour scale (CIDD/Lucid .colors files); missing data, and data outside the scale, are transparent. Images are written with Qt (QImage): PNG, JPEG, BMP, and TIFF with the Qt imageformats plugins. A world file can be written alongside, so that Image2Mdv can read the image back.");
+    tt->comment_text = tdrpStrDup("Writes MDV fields as images, one per field and plane. RGBA image fields (ENCODING_RGBA32) are written with their own colours. Data fields are coloured with a colour scale (CIDD/Lucid .colors files); missing data, and data outside the scale, are transparent. Images are written with Qt (QImage): PNG, JPEG, BMP; TIFF with libtiff, or else the Qt imageformats plugins. A world file can be written alongside, and TIFFs of lat/lon grids get GeoTIFF tags, so that Image2Mdv and GIS tools can place the image.");
     tt++;
     
     // Parameter 'Comment 1'
@@ -1026,9 +1026,21 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("image_type");
     tt->descr = tdrpStrDup("Type of output images, also the file extension.");
-    tt->help = tdrpStrDup("png, jpg, bmp; tif with the Qt imageformats plugins. JPEG has no transparency: transparent pixels come out black.");
+    tt->help = tdrpStrDup("png, jpg, bmp, tif. JPEG has no transparency: transparent pixels come out black. TIFFs are written with libtiff, as deflate-compressed RGBA, if the build has it, and otherwise with the Qt imageformats plugins.");
     tt->val_offset = (char *) &image_type - &_start_;
     tt->single_val.s = tdrpStrDup("png");
+    tt++;
+    
+    // Parameter 'write_geotiff_tags'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("write_geotiff_tags");
+    tt->descr = tdrpStrDup("Write GeoTIFF tags in TIFF images of lat/lon grids.");
+    tt->help = tdrpStrDup("The tags give the grid (ModelPixelScale, ModelTiepoint) and the projection (WGS84 lat/lon, EPSG:4326), so GIS tools and Image2Mdv place the image without a world file. Only for lat/lon grids: MDV projections use a spherical earth, which GIS tools would misread as the WGS84 ellipsoid, so projected grids get no tags; use their world file. Needs a build with libtiff.");
+    tt->val_offset = (char *) &write_geotiff_tags - &_start_;
+    tt->single_val.b = pTRUE;
     tt++;
     
     // Parameter 'output_dir'

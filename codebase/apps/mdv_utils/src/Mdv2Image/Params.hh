@@ -447,6 +447,8 @@ public:
 
   char* image_type;
 
+  tdrp_bool_t write_geotiff_tags;
+
   char* output_dir;
 
   tdrp_bool_t include_time_in_fname;
@@ -464,7 +466,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[39];
+  mutable TDRPtable _table[40];
 
   const char *_className;
 

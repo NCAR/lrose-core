@@ -36,6 +36,7 @@
 /////////////////////////////////////////////////////////////
 
 #include "Mdv2Image.hh"
+#include "TiffWriter.hh"
 #include <Mdv/DsMdvx.hh>
 #include <Mdv/MdvxField.hh>
 #include <toolsa/DateTime.hh>
@@ -95,7 +96,8 @@ Mdv2Image::Mdv2Image(int argc, char **argv)
   }
 
   QByteArray format = QByteArray(_params.image_type).toLower();
-  if (!QImageWriter::supportedImageFormats().contains(format)) {
+  if (!_useTiffWriter() &&
+      !QImageWriter::supportedImageFormats().contains(format)) {
     cerr << "ERROR: " << _progName << endl;
     cerr << "  Image type not supported by Qt here: "
          << _params.image_type << endl;
@@ -429,7 +431,31 @@ int Mdv2Image::_writeImage(const MdvxField &field, int plane,
   }
 
   string path = _buildFileName(field, plane);
-  if (!image.save(QString::fromStdString(path), _params.image_type)) {
+  const Mdvx::field_header_t &fhdr = field.getFieldHeader();
+
+  if (_useTiffWriter()) {
+    // GeoTIFF tags for lat/lon grids only; see TiffWriter.hh
+    TiffWriter::LatLonGrid grid;
+    bool tagged = (_params.write_geotiff_tags &&
+                   fhdr.proj_type == Mdvx::PROJ_LATLON);
+    if (tagged) {
+      double ulx, uly;
+      _imageGrid(fhdr, image.width(), image.height(),
+                 grid.dLon, grid.dLat, ulx, uly);
+      grid.westEdge = ulx - grid.dLon / 2.0;
+      grid.northEdge = uly + grid.dLat / 2.0;
+    }
+    string errStr;
+    if (TiffWriter::write(image, path, tagged ? &grid : nullptr, errStr)) {
+      cerr << "ERROR - Mdv2Image::_writeImage" << endl;
+      cerr << "  Cannot write image: " << path << endl;
+      cerr << "  " << errStr << endl;
+      return -1;
+    }
+    if (_params.debug && tagged) {
+      cerr << "  GeoTIFF tags: lat/lon (EPSG 4326)" << endl;
+    }
+  } else if (!image.save(QString::fromStdString(path), _params.image_type)) {
     cerr << "ERROR - Mdv2Image::_writeImage" << endl;
     cerr << "  Cannot write image: " << path << endl;
     return -1;
@@ -475,15 +501,8 @@ int Mdv2Image::_writeWorldFile(const MdvxField &field, const string &imagePath,
       break;
   }
 
-  // pixel size of the (possibly scaled) image, and the edges of the
-  // grid: minx, miny are cell centres
-
-  double dxImg = fhdr.nx * fhdr.grid_dx / width;
-  double dyImg = fhdr.ny * fhdr.grid_dy / height;
-  double westEdge = fhdr.grid_minx - fhdr.grid_dx / 2.0;
-  double northEdge = fhdr.grid_miny + (fhdr.ny - 0.5) * fhdr.grid_dy;
-  double ulx = westEdge + dxImg / 2.0;
-  double uly = northEdge - dyImg / 2.0;
+  double dxImg, dyImg, ulx, uly;
+  _imageGrid(fhdr, width, height, dxImg, dyImg, ulx, uly);
 
   double mult = 1.0;
   if (fhdr.proj_type != Mdvx::PROJ_LATLON && _params.world_file_in_meters) {
@@ -512,6 +531,35 @@ int Mdv2Image::_writeWorldFile(const MdvxField &field, const string &imagePath,
   }
   return 0;
 
+}
+
+//////////////////////////////////////////////////
+// The grid of a (possibly scaled) image of a field: the pixel size,
+// and the centre of the upper-left pixel, in grid units. The grid
+// covers the same area as the field's cells; minx, miny are cell
+// centres.
+
+void Mdv2Image::_imageGrid(const Mdvx::field_header_t &fhdr,
+                           int width, int height,
+                           double &dx, double &dy,
+                           double &ulx, double &uly)
+{
+  dx = fhdr.nx * fhdr.grid_dx / width;
+  dy = fhdr.ny * fhdr.grid_dy / height;
+  double westEdge = fhdr.grid_minx - fhdr.grid_dx / 2.0;
+  double northEdge = fhdr.grid_miny + (fhdr.ny - 0.5) * fhdr.grid_dy;
+  ulx = westEdge + dx / 2.0;
+  uly = northEdge - dy / 2.0;
+}
+
+//////////////////////////////////////////////////
+// TIFFs are written with libtiff, if the build has it, so that
+// GeoTIFF tags can be added; other formats with Qt.
+
+bool Mdv2Image::_useTiffWriter() const
+{
+  QByteArray format = QByteArray(_params.image_type).toLower();
+  return (format == "tif" || format == "tiff") && TiffWriter::available();
 }
 
 //////////////////////////////////////////////////
