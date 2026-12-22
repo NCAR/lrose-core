@@ -1154,8 +1154,16 @@ void TimeControl::_startMoviePlayback()
 
 void TimeControl::_showPlaybackFrame(int frameIndex, bool firstFrame)
 {
-  if (!isMoviePlaying() ||
-      !_manager->showMovieFrame(frameIndex)) {
+  if (!isMoviePlaying()) {
+    return;
+  }
+  if (!_manager->showMovieFrame(frameIndex)) {
+    // A missing cached frame would otherwise leave the movie in Playing
+    // state with its timer stopped. Stop it so the controls and the live
+    // display are restored.
+    cerr << "WARNING - TimeControl: movie frame " << frameIndex + 1
+         << " is not available, stopping playback" << endl;
+    _stopMovie("movie frame unavailable");
     return;
   }
 

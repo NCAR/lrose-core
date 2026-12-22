@@ -2405,6 +2405,19 @@ string WorldPlot::getAxisLabel(double delta, double val)
 }
 
 //////////////////////////////////////////////////////////
+// convert lat/lon to display coordinates
+
+void WorldPlot::_latlon2display(double lat, double lon,
+                                double &xx, double &yy,
+                                double zz /* = -9999.0 */) const
+{
+  if (_proj.getProjType() == Mdvx::PROJ_LATLON) {
+    lon = MdvxProj::conditionLon2Ref(lon, (_xMinWorld + _xMaxWorld) / 2.0);
+  }
+  _proj.latlon2xy(lat, lon, xx, yy, zz);
+}
+
+//////////////////////////////////////////////////////////
 // update X and Y pixel scales to minimize distortion
 
 void WorldPlot::_computePixPerKm()
@@ -2940,7 +2953,7 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
         uReader->proj.xy2latlon(dataX, dataY, lat, lon);
         double displayX = 0.0;
         double displayY = 0.0;
-        _proj.latlon2xy(lat, lon, displayX, displayY);
+        _latlon2display(lat, lon, displayX, displayY);
         const QPointF anchor = getPixelPointF(displayX, displayY);
         if (anchor.x() < qMin(_xMinPixel, _xMaxPixel) - 1 ||
             anchor.x() > qMax(_xMinPixel, _xMaxPixel) + 1 ||
@@ -2960,7 +2973,7 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
                           &endLat, &endLon);
         double endX = 0.0;
         double endY = 0.0;
-        _proj.latlon2xy(endLat, endLon, endX, endY);
+        _latlon2display(endLat, endLon, endX, endY);
         const QPointF vectorEnd = getPixelPointF(endX, endY);
         const QPointF screenVelocity = vectorEnd - anchor;
 
@@ -3018,7 +3031,7 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
                             vMps / speedMps * 10.0, &dirLat, &dirLon);
           double dirX = 0.0;
           double dirY = 0.0;
-          _proj.latlon2xy(dirLat, dirLon, dirX, dirY);
+          _latlon2display(dirLat, dirLon, dirX, dirY);
           toward = getPixelPointF(dirX, dirY) - anchor;
         }
         if (hypot(toward.x(), toward.y()) < 1.0e-6) {
@@ -3476,7 +3489,7 @@ void WorldPlot::renderGridDistorted(int fieldNum,
       double lat, lon;
       plane.proj.xy2latlon(dataX, dataY, lat, lon);
       double displayX, displayY;
-      _proj.latlon2xy(lat, lon, displayX, displayY);
+      _latlon2display(lat, lon, displayX, displayY);
       row.push_back(getPixelPointF(displayX, displayY));
     }
   };
@@ -3493,6 +3506,9 @@ void WorldPlot::renderGridDistorted(int fieldNum,
 
   const fl32 miss = plane.fhdr.missing_data_value;
   const fl32 bad = plane.fhdr.bad_data_value;
+  const double wrapLimitPixels =
+    (_proj.getProjType() == Mdvx::PROJ_LATLON) ?
+    180.0 * fabs(_xPixelsPerWorld) : 0.0;
   size_t cellsDrawn = 0;
   size_t cellsOutside = 0;
 
@@ -3538,6 +3554,13 @@ void WorldPlot::renderGridDistorted(int fieldNum,
                               QPointF(cellMaxX, cellMaxY));
       if (!visiblePixels.intersects(cellBounds)) {
         ++cellsOutside;
+        continue;
+      }
+      // On a lat/lon display a cell whose corners straddle the seam opposite
+      // the display centre (for example near a pole) would be drawn as a
+      // screen-wide sliver. Such a cell lies at the edge of the world, so
+      // skip it.
+      if (wrapLimitPixels > 0.0 && cellMaxX - cellMinX > wrapLimitPixels) {
         continue;
       }
 
@@ -3659,7 +3682,7 @@ void WorldPlot::renderTerrainMask(const HorizPlanePtr &terrainPlane,
       terrain->proj.xy2latlon(lowX + gridX * dx, dataY, lat, lon);
       double displayX = 0.0;
       double displayY = 0.0;
-      _proj.latlon2xy(lat, lon, displayX, displayY);
+      _latlon2display(lat, lon, displayX, displayY);
       row.push_back(getPixelPointF(displayX, displayY));
     }
   };
@@ -3891,7 +3914,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
         if (distorted) {
           double lat, lon;
           plane.proj.xy2latlon(xx, yy, lat, lon);
-          _proj.latlon2xy(lat, lon, xx, yy);
+          _latlon2display(lat, lon, xx, yy);
         }
         points[ivert] = getPixelPointF(xx, yy);
         if (!std::isfinite(points[ivert].x()) ||
@@ -4014,7 +4037,7 @@ void WorldPlot::renderLineContours(const HorizGrid &grid)
         if (distorted) {
           double lat, lon;
           plane.proj.xy2latlon(xx, yy, lat, lon);
-          _proj.latlon2xy(lat, lon, xx, yy);
+          _latlon2display(lat, lon, xx, yy);
         }
         const QPointF point = getPixelPointF(xx, yy);
         if (ipt == 0) {
@@ -4096,7 +4119,7 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
       plane.proj.xy2latlon(xx, yy, lat, lon, elevDeg);
       // compute x(x,y) in display projection
       double xx1, yy1;
-      _proj.latlon2xy(lat, lon, xx1, yy1, elevDeg);
+      _latlon2display(lat, lon, xx1, yy1, elevDeg);
       // set pixel space point
       QPointF pt = getPixelPointF(xx1, yy1);
       row.push_back(pt);
@@ -4400,7 +4423,7 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
   // get origin (x, y) from (lat, lon)
   
   double originX, originY;
-  _proj.latlon2xy(originLat, originLon, originX, originY);
+  _latlon2display(originLat, originLon, originX, originY);
   
   // Set the ring color
 
@@ -4425,7 +4448,7 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
       double lat2, lon2;
       PJGLatLonPlusDxDy(originLat, originLon, dx, dy, &lat2, &lon2);
       double xx2, yy2;
-      _proj.latlon2xy(lat2, lon2, xx2, yy2);
+      _latlon2display(lat2, lon2, xx2, yy2);
       QPointF point = getPixelPointF(xx2, yy2);
       if (iaz == 0) {
         path.moveTo(point);
@@ -4451,7 +4474,7 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
       double lat2, lon2;
       PJGLatLonPlusDxDy(originLat, originLon, dx, dy, &lat2, &lon2);
       double xx2, yy2;
-      _proj.latlon2xy(lat2, lon2, xx2, yy2);
+      _latlon2display(lat2, lon2, xx2, yy2);
       QPointF point = getPixelPointF(xx2, yy2);
       path.lineTo(point);
     } // iring
@@ -4485,7 +4508,7 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
   for (int ii = 0; ii < 4; ii++) {
     double lat2, lon2, xx2, yy2;
     PJGLatLonPlusDxDy(originLat, originLon, dxs[ii], dys[ii], &lat2, &lon2);
-    _proj.latlon2xy(lat2, lon2, xx2, yy2);
+    _latlon2display(lat2, lon2, xx2, yy2);
     ends[ii] = getPixelPointF(xx2, yy2);
   }
   painter.drawLine(ends[0], ends[1]);

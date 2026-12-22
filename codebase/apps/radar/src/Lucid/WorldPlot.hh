@@ -828,6 +828,15 @@ private:
   // methods
   
   void _computePixPerKm();
+
+  // Display coordinates of a lat/lon. On a lat/lon display the longitude
+  // is first moved to within 180 degrees of the display centre, so data
+  // whose longitudes lie in another 360-degree band, such as a grid
+  // conditioned to an origin on the other side of the date line, is drawn
+  // where it is seen. Other display projections handle any longitude.
+  void _latlon2display(double lat, double lon,
+                       double &xx, double &yy,
+                       double zz = -9999.0) const;
   void _computeTransform();
 
   bool _computeVisibleGridBounds(const HorizPlane &reader,

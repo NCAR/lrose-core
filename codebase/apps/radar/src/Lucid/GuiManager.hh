@@ -286,6 +286,10 @@ private:
   int _prevFieldTableRow;
 
   bool _fieldHasChanged;
+
+  // Set when a field change or reload is skipped because the vertical window
+  // is hidden; showing the window then requests the section once.
+  bool _vertSectionStale = false;
   bool _horizontalRequestHasChanged;
 
   MovieManager *_movieManager;

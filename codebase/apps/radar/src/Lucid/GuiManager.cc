@@ -1413,6 +1413,9 @@ void GuiManager::_createActions()
       _vertWindow->show();
       _vertWindow->raise();
       _vertWindow->activateWindow();
+      if (_vertSectionStale && _vsectionRoute.size() >= 2) {
+        _requestVerticalSection();
+      }
       return;
     }
     _vertWindow->close();
@@ -1903,7 +1906,7 @@ void GuiManager::_createFieldMenu()
   _fieldTable = new QTableWidget(_fieldMenu);
   _fieldMenuLayout->addWidget(_fieldTable);
 
-  int ncols = _params.num_field_menu_cols;
+  int ncols = std::max(1, _params.num_field_menu_cols);
   int nfields = _params.fields_n;
   int nrows = (int) ((double) (nfields - 1) / ncols) + 1;
   
@@ -2283,8 +2286,15 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
   // field.  Reuse it so the vertical view follows the horizontal field
   // selection without requiring the user to draw the section again.
 
+  // Read it only while the window is shown: a hidden section is requested
+  // once, when the window is shown again.
+
   if (_vsectionRoute.size() >= 2) {
-    _requestVerticalSection();
+    if (_vertWindow != nullptr && _vertWindow->isVisible()) {
+      _requestVerticalSection();
+    } else {
+      _vertSectionStale = true;
+    }
   }
   
 }
@@ -2604,9 +2614,12 @@ void GuiManager::_invalidateDisplayedData(bool refreshProductsImmediately)
   // A visible vertical section is part of the current display state.  Reuse
   // its retained route; request generations prevent an older in-flight result
   // from replacing this explicit reload when it eventually completes.
-  if (_vertWindow != nullptr && _vertWindow->isVisible() &&
-      _vsectionRoute.size() >= 2) {
-    _requestVerticalSection();
+  if (_vsectionRoute.size() >= 2) {
+    if (_vertWindow != nullptr && _vertWindow->isVisible()) {
+      _requestVerticalSection();
+    } else {
+      _vertSectionStale = true;
+    }
   }
 }
 
@@ -3330,6 +3343,7 @@ int GuiManager::_requestVerticalSection()
       _fieldNum < 0 || _fieldNum >= _gd.num_datafields) {
     return -1;
   }
+  _vertSectionStale = false;
 
   WayPts wayPts;
   for (const VsectionRoute::Point &point : _vsectionRoute.points()) {
@@ -3429,6 +3443,11 @@ int GuiManager::_requestHorizontalTerrain()
   MdvReader *terrain = _gd.layers.earth.terr;
   _terrainHorizontalSettled = true;
   if (!_horizontalTerrainApplies() || terrain == nullptr) {
+    // Cancel any outstanding read: once forgotten here, a failed one would
+    // be ignored on completion and MdvReader would retry it for ever.
+    if (terrain != nullptr && _terrainHorizontalRequestGeneration >= 0) {
+      terrain->cancelHorizRequest(_terrainHorizontalRequestGeneration);
+    }
     _terrainHorizontalRequestGeneration = -1;
     _terrainHorizontalRequestPending = false;
     return -1;

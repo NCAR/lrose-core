@@ -439,6 +439,14 @@ private:
   VertSectionPtr _vertSection;
   HorizPlanePtr _horizPlane;
   int _vertGeneration;
+
+  // One vertical read in flight per reader; a request made meanwhile waits
+  // as the single pending one (a newer request replaces it). Reads share
+  // one library lock, so starting each at once only queued threads behind
+  // reads whose results would be discarded.
+  bool _readBusyV = false;
+  bool _pendingVRequestValid = false;
+  VertReadRequest _pendingVRequest;
   int _vertCompletedGeneration;
 
   // private methods

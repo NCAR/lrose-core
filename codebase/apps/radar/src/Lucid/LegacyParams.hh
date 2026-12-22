@@ -402,6 +402,7 @@ private:
   int _readWinds();
   WindRenderMode _getWindRenderMode(const char* markerStr);
   int _readMaps();
+  string _lineWithEnv(const char *start, int len);
   int _readSymprodsTdrp();
   int _readTerrainTdrp();
   // int _readRouteWindsTdrp();

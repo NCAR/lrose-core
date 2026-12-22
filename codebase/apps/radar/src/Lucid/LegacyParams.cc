@@ -41,6 +41,8 @@
 #include <cerrno>
 #include <iostream>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <toolsa/DateTime.hh>
 #include <toolsa/umisc.h>
 #include <toolsa/str.h>
@@ -870,53 +872,48 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
 //                     and set Global Struct members
 // 
 
+////////////////////////////////////////////////////////////////////////
+// copy one params line, with environment variables substituted, into a
+// string (usubstitute_env needs a writable buffer with room to expand)
+
+string LegacyParams::_lineWithEnv(const char *start, int len)
+{
+  vector<char> buf(len + 10000, '\0');
+  STRcopy(buf.data(), start, len);
+  usubstitute_env(buf.data(), (int) buf.size());
+  return string(buf.data());
+}
+
 int LegacyParams::_loadKeyValPairsFile(const string &fname,
                                        char* &db_buf,
                                        int &db_len)
 {
 
-  FILE *infile;
-  
-  // create temp buffer
-  
-  int tmpLen = 1000000;
-  char *tmpBuf = new char[tmpLen];
-  
-  // Open DB file
-  
-  if((infile = fopen(fname.c_str(),"r")) == NULL) {
+  // Read the whole file, whatever its size (CIDD's 1 MB limit truncated
+  // larger files silently).
+
+  std::ifstream infile(fname, std::ios::binary);
+  if (!infile) {
     perror(fname.c_str());
     fprintf(stderr,"Problems Opening %s\n",fname.c_str());
     return -1;
   }
-  
-  // Read into tmp buf
-  db_len = fread(tmpBuf, 1, tmpLen, infile);
-  if(db_len <= 0) {
-    perror(fname.c_str());
+  const string contents((std::istreambuf_iterator<char>(infile)),
+                        std::istreambuf_iterator<char>());
+  if (infile.bad() || contents.empty()) {
     fprintf(stderr,"ERROR - LegacyParams::_loadKeyValsPairsFile\n");
-    fprintf(stderr,"  Params file name: %s\n", fname.c_str());
+    fprintf(stderr,"  Cannot read params file: %s\n", fname.c_str());
     return -1;
   }
-  
+
   // Allocate space for the whole file plus a null
+  db_len = (int) contents.size();
   if((db_buf = (char *)  calloc(db_len + 1, 1)) == NULL) {
     fprintf(stderr,"Problems allocating %d bytes for parameter file\n",
             db_len);
     return -1;
   }
-  
-  // copy in
-  
-  memcpy(db_buf, tmpBuf, db_len);
-  db_buf[db_len] = '\0'; // Make sure to null terminate
-  delete[] tmpBuf;
-  
-  // Close DB file
-  if(fclose(infile) != 0 )  {
-    fprintf(stderr,"Problems Closing %s\n",fname.c_str());
-    return -1;
-  }
+  memcpy(db_buf, contents.data(), db_len);
 
   return 0;
   
@@ -1722,7 +1719,11 @@ int LegacyParams::_readMainParams()
   
   // field menu - number of columns
 
-  _numMenuCols = _getLong("cidd.num_field_menu_cols", 1);
+  _numMenuCols = _getLong("cidd.num_field_menu_cols", 1, false);
+  if (_numMenuCols < 1) {
+    _numMenuCols = 1; // as Lucid's own parameter requires
+  }
+  fprintf(_tdrpFile, "num_field_menu_cols = %d;\n", _numMenuCols);
   
   // display modes
 
@@ -1893,11 +1894,7 @@ int LegacyParams::_readGrids()
       
       // create space for text line
 
-      fld.text_line.resize(len + 10000);
-      STRcopy((char *) fld.text_line.c_str(), start_ptr, len);
-      
-      /* Do Environment variable substitution */
-      usubstitute_env((char *) fld.text_line.c_str(), len + 10000);
+      fld.text_line = _lineWithEnv(start_ptr, len);
       
       flds.push_back(fld);
 
@@ -2076,7 +2073,8 @@ int LegacyParams::_readGrids()
   // delet menu lines with no valid fields
 
   vector<Field> finalFlds;
-  int nMenuRows = (int) ((validFlds.size() - 1) / _numMenuCols) + 1;
+  const int nValid = (int) validFlds.size();
+  int nMenuRows = nValid > 0 ? (nValid - 1) / _numMenuCols + 1 : 0;
   for (int irow = 0; irow < nMenuRows; irow++) {
     // get fields for this row
     vector<Field> goodFlds, emptyFlds;
@@ -2215,10 +2213,7 @@ int LegacyParams::_readWinds()
       if(*start_ptr != '#' && num_fields >= 7) {
         Wind wind;
         // create space for text line
-        wind.text_line.resize(len + 10000);
-        STRcopy((char *) wind.text_line.c_str(), start_ptr, len);
-        /* Do Environment variable substitution */
-        usubstitute_env((char *) wind.text_line.c_str(), len + 10000);
+        wind.text_line = _lineWithEnv(start_ptr, len);
         winds.push_back(wind);
       }
 
@@ -2469,10 +2464,7 @@ int LegacyParams::_readMaps()
         if(*start_ptr != '#' && num_fields >= 7) {
           MapOverlay overlay;
           // create space for text line
-          overlay.text_line.resize(len + 10000);
-          STRcopy((char *) overlay.text_line.c_str(), start_ptr, len);
-          /* Do Environment variable substitution */
-          usubstitute_env((char *) overlay.text_line.c_str(), len + 10000);
+          overlay.text_line = _lineWithEnv(start_ptr, len);
           overlays.push_back(overlay);
         }
         

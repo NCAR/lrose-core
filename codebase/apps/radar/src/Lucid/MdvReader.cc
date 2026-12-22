@@ -510,6 +510,28 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
 
   }
 
+  // Check the returned field before changing any state, so a bad one
+  // leaves the previous installation whole: it needs a grid, at least one
+  // vertical level (in the returned and the file headers), and as much
+  // data as its header describes.
+
+  {
+    const MdvxField *field = mdvx.getFieldByNum(0);
+    const Mdvx::field_header_t &rhdr = field->getFieldHeader();
+    const Mdvx::field_header_t *fileHdr = field->getFieldHeaderFile();
+    const int fileNz = fileHdr ? fileHdr->nz : rhdr.nz;
+    const size_t elemSize =
+      rhdr.encoding_type == Mdvx::ENCODING_RGBA32 ? sizeof(ui32) : sizeof(fl32);
+    if (rhdr.nx <= 0 || rhdr.ny <= 0 || rhdr.nz <= 0 || fileNz <= 0 ||
+        (size_t) field->getVolLen() <
+          (size_t) rhdr.nx * (size_t) rhdr.ny * elemSize) {
+      cerr << "ERROR - MdvReader::_handleHorizReadDone" << endl;
+      cerr << "  MDV field has an empty grid, no vertical levels, or too"
+           << " little data: " << rhdr.field_name << endl;
+      return -1;
+    }
+  }
+
   ////////////////////////
   // success - data is in
 
@@ -649,13 +671,6 @@ int MdvReader::_handleHorizReadDone(const HorizReadRequest &request,
   // valid grid spacing if one was supplied; otherwise retain a zero-thickness
   // interval at the level center rather than inventing an extent.
 
-  if (ds_fhdr.nz <= 0 || h_fhdr.nz <= 0) {
-    cerr << "ERROR - MdvReader::_handleHorizReadDone" << endl;
-    cerr << "  MDV field has no vertical levels" << endl;
-    vert.clear();
-    return -1;
-  }
-
   plane = 0;
   vert.resize(ds_fhdr.nz);
 
@@ -779,6 +794,7 @@ void MdvReader::cancelVertRequest(int generation)
 {
   if (generation == _vertGeneration) {
     ++_vertGeneration;
+    _pendingVRequestValid = false;
   }
 }
 
@@ -1636,6 +1652,12 @@ void MdvReader::_startReadVolV(const VertReadRequest &request)
   if (_shuttingDown) {
     return;
   }
+  if (_readBusyV) {
+    _pendingVRequest = request;
+    _pendingVRequestValid = true;
+    return;
+  }
+  _readBusyV = true;
 
   ReadVolV *worker = new ReadVolV(request);
   QThread *thread = new QThread;
@@ -1659,6 +1681,16 @@ void MdvReader::_startReadVolV(const VertReadRequest &request)
 
 void MdvReader::readDoneV(VertReadResultPtr result)
 {
+  // Any completion, current or stale, frees the reader for the pending
+  // request, if one is still current.
+  _readBusyV = false;
+  if (_pendingVRequestValid) {
+    _pendingVRequestValid = false;
+    if (_pendingVRequest.generation == _vertGeneration) {
+      _startReadVolV(_pendingVRequest);
+    }
+  }
+
   if (!result || result->generation != _vertGeneration) {
     return;
   }
