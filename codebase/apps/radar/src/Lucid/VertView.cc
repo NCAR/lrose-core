@@ -55,9 +55,7 @@
 #include <Mdv/MdvxContour.hh>
 #include <Mdv/MdvxField.hh>
 
-#include "GuiManager.hh"
 #include "VertView.hh"
-#include "VertManager.hh"
 #include "GlobalData.hh"
 #include "MdvReader.hh"
 #include "WindGlyphRenderer.hh"
@@ -65,15 +63,12 @@
 
 using namespace std;
 
-VertView::VertView(QWidget* parent,
-                   const GuiManager &manager,
-                   const VertManager &vertWindow) :
+VertView::VertView(QWidget* parent) :
         QWidget(parent),
         _parent(parent),
-        _manager(manager),
         _params(Params::Instance()),
         _gd(GlobalData::Instance()),
-        _vertWindow(vertWindow),
+        _movieActive(false),
         _backgroundBrush(QColor(_params.background_color)),
         _heightGridEnabled(_params.vsection_ht_grid_on_at_startup),
         _distanceGridEnabled(_params.vsection_distance_grid_on_at_startup),
@@ -278,7 +273,7 @@ void VertView::configureWorldCoords(int zoomLevel)
 void VertView::mouseReleaseEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     _leftDragActive = false;
     _rubberBand->hide();
     e->accept();
@@ -337,7 +332,7 @@ void VertView::mouseReleaseEvent(QMouseEvent *e)
 
     // enable unzoom button
 
-    _vertWindow.enableZoomButton();
+    emit unzoomAvailable(true);
     
     // Update the window in the renderers
     
@@ -1026,6 +1021,7 @@ void VertView::stopMoviePlayback()
 
 void VertView::setMovieInteractionActive(bool active)
 {
+  _movieActive = active;
   if (!active) {
     return;
   }
@@ -2636,7 +2632,7 @@ QPixmap* VertView::getPixmap()
 void VertView::mousePressEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     e->accept();
     return;
   }
@@ -2716,7 +2712,7 @@ void VertView::mousePressEvent(QMouseEvent *e)
 void VertView::mouseMoveEvent(QMouseEvent * e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     return;
   }
 

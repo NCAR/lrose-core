@@ -24,7 +24,6 @@
 
 #include "HorizView.hh"
 #include "VertView.hh"
-#include "GuiManager.hh"
 #include "TimeControl.hh"
 #include "ProductMgr.hh"
 #include "SymprodRenderContext.hh"
@@ -76,14 +75,15 @@ Qt::MouseButton effectiveButton(const QMouseEvent *event)
 
 } // namespace
 
-HorizView::HorizView(QWidget* parent,
-                     GuiManager &manager) :
+HorizView::HorizView(QWidget* parent) :
         QWidget(parent),
         _parent(parent),
-        _manager(manager),
         _params(Params::Instance()),
         _gd(GlobalData::Instance()),
         _selectedField(0),
+        _mapsEnabled(_params.maps_enabled_at_startup),
+        _movieActive(false),
+        _renderFrameValid(false),
         _rubberBand(nullptr)
         
 {
@@ -331,7 +331,7 @@ void HorizView::paintEvent(QPaintEvent *event)
     return;
   }
 
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
 
   // render data grids to grid image in WorldPlot
 
@@ -368,7 +368,7 @@ void HorizView::paintEvent(QPaintEvent *event)
 
   if (_gridsReady && _mapsReady) {
     painter.drawImage(0, 0, *_zoom->getGridImage());
-    if (_manager.mapsEnabled()) {
+    if (_mapsEnabled) {
       painter.drawImage(0, 0, *_zoom->getMapsImage());
     }
     painter.drawImage(0, 0, *_zoom->getWindsImage());
@@ -758,8 +758,7 @@ void HorizView::_updateMouseTracking()
 void HorizView::_updateProductPick(int mouseX, int mouseY)
 {
   if (_params.disable_pick_mode || !_gd.prod_mgr ||
-      !_gd.prod.products_on || _renderFrameIndex < 0 ||
-      _renderFrameIndex >= _manager.getTimelineFrameCount()) {
+      !_gd.prod.products_on || !_renderFrameValid) {
     if (_gd.prod_mgr) {
       _gd.prod_mgr->clearPickedObject();
     }
@@ -782,16 +781,16 @@ void HorizView::_updateProductPick(int mouseX, int mouseY)
   _proj.xy2latlon(worldX, worldY, lat, lon);
 
   time_t dataTime = 0;
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
   if (fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum]) {
     dataTime = _gd.mread[fieldNum]->h_date.utime();
   }
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     _gd.prod_mgr->clearPickedObject();
     return;
   }
+  const TimelineFrame *frame = &_renderFrame;
   double iconScale = 1.0;
   if (_params.scale_constant > 0.0) {
     iconScale = log10(_params.scale_constant /
@@ -813,21 +812,20 @@ void HorizView::_updateProductPick(int mouseX, int mouseY)
 void HorizView::_drawPickedProduct(QPainter &painter)
 {
   if (_params.disable_pick_mode || !_gd.prod_mgr ||
-      _renderFrameIndex < 0 ||
-      _renderFrameIndex >= _manager.getTimelineFrameCount()) {
+      !_renderFrameValid) {
     return;
   }
 
   time_t dataTime = 0;
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
   if (fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum]) {
     dataTime = _gd.mread[fieldNum]->h_date.utime();
   }
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     return;
   }
+  const TimelineFrame *frame = &_renderFrame;
   double iconScale = 1.0;
   if (_params.scale_constant > 0.0) {
     iconScale = log10(_params.scale_constant /
@@ -1021,15 +1019,30 @@ void HorizView::_initWorld(WorldPlot &world,
   
 }
 
-//////////////////////////////////////////
+//////////////////////////////////////////////
+// set the timeline frame used for rendering
+//
+// A copy: the frame stays that of the rendered data until the next render,
+// so retained data are redrawn, and products and picks matched, against
+// the frame they were requested for.
+
+void HorizView::setRenderFrame(int frameIndex, const TimelineFrame &frame)
+{
+  _renderFrameIndex = frameIndex;
+  _renderFrame = frame;
+  _renderFrameValid = true;
+}
+
+//////////////////////////////////////////////
 // set flags to control frame rendering
 
-void HorizView::triggerGridRendering(int fieldNum, int frameIndex)
+void HorizView::triggerGridRendering(int fieldNum, int frameIndex,
+                                     const TimelineFrame &frame)
 
 {
 
   _renderFramePage = fieldNum;
-  _renderFrameIndex = frameIndex;
+  setRenderFrame(frameIndex, frame);
 
   // save field data to queue
 
@@ -1051,9 +1064,8 @@ void HorizView::triggerGridRendering(int fieldNum, int frameIndex)
 
 void HorizView::rerenderGrid()
 {
-  const int fieldNum = _manager.getSelectedFieldIndex();
-  if (_renderFrameIndex >= 0 &&
-      _renderFrameIndex < _manager.getTimelineFrameCount() &&
+  const int fieldNum = _selectedField;
+  if (_renderFrameValid &&
       fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum] != nullptr &&
       _gd.mread[fieldNum]->isValidH()) {
@@ -1206,6 +1218,7 @@ void HorizView::stopMoviePlayback()
 
 void HorizView::setMovieInteractionActive(bool active)
 {
+  _movieActive = active;
   if (!active) {
     return;
   }
@@ -1243,10 +1256,10 @@ void HorizView::_renderGrids()
             _renderFrameIndex, _renderFramePage);
   }
 
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     return;
   }
+  const TimelineFrame *frame = &_renderFrame;
   _controlRenderGrid(_renderFramePage, frame->start, frame->end);
   
 
@@ -1263,21 +1276,20 @@ void HorizView::_renderGrids()
 
 void HorizView::_renderProducts()
 {
-  if (!_zoom || !_gd.prod_mgr || _renderFrameIndex < 0 ||
-      _renderFrameIndex >= _manager.getTimelineFrameCount()) {
+  if (!_zoom || !_gd.prod_mgr || !_renderFrameValid) {
     return;
   }
 
   time_t dataTime = 0;
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
   if (fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum] != nullptr) {
     dataTime = _gd.mread[fieldNum]->h_date.utime();
   }
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     return;
   }
+  const TimelineFrame *frame = &_renderFrame;
   _zoom->renderSymprods(*_gd.prod_mgr,
                         _gd.epoch_start, _gd.epoch_end,
                         frame->start, frame->end,
@@ -1422,8 +1434,8 @@ int HorizView::_renderFieldGrid(int page,
 
 void HorizView::zoomBackView()
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   if (_customZooms.size() <= 1) {
@@ -1446,8 +1458,8 @@ void HorizView::zoomBackView()
 
 void HorizView::zoomOutView()
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   _customZooms.clear();
@@ -1463,8 +1475,8 @@ void HorizView::zoomOutView()
 
 void HorizView::setZoomIndex(int zoomIndex)
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   if (zoomIndex > (int) _definedZooms.size() - 1) {
@@ -1512,13 +1524,13 @@ void HorizView::_markZoomChanged()
 void HorizView::setRingsFixed(const bool enabled)
 {
   _params.plot_range_rings_fixed = (enabled?pTRUE:pFALSE);
-  _manager.setOverlaysHaveChanged(true);
+  emit overlaysChanged();
 }
 
 void HorizView::setRingsDataDriven(const bool enabled)
 {
   _params.plot_range_rings_from_data = (enabled?pTRUE:pFALSE);
-  _manager.setOverlaysHaveChanged(true);
+  emit overlaysChanged();
 }
 
 
@@ -1529,7 +1541,7 @@ void HorizView::setRingsDataDriven(const bool enabled)
 void HorizView::setGrids(const bool enabled)
 {
   _params.horiz_grids_on_at_startup = (enabled?pTRUE:pFALSE);
-  _manager.setOverlaysHaveChanged(true);
+  emit overlaysChanged();
 }
 
 
@@ -1567,9 +1579,9 @@ QPixmap* HorizView::getPixmap()
 void HorizView::mousePressEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     _activeMouseButton = Qt::NoButton;
-    _manager.showMovieInteractionBlocked();
+    emit movieInteractionBlocked();
     e->accept();
     return;
   }
@@ -1631,7 +1643,7 @@ void HorizView::mousePressEvent(QMouseEvent *e)
 void HorizView::mouseMoveEvent(QMouseEvent * e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     return;
   }
 
@@ -1733,7 +1745,7 @@ void HorizView::leaveEvent(QEvent *event)
 void HorizView::mouseReleaseEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     _activeMouseButton = Qt::NoButton;
     _panPreviewActive = false;
     unsetCursor();
@@ -1856,7 +1868,7 @@ void HorizView::mouseReleaseEvent(QMouseEvent *e)
     
     // enable unzooms
     
-    _manager.enableUnzoomButtons(true);
+    emit unzoomAvailable(true);
     
     // render
     
@@ -1878,8 +1890,8 @@ void HorizView::mouseReleaseEvent(QMouseEvent *e)
 
 void HorizView::mouseDoubleClickEvent(QMouseEvent *e)
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     e->accept();
     return;
   }
@@ -2053,8 +2065,8 @@ void HorizView::_drawVsectionRoute(QPainter &painter)
 
 void HorizView::_panView(int mouseReleaseX, int mouseReleaseY)
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   const int deltaPixelsX = mouseReleaseX - _mousePressX;
@@ -2113,7 +2125,7 @@ void HorizView::_panView(int mouseReleaseX, int mouseReleaseY)
 
   _updateGlobalCurrentZoom();
   _markZoomChanged();
-  _manager.enableUnzoomButtons(true);
+  emit unzoomAvailable(true);
   update();
 }
 

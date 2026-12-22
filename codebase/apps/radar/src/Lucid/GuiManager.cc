@@ -637,21 +637,6 @@ bool GuiManager::isMovieActive() const
   return _timeControl && _timeControl->isMovieActive();
 }
 
-int GuiManager::getTimelineFrameCount() const
-{
-  return _timeControl ? _timeControl->getFrameCount() : 0;
-}
-
-int GuiManager::getTimelineFrameIndex() const
-{
-  return _timeControl ? _timeControl->getFrameIndex() : -1;
-}
-
-const TimelineFrame *GuiManager::getTimelineFrame(int frameIndex) const
-{
-  return _timeControl ? _timeControl->getFrame(frameIndex) : nullptr;
-}
-
 void GuiManager::movieStateChanged()
 {
   const bool building = isMovieBuilding();
@@ -700,7 +685,7 @@ void GuiManager::movieStateChanged()
     _horiz->setMovieInteractionActive(active);
   }
   if (_vertWindow) {
-    _vertWindow->setMovieInteractionActive(active);
+    _vertWindow->setMovieState(active, building);
   }
   if (_showVertAct) {
     // A cached vertical loop may be hidden and reopened. If no vertical cache
@@ -1012,7 +997,9 @@ void GuiManager::_setupWindows()
 
   // configure the HORIZ
 
-  _horiz = new HorizView(_horizFrame, *this);
+  _horiz = new HorizView(_horizFrame);
+  _horiz->setSelectedField(_fieldNum);
+  _horiz->setMapsEnabled(_mapsEnabled);
   if (_gd.prod_mgr) {
     // SPDB workers publish data on the GUI thread. Regenerate only the
     // transparent product layer when a product snapshot is replaced.
@@ -1040,10 +1027,29 @@ void GuiManager::_setupWindows()
 
   connect(_horiz, &HorizView::verticalRouteCompleted,
           this, &GuiManager::_verticalRouteCompleted);
+
+  // The views hold no reference to this manager: they report user actions
+  // through signals, and the display state is pushed into them.
+  connect(_horiz, &HorizView::overlaysChanged,
+          this, [this]() { setOverlaysHaveChanged(true); });
+  connect(_horiz, &HorizView::unzoomAvailable,
+          this, &GuiManager::enableUnzoomButtons);
+  connect(_horiz, &HorizView::movieInteractionBlocked,
+          this, &GuiManager::showMovieInteractionBlocked);
   
   // Create the VERT window
 
   _vertWindow = new VertManager(this);
+  connect(_vertWindow, &VertManager::keyPressed,
+          this, &GuiManager::keyPressEvent);
+  connect(_vertWindow, &VertManager::windowResized,
+          this, &GuiManager::stopMovieForDisplayChange);
+  connect(_vertWindow, &VertManager::closed,
+          this, &GuiManager::vertWindowClosed);
+  connect(_vertWindow, &VertManager::terrainEnabledChanged,
+          this, &GuiManager::setTerrainEnabled);
+  connect(_vertWindow, &VertManager::movieInteractionBlocked,
+          this, &GuiManager::showMovieInteractionBlocked);
   connect(_vertWindow, &VertManager::singleSegmentVsectionChanged,
           _horiz, &HorizView::setSingleSegmentVsection);
   connect(_vertWindow, &VertManager::windowGeometryChanged, this,
@@ -1098,6 +1104,10 @@ void GuiManager::_setupWindows()
   
   _timeControl = new TimeControl(this);
   _timeControl->refreshDataAvailability();
+  // Until the first data are rendered, render against the first frame.
+  if (_horiz && _timeControl->getFrame(0)) {
+    _horiz->setRenderFrame(0, *_timeControl->getFrame(0));
+  }
 
   _realtimeUpdateTimer = new QTimer(this);
   const int maxIntervalSecs = std::numeric_limits<int>::max() / 1000;
@@ -1560,6 +1570,9 @@ void GuiManager::_populateMapsMenu()
 void GuiManager::_setMapsEnabled(bool enable)
 {
   _mapsEnabled = enable;
+  if (_horiz) {
+    _horiz->setMapsEnabled(enable);
+  }
   mapDisplayChanged();
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "==>> maps enabled? " << (_mapsEnabled?"Y":"N") << endl;
@@ -2249,6 +2262,7 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
   
   _prevFieldNum = _fieldNum;
   _fieldNum = fieldIndex;
+  _horiz->setSelectedField(_fieldNum);
   
   _gd.mread[_fieldNum]->h_data_valid = 0;
 
@@ -2439,7 +2453,9 @@ void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
   // compared meaningfully with MSL terrain. Start that optional request
   // before rendering so a retained terrain plane can be used immediately.
   _requestHorizontalTerrain();
-  _horiz->triggerGridRendering(_fieldNum, frameIndex);
+  if (const TimelineFrame *frame = _timeControl->getFrame(frameIndex)) {
+    _horiz->triggerGridRendering(_fieldNum, frameIndex, *frame);
+  }
   if (_imageGenerationManager->horizontalDataCompleted(
         _fieldNum, generation, mr->isValidH()) ==
       ImageGenerationManager::DataCompletion::Accepted) {
@@ -2850,6 +2866,9 @@ void GuiManager::_selectAutomaticImageField(int fieldIndex,
 {
   _prevFieldNum = _fieldNum;
   _fieldNum = fieldIndex;
+  if (_horiz) {
+    _horiz->setSelectedField(_fieldNum);
+  }
   _fieldHasChanged = requestHorizontal;
 
   // Keep the visible selector consistent for diagnostics without routing the
@@ -3696,10 +3715,9 @@ void GuiManager::_terrainVerticalReadComplete(MdvReader *reader)
 /////////////////////////////
 // vert window has closed
 
-void GuiManager::vertWindowClosed(QCloseEvent *event)
+void GuiManager::vertWindowClosed()
 
 {
-  Q_UNUSED(event);
   if (_timeControl && _timeControl->isMoviePlaying()) {
     // Horizontal playback images contain the route overlay captured with the
     // vertical view. Return to live rendering so hiding the route is visible

@@ -60,11 +60,11 @@
 #include "ClickReport.hh"
 
 #include "ScaledLabel.hh"
+#include "TimeControl.hh" // TimelineFrame
 #include "WorldPlot.hh"
 #include "XyBox.hh"
 #include "VsectionRoute.hh"
 
-class GuiManager;
 class VertView;
 class QLabel;
 
@@ -85,11 +85,13 @@ class DLL_EXPORT HorizView : public QWidget
    * @brief Constructor.
    *
    * @param[in] parent   Parent widget.
-   * @param[in] params   TDRP parameters.
+   *
+   * The view holds no reference to GuiManager: the owner pushes display
+   * state in (selected field, maps, movie state, render frame), and the
+   * view reports user actions through signals.
    */
 
-  explicit HorizView(QWidget* parent,
-                     GuiManager &manager);
+  explicit HorizView(QWidget* parent);
 
   // Destructor.
 
@@ -135,9 +137,16 @@ class DLL_EXPORT HorizView : public QWidget
 
   void paintEvent(QPaintEvent *event);
   
-  // set flags to control rendering
+  // render new data for this field and timeline frame
 
-  void triggerGridRendering(int fieldNum, int frameIndex);
+  void triggerGridRendering(int fieldNum, int frameIndex,
+                            const TimelineFrame &frame);
+  void setRenderFrame(int frameIndex, const TimelineFrame &frame);
+
+  // display state pushed by the owner
+
+  void setSelectedField(int fieldNum) { _selectedField = fieldNum; }
+  void setMapsEnabled(bool enabled) { _mapsEnabled = enabled; }
 
   // Rerender retained data after a display-only field setting changes.
 
@@ -174,6 +183,15 @@ class DLL_EXPORT HorizView : public QWidget
   // The zoom or display transform changed: new data are needed. The
   // change is also recorded for checkForZoomChange().
   void zoomChanged();
+
+  // Grid or range-ring display settings changed: new data are needed.
+  void overlaysChanged();
+
+  // The view zoomed in: the unzoom actions can be enabled.
+  void unzoomAvailable(bool available);
+
+  // An interaction was refused because a movie is active.
+  void movieInteractionBlocked();
 
   //////////////
   // Qt slots //
@@ -220,7 +238,6 @@ class DLL_EXPORT HorizView : public QWidget
   ///////////////////////
 
   QWidget *_parent;
-  GuiManager &_manager;
 
   Params &_params;
   GlobalData &_gd;
@@ -249,9 +266,18 @@ class DLL_EXPORT HorizView : public QWidget
   vector<QImage> _movieFrames;
   int _playbackFrameIndex;
   
-  // The index of the field selected for display.
-  
-  size_t _selectedField;
+  // Display state pushed by the owner: the field selected for display,
+  // whether maps are shown, and whether a movie is active (canvas
+  // interaction blocked).
+
+  int _selectedField;
+  bool _mapsEnabled;
+  bool _movieActive;
+
+  // The timeline frame of the rendered data, valid after setRenderFrame().
+
+  bool _renderFrameValid;
+  TimelineFrame _renderFrame;
 
   // Class to create labels wiith nicely scaled values and approriate units.
   

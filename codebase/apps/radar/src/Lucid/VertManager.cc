@@ -29,7 +29,6 @@
 #include <QMoveEvent>
 #include <QVBoxLayout>
 
-#include "GuiManager.hh"
 #include "VertManager.hh"
 #include "GlobalData.hh"
 
@@ -39,11 +38,12 @@ using namespace std;
  * Constructor
  */
 
-VertManager::VertManager(GuiManager *manager):
-        QMainWindow(manager),
-        _guiManager(manager),
+VertManager::VertManager(QWidget *parent):
+        QMainWindow(parent),
         _params(Params::Instance()),
         _gd(GlobalData::Instance()),
+        _movieActive(false),
+        _movieBuilding(false),
         _minHeightKm(_params.vsection_min_ht_km),
         _maxHeightKm(_params.vsection_max_ht_km)
         
@@ -60,7 +60,9 @@ VertManager::VertManager(GuiManager *manager):
   
   // create VERT view
   
-  _vertView = new VertView(_vertTopFrame, *manager, *this);
+  _vertView = new VertView(_vertTopFrame);
+  connect(_vertView, &VertView::unzoomAvailable,
+          this, &VertManager::_viewUnzoomAvailable);
 
   // Let Qt propagate the frame's final geometry to the rendering widget.
   // The inherited HawkEye code used a one-time resize workaround, which could
@@ -111,8 +113,7 @@ VertManager::~VertManager()
 ////////////////////////////////////////////////////////////////
 void VertManager::keyPressEvent(QKeyEvent * e)
 {
-  // pass event up to GuiManager
-  _guiManager->keyPressEvent(e);
+  emit keyPressed(e);
 }
 
 void VertManager::moveEvent(QMoveEvent *event)
@@ -125,9 +126,7 @@ void VertManager::resizeEvent(QResizeEvent *event)
 {
   QMainWindow::resizeEvent(event);
   emit windowGeometryChanged();
-  if (_guiManager->isMovieActive()) {
-    _guiManager->stopMovieForDisplayChange();
-  }
+  emit windowResized();
 }
 
 ////////////////////////////////////////////////////////////////
@@ -137,13 +136,12 @@ void VertManager::closeEvent(QCloseEvent * e)
   // construction starts. Keep it present until construction completes;
   // during playback it is safe to hide because its cached index continues to
   // advance with the horizontal view.
-  if (_guiManager->isMovieBuilding()) {
-    _guiManager->showMovieInteractionBlocked();
+  if (_movieBuilding) {
+    emit movieInteractionBlocked();
     e->ignore();
     return;
   }
-  // pass event up to GuiManager
-  _guiManager->vertWindowClosed(e);
+  emit closed();
 }
 
 // Protected methods
@@ -237,23 +235,25 @@ void VertManager::_createActions(VertView *vert)
   _terrainAct->setChecked(_gd.layers.earth.terrain_active != 0);
   _terrainAct->setEnabled(_gd.layers.earth.terr != nullptr);
   connect(_terrainAct, &QAction::toggled,
-          _guiManager, &GuiManager::setTerrainEnabled);
+          this, &VertManager::terrainEnabledChanged);
 
 }
 
 //////////////////////////////////////////////////
-// enable the zoom button - called by VertView
+// the view zoomed in: enable unzoom unless a movie holds the transform
 
-void VertManager::enableZoomButton() const
+void VertManager::_viewUnzoomAvailable(bool available)
 {
-  if (_guiManager->isMovieActive()) {
+  if (_movieActive) {
     return;
   }
-  _unzoomAct->setEnabled(true);
+  _unzoomAct->setEnabled(available);
 }
 
-void VertManager::setMovieInteractionActive(bool active)
+void VertManager::setMovieState(bool active, bool building)
 {
+  _movieActive = active;
+  _movieBuilding = building;
   // Cached vertical frames share one transform and overlay configuration.
   // Defer changes to those controls until live rendering resumes.
   _overlaysMenu->setEnabled(!active);

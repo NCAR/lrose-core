@@ -64,8 +64,6 @@
 #include "VsectionRoute.hh"
 #include "WorldPlot.hh"
 
-class GuiManager;
-class VertManager;
 class MdvReader;
 
 // Widget for vertical display.
@@ -89,9 +87,7 @@ class DLL_EXPORT VertView : public QWidget
    * @param[in] params   TDRP parameters.
    */
 
-  explicit VertView(QWidget* parent, 
-                    const GuiManager &manager,
-                    const VertManager &vertWindow);
+  explicit VertView(QWidget* parent);
 
   /**
    * @brief Destructor.
@@ -185,6 +181,9 @@ class DLL_EXPORT VertView : public QWidget
   ////////////////
 
   void clickReportAvailable(const ClickReport &report);
+
+  // The view was zoomed in: the window can enable its unzoom action.
+  void unzoomAvailable(bool available);
   
   //////////////
   // Qt slots //
@@ -271,14 +270,14 @@ class DLL_EXPORT VertView : public QWidget
    */
 
   QWidget *_parent;
-  const GuiManager &_manager;
 
   Params &_params;
   GlobalData &_gd;
 
-  // QMainWindow
-  
-  const VertManager &_vertWindow;
+  // Movie build or playback is active: canvas interaction is blocked.
+  // Set by the owner through setMovieInteractionActive().
+
+  bool _movieActive;
 
   // route length
   

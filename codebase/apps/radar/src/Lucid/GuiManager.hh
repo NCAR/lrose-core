@@ -89,7 +89,6 @@ class VlevelSelector;
 class ImageGenerationManager;
 class MovieManager;
 class WorldPlot;
-struct TimelineFrame;
 
 class GuiManager : public QMainWindow {
   
@@ -123,7 +122,6 @@ public:
 
   const string &getSelectedFieldLabel() const;
   int getSelectedFieldIndex() const { return _fieldNum; }
-  bool mapsEnabled() const { return _mapsEnabled; }
 
   // set flag to indicate changes
 
@@ -165,9 +163,6 @@ public:
   bool isMovieBuilding() const;
   bool isMoviePlaying() const;
   bool isMovieActive() const;
-  int getTimelineFrameCount() const;
-  int getTimelineFrameIndex() const;
-  const TimelineFrame *getTimelineFrame(int frameIndex) const;
   void movieStateChanged();
   void showMovieInteractionBlocked();
 
@@ -187,7 +182,7 @@ public:
 public slots:
 
   void showClickDialog();
-  void vertWindowClosed(QCloseEvent *event);
+  void vertWindowClosed();
   
 signals:
 
