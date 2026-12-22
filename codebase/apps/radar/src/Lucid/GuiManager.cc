@@ -2467,7 +2467,8 @@ void GuiManager::_timelineRangeChanged(time_t /* startTime */,
 // the main field's horizontal read completed
 //
 // Only the completion of the latest request for the current main field
-// is used; MdvReader retries a failed read, and reports it again.
+// is used. A failed read is not retried: the next request (or, in
+// realtime, the next update) reads again.
 
 void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
                                              int generation,
@@ -2486,7 +2487,7 @@ void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
   if (!success) {
     if (_params.debug) {
       cerr << "WARNING - GuiManager: read failed for field "
-           << mr->button_name << ", retrying" << endl;
+           << mr->button_name << endl;
     }
     return;
   }
@@ -3485,8 +3486,7 @@ int GuiManager::_requestHorizontalTerrain()
   MdvReader *terrain = _gd.layers.earth.terr;
   _terrainHorizontalSettled = true;
   if (!_horizontalTerrainApplies() || terrain == nullptr) {
-    // Cancel any outstanding read: once forgotten here, a failed one would
-    // be ignored on completion and MdvReader would retry it for ever.
+    // Cancel any outstanding read, so its completion is ignored.
     if (terrain != nullptr && _terrainHorizontalRequestGeneration >= 0) {
       terrain->cancelHorizRequest(_terrainHorizontalRequestGeneration);
     }
@@ -3787,8 +3787,8 @@ void GuiManager::_terrainHorizontalReadComplete(MdvReader *reader,
 
   _terrainHorizontalSettled = true;
   if (!success) {
-    // Terrain is optional. Stop MdvReader's normal indefinite retry policy so
-    // a missing static file does not prevent movies or unattended images.
+    // Terrain is optional: forget the failed request, so a missing static
+    // file does not hold up movies or unattended images.
     reader->cancelHorizRequest(generation);
     _terrainHorizontalRequestGeneration = -1;
   }

@@ -42,7 +42,6 @@
 #include <QObject>
 #include <QDebug>
 #include <QMutexLocker>
-#include <QTimer>
 
 #include <toolsa/str.h>
 #include <toolsa/pjg.h>
@@ -250,19 +249,7 @@ MdvReader::MdvReader(QObject* parent) :
   qRegisterMetaType<HorizReadResultPtr>("HorizReadResultPtr");
   qRegisterMetaType<VertReadResultPtr>("VertReadResultPtr");
 
-  // Use a Qt timer for retries so the MdvReader remains responsive between
-  // attempts. The active request remains immutable across retries; any newer
-  // display request replaces the single pending slot and cancels this timer.
-
-  _retryCountH = 0;
   _shuttingDown = false;
-  _retryTimerH = new QTimer(this);
-  _retryTimerH->setSingleShot(true);
-  connect(_retryTimerH, &QTimer::timeout, this, [this]() {
-    if (!_shuttingDown && !_readBusyH) {
-      _startReadVolH();
-    }
-  });
 
 }
 
@@ -272,7 +259,6 @@ MdvReader::MdvReader(QObject* parent) :
 MdvReader::~MdvReader()
 {
   _shuttingDown = true;
-  _retryTimerH->stop();
 
   // Each worker owns its request and result, but its completion signal
   // targets this reader. Wait for every blocking call to return before the
@@ -322,11 +308,8 @@ int MdvReader::requestHorizPlane(const DateTime &midTime,
   const HorizReadRequest request = _createHorizReadRequest(
     midTime, vLevel, page, primaryDisplayField, generation);
 
-  // A new display request supersedes retry policy for the previous state.
   // Installed data remains intact, but is not advertised as current until the
   // new request either reuses that exact cache key or installs a fresh result.
-  _retryTimerH->stop();
-  _retryCountH = 0;
   _setValidH(false);
   h_data_valid = 0;
   
@@ -463,14 +446,13 @@ void MdvReader::_publishCachedHorizRequest(const HorizReadRequest &request)
 }
 
 ////////////////////////////////////////////////////////
-// prevent a timed-out request from continuing its retry policy
+// abandon a request: its completion, when it comes, is ignored
 
 void MdvReader::cancelHorizRequest(int generation)
 {
   if (generation != _horizGeneration) {
     return;
   }
-  _retryTimerH->stop();
   ++_horizGeneration;
   _pendingHRequestValid = false;
 }
@@ -1367,7 +1349,7 @@ void MdvReader::readDoneH(HorizReadResultPtr result)
 
   // An unattended image job may abandon a request after its bounded wait.
   // The blocking library call cannot be interrupted safely, but its eventual
-  // completion must neither publish data nor restart the retry sequence.
+  // completion must not publish data.
   if (generation != _horizGeneration) {
     _readBusyH = false;
     _activeHRequestValid = false;
@@ -1382,9 +1364,11 @@ void MdvReader::readDoneH(HorizReadResultPtr result)
   }
 
   // Install the worker's result in the display state on this Qt thread.
-  // If the read or the installation fails, leave the data invalid and retry
-  // the same stored request.  A subsequent user request will replace those
-  // details and restart the backoff sequence.
+  // If the read or the installation fails, leave the data invalid and
+  // report the failure once. There is no automatic retry: in archive mode
+  // missing data will not appear by asking again, and in realtime mode
+  // GuiManager reloads every update_interval anyway. Any new request (a
+  // time, field, level or zoom change, or Reload) reads again.
 
   int iret = result->status;
   if (iret == 0) {
@@ -1394,7 +1378,6 @@ void MdvReader::readDoneH(HorizReadResultPtr result)
     h_data_valid = 0;
     _setValidH(false);
     _readBusyH = false;
-    _scheduleRetryH();
     emit horizontalReadComplete(this, generation, false);
     return;
   }
@@ -1406,7 +1389,6 @@ void MdvReader::readDoneH(HorizReadResultPtr result)
     cerr << "readDone in ReadVolH worker thread" << endl;
   }
   _readBusyH = false;
-  _retryCountH = 0;
   emit horizontalReadComplete(this, generation, true);
 }
 
@@ -1434,35 +1416,6 @@ void MdvReader::_startPendingHorizRequest()
   _activeHRequest = request;
   _activeHRequestValid = true;
   _startReadVolH();
-}
-
-////////////////////////////////////////////////////////
-// schedule a retry of the most recent horizontal request
-
-void MdvReader::_scheduleRetryH()
-{
-  if (_shuttingDown) {
-    return;
-  }
-
-  // Retry indefinitely, but cap the delay so a transient outage recovers
-  // without requiring another GUI state change and a long outage does not
-  // cause a tight request loop.
-
-  static const int retryDelaysMsecs[] = {
-    1000, 2000, 5000, 10000, 30000
-  };
-  static const int nRetryDelays =
-    sizeof(retryDelaysMsecs) / sizeof(retryDelaysMsecs[0]);
-  const int delayIndex = std::min(_retryCountH, nRetryDelays - 1);
-  const int delayMsecs = retryDelaysMsecs[delayIndex];
-  _retryCountH++;
-
-  if (_gd.debug) {
-    cerr << "MdvReader: horizontal read failed for " << field_label
-         << "; retrying in " << delayMsecs << " ms" << endl;
-  }
-  _retryTimerH->start(delayMsecs);
 }
 
 ///////////////////////////////////////////////

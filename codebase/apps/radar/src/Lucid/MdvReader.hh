@@ -62,7 +62,6 @@ class MdvReader;
 class ReadVolH;
 class ReadVolV;
 class QThread;
-class QTimer;
 
 // Horizontal workers read one immutable request. MdvReader retains at most one
 // newer pending request, replacing it as the display changes, so completion of
@@ -426,13 +425,10 @@ private:
   // Horizontal MDV reads are performed by short-lived worker threads, each
   // owning its request and result. Keep track of every thread so
   // destruction can wait for them: their completion signals target this
-  // object. Failed reads retry the immutable active request; a newer
-  // pending request takes precedence.
+  // object. A failed read is reported, not retried.
 
   QSet<QThread *> _readThreadsH;
   QSet<QThread *> _readThreadsV;
-  QTimer *_retryTimerH;
-  int _retryCountH;
   bool _shuttingDown;
 
   VertSectionPtr _vertSection;
@@ -454,7 +450,6 @@ private:
                            const HorizReadResult &result);
 
   void _startReadVolH();
-  void _scheduleRetryH();
   void _startPendingHorizRequest();
   void _publishCachedHorizRequest(const HorizReadRequest &request);
   HorizReadRequest _createHorizReadRequest(const DateTime &midTime,
