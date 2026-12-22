@@ -1564,7 +1564,7 @@ height_scaler = 0.001;
 // Type: string
 //
 
-landuse_url = "";
+landuse_url = "$(HOME)/data/TitanDP/mdv/relief&RGBA";
 
 ///////////// landuse_colorscale //////////////////////
 //
