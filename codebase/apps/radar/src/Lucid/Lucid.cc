@@ -945,113 +945,81 @@ double Lucid::_windDataScaleToMps(string units, double legacyFallback)
 }
 
 ////////////////////////////////////////////////////////////////
-// initialize terrain
+// Make a reader for a static layer (terrain or background) from its
+// "URL&field" parameter. MdvReader keeps the URL and field apart, as
+// for normal fields, so the parameter is split at the last '&'.
+// Returns nullptr if the parameter is malformed.
+
+MdvReader *Lucid::_initStaticLayer(const string &spec,
+                                   const string &label)
+{
+
+  const size_t fieldSep = spec.rfind('&');
+  if (fieldSep == string::npos || fieldSep == 0 ||
+      fieldSep + 1 >= spec.size()) {
+    cerr << "ERROR - " << label << ": invalid URL, expected URL&field: "
+         << spec << endl;
+    return nullptr;
+  }
+
+  MdvReader *reader = new MdvReader(this);
+  reader->url = spec.substr(0, fieldSep);
+  reader->field_label = spec.substr(fieldSep + 1);
+  reader->button_name = label;
+  reader->legend_name = label;
+
+  // Static layers commonly predate the weather archive by decades.
+  // Keep a broad search window, but below the signed-integer seconds
+  // limit used when MdvReader packages an asynchronous request (the
+  // allowance is in minutes and multiplied by 60 into an int).
+  reader->time_allowance = 35000000; // about 66 years
+
+  return reader;
+
+}
+
+////////////////////////////////////////////////////////////////
+// initialize terrain and the background
 
 void Lucid::_initTerrain()
 {
 
+  // Terrain: keep a configured source even when it starts hidden, so
+  // the vertical-window menu can enable it without making a reader.
+
   if (strlen(_params.terrain_url) > 0) {
-
-    // Legacy terrain parameters combine the MDV URL and field after the last
-    // ampersand. MdvReader deliberately stores those separately, as normal
-    // Lucid fields do, so split the compatibility syntax at initialization.
-
-    const string terrainSpec(_params.terrain_url);
-    const size_t fieldSep = terrainSpec.rfind('&');
-
-    if (fieldSep == string::npos || fieldSep == 0 ||
-        fieldSep + 1 >= terrainSpec.size()) {
-      cerr << "ERROR - invalid terrain_url, expected URL&field: "
-           << terrainSpec << endl;
-    } else {
-
-      // Keep a configured source available even when it starts hidden so the
-      // vertical-window menu can enable it without reconstructing a reader.
-
-      _gd.layers.earth.terrain_active =
-        _params.terrain_active ? 1 : 0;
-      _gd.layers.earth.terr = new MdvReader(this);
-      if(_gd.layers.earth.terr == NULL) {
-        fprintf(stderr,"Cannot allocate space for terrain data\n");
-        exit(-1);
-      }
-
-      // Static terrain commonly predates the weather archive by decades.
-      // Keep a broad search window, but below the signed-integer seconds
-      // limit used when MdvReader packages an asynchronous request.
-
-      _gd.layers.earth.terr->time_allowance = 35000000; // about 66 years
-      _gd.layers.earth.terr->color_file = _params.landuse_colorscale;
-      _gd.layers.earth.terr->button_name = _params.terrain_id_label;
-      _gd.layers.earth.terr->legend_name = _params.terrain_id_label;
-      _gd.layers.earth.terr->url = terrainSpec.substr(0, fieldSep);
-      _gd.layers.earth.terr->field_label = terrainSpec.substr(fieldSep + 1);
-
-    }
-
+    _gd.layers.earth.terr = _initStaticLayer(_params.terrain_url, "Terrain");
+    _gd.layers.earth.terrain_active =
+      (_gd.layers.earth.terr != nullptr && _params.terrain_active) ? 1 : 0;
   }
-  
-  if (strlen(_params.landuse_url) > 0) {
 
-    _gd.layers.earth.landuse_active = (_params.landuse_active == true)? 1: 0;
-    _gd.layers.earth.land_use = new MdvReader(this);
-    if(_gd.layers.earth.land_use == NULL) {
-      fprintf(stderr,"Cannot allocate space for land_use data\n");
-      exit(-1);
-    }
-    
-    MdvReader *landUse = _gd.layers.earth.land_use;
-    // In minutes, as terrain: the reader multiplies this by 60 into an
-    // int, so it must stay below INT_MAX / 60.
-    landUse->time_allowance = 35000000; // about 66 years
-    landUse->button_name = _params.terrain_id_label;
-    landUse->legend_name = _params.terrain_id_label;
+  // Background: drawn whenever configured, beneath all other fields
 
-    // As terrain_url: the MDV URL, then the field after the last '&',
-    // e.g. "mdvp:://host::topo/relief&RGBA".
-    const string landUseSpec(_params.landuse_url);
-    const size_t fieldSep = landUseSpec.rfind('&');
-    if (fieldSep == string::npos || fieldSep == 0 ||
-        fieldSep + 1 >= landUseSpec.size()) {
-      cerr << "ERROR - invalid landuse_url, expected URL&field: "
-           << landUseSpec << endl;
-      landUse->url = landUseSpec;
-    } else {
-      landUse->url = landUseSpec.substr(0, fieldSep);
-      landUse->field_label = landUseSpec.substr(fieldSep + 1);
+  if (strlen(_params.background_url) > 0) {
+
+    MdvReader *background =
+      _initStaticLayer(_params.background_url, "Background");
+    _gd.layers.earth.background = background;
+    if (background == nullptr) {
+      return;
     }
 
-    // The colour scale is used if land use is a data field rather than
-    // an image. It is optional: an image needs none.
-    landUse->color_file = _params.landuse_colorscale;
+    // The colour scale is only for a background that is a data field;
+    // an image carries its own colours. A data field is drawn as cells.
+    background->render_method = POLYGONS;
+    background->color_file = _params.background_colorscale;
     string colorscaleCachePath;
-    if (!_gd.layers.earth.landuse_active) {
-      // not drawn, and cannot be switched on: no colour scale needed
-    } else if (landUse->color_file.empty() ||
-        _getColorscaleCachePath(landUse->color_file, colorscaleCachePath)) {
-      if (!landUse->color_file.empty()) {
-        cerr << "WARNING - cannot find landuse_colorscale: "
-             << landUse->color_file << endl;
-      }
+    if (background->color_file.empty() ||
+        background->color_file == "none") {
+      // an image: no colour scale
+    } else if (_getColorscaleCachePath(background->color_file,
+                                       colorscaleCachePath)) {
+      cerr << "WARNING - cannot find background_colorscale: "
+           << background->color_file << endl;
     } else {
-      landUse->colorMap.readMap(colorscaleCachePath);
+      background->colorMap.readMap(colorscaleCachePath);
     }
-    
-    switch(_params.landuse_render_method) {
-      default:
-      case Params::TERRAIN_RENDER_RECTANGLES:
-        _gd.layers.earth.land_use->render_method = POLYGONS;
-        break;
-        
-      case Params::TERRAIN_RENDER_FILLED_CONT:
-        _gd.layers.earth.land_use->render_method = FILLED_CONTOURS;
-        break;
-        
-      case Params::TERRAIN_RENDER_DYNAMIC_CONTOURS:
-        _gd.layers.earth.land_use->render_method = DYNAMIC_CONTOURS;
-        break;
-    }
-    
+
   }
 
 }

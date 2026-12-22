@@ -39,8 +39,8 @@ no colon at all is a plain path, read from local disk.
 | `args` | Optional `name=value` pairs joined by `&`, for forwarding through a tunnel or proxy (`tunnel_url`, `proxy_url`, `forward_url`). |
 
 Some applications add a field or product name after the URL. For
-example, CIDD and Lucid accept `landuse_url` and `terrain_url` as
-`URL&field_name`. That suffix belongs to the application, not to the
+example, CIDD accepts `landuse_url` and `terrain_url`, and Lucid
+`background_url` and `terrain_url`, as `URL&field_name`. That suffix belongs to the application, not to the
 URL.
 
 --------------------------------------

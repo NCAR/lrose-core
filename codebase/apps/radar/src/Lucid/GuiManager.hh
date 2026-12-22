@@ -304,8 +304,8 @@ private:
   int _terrainVerticalRequestGeneration;
   bool _terrainVerticalSettled;
 
-  // Gridded layers drawn with the main field: land use and the gridded
-  // overlay fields. Each is requested with every main-field request.
+  // Gridded layers drawn with the main field: the background and the
+  // gridded overlay fields. Each is requested with every main-field request.
   // They are optional, like terrain: a failed read settles, and is not
   // retried until the next request, so movies and automatic images are
   // not held by a missing layer.

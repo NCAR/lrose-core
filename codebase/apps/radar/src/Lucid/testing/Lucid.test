@@ -900,30 +900,23 @@ symprod_prod_info = {
  
 ///////////// terrain_active //////////////////////////
 //
-// Is the terrain section active?.
+// Show terrain at startup.
+//
+// Terrain can be switched on and off in the vertical section window; 
+//   this sets its state at startup. Ignored if terrain_url is empty.
 //
 // Type: boolean
 
 terrain_active = TRUE;
 
-///////////// terrain_id_label ////////////////////////
-//
-// Label used for legends.
-//
-// Type: string
-
-terrain_id_label = "Terrain";
-
 ///////////// terrain_url /////////////////////////////
 //
-// Used to located gridded terrain data. Set to empty string for no 
-//   terrain.
+// URL and field of the terrain heights. Empty for no terrain.
 //
-// Terrain_URL 
-//  Note example URL:
-//   mdvp::static//venus::mdv/terrain&Elevation
-//  Field name follows the Ampersand. Use #N for field number override   
-//   Use caret: ^ as a substitute for spaces in field names.
+// The MDV URL, then the field name after the last '&', e.g. 
+//   'mdvp:://localhost::mdv/terrain&Elevation'. The file closest in time 
+//   to the displayed time is used, however far away, so a single file 
+//   serves for any time.
 //
 // Type: string
 
@@ -931,78 +924,57 @@ terrain_url = "mdvp::static//front.eol.ucar.edu::mdv/terrain&Elevation?use_http=
 
 ///////////// terrain_height_scaler ///////////////////
 //
-// Conversion from terrain units to local coords.
+// Factor converting terrain values to the units of the data's height 
+//   levels.
 //
-// Choose a scaler which converts plane height values
-// Default is Hecto-feet (FL) per meter.
+// MDV height levels are normally in km, and terrain heights in m, so 
+//   the default, 0.001, converts m to km.
 //
 // Type: double
 
-terrain_height_scaler = 0.0328083;
+terrain_height_scaler = 0.001;
 
-///////////// landuse_url /////////////////////////////
+///////////// background_url //////////////////////////
 //
-// Used to located gridded land use data.
+// URL and field of the background. Empty for no background.
 //
-// Land Use URL 
-//  Note URL is of the form 
-//   mdvp::[param_file]//host.dom::dir/dir&field_name
-//  Field name follows the Ampersand. Use #N for field number override   
-//   Use caret: ^ as a substitute for spaces in field names.
+// The MDV URL, then the field name after the last '&', e.g. 
+//   'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any 
+//   projection. The file closest in time to the displayed time is used, 
+//   however far away, so a single file serves for any time.
 //
 // Type: string
 
-landuse_url = "mdvp:://tempest:0:topo/relief/mdv&RGBA";
+background_url = "mdvp:://tempest:0:topo/relief/mdv&RGBA";
 
-///////////// landuse_colorscale //////////////////////
+///////////// background_colorscale ///////////////////
 //
-// Color lookup table for Land use.
+// Colour scale for a background that is a data field.
 //
-// Land Use colorscale file name
-//  Note: CIDD looks in the colorscale dir, then in the current dir for 
-//   this file.
+// Not needed for an image, which carries its own colours: leave empty, 
+//   or 'none'. A data field is drawn as filled grid cells with this 
+//   scale. Lucid looks in the colour scale dir, then in the current dir.
 //
 // Type: string
 
-landuse_colorscale = "terrain.colors";
+background_colorscale = "terrain.colors";
 
-///////////// landuse_render_method ///////////////////
+///////////// terrain_surface_color ///////////////////
 //
-// Land Use rendering style.
-//
-// Use Contours only for continious data like elevation.
-//
-// Type: enum
-// Options:
-//     TERRAIN_RENDER_FILLED_CONT
-//     TERRAIN_RENDER_RECTANGLES
-//     TERRAIN_RENDER_DYNAMIC_CONTOURS
-
-landuse_render_method = TERRAIN_RENDER_RECTANGLES;
-
-///////////// landuse_active //////////////////////////
-//
-// Default Display state of Land Use/ Basemap.
-//
-// Type: boolean
-
-landuse_active = TRUE;
-
-///////////// terrain_earth_color1 ////////////////////
-//
-// Earth's skin color.
+// Colour of the ground surface line in the vertical section.
 //
 // Type: string
 
-terrain_earth_color1 = "sienna";
+terrain_surface_color = "sienna";
 
-///////////// terrain_earth_color2 ////////////////////
+///////////// terrain_fill_color //////////////////////
 //
-// Earth's core color.
+// Colour of the ground: the fill below the surface in the vertical 
+//   section, and the mask in the plan view.
 //
 // Type: string
 
-terrain_earth_color2 = "red4";
+terrain_fill_color = "red4";
 
 //======================================================================
 //

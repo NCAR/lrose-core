@@ -278,7 +278,6 @@ public:
   bool overlay_line_contours;
   int composite_mode; /* Set to 1 to request a composite of this data field */
   int auto_scale; /* Set to 1 to map the data's dynamic range into the color scale */
-  int use_landuse; /* activate the Land Use Field */
   int num_display_pts; /* approx. number of data points to render */
   time_t last_collected; /* Unix time that data was loaded */
  

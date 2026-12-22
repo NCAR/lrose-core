@@ -185,7 +185,6 @@ MdvReader::MdvReader(QObject* parent) :
   overlay_line_contours = false;
   composite_mode = 0;
   auto_scale = 0;
-  use_landuse = 0;
   num_display_pts = 0;
   last_collected = 0;
   h_data_valid = 0;

@@ -603,7 +603,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 1");
     tt->comment_hdr = tdrpStrDup("Parameter sections in this file:");
-    tt->comment_text = tdrpStrDup("\t<DEBUGGING> - diagnostic output levels\n\t<PROCESS_CONTROL> - process registration, caching, and startup mode\n\t<FIELDS> - gridded data fields and their rendering configuration\n\t<DATA_RETRIEVAL> - data request and server-access policies\n\t<MAPS> - map overlay sources and display options\n\t<PROJECTION> - horizontal display projection and origin\n\t<MOVIE_LOOPS> - movie timing and playback controls\n\t<ZOOM_DOMAINS> - predefined display domains\n\t<GUI> - menus, controls, and vertical-level selector\n\t<HORIZ_VIEW> - horizontal-view window and plot layout\n\t<VSECTION_VIEW> - vertical-section selection, window, and plot layout\n\t<COLORS> - shared display colors\n\t<OVERLAYS> - range rings, labels, and other plot overlays\n\t<RENDERING> - contours, overlay fields, and rendering details\n\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n\t<TERRAIN> - terrain and land-use data\n\t<WINDS> - gridded wind fields and rendering\n\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n\n");
+    tt->comment_text = tdrpStrDup("\t<DEBUGGING> - diagnostic output levels\n\t<PROCESS_CONTROL> - process registration, caching, and startup mode\n\t<FIELDS> - gridded data fields and their rendering configuration\n\t<DATA_RETRIEVAL> - data request and server-access policies\n\t<MAPS> - map overlay sources and display options\n\t<PROJECTION> - horizontal display projection and origin\n\t<MOVIE_LOOPS> - movie timing and playback controls\n\t<ZOOM_DOMAINS> - predefined display domains\n\t<GUI> - menus, controls, and vertical-level selector\n\t<HORIZ_VIEW> - horizontal-view window and plot layout\n\t<VSECTION_VIEW> - vertical-section selection, window, and plot layout\n\t<COLORS> - shared display colors\n\t<OVERLAYS> - range rings, labels, and other plot overlays\n\t<RENDERING> - contours, overlay fields, and rendering details\n\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n\t<BACKGROUND> - the background beneath all fields (CIDD's land use)\n\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n\t<WINDS> - gridded wind fields and rendering\n\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n\n");
     tt++;
     
     // Parameter 'Comment 2'
@@ -4057,31 +4057,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 40");
     tt->comment_hdr = tdrpStrDup("<TERRAIN>");
-    tt->comment_text = tdrpStrDup("Note: Terrain Fields must be on the same projection as the Display");
-    tt++;
-    
-    // Parameter 'terrain_active'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("terrain_active");
-    tt->descr = tdrpStrDup("Is the terrain section active?");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_active - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'terrain_id_label'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("terrain_id_label");
-    tt->descr = tdrpStrDup("Label used for legends");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_id_label - &_start_;
-    tt->single_val.s = tdrpStrDup("Terrain");
+    tt->comment_text = tdrpStrDup("Terrain heights, from a gridded field. In the vertical section the ground is drawn beneath the surface, and in the plan view of a 3-D field on height levels the cells where the ground reaches the selected height are masked. The terrain grid may be on any projection.");
     tt++;
     
     // Parameter 'terrain_url'
@@ -4090,10 +4066,22 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("terrain_url");
-    tt->descr = tdrpStrDup("Used to located gridded terrain data. Set to empty string for no terrain.");
-    tt->help = tdrpStrDup("Terrain_URL \n Note example URL:\n  mdvp::static//venus::mdv/terrain&Elevation\n Field name follows the Ampersand. Use #N for field number override   Use caret: ^ as a substitute for spaces in field names");
+    tt->descr = tdrpStrDup("URL and field of the terrain heights. Empty for no terrain.");
+    tt->help = tdrpStrDup("The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/terrain&Elevation'. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.");
     tt->val_offset = (char *) &terrain_url - &_start_;
     tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'terrain_active'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("terrain_active");
+    tt->descr = tdrpStrDup("Show terrain at startup.");
+    tt->help = tdrpStrDup("Terrain can be switched on and off in the vertical section window; this sets its state at startup. Ignored if terrain_url is empty.");
+    tt->val_offset = (char *) &terrain_active - &_start_;
+    tt->single_val.b = pFALSE;
     tt++;
     
     // Parameter 'terrain_height_scaler'
@@ -4102,68 +4090,94 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("terrain_height_scaler");
-    tt->descr = tdrpStrDup("Conversion from terrain units to local coords");
-    tt->help = tdrpStrDup("Choose a scaler which converts plane height values\nDefault is Hecto-feet (FL) per meter");
+    tt->descr = tdrpStrDup("Factor converting terrain values to the units of the data's height levels.");
+    tt->help = tdrpStrDup("MDV height levels are normally in km, and terrain heights in m, so the default, 0.001, converts m to km.");
     tt->val_offset = (char *) &terrain_height_scaler - &_start_;
-    tt->single_val.d = 0.0328083;
+    tt->single_val.d = 0.001;
     tt++;
     
-    // Parameter 'landuse_url'
+    // Parameter 'terrain_surface_color'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("landuse_url");
-    tt->descr = tdrpStrDup("Used to located gridded land use data");
-    tt->help = tdrpStrDup("Land Use URL \n Note URL is of the form mdvp::[param_file]//host.dom::dir/dir&field_name\n Field name follows the last ampersand.\n Land use is drawn beneath all other fields, as a background. It is usually an image (RGBA32 in MDV), such as shaded relief or a map, drawn with its own colours; a data field is drawn with landuse_colorscale. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.");
-    tt->val_offset = (char *) &landuse_url - &_start_;
-    tt->single_val.s = tdrpStrDup("mdvp:://tempest:0:topo/relief/mdv&RGBA");
+    tt->param_name = tdrpStrDup("terrain_surface_color");
+    tt->descr = tdrpStrDup("Colour of the ground surface line in the vertical section.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &terrain_surface_color - &_start_;
+    tt->single_val.s = tdrpStrDup("sienna");
     tt++;
     
-    // Parameter 'landuse_colorscale'
+    // Parameter 'terrain_fill_color'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("landuse_colorscale");
-    tt->descr = tdrpStrDup("Color lookup table for Land use");
-    tt->help = tdrpStrDup("Land Use colorscale file name\n Note: Lucid looks in the colorscale dir, then in the current dir for this file.\n Not needed, and may be empty, if land use is an image (RGBA32).");
-    tt->val_offset = (char *) &landuse_colorscale - &_start_;
-    tt->single_val.s = tdrpStrDup("terrain.colors");
+    tt->param_name = tdrpStrDup("terrain_fill_color");
+    tt->descr = tdrpStrDup("Colour of the ground: the fill below the surface in the vertical section, and the mask in the plan view.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &terrain_fill_color - &_start_;
+    tt->single_val.s = tdrpStrDup("red4");
     tt++;
     
-    // Parameter 'landuse_render_method'
-    // ctype is '_terrain_render_type_t'
+    // Parameter 'Comment 41'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = ENUM_TYPE;
-    tt->param_name = tdrpStrDup("landuse_render_method");
-    tt->descr = tdrpStrDup("Land Use rendering style");
-    tt->help = tdrpStrDup("Use Contours only for continuous data like elevation. Ignored for an image (RGBA32), which is always drawn as an image.");
-    tt->val_offset = (char *) &landuse_render_method - &_start_;
-    tt->enum_def.name = tdrpStrDup("terrain_render_type_t");
-    tt->enum_def.nfields = 3;
-    tt->enum_def.fields = (enum_field_t *)
-        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
-      tt->enum_def.fields[0].name = tdrpStrDup("TERRAIN_RENDER_FILLED_CONT");
-      tt->enum_def.fields[0].val = TERRAIN_RENDER_FILLED_CONT;
-      tt->enum_def.fields[1].name = tdrpStrDup("TERRAIN_RENDER_RECTANGLES");
-      tt->enum_def.fields[1].val = TERRAIN_RENDER_RECTANGLES;
-      tt->enum_def.fields[2].name = tdrpStrDup("TERRAIN_RENDER_DYNAMIC_CONTOURS");
-      tt->enum_def.fields[2].val = TERRAIN_RENDER_DYNAMIC_CONTOURS;
-    tt->single_val.e = TERRAIN_RENDER_RECTANGLES;
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 41");
+    tt->comment_hdr = tdrpStrDup("</TERRAIN>");
+    tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'landuse_active'
-    // ctype is 'tdrp_bool_t'
+    // Parameter 'Comment 42'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("landuse_active");
-    tt->descr = tdrpStrDup("Default Display state of Land Use/ Basemap");
-    tt->help = tdrpStrDup("If FALSE, land use is neither read nor drawn.");
-    tt->val_offset = (char *) &landuse_active - &_start_;
-    tt->single_val.b = pFALSE;
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 42");
+    tt->comment_hdr = tdrpStrDup("<BACKGROUND>");
+    tt->comment_text = tdrpStrDup("A background drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use.");
+    tt++;
+    
+    // Parameter 'background_url'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("background_url");
+    tt->descr = tdrpStrDup("URL and field of the background. Empty for no background.");
+    tt->help = tdrpStrDup("The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.");
+    tt->val_offset = (char *) &background_url - &_start_;
+    tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'background_colorscale'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("background_colorscale");
+    tt->descr = tdrpStrDup("Colour scale for a background that is a data field.");
+    tt->help = tdrpStrDup("Not needed for an image, which carries its own colours: leave empty, or 'none'. A data field is drawn as filled grid cells with this scale. Lucid looks in the colour scale dir, then in the current dir.");
+    tt->val_offset = (char *) &background_colorscale - &_start_;
+    tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'Comment 43'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 43");
+    tt->comment_hdr = tdrpStrDup("</BACKGROUND>");
+    tt->comment_text = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'Comment 44'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 44");
+    tt->comment_hdr = tdrpStrDup("<IMAGE_FIELDS>");
+    tt->comment_text = tdrpStrDup("Image fields are fields stored as RGBA32 in MDV, such as a background, shaded relief or a satellite picture. These settings apply to all of them: background, main field or overlay.");
     tt++;
     
     // Parameter 'image_intensity'
@@ -4172,8 +4186,8 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("image_intensity");
-    tt->descr = tdrpStrDup("Intensity of image (RGBA) fields, 0 to 1.");
-    tt->help = tdrpStrDup("Images are fields stored as RGBA32 in MDV, such as a land use or shaded relief background (landuse_url) or a satellite picture. The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).");
+    tt->descr = tdrpStrDup("Intensity of image fields, 0 to 1.");
+    tt->help = tdrpStrDup("The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).");
     tt->val_offset = (char *) &image_intensity - &_start_;
     tt->has_min = TRUE;
     tt->has_max = TRUE;
@@ -4188,7 +4202,7 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("image_alpha_blending");
-    tt->descr = tdrpStrDup("Blend image (RGBA) cells with the layers beneath, using their alpha.");
+    tt->descr = tdrpStrDup("Blend image cells with the layers beneath, using their alpha.");
     tt->help = tdrpStrDup("If FALSE (as CIDD), a cell with alpha 0 is transparent and any other cell is drawn opaque. If TRUE, the alpha of each cell is used, so partly transparent cells are blended with the layers beneath.");
     tt->val_offset = (char *) &image_alpha_blending - &_start_;
     tt->single_val.b = pFALSE;
@@ -4201,49 +4215,25 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("image_report_rgba_values");
     tt->descr = tdrpStrDup("Report the RGBA values of image cells under the cursor.");
-    tt->help = tdrpStrDup("If TRUE, the cursor value report and the click report show the red, green, blue and alpha of an image (RGBA32) field's cell. If FALSE, image fields are left out of these reports, as their colours are rarely of use.");
+    tt->help = tdrpStrDup("If TRUE, the cursor value report and the click report show the red, green, blue and alpha of an image field's cell. If FALSE, image fields are left out of these reports, as their colours are rarely of use.");
     tt->val_offset = (char *) &image_report_rgba_values - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'terrain_earth_color1'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("terrain_earth_color1");
-    tt->descr = tdrpStrDup("Earth's skin color");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_earth_color1 - &_start_;
-    tt->single_val.s = tdrpStrDup("sienna");
-    tt++;
-    
-    // Parameter 'terrain_earth_color2'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("terrain_earth_color2");
-    tt->descr = tdrpStrDup("Earth's core color");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_earth_color2 - &_start_;
-    tt->single_val.s = tdrpStrDup("red4");
-    tt++;
-    
-    // Parameter 'Comment 41'
+    // Parameter 'Comment 45'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 41");
-    tt->comment_hdr = tdrpStrDup("</TERRAIN>.");
+    tt->param_name = tdrpStrDup("Comment 45");
+    tt->comment_hdr = tdrpStrDup("</IMAGE_FIELDS>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 42'
+    // Parameter 'Comment 46'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 42");
+    tt->param_name = tdrpStrDup("Comment 46");
     tt->comment_hdr = tdrpStrDup("<WINDS>");
     tt->comment_text = tdrpStrDup("Plotting wind vector overlays on grids.");
     tt++;
@@ -4514,20 +4504,20 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.s = tdrpStrDup("m/sec");
     tt++;
     
-    // Parameter 'Comment 43'
+    // Parameter 'Comment 47'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 43");
+    tt->param_name = tdrpStrDup("Comment 47");
     tt->comment_hdr = tdrpStrDup("</WINDS>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 44'
+    // Parameter 'Comment 48'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 44");
+    tt->param_name = tdrpStrDup("Comment 48");
     tt->comment_hdr = tdrpStrDup("<IMAGE_GENERATION>");
     tt->comment_text = tdrpStrDup("In creating files for the field catalog, the file name is of the form:\n\n\tcategory.platform.YYYYMMDDHHmm.product_name.ext.\n\nThe following parameters control the output directory, and the construction of the file name. The product_name comprises the field name followed by _HORIZ or _VERT.");
     tt++;
@@ -4952,11 +4942,11 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.e = IMAGE_DEBUG_OFF;
     tt++;
     
-    // Parameter 'Comment 45'
+    // Parameter 'Comment 49'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 45");
+    tt->param_name = tdrpStrDup("Comment 49");
     tt->comment_hdr = tdrpStrDup("GENERATE VSECTION IMAGES");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -5026,11 +5016,11 @@ Params *Params::_instance = (Params *) NULL;
       tt->struct_vals[2].s = tdrpStrDup("(0, 0) (0, 150)");
     tt++;
     
-    // Parameter 'Comment 46'
+    // Parameter 'Comment 50'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 46");
+    tt->param_name = tdrpStrDup("Comment 50");
     tt->comment_hdr = tdrpStrDup("</IMAGE_GENERATION>");
     tt->comment_text = tdrpStrDup("");
     tt++;

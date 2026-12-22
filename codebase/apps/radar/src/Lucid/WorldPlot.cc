@@ -3039,7 +3039,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
   // Filled-contour levels are cumulative. Render them into a separate
   // transparent image, so the synthetic missing/out-of-range levels can
   // clear earlier contour colours without clearing the layers already
-  // drawn beneath (land use, other fields), then draw it over the grid.
+  // drawn beneath (background, other fields), then draw it over the grid.
   QImage layerImage(_widthPixels, _heightPixels, QImage::Format_ARGB32);
   layerImage.fill(Qt::transparent);
   QPainter painter(&layerImage);

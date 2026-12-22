@@ -102,6 +102,7 @@ private:
                           bool isU, bool isV, bool isW);
   double _windDataScaleToMps(string units, double legacyFallback);
   void _initTerrain();
+  MdvReader *_initStaticLayer(const string &spec, const string &label);
   
   // void _initRouteWinds();
 

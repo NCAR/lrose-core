@@ -197,14 +197,12 @@ class earth_data_t
 public:
   earth_data_t() {
     terrain_active = 0;
-    landuse_active = 0;
     terr = nullptr;
-    land_use = nullptr;
+    background = nullptr;
   }
   int terrain_active;       /* if True - draw terrain features */
-  int landuse_active;       /* if True - draw landuse features */
-  MdvReader *terr;          // terrain
-  MdvReader *land_use;
+  MdvReader *terr;          // terrain heights, if configured
+  MdvReader *background;    // background, drawn if configured
 };
 
 class route_track_t {  // Route track

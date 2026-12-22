@@ -1381,18 +1381,18 @@ int HorizView::_controlRenderGrid(int page,
     // a closest-plane request may legitimately select a neighboring level.
     _zoom->renderTerrainMask(terrain->getHorizPlane(), mr->h_vhdr.level[0],
                              _params.terrain_height_scaler,
-                             _params.terrain_earth_color2);
+                             _params.terrain_fill_color);
   };
  
   // Clear the grid canvas once, then draw each layer over it, bottom up,
-  // as CIDD did: land use, then the main field and the gridded overlays
-  // in the configured order. A layer with no data draws nothing, so the
-  // layers beneath it stay visible.
+  // as CIDD did: the background (CIDD's land use), then the main field
+  // and the gridded overlays in the configured order. A layer with no
+  // data draws nothing, so the layers beneath it stay visible.
 
   _zoom->beginGridLayers();
 
-  if(_gd.layers.earth.landuse_active && _gd.layers.earth.land_use != NULL) {
-    _renderFieldGrid(page, _gd.layers.earth.land_use, start_time, end_time);
+  if (_gd.layers.earth.background != nullptr) {
+    _renderFieldGrid(page, _gd.layers.earth.background, start_time, end_time);
   }
 
   if(!_params.draw_main_on_top) {

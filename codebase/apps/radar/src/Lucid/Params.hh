@@ -148,12 +148,6 @@ public:
   } symprod_render_type_t;
 
   typedef enum {
-    TERRAIN_RENDER_FILLED_CONT = 1,
-    TERRAIN_RENDER_RECTANGLES = 2,
-    TERRAIN_RENDER_DYNAMIC_CONTOURS = 3
-  } terrain_render_type_t;
-
-  typedef enum {
     WIND_ARROW = 0,
     WIND_VECTOR = 1,
     WIND_BARB = 2,
@@ -1003,31 +997,25 @@ public:
   symprod_prod_info_t *_symprod_prod_info;
   int symprod_prod_info_n;
 
-  tdrp_bool_t terrain_active;
-
-  char* terrain_id_label;
-
   char* terrain_url;
+
+  tdrp_bool_t terrain_active;
 
   double terrain_height_scaler;
 
-  char* landuse_url;
+  char* terrain_surface_color;
 
-  char* landuse_colorscale;
+  char* terrain_fill_color;
 
-  terrain_render_type_t landuse_render_method;
+  char* background_url;
 
-  tdrp_bool_t landuse_active;
+  char* background_colorscale;
 
   double image_intensity;
 
   tdrp_bool_t image_alpha_blending;
 
   tdrp_bool_t image_report_rgba_values;
-
-  char* terrain_earth_color1;
-
-  char* terrain_earth_color2;
 
   tdrp_bool_t winds_on_at_startup;
 
@@ -1136,7 +1124,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[316];
+  mutable TDRPtable _table[317];
 
   const char *_className;
 

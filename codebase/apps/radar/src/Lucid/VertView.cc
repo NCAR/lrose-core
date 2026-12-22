@@ -2420,8 +2420,8 @@ void VertView::_drawTerrain(QPainter &painter)
     return;
   }
 
-  QColor skinColor(_params.terrain_earth_color1);
-  QColor coreColor(_params.terrain_earth_color2);
+  QColor skinColor(_params.terrain_surface_color);
+  QColor coreColor(_params.terrain_fill_color);
   if (!skinColor.isValid()) {
     skinColor = QColor("sienna");
   }

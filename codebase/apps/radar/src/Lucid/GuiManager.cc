@@ -342,7 +342,7 @@ GuiManager::GuiManager() :
       pending << tr("horizontal terrain");
     }
     if (!_horizontalLayersSettled()) {
-      pending << tr("land use and overlay fields");
+      pending << tr("background and overlay fields");
     }
     if (_movieManager && _movieManager->includesVertical() &&
         !_terrainVerticalSettled) {
@@ -3487,17 +3487,16 @@ int GuiManager::_requestHorizontalTerrain()
 }
 
 /////////////////////////////////////////////////////////////
-// gridded layers to draw with the main field: land use, if on, and the
-// gridded overlay fields which are on, except the main field itself
+// gridded layers to draw with the main field: the background, if any,
+// and the gridded overlay fields which are on, except the main field
 
 std::vector<MdvReader *> GuiManager::_activeHorizontalLayers() const
 {
   std::vector<MdvReader *> layers;
   MdvReader *main = (_fieldNum >= 0 && _fieldNum < _gd.num_datafields) ?
     _gd.mread[_fieldNum] : nullptr;
-  if (_gd.layers.earth.landuse_active &&
-      _gd.layers.earth.land_use != nullptr) {
-    layers.push_back(_gd.layers.earth.land_use);
+  if (_gd.layers.earth.background != nullptr) {
+    layers.push_back(_gd.layers.earth.background);
   }
   for (int ii = 0; ii < Constants::NUM_GRID_LAYERS; ii++) {
     if (!_gd.layers.overlay_field_on[ii]) {
@@ -3535,9 +3534,9 @@ void GuiManager::_requestHorizontalLayers()
     connect(layer, &MdvReader::horizontalReadComplete,
             this, &GuiManager::_layerHorizontalReadComplete,
             Qt::UniqueConnection);
-    // Land use is static, so request level 0 and keep it cached across
-    // level changes; overlays follow the main field's level.
-    const double level = (layer == _gd.layers.earth.land_use) ?
+    // The background is static, so request level 0 and keep it cached
+    // across level changes; overlays follow the main field's level.
+    const double level = (layer == _gd.layers.earth.background) ?
       0.0 : _vlevelManager.getRequestedLevel();
     LayerRequest &request = _layerRequests[layer];
     request.generation = layer->requestHorizPlane(

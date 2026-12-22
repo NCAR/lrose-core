@@ -2756,35 +2756,26 @@ int LegacyParams::_readTerrainTdrp()
 
   if (terrain_active) {
     
+    // CIDD's id_label and land_use_render_method have no Lucid
+    // equivalent: the layers are labelled "Terrain" and "Background",
+    // and a data-field background is drawn as cells. CIDD's land use
+    // is Lucid's background.
+    //
+    // terrain_height_scaler is always 0.001 (terrain in m, height
+    // levels in km). CIDD files often carry other values, such as the
+    // old default of hundreds of feet per metre, which do not suit
+    // Lucid's km height levels.
+
     fprintf(_tdrpFile, "terrain_active = TRUE;\n");
-    fprintf(_tdrpFile, "terrain_id_label = \"%s\";\n", terrain.id_label);
     fprintf(_tdrpFile, "terrain_url = \"%s\";\n", terrain.terrain_url);
-    fprintf(_tdrpFile, "terrain_height_scaler = %lg;\n", terrain.height_scaler);
-    fprintf(_tdrpFile, "landuse_url = \"%s\";\n", terrain.landuse_url);
-    fprintf(_tdrpFile, "landuse_colorscale = \"%s\";\n", terrain.landuse_colorscale);
-    if (strlen(terrain.landuse_url) > 0) {
-      fprintf(_tdrpFile, "landuse_active = TRUE;\n");
-    } else {
-      fprintf(_tdrpFile, "landuse_active = FALSE;\n");
-    }
-    
-    switch (terrain.land_use_render_method) {
-      case Cterrain_P::RENDER_FILLED_CONT:
-        fprintf(_tdrpFile,
-                "landuse_render_method = TERRAIN_RENDER_FILLED_CONT;\n");
-        break;
-      case Cterrain_P::RENDER_RECTANGLES:
-        fprintf(_tdrpFile,
-                "landuse_render_method = TERRAIN_RENDER_RECTANGLES;\n");
-        break;
-      case Cterrain_P::RENDER_DYNAMIC_CONTOURS:
-        fprintf(_tdrpFile,
-                "landuse_render_method = TERRAIN_RENDER_DYNAMIC_CONTOURS;\n");
-        break;
-    }
-    
-    fprintf(_tdrpFile, "terrain_earth_color1 = \"%s\";\n", terrain.earth_color1);
-    fprintf(_tdrpFile, "terrain_earth_color2 = \"%s\";\n", terrain.earth_color2);
+    fprintf(_tdrpFile, "terrain_height_scaler = 0.001;\n");
+    fprintf(_tdrpFile, "terrain_surface_color = \"%s\";\n",
+            terrain.earth_color1);
+    fprintf(_tdrpFile, "terrain_fill_color = \"%s\";\n",
+            terrain.earth_color2);
+    fprintf(_tdrpFile, "background_url = \"%s\";\n", terrain.landuse_url);
+    fprintf(_tdrpFile, "background_colorscale = \"%s\";\n",
+            terrain.landuse_colorscale);
 
   } else {
     

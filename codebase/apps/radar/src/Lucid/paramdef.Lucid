@@ -31,7 +31,9 @@ commentdef {
     "\t<OVERLAYS> - range rings, labels, and other plot overlays\n"
     "\t<RENDERING> - contours, overlay fields, and rendering details\n"
     "\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n"
-    "\t<TERRAIN> - terrain and land-use data\n"
+    "\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n"
+    "\t<BACKGROUND> - the background beneath all fields (CIDD's land use)\n"
+    "\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n"
     "\t<WINDS> - gridded wind fields and rendering\n"
     "\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n"
     "\n";    
@@ -1853,106 +1855,95 @@ commentdef {
 
 commentdef {
   p_header = "<TERRAIN>";
-  p_text = "Note: Terrain Fields must be on the same projection as the Display";
+  p_text = "Terrain heights, from a gridded field. In the vertical section the ground is drawn beneath the surface, and in the plan view of a 3-D field on height levels the cells where the ground reaches the selected height are masked. The terrain grid may be on any projection.";
 }
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Is the terrain section active?";
-} terrain_active;
-
-paramdef string {
-  p_default = "Terrain";
-  p_descr = "Label used for legends";
-} terrain_id_label ;
 
 paramdef string {
   p_default = "";
-  p_descr = "Used to located gridded terrain data. Set to empty string for no terrain.";
-  p_help = "Terrain_URL \n"
-  " Note example URL:\n"
-  "  mdvp::static//venus::mdv/terrain&Elevation\n"
-  " Field name follows the Ampersand. Use #N for field number override "
-  "  Use caret: ^ as a substitute for spaces in field names";
-  "\n";
+  p_descr = "URL and field of the terrain heights. Empty for no terrain.";
+  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/terrain&Elevation'. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.";
 } terrain_url;
-
-paramdef double {
-  p_default = 0.03280834;
-  p_descr = "Conversion from terrain units to local coords";
-  p_help = "Choose a scaler which converts plane height values\n"
-    "Default is Hecto-feet (FL) per meter";
-} terrain_height_scaler;
-
-paramdef string {
-  p_default = "mdvp:://tempest:0:topo/relief/mdv&RGBA";
-  p_descr = "Used to located gridded land use data";
-  p_help = "Land Use URL \n"
-  " Note URL is of the form mdvp::[param_file]//host.dom::dir/dir&field_name\n"
-  " Field name follows the last ampersand.\n"
-  " Land use is drawn beneath all other fields, as a background. It is "
-  "usually an image (RGBA32 in MDV), such as shaded relief or a map, drawn "
-  "with its own colours; a data field is drawn with landuse_colorscale. "
-  "The file closest in time to the displayed time is used, however far "
-  "away, so a single file serves for any time.";
-} landuse_url;
-
-paramdef string {
-  p_default = "terrain.colors";
-  p_descr = "Color lookup table for Land use";
-  p_help = "Land Use colorscale file name\n"
-  " Note: Lucid looks in the colorscale dir, then in the current dir for this file.\n"
-  " Not needed, and may be empty, if land use is an image (RGBA32)."; 
-} landuse_colorscale;
-
-typedef enum {
-  TERRAIN_RENDER_FILLED_CONT = 1, TERRAIN_RENDER_RECTANGLES, TERRAIN_RENDER_DYNAMIC_CONTOURS
-} terrain_render_type_t;
-
-paramdef enum terrain_render_type_t {
-  p_default = TERRAIN_RENDER_RECTANGLES;
-  p_descr = "Land Use rendering style";
-  p_help = "Use Contours only for continuous data like elevation. Ignored for an image (RGBA32), which is always drawn as an image.";
-} landuse_render_method;
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Default Display state of Land Use/ Basemap";
-  p_help = "If FALSE, land use is neither read nor drawn.";
-} landuse_active;
+  p_descr = "Show terrain at startup.";
+  p_help = "Terrain can be switched on and off in the vertical section window; this sets its state at startup. Ignored if terrain_url is empty.";
+} terrain_active;
+
+paramdef double {
+  p_default = 0.001;
+  p_descr = "Factor converting terrain values to the units of the data's height levels.";
+  p_help = "MDV height levels are normally in km, and terrain heights in m, so the default, 0.001, converts m to km.";
+} terrain_height_scaler;
+
+paramdef string {
+  p_default = "sienna";
+  p_descr = "Colour of the ground surface line in the vertical section.";
+} terrain_surface_color;
+
+paramdef string {
+  p_default = "red4";
+  p_descr = "Colour of the ground: the fill below the surface in the vertical section, and the mask in the plan view.";
+} terrain_fill_color;
+
+commentdef {
+  p_header = "</TERRAIN>";
+}
+
+//////////////////////////////////////////////////////////
+// Background
+
+commentdef {
+  p_header = "<BACKGROUND>";
+  p_text = "A background drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use.";
+}
+
+paramdef string {
+  p_default = "";
+  p_descr = "URL and field of the background. Empty for no background.";
+  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. The file closest in time to the displayed time is used, however far away, so a single file serves for any time.";
+} background_url;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Colour scale for a background that is a data field.";
+  p_help = "Not needed for an image, which carries its own colours: leave empty, or 'none'. A data field is drawn as filled grid cells with this scale. Lucid looks in the colour scale dir, then in the current dir.";
+} background_colorscale;
+
+commentdef {
+  p_header = "</BACKGROUND>";
+}
+
+//////////////////////////////////////////////////////////
+// Image fields
+
+commentdef {
+  p_header = "<IMAGE_FIELDS>";
+  p_text = "Image fields are fields stored as RGBA32 in MDV, such as a background, shaded relief or a satellite picture. These settings apply to all of them: background, main field or overlay.";
+}
 
 paramdef double {
   p_default = 0.8;
   p_min = 0.0;
   p_max = 1.0;
-  p_descr = "Intensity of image (RGBA) fields, 0 to 1.";
-  p_help = "Images are fields stored as RGBA32 in MDV, such as a land use or shaded relief background (landuse_url) or a satellite picture. The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).";
+  p_descr = "Intensity of image fields, 0 to 1.";
+  p_help = "The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).";
 } image_intensity;
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Blend image (RGBA) cells with the layers beneath, using their alpha.";
+  p_descr = "Blend image cells with the layers beneath, using their alpha.";
   p_help = "If FALSE (as CIDD), a cell with alpha 0 is transparent and any other cell is drawn opaque. If TRUE, the alpha of each cell is used, so partly transparent cells are blended with the layers beneath.";
 } image_alpha_blending;
 
 paramdef boolean {
   p_default = false;
   p_descr = "Report the RGBA values of image cells under the cursor.";
-  p_help = "If TRUE, the cursor value report and the click report show the red, green, blue and alpha of an image (RGBA32) field's cell. If FALSE, image fields are left out of these reports, as their colours are rarely of use.";
+  p_help = "If TRUE, the cursor value report and the click report show the red, green, blue and alpha of an image field's cell. If FALSE, image fields are left out of these reports, as their colours are rarely of use.";
 } image_report_rgba_values;
 
-paramdef string {
-  p_default = "sienna";
-  p_descr = "Earth's skin color";
-} terrain_earth_color1;
-
-paramdef string {
-  p_default = "red4";
-  p_descr = "Earth's core color";
-} terrain_earth_color2;
-
 commentdef {
-  p_header = "</TERRAIN>.";
+  p_header = "</IMAGE_FIELDS>";
 }
 
 commentdef {
