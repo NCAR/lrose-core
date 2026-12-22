@@ -56,7 +56,7 @@
 #include "ScaledLabel.hh"
 
 class ColorMap;
-class ProductMgr;
+class Product;
 
 using namespace std;
 
@@ -645,15 +645,17 @@ public:
 
   // Render symbolic products into a transparent cached overlay. Keeping this
   // separate from the grid avoids repeating projection work on mouse moves.
+  // The caller lists the products to draw (none when products are off);
+  // each is drawn from its installed snapshot, which is replaced only on
+  // the GUI thread, between renders.
 
-  void renderSymprods(ProductMgr &productMgr,
+  void renderSymprods(const vector<const Product *> &products,
                       time_t epochStart,
                       time_t epochEnd,
                       time_t frameStart,
                       time_t frameEnd,
                       time_t dataTime,
-                      double kmAcrossScreen,
-                      bool productsOn);
+                      double kmAcrossScreen);
 
   // Render model-wind layers into an independent transparent cache. The
   // caller passes only the layers ready to draw.

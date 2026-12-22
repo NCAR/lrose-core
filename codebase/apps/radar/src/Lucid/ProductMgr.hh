@@ -160,8 +160,11 @@ public:
   // Get the validity flag for the indicated product
   int get_product_data_valid(int product);
   
-  void drawQt(QPainter &painter,
-              const SymprodRenderContext &context);
+  // The products to draw: none when products are off. With currentOnly,
+  // only those whose installed snapshot answers the current request, so an
+  // automatic image never shows an older snapshot of a product it reports
+  // as omitted.
+  vector<const Product *> displayProducts(bool currentOnly) const;
 
   bool pickClosestObject(double lat, double lon,
                          const SymprodRenderContext &context,

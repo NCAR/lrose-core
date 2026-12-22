@@ -154,6 +154,11 @@ class DLL_EXPORT HorizView : public QWidget
 
   void rerenderMaps();
   void rerenderProducts();
+
+  // Draw only products whose snapshot answers the current request (for an
+  // automatic image), or all installed products (the default, so the
+  // display keeps a product while its next request is in flight).
+  void setCurrentProductsOnly(bool currentOnly);
   void rerenderWinds();
 
   void clearMovieFrames(int frameCount);
@@ -273,6 +278,7 @@ class DLL_EXPORT HorizView : public QWidget
   int _selectedField;
   bool _mapsEnabled;
   bool _movieActive;
+  bool _currentProductsOnly;
 
   // The timeline frame of the rendered data, valid after setRenderFrame().
 

@@ -146,6 +146,7 @@ private:
                     const QImage &image,
                     const WorldPlot &world,
                     QString &error) const;
+  QString _resolvedOutputRoot() const;
   bool _writeLatestDataInfo(const QString &imagePath,
                             const QByteArray &format,
                             const DateTime &imageTime,

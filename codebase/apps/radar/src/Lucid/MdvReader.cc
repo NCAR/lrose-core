@@ -383,6 +383,8 @@ HorizReadRequest MdvReader::_createHorizReadRequest(
   request.generation = generation;
   request.compositeMode = (composite_mode != FALSE);
   request.primaryDisplayField = primaryDisplayField;
+  // As in CIDD, column max covers the configured vertical domain; the
+  // vertical window's own height range does not change it.
   request.compositeMinHt = _params.vsection_min_ht_km;
   request.compositeMaxHt = _params.vsection_max_ht_km;
   request.requestTimeList = !_timeListValid;

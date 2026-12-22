@@ -285,8 +285,9 @@ void VertManager::_setMinimumHeight()
     return;
   }
 
+  // The window keeps its own range: the configured one also sets the
+  // column-max height limits (MdvReader), which must not follow the plot.
   _minHeightKm = value;
-  _params.vsection_min_ht_km = value;
   _vertView->setHeightRange(_minHeightKm, _maxHeightKm);
   _unzoomAct->setEnabled(false);
   _updateHeightActionText();
@@ -307,7 +308,6 @@ void VertManager::_setMaximumHeight()
   }
 
   _maxHeightKm = value;
-  _params.vsection_max_ht_km = value;
   _vertView->setHeightRange(_minHeightKm, _maxHeightKm);
   _unzoomAct->setEnabled(false);
   _updateHeightActionText();

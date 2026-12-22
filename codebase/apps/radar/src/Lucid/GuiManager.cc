@@ -1710,7 +1710,7 @@ void GuiManager::_populateWindsMenu()
         static_cast<tdrp_bool_t>(checked);
       if (_gd.wind_mgr) {
         _gd.wind_mgr->setLayerEnabled(iwind, checked);
-        _gd.wind_mgr->requestData(_timeControl->getSelectedTime().utime(),
+        _gd.wind_mgr->requestData(_timeControl->getSelectedFrameMid().utime(),
                                   _vlevelManager.getRequestedLevel(),
                                   _fieldNum);
         _requestVerticalWinds();
@@ -1741,7 +1741,7 @@ void GuiManager::_setWindsEnabled(bool enable)
   _params.winds_on_at_startup = static_cast<tdrp_bool_t>(enable);
   if (_gd.wind_mgr) {
     _gd.wind_mgr->setEnabled(enable);
-    _gd.wind_mgr->requestData(_timeControl->getSelectedTime().utime(),
+    _gd.wind_mgr->requestData(_timeControl->getSelectedFrameMid().utime(),
                               _vlevelManager.getRequestedLevel(),
                               _fieldNum);
     _requestVerticalWinds();
@@ -2372,7 +2372,7 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
             this, &GuiManager::_mainHorizontalReadComplete,
             Qt::UniqueConnection);
     const int generation = mr->requestHorizPlane(
-      _timeControl->getSelectedTime().utime(),
+      _timeControl->getSelectedFrameMid().utime(),
       _vlevelManager.getRequestedLevel(),
       _fieldNum,
       true);
@@ -2384,7 +2384,7 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
       _movieManager->expectGridGeneration(frameIndex, generation);
     }
     if (_gd.wind_mgr) {
-      _gd.wind_mgr->requestData(_timeControl->getSelectedTime().utime(),
+      _gd.wind_mgr->requestData(_timeControl->getSelectedFrameMid().utime(),
                                 _vlevelManager.getRequestedLevel(),
                                 _fieldNum);
     }
@@ -2994,7 +2994,11 @@ bool GuiManager::_captureAutomaticImage(QImage &image,
     error = tr("The completed horizontal data do not match the requested field");
     return false;
   }
+  // Products whose request failed are reported as omitted: leave out their
+  // older snapshots too.
+  _horiz->setCurrentProductsOnly(true);
   image = _horiz->captureImageWithoutInteractions();
+  _horiz->setCurrentProductsOnly(false);
   if (image.isNull()) {
     error = tr("Could not capture the horizontal view");
     return false;
@@ -3343,7 +3347,7 @@ int GuiManager::_requestVerticalSection()
           Qt::UniqueConnection);
   // statusBar()->showMessage("Requesting vertical section");
   const int generation = reader->requestVertSection(
-    _timeControl->getSelectedTime(), _fieldNum, wayPts);
+    _timeControl->getSelectedFrameMid(), _fieldNum, wayPts);
   _requestVerticalWinds();
   _requestVerticalTerrain();
   return generation;
@@ -3363,7 +3367,7 @@ int GuiManager::_requestVerticalWinds()
     wayPts.addPoint(point.lat, point.lon);
   }
   const int serial = _gd.wind_mgr->requestVerticalData(
-    _timeControl->getSelectedTime(), _fieldNum, wayPts);
+    _timeControl->getSelectedFrameMid(), _fieldNum, wayPts);
   // The layers are now waiting for data; the view drops them at its next
   // redraw, as it did when it read the manager live.
   _pushVerticalWinds(false);
@@ -3448,7 +3452,7 @@ int GuiManager::_requestHorizontalTerrain()
   // An unchanged static request is served from the retained data, but its
   // completion is still signalled (queued), like a read.
   _terrainHorizontalRequestGeneration = terrain->requestHorizPlane(
-    _timeControl->getSelectedTime(), 0.0, _fieldNum);
+    _timeControl->getSelectedFrameMid(), 0.0, _fieldNum);
   return _terrainHorizontalRequestGeneration;
 }
 
@@ -3507,7 +3511,7 @@ void GuiManager::_requestHorizontalLayers()
       0.0 : _vlevelManager.getRequestedLevel();
     LayerRequest &request = _layerRequests[layer];
     request.generation = layer->requestHorizPlane(
-      _timeControl->getSelectedTime(), level, _fieldNum, false);
+      _timeControl->getSelectedFrameMid(), level, _fieldNum, false);
     // settled by the completion signal, queued even for a cache hit
     request.settled = false;
   }
@@ -3589,7 +3593,7 @@ int GuiManager::_requestVerticalTerrain(const VsectionRoute &route)
           this, &GuiManager::_terrainVerticalReadComplete,
           Qt::UniqueConnection);
   _terrainVerticalRequestGeneration = terrain->requestVertSection(
-    _timeControl->getSelectedTime(), _fieldNum, wayPts);
+    _timeControl->getSelectedFrameMid(), _fieldNum, wayPts);
   _terrainVerticalSettled = _terrainVerticalRequestGeneration < 0;
   // The reader is now waiting for data; the view drops the old profile at
   // its next redraw, as it did when it read the reader live.

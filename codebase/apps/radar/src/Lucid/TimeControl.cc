@@ -730,6 +730,17 @@ DateTime TimeControl::getSelectedTime() const
   return frame ? DateTime(frame->start) : _startTime;
 }
 
+DateTime TimeControl::getSelectedFrameMid() const
+{
+  const TimelineFrame *frame = getFrame(_frameIndex);
+  if (frame) {
+    return DateTime(frame->mid);
+  }
+  DateTime mid(_startTime);
+  mid += _frameIntervalSecs / 2.0;
+  return mid;
+}
+
 const TimelineFrame *TimeControl::getFrame(int frameIndex) const
 {
   const vector<TimelineFrame> &frames =
@@ -783,7 +794,11 @@ void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
                MovieStopPolicy::StayArchive);
   }
 
+  // Centre the single frame on the target time, as CIDD did for its
+  // archive start, so the data gathered for the frame (closest to its
+  // centre, by default) are those nearest the image's nominal time.
   _startTime = imageTime;
+  _startTime -= _frameIntervalSecs / 2.0;
   _nFramesMovie = 1;
   _frameIndex = 0;
   _guiStartTime = _startTime;
@@ -1611,6 +1626,24 @@ void TimeControl::_timeSliderActionTriggered(int action) {
     cerr << "timeSliderActionTriggered, value: "
          << _timeSlider->value() << endl;
   }
+
+  // A drag (SliderMove) is applied on release. Keyboard, wheel and page
+  // steps have no press or release: apply each one at once, as a release
+  // would. Qt has moved sliderPosition, but not yet value, at this point.
+  if (action == QAbstractSlider::SliderNoAction ||
+      action == QAbstractSlider::SliderMove || _timeSliderInProgress) {
+    return;
+  }
+  const int position = _timeSlider->sliderPosition();
+  if (position < 0 || position > _nFramesMovie - 1) {
+    return;
+  }
+  if (isMovieActive()) {
+    _stopMovie("time slider step", MovieStopPolicy::StayArchive);
+  }
+  _enterArchiveModeForTimeChange();
+  _guiFrameIndex = position;
+  _applySliderFrame(position);
 } 
 
 // trap change in slider position
@@ -1640,7 +1673,13 @@ void TimeControl::_timeSliderReleased()
     return;
   }
   _timeSliderInProgress = false;
-  // _guiFrameIndex = value;
+  _applySliderFrame(value);
+}
+
+// make the slider's frame the selected one
+
+void TimeControl::_applySliderFrame(int value)
+{
   _frameIndex = value;
   _updateSelectedTimeInGui();
   _acceptGuiSelections();

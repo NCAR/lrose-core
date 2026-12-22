@@ -123,6 +123,9 @@ class DLL_EXPORT TimeControl : public QDialog {
 
   bool timeHasChanged();
   DateTime getSelectedTime() const;
+  // The middle of the selected frame: the time data reads are made for
+  // (MdvReader turns it into the read time for the gather mode).
+  DateTime getSelectedFrameMid() const;
   const DateTime &getStartTime() const { return _startTime; }
   DateTime getEndTime() const;
   int getNFramesMovie() const { return _nFramesMovie; }
@@ -392,6 +395,7 @@ class DLL_EXPORT TimeControl : public QDialog {
   void _timeSliderValueChanged(int value);
   void _timeSliderReleased();
   void _timeSliderPressed();
+  void _applySliderFrame(int value);
 
   void _setNFrames(int val);
   void _setFrameIntervalSecs(double val);

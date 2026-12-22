@@ -83,6 +83,7 @@ HorizView::HorizView(QWidget* parent) :
         _selectedField(0),
         _mapsEnabled(_params.maps_enabled_at_startup),
         _movieActive(false),
+        _currentProductsOnly(false),
         _renderFrameValid(false),
         _rubberBand(nullptr)
         
@@ -1103,6 +1104,15 @@ void HorizView::rerenderProducts()
 }
 
 /////////////////////////////////////////////////////////////
+// redraw the product layer with only current products, or all again
+
+void HorizView::setCurrentProductsOnly(bool currentOnly)
+{
+  _currentProductsOnly = currentOnly;
+  _renderProducts();
+}
+
+/////////////////////////////////////////////////////////////
 // rerender model winds from retained paired U/V data
 
 void HorizView::rerenderWinds()
@@ -1297,11 +1307,10 @@ void HorizView::_renderProducts()
     return;
   }
   const TimelineFrame *frame = &_renderFrame;
-  _zoom->renderSymprods(*_gd.prod_mgr,
+  _zoom->renderSymprods(_gd.prod_mgr->displayProducts(_currentProductsOnly),
                         _gd.epoch_start, _gd.epoch_end,
                         frame->start, frame->end,
-                        dataTime, _gd.h_win.km_across_screen,
-                        _gd.prod.products_on);
+                        dataTime, _gd.h_win.km_across_screen);
 }
 
 /**********************************************************************

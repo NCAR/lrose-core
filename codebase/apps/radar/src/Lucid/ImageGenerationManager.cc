@@ -150,12 +150,7 @@ bool ImageGenerationManager::_validateConfiguration(QString &error) const
     }
   }
 
-  QString outputRoot = QString::fromUtf8(
-    _params.images_output_dir).trimmed();
-  outputRoot.replace("$(HOME)", QDir::homePath());
-  if (outputRoot.startsWith("$HOME")) {
-    outputRoot.replace(0, 5, QDir::homePath());
-  }
+  const QString outputRoot = _resolvedOutputRoot();
   if (outputRoot.isEmpty()) {
     error = tr("images_output_dir must not be empty");
     return false;
@@ -588,6 +583,24 @@ bool ImageGenerationManager::_writeGeoXml(const QString &imagePath,
 }
 
 /////////////////////////////////////////////////////////////
+// images_output_dir with $(HOME) expanded, as AutomaticImageGenerator
+// resolves it for the image paths; empty if not set
+
+QString ImageGenerationManager::_resolvedOutputRoot() const
+{
+  QString outputRoot = QString::fromUtf8(
+    _params.images_output_dir).trimmed();
+  outputRoot.replace("$(HOME)", QDir::homePath());
+  if (outputRoot.startsWith("$HOME")) {
+    outputRoot.replace(0, 5, QDir::homePath());
+  }
+  if (outputRoot.isEmpty()) {
+    return outputRoot;
+  }
+  return QDir::cleanPath(QDir(outputRoot).absolutePath());
+}
+
+/////////////////////////////////////////////////////////////
 // advertise an image only after all configured files exist
 
 bool ImageGenerationManager::_writeLatestDataInfo(
@@ -596,8 +609,18 @@ bool ImageGenerationManager::_writeLatestDataInfo(
         const DateTime &imageTime,
         QString &error) const
 {
+  // As in CIDD, one _latest_data_info in the top output directory, with
+  // the image path (day and view subdirectories) relative to it, so one
+  // watcher sees every image. An image outside it is advertised in its own
+  // directory.
   const QFileInfo imageInfo(imagePath);
-  const std::string root = imageInfo.absolutePath().toStdString();
+  QString rootDir = _resolvedOutputRoot();
+  QString relPath = QDir(rootDir).relativeFilePath(imageInfo.absoluteFilePath());
+  if (rootDir.isEmpty() || relPath.startsWith("../")) {
+    rootDir = imageInfo.absolutePath();
+    relPath = imageInfo.fileName();
+  }
+  const std::string root = rootDir.toStdString();
   const std::string extension = format.toStdString();
   DsLdataInfo latest(root);
   if (_params.images_debug != Params::IMAGE_DEBUG_OFF) {
@@ -608,10 +631,9 @@ bool ImageGenerationManager::_writeLatestDataInfo(
   latest.setDataFileExt(extension);
   latest.setDataType(extension);
   latest.setUserInfo1("Lucid Output Image");
-  latest.setRelDataPath(imageInfo.fileName().toStdString());
+  latest.setRelDataPath(relPath.toStdString());
   if (latest.write(imageTime.utime())) {
-    error = tr("Cannot write _latest_data_info in %1")
-      .arg(imageInfo.absolutePath());
+    error = tr("Cannot write _latest_data_info in %1").arg(rootDir);
     return false;
   }
   return true;

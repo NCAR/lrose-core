@@ -593,15 +593,21 @@ void ProductMgr::_computeLatLonBounds(const WorldPlot &plot,
 }
 
 
-void ProductMgr::drawQt(QPainter &painter,
-                        const SymprodRenderContext &context)
+vector<const Product *> ProductMgr::displayProducts(bool currentOnly) const
 {
+  vector<const Product *> products;
   if (!_gd.prod.products_on) {
-    return;
+    return products;
   }
   for (size_t ii = 0; ii < _products.size(); ++ii) {
-    _products[ii]->drawQt(painter, context);
+    if (currentOnly &&
+        (!_installedKeyValid[ii] ||
+         !(_installedKeys[ii] == _desiredKeys[ii]))) {
+      continue;
+    }
+    products.push_back(_products[ii].get());
   }
+  return products;
 }
 
 bool ProductMgr::pickClosestObject(

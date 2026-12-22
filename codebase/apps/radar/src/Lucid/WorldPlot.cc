@@ -52,7 +52,7 @@
 #include <Mdv/MdvxField.hh>
 #include <qtplot/ColorMap.hh>
 #include "WorldPlot.hh"
-#include "ProductMgr.hh"
+#include "Product.hh"
 #include "SymprodRenderContext.hh"
 #include "WindGlyphRenderer.hh"
 
@@ -3080,19 +3080,18 @@ void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
 ////////////////////////////////////////////////////////
 // render symbolic products into their transparent layer
 
-void WorldPlot::renderSymprods(ProductMgr &productMgr,
+void WorldPlot::renderSymprods(const vector<const Product *> &products,
                                time_t epochStart,
                                time_t epochEnd,
                                time_t frameStart,
                                time_t frameEnd,
                                time_t dataTime,
-                               double kmAcrossScreen,
-                               bool productsOn)
+                               double kmAcrossScreen)
 {
   _createImage(_productsImage);
   _productsImage->fill(Qt::transparent);
 
-  if (!productsOn || kmAcrossScreen <= 0.0) {
+  if (products.empty() || kmAcrossScreen <= 0.0) {
     return;
   }
 
@@ -3112,12 +3111,12 @@ void WorldPlot::renderSymprods(ProductMgr &productMgr,
                             qAbs(_xMaxPixel - _xMinPixel) + 1,
                             qAbs(_yMaxPixel - _yMinPixel) + 1));
 
-  // The snapshot is read-only during a render. A later retrieval stage will
-  // install completed SPDB results on the GUI thread before calling here.
   SymprodRenderContext context(*this, epochStart, epochEnd,
                                frameStart, frameEnd, dataTime,
                                kmAcrossScreen, iconScale);
-  productMgr.drawQt(painter, context);
+  for (const Product *product : products) {
+    product->drawQt(painter, context);
+  }
 }
 
 /////////////////////////////////////////////////////
