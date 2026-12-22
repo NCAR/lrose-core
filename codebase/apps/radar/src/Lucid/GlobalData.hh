@@ -80,11 +80,6 @@ public:
   double max;
 };
 
-typedef struct {
-  double lat;
-  double lon;
-} world_pt_t;
-
 class draw_dim_t { /* Drawable dimensions */
 public:
   draw_dim_t() {

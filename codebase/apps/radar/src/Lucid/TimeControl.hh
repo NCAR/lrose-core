@@ -130,13 +130,8 @@ class DLL_EXPORT TimeControl : public QDialog {
   DateTime getEndTime() const;
   int getNFramesMovie() const { return _nFramesMovie; }
   double getFrameIntervalSecs() const { return _frameIntervalSecs; }
-  double getMovieDurationSecs() const {
-    return _nFramesMovie * _frameIntervalSecs;
-  }
   int getFrameIndex() const { return _frameIndex; }
-  int getFrameCount() const;
   const TimelineFrame *getFrame(int frameIndex) const;
-  double getLoopDwellMsecs() const { return _loopDwellMsecs; }
   bool isMovieBuilding() const {
     return _operatingState == OperatingState::MovieBuilding;
   }
@@ -175,7 +170,6 @@ class DLL_EXPORT TimeControl : public QDialog {
   // convert between Qt and Radx date/time objects
   
   static QDateTime getQDateTime(const DateTime &rtime);
-  static DateTime getDateTime(const QDateTime &qtime);
 
   // set enabled on the GUI
   // controls greyed-out behavior
@@ -317,15 +311,6 @@ class DLL_EXPORT TimeControl : public QDialog {
   void _populateGui();
   
   void _setStartTimeFromEdit(const QDateTime &val);
-  void _setStartTime(const DateTime &rtime);
-  
-  void _setGuiNFrames(int val);
-  void _setGuiIntervalSecs(double val);
-  void _setTimeSliderMinimum(int val) { _timeSlider->setMinimum(val); }
-  void _setTimeSliderMaximum(int val) { _timeSlider->setMaximum(val); }
-  void _setTimeSliderPosition(int val) { _timeSlider->setSliderPosition(val); }
-  
-  void _setGuiStartTime(const DateTime &val);
   void _updateTimesInGui();
   void _updateSelectedTimeInGui();
   void _updateTimePlot();
@@ -334,14 +319,6 @@ class DLL_EXPORT TimeControl : public QDialog {
   void _applyPendingMovieRange(time_t startTime, int nFrames);
   void _shiftPendingMovieRange(int movieDurations);
   void _selectFrameFromTimePlot(int frameIndex);
-  
-  void _setFrameIndex(int val) { _frameIndex = val; }
-
-  void _setSelectedTimeLabel(const string &text) {
-    _selectedTimeLabel->setText(text.c_str());
-  }
-  
-  void _setEndTime();
 
   double _getGuiMovieDurationSecs() const {
     return _guiNFramesMovie * _guiFrameIntervalSecs;

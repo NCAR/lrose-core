@@ -460,7 +460,6 @@ private:
     
   // for timer
   
-  void _handleClientEvent();
 
        
   int _requestVerticalSection();

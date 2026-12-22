@@ -751,12 +751,6 @@ const TimelineFrame *TimeControl::getFrame(int frameIndex) const
   return &frames[frameIndex];
 }
 
-int TimeControl::getFrameCount() const
-{
-  return static_cast<int>(
-    isMovieActive() ? _movieTimelineFrames.size() : _timelineFrames.size());
-}
-
 DateTime TimeControl::_getGuiSelectedTime() const
 {
   if (isMovieActive()) {
@@ -1250,22 +1244,6 @@ void TimeControl::_finishMovieOutput()
   }
 }
 
-//////////////////////////////
-// set number of movie frames
-
-void TimeControl::_setGuiNFrames(int val)
-{
-  _guiNFramesMovie = val;
-}
-
-////////////////////////////////
-// set movie frame interval secs
-
-void TimeControl::_setGuiIntervalSecs(double val)
-{
-  _guiFrameIntervalSecs = val;
-}
-
 /////////////////////////////////////////////////////////////////////
 // grab the start time from the editor widget
 
@@ -1280,19 +1258,6 @@ void TimeControl::_setStartTimeFromEdit(const QDateTime &val)
   _endTimeLabel->setText(_getGuiEndTime().asString(0).c_str());
   _updateSelectedTimeInGui();
   _enableAcceptCancel(true);
-}
-
-////////////////////////////////////////////////////////
-// set gui widget from archive start time
-
-void TimeControl::_setGuiStartTime(const DateTime &val)
-{
-  if (!_startTimeEdit) {
-    return;
-  }
-  _guiStartTime = val;
-  QDateTime qtime = getQDateTime(val);
-  _startTimeEdit->setDateTime(qtime);
 }
 
 ////////////////////////////////////////////////////////
@@ -1471,20 +1436,6 @@ void TimeControl::_applyPendingMovieRange(time_t startTime, int nFrames)
   _selectedTimeLabel->setText(_getGuiSelectedTime().asString(0).c_str());
   _updateTimePlot();
   _enableAcceptCancel(true);
-}
-
-////////////////////////////////////////////////////////
-// set movie start time
-
-void TimeControl::_setStartTime(const DateTime &stime)
-
-{
-  _startTime = stime;
-  if (!_startTime.isValid()) {
-    _startTime.setToNow();
-  }
-  _guiStartTime = _startTime;
-  _updateTimesInGui();
 }
 
 ////////////////////////////////////////////////////////
@@ -2028,16 +1979,5 @@ QDateTime TimeControl::getQDateTime(const DateTime &rtime)
              rtime.getSec());
   QDateTime qtime(date, time);
   return qtime;
-}
-
-DateTime TimeControl::getDateTime(const QDateTime &qtime)
-{
-  DateTime rtime(qtime.date().year(),
-                 qtime.date().month(),
-                 qtime.date().day(),
-                 qtime.time().hour(),
-                 qtime.time().minute(),
-                 qtime.time().second());
-  return rtime;
 }
 

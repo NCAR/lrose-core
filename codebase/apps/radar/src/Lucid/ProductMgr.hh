@@ -36,7 +36,6 @@
 #include "GlobalData.hh"
 #include "Params.hh"
 #include "Product.hh"
-#include <dsserver/DmapAccess.hh>
 #include <QObject>
 #include <QSet>
 #include <QString>
@@ -144,22 +143,6 @@ public:
   // Reset all valid flags to invalid
   void reset_product_valid_flags(void);
   
-  // Reset valid flags of products that should retrieve new data when the
-  // current zoom changes
-
-  void reset_product_valid_flags_zoom(void);
-  
-  // Reset valid flags of products that should retrieve new data when the
-  // vertical level changes in the display
-
-  void reset_product_valid_flags_vert(void);
-  
-  // Set the data valid state for one product
-  void set_product_data_valid(int product, int valid);
-
-  // Get the validity flag for the indicated product
-  int get_product_data_valid(int product);
-  
   // The products to draw: none when products are off. With currentOnly,
   // only those whose installed snapshot answers the current request, so an
   // automatic image never shows an older snapshot of a product it reports
@@ -172,9 +155,6 @@ public:
   void clearPickedObject() { _active_Rob = nullptr; }
   void drawPickedQt(QPainter &painter,
                     const SymprodRenderContext &context) const;
-
-  // Returns the number of products marked as invalid.
-  int num_products_invalid(void);
 
   // True only when every active product has installed the exact request key
   // currently desired by the display. Movie capture uses this stronger test
@@ -189,11 +169,6 @@ public:
   // Returns the number of products its supervising
   int get_num_products(void);
 
-  // Check DataMapper information for updated data.
-  void check_product_validity(time_t tm, DmapAccess &dmap);
-
-  void fillExportFields(vector<world_pt_t> &wpt, string &label) const;
-  
   const Product *getProduct(int index) const {
     if (index >= 0 && index < (int) _products.size()) {
       return _products[index].get();

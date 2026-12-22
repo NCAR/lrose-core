@@ -641,14 +641,6 @@ void ProductMgr::drawPickedQt(
   _active_Rob->container->drawQt(painter, pickedContext);
 }
 
-void ProductMgr::fillExportFields(vector<world_pt_t> &wpt,
-                                  string &label) const
-{
-  if (_active_Rob) {
-    _active_Rob->container->fill_export_fields(wpt, label);
-  }
-}
-
 //////////////////////////////////
 // mark a product's installed data out of date
 //
@@ -679,36 +671,6 @@ void ProductMgr::reset_product_valid_flags()
 
 }
 
-//////////////////////////////////
-// RESET_PRODUCT_VALID_FLAGS_ZOOM
-//
-
-void ProductMgr::reset_product_valid_flags_zoom()
-  
-{
-  for (size_t i = 0; i < _products.size(); i++) {
-    if (_products[i]->_prodInfo.request_data_on_zoom) {
-      _invalidate(i);
-    }
-  }
-  
-}
-
-//////////////////////////////////
-// RESET_PRODUCT_VALID_FLAGS_VERT
-//
-
-void ProductMgr::reset_product_valid_flags_vert()
-  
-{
-  for (size_t i = 0; i < _products.size(); i++) {
-    if (_products[i]->_prodInfo.request_data_on_vert_change) {
-      _invalidate(i);
-    }
-  }
-  
-}
-
 ///////////////////////////////////////////////////////////////////////
 // GET_PRODUCT_ACTIVE
 //
@@ -733,45 +695,11 @@ void ProductMgr::set_product_active(int product, int active)
 }
 
 ///////////////////////////////////////////////////////////////////////
-// SET_PRODUCT_DATA_VALID
-//
-void ProductMgr::set_product_data_valid(int product, int valid)
-{
-  if (valid) {
-    _products[product]->_data_valid = 1;
-  } else {
-    _invalidate(product);
-  }
-}
-
-
-///////////////////////////////////////////////////////////////////////
-// GET_PRODUCT_DATA_VALID
-//
-int ProductMgr::get_product_data_valid(int product)
-{
-  return _installedKeyValid[product];
-}
-
-///////////////////////////////////////////////////////////////////////
 // GET_NUM_PRODUCTS
 //
 int ProductMgr::get_num_products()
 {
   return (int) _products.size();
-}
-
-///////////////////////////////////////////////////////////////////////
-// NUM_PRODUCTS_INVALID
-//
-int ProductMgr::num_products_invalid()
-{
-  int num = 0;
-  for (size_t i = 0; i < _products.size(); i++) {
-    if (_products[i]->_active && !_installedKeyValid[i]) num++;
-  }
-
-  return num;
 }
 
 bool ProductMgr::activeProductsReady() const
@@ -807,45 +735,4 @@ int ProductMgr::numActiveProductsUnavailable() const
     }
   }
   return unavailable;
-}
-
-
-///////////////////////////////////////////////////////////////////////
-// CHECK_PRODUCT_VALIDITY:  use the data mapper info to find data that 
-//   has been updated. Mark any such  data as invalid.
-// 
-void ProductMgr::check_product_validity(time_t tm,  DmapAccess &dmap)
-{
-  int nsets = dmap.getNInfo();
-
-  for (size_t i = 0; i < _products.size(); i++) {
-
-    if( _products[i]->_active) {
-
-      // pull out dir from url
-      char * start_ptr = strrchr(_params._symprod_prod_info[i].url,':');
-      if(start_ptr == NULL) { // Must be a local file/dir based URL
-        start_ptr = _params._symprod_prod_info[i].url;
-      } else {
-        start_ptr++;  // Move up one character
-      }
-
-      // Compare against all entries in data list
-      for(int j = 0; j < nsets; j++ ) {
-        const DMAP_info_t &info = dmap.getInfo(j);
-
-        // See if any data matches 
-        if(strstr(info.dir,start_ptr) != NULL) {
-          if(_products[i]->_last_collected < (int) info.last_reg_time) {
-            _invalidate(i);
-            // 		      fprintf(stderr,"Product %s expired: last:%s",
-            // 			      _sparams._prod_info[i].menu_label,
-            // 			      asctime(gmtime(&(_products[i]->_last_collected))));
-            //		      fprintf(stderr,"Now: %s",
-            //			      asctime(gmtime(&((time_t) info.last_reg_time))));
-          }
-        }
-      }
-    }
-  }
 }

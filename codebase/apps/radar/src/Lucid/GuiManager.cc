@@ -855,13 +855,6 @@ void GuiManager::timerEvent(QTimerEvent *event)
     _imageGenerationManager->start();
   }
 
-  // handle client events (written to shared memory by other processes,
-  // so they must be polled)
-
-  if(_gd.coord_expt->client_event != NO_MESSAGE) {
-    _handleClientEvent();
-  }
-
 }
 
 ///////////////////////////////////////////////
@@ -3250,15 +3243,6 @@ void GuiManager::_showInteractionHelp(const QPoint &pos)
   menu.exec(_horiz->mapToGlobal(pos));
 }
 
-
-/**********************************************************************
- * HANDLE_CLIENT_EVENT: 
- */
-
-void GuiManager::_handleClientEvent()
-{
-  // Remote CIDD client commands are not implemented by the Qt application.
-}
 
 /////////////////////////////
 // update data at the latest click point
