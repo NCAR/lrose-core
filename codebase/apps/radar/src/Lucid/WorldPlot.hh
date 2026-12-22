@@ -724,6 +724,17 @@ private:
   double _yMinWorld;
   double _yMaxWorld;
 
+  // The limits last requested by setWorldLimits*(). With a preserved aspect
+  // ratio the limits above are widened to fit the plot's shape; a resize
+  // refits from these, so a narrow-then-wide resize returns to the same view
+  // instead of growing it.
+
+  double _reqXMinWorld;
+  double _reqXMaxWorld;
+  double _reqYMinWorld;
+  double _reqYMaxWorld;
+  void _saveRequestedLimits();
+
   // size of data area in pixels
 
   int _plotWidth;

@@ -130,6 +130,7 @@ VertView::VertView(QWidget* parent) :
   _mouseReleaseY = 0;
   _zoomCornerX = 0;
   _zoomCornerY = 0;
+  _isZoomed = false;
   
   _colorScaleWidth = _params.vsection_color_scale_width;
   
@@ -312,6 +313,12 @@ void VertView::mouseReleaseEvent(QMouseEvent *e)
       emit clickReportAvailable(_createClickReport(sample));
     }
   
+  } else if (std::abs(_zoomCornerX - _mousePressX) < 5 ||
+             std::abs(_zoomCornerY - _mousePressY) < 5) {
+
+    // A drag along one axis has no extent in the other: the zoom would
+    // divide by zero in the world-to-pixel scale, so ignore it.
+
   } else {
 
     // mouse moved more than 20 pixels, so a zoom occurred
@@ -323,6 +330,7 @@ void VertView::mouseReleaseEvent(QMouseEvent *e)
     _worldReleaseY = _zoomWorld.getYWorld(_zoomCornerY);
 
     _zoomWorld.setWorldLimits(_worldPressX, _worldPressY, _worldReleaseX, _worldReleaseY);
+    _isZoomed = true;
 
     _setTransform(_zoomWorld.getTransform());
 
@@ -938,7 +946,6 @@ void VertView::setSection(const VertSectionDisplay &display)
     }
   }
   _rebuildSelectedHorizHeightCurve();
-  _savedZooms.clear();
   configureWorldCoords();
 
   if (refreshMouseValue) {
@@ -1407,12 +1414,6 @@ bool VertView::_sampleFieldValue(const VertFieldSnapshot &field,
   if (!std::isfinite(value) || value == missing || value == bad) {
     return false;
   }
-  if (field.fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-    value = exp(value);
-  }
-  if (!std::isfinite(value)) {
-    return false;
-  }
   if (fabs(value) < 0.0001) {
     value = 0.0;
   }
@@ -1481,12 +1482,6 @@ bool VertView::_samplePolarRhiValue(const VertFieldSnapshot &field,
   double value =
     field.section->data[static_cast<size_t>(iy) * fhdr.nx + ix];
   if (!std::isfinite(value) || value == missing || value == bad) {
-    return false;
-  }
-  if (fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-    value = exp(value);
-  }
-  if (!std::isfinite(value)) {
     return false;
   }
   if (fabs(value) < 0.0001) {
@@ -1950,28 +1945,26 @@ void VertView::_drawSectionCells(QPainter &painter)
   _zoomWorld.setClippingOn(painter);
   painter.setPen(Qt::NoPen);
 
-  if (nz > 1) {
-    for (int iz = 0; iz < nz; ++iz) {
-      for (int ix = 0; ix < nx; ++ix) {
-        const fl32 value = _section->data[iz * nx + ix];
-        if (value == missing || value == bad || !std::isfinite(value) ||
-            !_sectionStyle.colorMap->withinValidRange(value)) {
-          continue;
-        }
-        
-        const double x0 = (ix == 0) ? 0.0 :
-          _section->fhdr.grid_minx +
-          (ix - 0.5) * dx;
-        const double x1 = (ix == nx - 1) ? totalLength :
-          _section->fhdr.grid_minx +
-          (ix + 0.5) * dx;
-        const QPointF p0 = _zoomWorld.getPixelPointF(x0, yEdges[iz]);
-        const QPointF p1 = _zoomWorld.getPixelPointF(x1, yEdges[iz + 1]);
-        QRectF cell(p0, p1);
-        cell = cell.normalized();
-        cell.adjust(0.0, 0.0, 1.0, 1.0);
-        painter.fillRect(cell, *_sectionStyle.colorMap->dataBrush(value));
+  for (int iz = 0; iz < nz; ++iz) {
+    for (int ix = 0; ix < nx; ++ix) {
+      const fl32 value = _section->data[iz * nx + ix];
+      if (value == missing || value == bad || !std::isfinite(value) ||
+          !_sectionStyle.colorMap->withinValidRange(value)) {
+        continue;
       }
+      
+      const double x0 = (ix == 0) ? 0.0 :
+        _section->fhdr.grid_minx +
+        (ix - 0.5) * dx;
+      const double x1 = (ix == nx - 1) ? totalLength :
+        _section->fhdr.grid_minx +
+        (ix + 0.5) * dx;
+      const QPointF p0 = _zoomWorld.getPixelPointF(x0, yEdges[iz]);
+      const QPointF p1 = _zoomWorld.getPixelPointF(x1, yEdges[iz + 1]);
+      QRectF cell(p0, p1);
+      cell = cell.normalized();
+      cell.adjust(0.0, 0.0, 1.0, 1.0);
+      painter.fillRect(cell, *_sectionStyle.colorMap->dataBrush(value));
     }
   }
 
@@ -2024,12 +2017,7 @@ bool VertView::_drawSectionContours(QPainter &painter)
       value = missing;
       continue;
     }
-    double displayValue = value;
-    if (_section->fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-      displayValue = exp(displayValue);
-    }
-    if (!std::isfinite(displayValue) ||
-        !_sectionStyle.colorMap->withinValidRange(displayValue)) {
+    if (!_sectionStyle.colorMap->withinValidRange(value)) {
       value = missing;
     }
   }
@@ -2482,27 +2470,6 @@ void VertView::_drawTerrain(QPainter &painter)
 }
 
 /*************************************************************************
- * zoomBack the view
- */
-
-void VertView::zoomBackView()
-{
-  if (_savedZooms.size() == 0) {
-    _zoomWorld = _fullWorld;
-  } else {
-    _zoomWorld = _savedZooms[_savedZooms.size()-1];
-    _savedZooms.pop_back();
-  }
-  if (_savedZooms.size() == 0) {
-    _isZoomed = false;
-  }
-  _setTransform(_zoomWorld.getTransform());
-  _setGridSpacing();
-  _refreshImages();
-}
-
-
-/*************************************************************************
  * setHeightGrid()
  */
 
@@ -2532,7 +2499,6 @@ void VertView::setHeightRange(double minHeightKm, double maxHeightKm)
 
   _minHeightKm = minHeightKm;
   _maxHeightKm = maxHeightKm;
-  _savedZooms.clear();
   configureWorldCoords();
 }
 
@@ -2795,6 +2761,10 @@ void VertView::_resetWorld(int width, int height)
   _zoomWorld = _fullWorld;
   _setTransform(_fullWorld.getTransform());
   _setGridSpacing();
+  if (_isZoomed) {
+    _isZoomed = false;
+    emit unzoomAvailable(false);
+  }
 
 }
 

@@ -602,9 +602,16 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
   // The queue retains recently displayed fields, potentially with different
   // projections.  Locate the cursor independently in each saved grid.
   for (const HorizFieldSnapshot &field : _fieldDataQueue) {
-    int gridX, gridY;
-    field.proj.latlon2xyIndex(lat, lon, gridX, gridY);
     const Mdvx::field_header_t &fhdr = field.fhdr;
+    // Locate the gate as renderGridRadarPolar draws it: polar ranges are
+    // slant ranges, projected to the ground at the elevation angle.
+    double elevDeg = -9999.0;
+    if (field.proj.getProjType() == Mdvx::PROJ_POLAR_RADAR &&
+        _params.use_cosine_correction) {
+      elevDeg = fhdr.grid_minz;
+    }
+    int gridX, gridY;
+    field.proj.latlon2xyIndex(lat, lon, gridX, gridY, false, elevDeg);
     if (gridX < 0 || gridX >= fhdr.nx ||
         gridY < 0 || gridY >= fhdr.ny) {
       continue;
@@ -644,12 +651,6 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
     if (!std::isfinite(value) ||
         value == fhdr.missing_data_value ||
         value == fhdr.bad_data_value) {
-      continue;
-    }
-    if (fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-      value = exp(value);
-    }
-    if (!std::isfinite(value)) {
       continue;
     }
     if (fabs(value) < 0.0001) {
@@ -926,15 +927,19 @@ void HorizView::_initZooms()
     if (_proj.getProjType() == Mdvx::PROJ_LATLON &&
         units == Params::ZOOM_LIMITS_IN_KM) {
       
-      // convert km limits to lat/lon
+      // convert km limits to lat/lon: km are relative to the display
+      // origin, and the lat/lon display projection itself is in degrees,
+      // so convert with a flat projection at that origin
       
       double minKmX = minx;
       double maxKmX = maxx;
       double minKmY = miny;
       double maxKmY = maxy;
-      
-      _proj.xy2latlon(minKmX, minKmY, miny, minx);
-      _proj.xy2latlon(maxKmX, maxKmY, maxy, maxx);
+
+      MdvxProj flat;
+      flat.initFlat(_params.proj_origin_lat, _params.proj_origin_lon, 0.0);
+      flat.xy2latlon(minKmX, minKmY, miny, minx);
+      flat.xy2latlon(maxKmX, maxKmY, maxy, maxx);
       
     } else if (_proj.getProjType() != Mdvx::PROJ_LATLON &&
                units == Params::ZOOM_LIMITS_IN_DEG) {
@@ -2146,13 +2151,9 @@ void HorizView::_panView(int mouseReleaseX, int mouseReleaseY)
 void HorizView::resizeEvent(QResizeEvent * e)
 {
 
+  // Each zoom refits its own requested limits to the new shape.
   for (size_t ii = 0; ii < _definedZooms.size(); ii++) {
     _definedZooms[ii].resize(width(), height());
-    if ((int) ii < _params.zoom_levels_n) {
-      const Params::zoom_level_t &zoomLevel = _params._zoom_levels[ii];
-      _definedZooms[ii].setWorldLimits(zoomLevel.min_x, zoomLevel.min_y,
-                                       zoomLevel.max_x, zoomLevel.max_y);
-    }
   }
   for (size_t ii = 0; ii < _customZooms.size(); ii++) {
     _customZooms[ii].resize(width(), height());

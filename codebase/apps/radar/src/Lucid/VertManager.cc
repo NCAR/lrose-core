@@ -258,7 +258,7 @@ void VertManager::setMovieState(bool active, bool building)
   // Defer changes to those controls until live rendering resumes.
   _overlaysMenu->setEnabled(!active);
   _configurationMenu->setEnabled(!active);
-  _unzoomAct->setEnabled(!active && !_vertView->getSavedZooms().empty());
+  _unzoomAct->setEnabled(!active && _vertView->isZoomed());
   _vertView->setMovieInteractionActive(active);
 }
 

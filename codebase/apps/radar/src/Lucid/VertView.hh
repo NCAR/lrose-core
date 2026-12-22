@@ -188,7 +188,7 @@ class DLL_EXPORT VertView : public QWidget
   // get zooms
   
   const WorldPlot getZoomWorld() const { return _zoomWorld; }
-  const vector<WorldPlot> getSavedZooms() const { return _savedZooms; }
+  bool isZoomed() const { return _isZoomed; }
 
  signals:
 
@@ -241,12 +241,6 @@ class DLL_EXPORT VertView : public QWidget
   // contours) of the field shown, after an edit; other fields are ignored.
 
   void setSectionStyle(int fieldIndex, const FieldStyle &style);
-
-  /**
-   * @brief go back to prev zoom
-   */
-
-  void zoomBackView();
 
   /**
    * @brief Set height and distance grid visibility independently.
@@ -384,7 +378,6 @@ class DLL_EXPORT VertView : public QWidget
   bool _isZoomed;
   QTransform _zoomTransform;
   WorldPlot _zoomWorld;
-  vector<WorldPlot> _savedZooms;
 
   // Current gridded MDV vertical section (see VertSectionDisplay).
   // _section may be kept from before a failed read; _sectionValid says

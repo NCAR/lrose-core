@@ -86,6 +86,7 @@ WorldPlot::WorldPlot() :
   _xMaxWorld = 1;
   _yMinWorld = 0;
   _yMaxWorld = 1;
+  _saveRequestedLimits();
 
   _plotWidth = 0;
   _plotHeight = 0;
@@ -209,6 +210,10 @@ WorldPlot &WorldPlot::_copy(const WorldPlot &rhs)
   _xMaxWorld = rhs._xMaxWorld;
   _yMinWorld = rhs._yMinWorld;
   _yMaxWorld = rhs._yMaxWorld;
+  _reqXMinWorld = rhs._reqXMinWorld;
+  _reqXMaxWorld = rhs._reqXMaxWorld;
+  _reqYMinWorld = rhs._reqYMinWorld;
+  _reqYMaxWorld = rhs._reqYMaxWorld;
   
   _plotWidth = rhs._plotWidth;
   _plotHeight = rhs._plotHeight;
@@ -336,6 +341,7 @@ void WorldPlot::setWorldLimits(double xMinWorld,
     _yMaxWorld = MIN(yMinWorld, yMaxWorld);
   }
 
+  _saveRequestedLimits();
   updatePixelScales();
 
 }
@@ -353,6 +359,7 @@ void WorldPlot::setWorldLimitsX(double xMinWorld,
     _xMaxWorld = MIN(xMinWorld, xMaxWorld);
   }
     
+  _saveRequestedLimits();
   updatePixelScales();
 
 }
@@ -370,6 +377,7 @@ void WorldPlot::setWorldLimitsY(double yMinWorld,
     _yMaxWorld = MIN(yMinWorld, yMaxWorld);
   }
 
+  _saveRequestedLimits();
   updatePixelScales();
 
 }
@@ -419,8 +427,20 @@ void WorldPlot::resize(int width,
   
   _widthPixels = width;
   _heightPixels = height;
+  _xMinWorld = _reqXMinWorld;
+  _xMaxWorld = _reqXMaxWorld;
+  _yMinWorld = _reqYMinWorld;
+  _yMaxWorld = _reqYMaxWorld;
   updatePixelScales();
   
+}
+
+void WorldPlot::_saveRequestedLimits()
+{
+  _reqXMinWorld = _xMinWorld;
+  _reqXMaxWorld = _xMaxWorld;
+  _reqYMinWorld = _yMinWorld;
+  _reqYMaxWorld = _yMaxWorld;
 }
 
 ////////////////////////////////////////
@@ -2580,19 +2600,15 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
   
   painter.save();
   painter.setPen(Qt::SolidLine);
-  int scaleYTop = 0, scaleYBot = 0;
   for (size_t ii = 0; ii < cmap.size(); ii++) {
     const ColorMap::CmapEntry &entry = cmap[ii];
     QColor color(entry.red, entry.green, entry.blue);
     painter.setBrush(color);
     QRectF r(xStart, topY[ii], width, patchHt+1);
     painter.fillRect(r, color);
-    if (ii == 0) {
-      scaleYBot = topY[ii] + patchHt;
-    } else if (ii == cmap.size() - 1) {
-      scaleYTop = topY[ii];
-    }
   }
+  const double scaleYBot = topY.front() + patchHt;
+  const double scaleYTop = topY.back();
   painter.restore();
   
   // get precision based on data
@@ -2647,7 +2663,8 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
     double scaleHeight = scaleYBot - scaleYTop;
     for (size_t ii = 0; ii < labels.size(); ii++) {
       const ColorMap::CmapLabel &label = labels[ii];
-      double yy = _yMaxPixel + scaleYBot - scaleHeight * label.position;
+      // same frame as the swatches above, which ignore the plot margins
+      double yy = scaleYBot - scaleHeight * label.position;
       painter.drawText(xStart, (int) yy - textHt / 2, 
                        width + 4, textHt + 4, 
                        Qt::AlignCenter | Qt::AlignHCenter, 
@@ -3774,12 +3791,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
         contourData.push_back(missing);
         continue;
       }
-      double displayValue = value;
-      if (plane.fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-        displayValue = exp(displayValue);
-      }
-      if (!std::isfinite(displayValue) ||
-          !style.colorMap->withinValidRange(displayValue)) {
+      if (!style.colorMap->withinValidRange(value)) {
         value = missing;
       }
       contourData.push_back(value);
@@ -4463,11 +4475,22 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
     drawTextCentered(painter, labelStr, labelX[ilabel], labelY[ilabel]);
   }
 
-  // Draw the lines along the X and Y axes
-  
+  // Draw the north-south and east-west lines through this ring centre,
+  // out to its outer range, located like the rings themselves so they
+  // stay centred in any display projection.
+
   painter.setPen(_params.range_rings_color);
-  drawLine(painter, 0, -_params.max_ring_range_km, 0, _params.max_ring_range_km);
-  drawLine(painter, -_params.max_ring_range_km, 0, _params.max_ring_range_km, 0);
+  QPointF ends[4];
+  const double dxs[4] = {0.0, 0.0, maxRangeKm, -maxRangeKm};
+  const double dys[4] = {maxRangeKm, -maxRangeKm, 0.0, 0.0};
+  for (int ii = 0; ii < 4; ii++) {
+    double lat2, lon2, xx2, yy2;
+    PJGLatLonPlusDxDy(originLat, originLon, dxs[ii], dys[ii], &lat2, &lon2);
+    _proj.latlon2xy(lat2, lon2, xx2, yy2);
+    ends[ii] = getPixelPointF(xx2, yy2);
+  }
+  painter.drawLine(ends[0], ends[1]);
+  painter.drawLine(ends[2], ends[3]);
 
   painter.restore();
   

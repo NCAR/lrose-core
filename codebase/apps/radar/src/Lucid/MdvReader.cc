@@ -55,6 +55,31 @@ namespace {
 
 QMutex mdvLibraryReadMutex;
 
+// Colour scales, contours and cursor values are all in linear units, as in
+// CIDD, whose colour lookup applied exp() to LOG-stored values. Convert a
+// LOG field once, here, so no consumer has to remember the transform.
+// transform2Linear() skips only the missing value, so bad values become
+// missing first; Lucid draws and reports the two alike.
+
+int toLinear(MdvxField &field)
+{
+  const Mdvx::field_header_t &fhdr = field.getFieldHeader();
+  if (fhdr.transform_type != Mdvx::DATA_TRANSFORM_LOG ||
+      fhdr.encoding_type != Mdvx::ENCODING_FLOAT32) {
+    return 0;
+  }
+  const fl32 missing = fhdr.missing_data_value;
+  const fl32 bad = fhdr.bad_data_value;
+  fl32 *vals = (fl32 *) field.getVol();
+  const size_t nn = field.getVolLen() / sizeof(fl32);
+  for (size_t ii = 0; ii < nn; ii++) {
+    if (vals[ii] == bad || !std::isfinite(vals[ii])) {
+      vals[ii] = missing;
+    }
+  }
+  return field.transform2Linear();
+}
+
 }
 
 ///////////////////////////////////////////////////////////////
@@ -1136,6 +1161,10 @@ void ReadVolH::doRead()
       } else {
         // field data, convert to fl32 if needed and uncompress
         hfld->convertType(Mdvx::ENCODING_FLOAT32, Mdvx::COMPRESSION_NONE);
+        if (toLinear(*hfld)) {
+          cerr << "WARNING - MdvReader: cannot convert LOG field to linear"
+               << endl << hfld->getErrStr() << endl;
+        }
       }
     } // if (hfld)
   } // if (iret == 0)
@@ -1542,6 +1571,11 @@ void ReadVolV::doRead()
   if (!isImageField &&
       field->convertType(Mdvx::ENCODING_FLOAT32,
                          Mdvx::COMPRESSION_NONE)) {
+    result->error = field->getErrStr();
+    emit readDone(result);
+    return;
+  }
+  if (!isImageField && toLinear(*field)) {
     result->error = field->getErrStr();
     emit readDone(result);
     return;
