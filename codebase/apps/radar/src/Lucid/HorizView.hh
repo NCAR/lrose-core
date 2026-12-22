@@ -454,7 +454,7 @@ class DLL_EXPORT HorizView : public QWidget
 
   // refresh the report for the latest click from the current field queue
 
-  void _updateClickReport();
+  void _updateClickReport(bool fromClick = false);
 
   // draw the transient data-value overlay
 

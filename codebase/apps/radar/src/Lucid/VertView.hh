@@ -449,6 +449,9 @@ class DLL_EXPORT VertView : public QWidget
     double latitude = 0.0;
     double longitude = 0.0;
     double value = 0.0;
+    // set when the location is inside the section but the value there is
+    // missing or bad
+    bool missing = false;
   };
   
   ///////////////////////

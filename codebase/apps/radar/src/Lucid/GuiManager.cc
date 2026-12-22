@@ -1070,6 +1070,9 @@ void GuiManager::_setupWindows()
   // Each view owns the projection-specific sampling while GuiManager owns
   // the one shared dialog and its visibility policy.
   const auto displayClickReport = [this](const ClickReport &report) {
+    if (!report.fromClick && report.source != _clickReportSource) {
+      return;
+    }
     updateClickReport(report);
     showClickDialog();
   };
@@ -3202,6 +3205,14 @@ void GuiManager::_handleClientEvent()
 void GuiManager::updateClickReport(const ClickReport &report)
 {
   if (!_clickReportDialog) {
+    return;
+  }
+  // Both views refresh their own last click when new data arrive. Show a
+  // refresh only from the view clicked last, so the dialog does not switch
+  // to the other view's location after a field change.
+  if (report.fromClick) {
+    _clickReportSource = report.source;
+  } else if (report.source != _clickReportSource) {
     return;
   }
 

@@ -414,6 +414,8 @@ private:
   QLabel *_clickY;
   QTableWidget *_clickFieldsTable;
   bool _clickReportPlaced;
+  // the view whose last click owns the dialog
+  ClickReport::Source _clickReportSource = ClickReport::Source::Horizontal;
 
   //////////////////////////////
   // private methods

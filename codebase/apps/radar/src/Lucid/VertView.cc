@@ -310,7 +310,9 @@ void VertView::mouseReleaseEvent(QMouseEvent *e)
       _haveClickLocation = true;
       _clickDistanceKm = sample.distanceKm;
       _clickVerticalCoord = sample.verticalCoord;
-      emit clickReportAvailable(_createClickReport(sample));
+      ClickReport report = _createClickReport(sample);
+      report.fromClick = true;
+      emit clickReportAvailable(report);
     }
   
   } else if (std::abs(_zoomCornerX - _mousePressX) < 5 ||
@@ -867,7 +869,11 @@ void VertView::_saveFieldDataToQueue(int fieldIndex,
 
   VertFieldSnapshot snapshot;
   snapshot.fieldIndex = fieldIndex;
-  snapshot.fieldName = section->fhdr.field_name;
+  // Report rows use the menu label, as in the horizontal view.
+  snapshot.fieldName =
+    (fieldIndex >= 0 && fieldIndex < _params.fields_n) ?
+    string(_params._fields[fieldIndex].button_label) :
+    string(section->fhdr.field_name);
   snapshot.units = section->fhdr.units;
   snapshot.mhdr = section->mhdr;
   snapshot.fhdr = section->fhdr;
@@ -1412,6 +1418,7 @@ bool VertView::_sampleFieldValue(const VertFieldSnapshot &field,
   const fl32 bad = field.fhdr.bad_data_value;
   double value = field.section->data[iz * nx + ix];
   if (!std::isfinite(value) || value == missing || value == bad) {
+    sample.missing = true;
     return false;
   }
   if (fabs(value) < 0.0001) {
@@ -1482,6 +1489,7 @@ bool VertView::_samplePolarRhiValue(const VertFieldSnapshot &field,
   double value =
     field.section->data[static_cast<size_t>(iy) * fhdr.nx + ix];
   if (!std::isfinite(value) || value == missing || value == bad) {
+    sample.missing = true;
     return false;
   }
   if (fabs(value) < 0.0001) {
@@ -1502,14 +1510,17 @@ vector<ClickReportField> VertView::_getFieldValues(
     SectionSample sample;
     sample.distanceKm = distanceKm;
     sample.verticalCoord = verticalCoord;
-    if (!_sampleFieldValue(field, sample)) {
-      continue;
-    }
-
+    // Every field gets a row, so the list does not change as the cursor
+    // moves; a field with no value here says why.
     ClickReportField reportField;
     reportField.name = field.fieldName;
     reportField.units = field.units;
-    reportField.value = sample.value;
+    if (_sampleFieldValue(field, sample)) {
+      reportField.value = sample.value;
+    } else {
+      reportField.hasValue = false;
+      reportField.text = sample.missing ? "missing" : "no data";
+    }
     values.push_back(reportField);
   }
   return values;
@@ -1584,6 +1595,7 @@ ClickReport VertView::_createClickReport(const SectionSample &sample) const
 {
   const VertFieldSnapshot &primaryField = _fieldDataQueue.front();
   ClickReport report;
+  report.source = ClickReport::Source::Vertical;
   report.dataTime = primaryField.mhdr.time_centroid;
   report.latitude = sample.latitude;
   report.longitude = sample.longitude;
@@ -1660,10 +1672,21 @@ void VertView::_updateMouseValue(int mouseX, int mouseY)
   // reserved for click metadata and filled contours are never regenerated.
   const vector<ClickReportField> fields =
     _getFieldValues(sample.distanceKm, sample.verticalCoord);
+  if (std::none_of(fields.begin(), fields.end(),
+                   [](const ClickReportField &field) {
+                     return field.hasValue || field.text == "missing";
+                   })) {
+    return;
+  }
   for (const ClickReportField &field : fields) {
     char line[1024];
-    snprintf(line, sizeof(line), "%s: %g %s",
-             field.name.c_str(), field.value, field.units.c_str());
+    if (field.hasValue) {
+      snprintf(line, sizeof(line), "%s: %g %s",
+               field.name.c_str(), field.value, field.units.c_str());
+    } else {
+      snprintf(line, sizeof(line), "%s: %s",
+               field.name.c_str(), field.text.c_str());
+    }
     if (!_mouseValueText.empty()) {
       _mouseValueText += "\n";
     }

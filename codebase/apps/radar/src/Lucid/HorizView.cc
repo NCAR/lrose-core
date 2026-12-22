@@ -243,7 +243,9 @@ void HorizView::_saveFieldDataToQueue(int fieldNum)
 
   HorizFieldSnapshot snapshot;
   snapshot.fieldIndex = fieldNum;
-  snapshot.fieldName = mr->h_fhdr.field_name;
+  // Report rows use the menu label: separate sources can share an MDV
+  // field name, such as DBZ from a Cartesian and a polar source.
+  snapshot.fieldName = _params._fields[fieldNum].button_label;
   snapshot.mhdr = mr->h_mhdr;
   snapshot.fhdr = mr->h_fhdr;
   snapshot.vhdr = mr->h_vhdr;
@@ -569,10 +571,21 @@ void HorizView::_updateMouseValue(int mouseX, int mouseY)
   double lat, lon;
   _proj.xy2latlon(worldX, worldY, lat, lon);
 
+  // Show the list only where at least one field has data, so the label
+  // does not follow the cursor across the map outside every grid.
   const vector<ClickReportField> fields = _getFieldValues(lat, lon);
+  if (std::none_of(fields.begin(), fields.end(),
+                   [](const ClickReportField &field) {
+                     return field.hasValue || field.text == "missing";
+                   })) {
+    return;
+  }
   for (const ClickReportField &field : fields) {
     char line[1024];
-    if (field.text.empty()) {
+    if (!field.hasValue) {
+      snprintf(line, sizeof(line), "%s: %s",
+               field.name.c_str(), field.text.c_str());
+    } else if (field.text.empty()) {
       snprintf(line, sizeof(line), "%s: %g",
                field.name.c_str(), field.value);
     } else {
@@ -611,40 +624,46 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
         _params.use_cosine_correction) {
       elevDeg = fhdr.grid_minz;
     }
-    int gridX, gridY;
-    field.proj.latlon2xyIndex(lat, lon, gridX, gridY, false, elevDeg);
-    if (gridX < 0 || gridX >= fhdr.nx ||
-        gridY < 0 || gridY >= fhdr.ny) {
+    const bool isImage = fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
+    if (isImage && !_params.image_report_rgba_values) {
       continue;
     }
 
-    const int64_t dataIndex = (int64_t) gridY * fhdr.nx + gridX;
+    // Every other field gets a row, so the list does not change as the
+    // cursor moves; a field with no value here says why.
+    ClickReportField reportField;
+    reportField.name = field.fieldName;
+    reportField.units = isImage ? "RGBA" : fhdr.units;
+    reportField.hasValue = false;
+    reportField.text = "no data";
 
-    // An image cell reports its colour, if asked; transparent cells
-    // have no data.
-    if (fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
-      if (!_params.image_report_rgba_values ||
-          dataIndex < 0 || dataIndex >= (int64_t) field.plane->rgba32Data.size()) {
-        continue;
-      }
-      const ui32 cell = field.plane->rgba32Data[dataIndex];
-      if (MdvGetA(cell) == 0) {
-        continue;
-      }
-      char text[64];
-      snprintf(text, sizeof(text), "%d, %d, %d, %d",
-               (int) MdvGetR(cell), (int) MdvGetG(cell),
-               (int) MdvGetB(cell), (int) MdvGetA(cell));
-      ClickReportField reportField;
-      reportField.name = field.fieldName;
-      reportField.units = "RGBA";
-      reportField.value = 0.0;
-      reportField.text = text;
+    int gridX, gridY;
+    field.proj.latlon2xyIndex(lat, lon, gridX, gridY, false, elevDeg);
+    const int64_t dataIndex = (int64_t) gridY * fhdr.nx + gridX;
+    const int64_t dataSize = isImage ?
+      (int64_t) field.plane->rgba32Data.size() :
+      (int64_t) field.plane->fl32Data.size();
+    if (gridX < 0 || gridX >= fhdr.nx ||
+        gridY < 0 || gridY >= fhdr.ny ||
+        dataIndex < 0 || dataIndex >= dataSize) {
       values.push_back(reportField);
       continue;
     }
 
-    if (dataIndex < 0 || dataIndex >= (int64_t) field.plane->fl32Data.size()) {
+    // An image cell reports its colour; a transparent cell has no data.
+    if (isImage) {
+      const ui32 cell = field.plane->rgba32Data[dataIndex];
+      if (MdvGetA(cell) == 0) {
+        reportField.text = "missing";
+      } else {
+        char text[64];
+        snprintf(text, sizeof(text), "%d, %d, %d, %d",
+                 (int) MdvGetR(cell), (int) MdvGetG(cell),
+                 (int) MdvGetB(cell), (int) MdvGetA(cell));
+        reportField.hasValue = true;
+        reportField.text = text;
+      }
+      values.push_back(reportField);
       continue;
     }
 
@@ -652,15 +671,15 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
     if (!std::isfinite(value) ||
         value == fhdr.missing_data_value ||
         value == fhdr.bad_data_value) {
+      reportField.text = "missing";
+      values.push_back(reportField);
       continue;
     }
     if (fabs(value) < 0.0001) {
       value = 0.0;
     }
-
-    ClickReportField reportField;
-    reportField.name = field.fieldName;
-    reportField.units = fhdr.units;
+    reportField.hasValue = true;
+    reportField.text.clear();
     reportField.value = value;
     values.push_back(reportField);
   }
@@ -671,7 +690,7 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
 ////////////////////////////////////////////////////////
 // refresh the report at the latest click location
 
-void HorizView::_updateClickReport()
+void HorizView::_updateClickReport(bool fromClick /* = false */)
 {
   if (!_haveClickLocation || _fieldDataQueue.empty()) {
     return;
@@ -679,6 +698,8 @@ void HorizView::_updateClickReport()
 
   const HorizFieldSnapshot &primaryField = _fieldDataQueue.front();
   ClickReport report;
+  report.source = ClickReport::Source::Horizontal;
+  report.fromClick = fromClick;
   report.dataTime = primaryField.mhdr.time_centroid;
   report.latitude = _worldClickLat;
   report.longitude = _worldClickLon;
@@ -1860,7 +1881,7 @@ void HorizView::mouseReleaseEvent(QMouseEvent *e)
 
     // HorizView owns coordinate conversion and grid sampling; GuiManager
     // receives a view-independent report and owns its presentation.
-    _updateClickReport();
+    _updateClickReport(true);
     update();
 
   } else {
