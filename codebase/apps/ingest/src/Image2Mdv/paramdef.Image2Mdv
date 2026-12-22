@@ -36,7 +36,7 @@
 
 commentdef {
   p_header = "Image2Mdv";
-  p_text = "Converts an image file into an MDV file holding one RGBA image field. The image is read with Qt (QImage): PNG, JPEG, BMP, GIF and the other formats of the installed Qt image plugins; TIFF needs the Qt imageformats package. The grid comes from a world file next to the image, if there is one, or from the 'grid' parameter.";
+  p_text = "Converts an image file into an MDV file holding one RGBA image field. The image is read with Qt (QImage): PNG, JPEG, BMP, GIF and the other formats of the installed Qt image plugins; TIFF needs the Qt imageformats package. The grid comes from GeoTIFF tags, from a world file next to the image, or from the 'grid' parameter.";
 }
 
 commentdef {
@@ -245,18 +245,25 @@ paramdef struct proj_param_t {
 
 commentdef {
   p_header = "GRID";
+  p_text = "The grid and projection come from the first of: the GeoTIFF tags of the image (use_geotiff_tags), a world file next to the image (use_world_file), and the 'grid' parameter. Only GeoTIFF tags can give the projection; otherwise it comes from in_projection and proj.";
 }
 
 paramdef boolean {
   p_default = TRUE;
+  p_descr = "Take the grid and projection from GeoTIFF tags, if the image has them.";
+  p_help = "GIS tools such as QGIS and GDAL export GeoTIFFs: TIFF images whose tags give the grid (ModelPixelScale and ModelTiepoint, or ModelTransformation) and the projection (GeoKeys). Only geographic lat/lon GeoTIFFs (EPSG:4326 and similar) are supported; they map exactly. Projected GeoTIFFs (UTM, Lambert, Web Mercator, ...) are rejected, because MDV projections use a spherical earth and would misplace them by up to tens of km: reproject them first with 'gdalwarp -t_srs EPSG:4326 in.tif out.tif'. A GeoTIFF with grid tags but no GeoKeys takes its projection from in_projection and proj, with units as for a world file. If the tags are present but cannot be used, the image is not converted. Needs a build with libtiff.";
+} use_geotiff_tags;
+
+paramdef boolean {
+  p_default = TRUE;
   p_descr = "Take the grid from a world file next to the image, if there is one.";
-  p_help = "A world file has the image path with its extension replaced by the first and last letters of the extension plus 'w' (front_range.png -> front_range.pgw; .jgw, .tfw, .bpw), or with 'w' appended to the extension (.pngw), or '.wld'. It holds six numbers: pixel size in x, two rotation terms (must be 0), pixel size in y (negative when the first row is the northernmost), and x and y of the centre of the upper-left pixel. If a world file is used it replaces 'grid'; if none is found, 'grid' is used.";
+  p_help = "A world file has the image path with its extension replaced by the first and last letters of the extension plus 'w' (front_range.png -> front_range.pgw; .jgw, .tfw, .bpw), or with 'w' appended to the extension (.pngw), or '.wld'. It holds six numbers: pixel size in x, two rotation terms (must be 0), pixel size in y (negative when the first row is the northernmost), and x and y of the centre of the upper-left pixel. If a world file is used it replaces 'grid'; if none is found, 'grid' is used. GeoTIFF tags, if used, come first (see use_geotiff_tags).";
 } use_world_file;
 
 paramdef boolean {
   p_default = TRUE;
   p_descr = "World file coordinates are in metres.";
-  p_help = "GIS world files for projected images are usually in metres; MDV grids are in km. If TRUE, world file values are divided by 1000. Ignored for PROJ_LATLON, where the world file is in degrees.";
+  p_help = "GIS world files for projected images are usually in metres; MDV grids are in km. If TRUE, world file values are divided by 1000. Ignored for PROJ_LATLON, where the world file is in degrees. Also applies to GeoTIFF grid tags without GeoKeys.";
 } world_file_in_meters;
 
 typedef struct {

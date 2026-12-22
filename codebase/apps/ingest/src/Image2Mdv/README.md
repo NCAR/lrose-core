@@ -21,14 +21,53 @@ Image2Mdv -params Image2Mdv.params        # realtime_mode = TRUE
 `Image2Mdv -h` lists the arguments; `Image2Mdv -print_params` the
 parameters.
 
+## Recommended inputs
+
+Use images on a **lat/lon grid** (EPSG:4326), as:
+
+- a GeoTIFF: the grid and projection are in the file; or
+- any image (PNG, JPEG, TIFF) with a world file next to it, and
+  `in_projection = PROJ_LATLON`.
+
+Lat/lon images are placed exactly, and Lucid draws them under data on
+any display projection. From a GIS tool, export in EPSG:4326, or
+reproject: `gdalwarp -t_srs EPSG:4326 in.tif out.tif`. QGIS writes a
+world file with an exported map image, and
+`gdal_translate -co TFW=YES` adds one to a GeoTIFF.
+
+Projected images (UTM, Lambert, Web Mercator, ...) are not
+recommended. MDV projections use a spherical earth, while GIS
+projected coordinates are on the ellipsoid, so through the matching
+MDV projection an image can land kilometres from its true place
+(about 16 km for UTM near 25 N). Projected GeoTIFFs are therefore
+rejected. A world file with a projected `in_projection` is still
+accepted, but is accurate only for grids made with MDV's own
+projections.
+
+For terrain, render the elevation data into a lat/lon image first: a
+shaded relief, for example, as `scripts/make_srtm_relief.py` does from
+SRTM tiles. Elevation GeoTIFFs (16-bit or float) are data, not images,
+and are not read.
+
 ## Grid
 
-The grid comes from a world file next to the image, if there is one
-(`front_range.png` + `front_range.pgw`; also `.jgw`, `.tfw`, `.pngw`,
-`.wld`), or else from the `grid` parameter. Both give the centre of the
-upper-left pixel and the pixel size, in degrees for `PROJ_LATLON` and
-km otherwise (world files for projected images are taken as metres;
-see `world_file_in_meters`). Rotated world files are rejected.
+The grid comes from the first of:
+
+1. The GeoTIFF tags of the image (`use_geotiff_tags`): the grid from
+   `ModelPixelScale` and `ModelTiepoint`, or `ModelTransformation`,
+   and the projection from the GeoKeys. Only geographic lat/lon is
+   accepted. A file with grid tags but no GeoKeys takes its projection
+   from `in_projection` and `proj`. If the tags are there but cannot
+   be used, the image is not converted. Needs a build with libtiff
+   (`libtiff-devel`, `libtiff-dev`).
+2. A world file next to the image (`front_range.png` +
+   `front_range.pgw`; also `.jgw`, `.tfw`, `.pngw`, `.wld`).
+3. The `grid` parameter.
+
+World files and `grid` give the centre of the upper-left pixel and the
+pixel size, in degrees for `PROJ_LATLON` and km otherwise (world files
+for projected images are taken as metres; see `world_file_in_meters`).
+Rotated grids are rejected.
 
 ## Output format
 
@@ -64,7 +103,7 @@ still load. Differences:
   `param3` to the wrong one and `param4` not at all; the south edge
   of the grid was one pixel too far south; a file that failed to load
   was still processed.
-- New: world files; the image's own alpha channel (`use_image_alpha`);
+- New: GeoTIFF tags (lat/lon); world files; the image's own alpha channel (`use_image_alpha`);
   `set_RGB_transparent`; `data_time_source` and `-time`;
   `valid_period_secs`; `output_format`; several images in one run
   with `-f`.

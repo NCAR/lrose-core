@@ -18,8 +18,20 @@ set (SRCS
       Params.cc
       Args.cc
       Image2Mdv.cc
+      GeoTiff.cc
       Main.cc
     )
+
+# libtiff, to read GeoTIFF tags. Optional: without it Image2Mdv still
+# reads TIFF pixels through Qt, but takes the grid from a world file
+# or the params.
+
+find_package (TIFF QUIET)
+if (TIFF_FOUND)
+  message(STATUS "Image2Mdv - found libtiff: GeoTIFF tags supported")
+else()
+  message(STATUS "Image2Mdv - libtiff not found: GeoTIFF tags not supported")
+endif()
 
 # Finding Qt: Qt6 if present, else Qt5; Core and Gui only
 
@@ -160,6 +172,10 @@ add_executable (Image2Mdv ${SRCS})
 
 # the imported Qt targets bring their include dirs and flags (-fPIC)
 target_link_libraries (Image2Mdv ${IMAGE2MDV_QT_LIBS})
+if (TIFF_FOUND)
+  target_compile_definitions (Image2Mdv PRIVATE HAVE_LIBTIFF)
+  target_link_libraries (Image2Mdv TIFF::TIFF)
+endif()
 
 # add tdrp_gen as a dependency
 add_dependencies(${PROJECT_NAME} tdrp_gen)

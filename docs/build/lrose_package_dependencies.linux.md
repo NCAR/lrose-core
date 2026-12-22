@@ -194,7 +194,7 @@ and install in
     tcsh git gcc g++ gfortran rsync chrpath \
     automake make cmake mlocate libtool pkg-config python \
     libcurl3-dev curl \
-    libfl-dev libbz2-dev libx11-dev libpng-dev \
+    libfl-dev libbz2-dev libx11-dev libpng-dev libtiff-dev \
     libfftw3-dev libexpat1-dev \
     qtbase5-dev qtdeclarative5-dev \
     libeigen3-dev libzip-dev \

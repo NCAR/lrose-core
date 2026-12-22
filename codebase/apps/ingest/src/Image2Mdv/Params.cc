@@ -566,7 +566,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("Image2Mdv");
-    tt->comment_text = tdrpStrDup("Converts an image file into an MDV file holding one RGBA image field. The image is read with Qt (QImage): PNG, JPEG, BMP, GIF and the other formats of the installed Qt image plugins; TIFF needs the Qt imageformats package. The grid comes from a world file next to the image, if there is one, or from the 'grid' parameter.");
+    tt->comment_text = tdrpStrDup("Converts an image file into an MDV file holding one RGBA image field. The image is read with Qt (QImage): PNG, JPEG, BMP, GIF and the other formats of the installed Qt image plugins; TIFF needs the Qt imageformats package. The grid comes from GeoTIFF tags, from a world file next to the image, or from the 'grid' parameter.");
     tt++;
     
     // Parameter 'Comment 1'
@@ -1035,7 +1035,19 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 7");
     tt->comment_hdr = tdrpStrDup("GRID");
-    tt->comment_text = tdrpStrDup("");
+    tt->comment_text = tdrpStrDup("The grid and projection come from the first of: the GeoTIFF tags of the image (use_geotiff_tags), a world file next to the image (use_world_file), and the 'grid' parameter. Only GeoTIFF tags can give the projection; otherwise it comes from in_projection and proj.");
+    tt++;
+    
+    // Parameter 'use_geotiff_tags'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("use_geotiff_tags");
+    tt->descr = tdrpStrDup("Take the grid and projection from GeoTIFF tags, if the image has them.");
+    tt->help = tdrpStrDup("GIS tools such as QGIS and GDAL export GeoTIFFs: TIFF images whose tags give the grid (ModelPixelScale and ModelTiepoint, or ModelTransformation) and the projection (GeoKeys). Only geographic lat/lon GeoTIFFs (EPSG:4326 and similar) are supported; they map exactly. Projected GeoTIFFs (UTM, Lambert, Web Mercator, ...) are rejected, because MDV projections use a spherical earth and would misplace them by up to tens of km: reproject them first with 'gdalwarp -t_srs EPSG:4326 in.tif out.tif'. A GeoTIFF with grid tags but no GeoKeys takes its projection from in_projection and proj, with units as for a world file. If the tags are present but cannot be used, the image is not converted. Needs a build with libtiff.");
+    tt->val_offset = (char *) &use_geotiff_tags - &_start_;
+    tt->single_val.b = pTRUE;
     tt++;
     
     // Parameter 'use_world_file'
@@ -1045,7 +1057,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("use_world_file");
     tt->descr = tdrpStrDup("Take the grid from a world file next to the image, if there is one.");
-    tt->help = tdrpStrDup("A world file has the image path with its extension replaced by the first and last letters of the extension plus 'w' (front_range.png -> front_range.pgw; .jgw, .tfw, .bpw), or with 'w' appended to the extension (.pngw), or '.wld'. It holds six numbers: pixel size in x, two rotation terms (must be 0), pixel size in y (negative when the first row is the northernmost), and x and y of the centre of the upper-left pixel. If a world file is used it replaces 'grid'; if none is found, 'grid' is used.");
+    tt->help = tdrpStrDup("A world file has the image path with its extension replaced by the first and last letters of the extension plus 'w' (front_range.png -> front_range.pgw; .jgw, .tfw, .bpw), or with 'w' appended to the extension (.pngw), or '.wld'. It holds six numbers: pixel size in x, two rotation terms (must be 0), pixel size in y (negative when the first row is the northernmost), and x and y of the centre of the upper-left pixel. If a world file is used it replaces 'grid'; if none is found, 'grid' is used. GeoTIFF tags, if used, come first (see use_geotiff_tags).");
     tt->val_offset = (char *) &use_world_file - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -1057,7 +1069,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("world_file_in_meters");
     tt->descr = tdrpStrDup("World file coordinates are in metres.");
-    tt->help = tdrpStrDup("GIS world files for projected images are usually in metres; MDV grids are in km. If TRUE, world file values are divided by 1000. Ignored for PROJ_LATLON, where the world file is in degrees.");
+    tt->help = tdrpStrDup("GIS world files for projected images are usually in metres; MDV grids are in km. If TRUE, world file values are divided by 1000. Ignored for PROJ_LATLON, where the world file is in degrees. Also applies to GeoTIFF grid tags without GeoKeys.");
     tt->val_offset = (char *) &world_file_in_meters - &_start_;
     tt->single_val.b = pTRUE;
     tt++;

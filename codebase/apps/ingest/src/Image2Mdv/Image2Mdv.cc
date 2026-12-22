@@ -36,6 +36,7 @@
 /////////////////////////////////////////////////////////////
 
 #include "Image2Mdv.hh"
+#include "GeoTiff.hh"
 #include <Mdv/DsMdvx.hh>
 #include <Mdv/MdvxField.hh>
 #include <didss/DsInputPath.hh>
@@ -82,6 +83,10 @@ Image2Mdv::Image2Mdv(int argc, char **argv)
     cerr << "Problem with TDRP parameters." << endl;
     OK = false;
     return;
+  }
+
+  if (_params.use_geotiff_tags) {
+    GeoTiff::registerTags();
   }
 
   // check the parameters now, so that a bad setting fails at once
@@ -231,7 +236,8 @@ int Image2Mdv::_processFile(const string &imagePath)
   }
 
   ImageGrid grid;
-  if (_getGrid(imagePath, grid)) {
+  MdvxProj proj;
+  if (_getGeoreference(imagePath, grid, proj)) {
     return -1;
   }
 
@@ -240,7 +246,7 @@ int Image2Mdv::_processFile(const string &imagePath)
     return -1;
   }
 
-  return _writeMdv(imagePath, image, grid, dataTime);
+  return _writeMdv(imagePath, image, grid, proj, dataTime);
 
 }
 
@@ -302,12 +308,65 @@ int Image2Mdv::_initProj(MdvxProj &proj) const
 }
 
 //////////////////////////////////////////////////
-// Get the grid of an image: from its world file if there is one
-// and use_world_file is set, else from the 'grid' param.
+// Get the grid and projection of an image, from the first of:
+//   its GeoTIFF tags, if use_geotiff_tags is set;
+//   its world file, if there is one and use_world_file is set;
+//   the 'grid' param.
+// The projection comes from the GeoKeys if the GeoTIFF has them, and
+// otherwise from in_projection and proj.
 // Returns 0 on success, -1 on failure.
 
-int Image2Mdv::_getGrid(const string &imagePath, ImageGrid &grid) const
+int Image2Mdv::_getGeoreference(const string &imagePath, ImageGrid &grid,
+                                MdvxProj &proj) const
 {
+
+  if (_initProj(proj)) {
+    return -1;
+  }
+
+  // A GeoTIFF whose tags cannot be used is an error, not a reason to
+  // fall back: a world file or the 'grid' param could silently place
+  // the image wrongly. use_geotiff_tags = FALSE skips the tags.
+
+  if (_params.use_geotiff_tags) {
+    if (!GeoTiff::available() && GeoTiff::isTiff(imagePath)) {
+      if (_params.debug) {
+        cerr << "  Built without libtiff: GeoTIFF tags not read" << endl;
+      }
+    }
+    GeoTiff::Result geo;
+    string errStr;
+    GeoTiff::Status status = GeoTiff::read(imagePath, geo, errStr);
+    if (status == GeoTiff::FAILED) {
+      cerr << "ERROR - Image2Mdv::_getGeoreference" << endl;
+      cerr << "  Cannot use the GeoTIFF tags of: " << imagePath << endl;
+      cerr << "  " << errStr << endl;
+      return -1;
+    }
+    if (status == GeoTiff::FOUND) {
+      grid.startX = geo.startX;
+      grid.startY = geo.startY;
+      grid.dx = geo.dx;
+      grid.dy = geo.dy;
+      if (geo.haveProjection) {
+        proj = geo.proj;
+      } else {
+        // grid tags without GeoKeys: units as for a world file
+        _worldUnitsToMdv(grid);
+      }
+      for (const string &warning : geo.warnings) {
+        cerr << "WARNING - Image2Mdv: " << imagePath << endl;
+        cerr << "  " << warning << endl;
+      }
+      if (_params.debug) {
+        cerr << "  Grid from GeoTIFF tags: " << geo.description << endl;
+        if (!geo.haveProjection) {
+          cerr << "  Projection from in_projection and proj" << endl;
+        }
+      }
+      return _checkGrid(grid);
+    }
+  }
 
   bool fromWorldFile = false;
   if (_params.use_world_file) {
@@ -333,15 +392,22 @@ int Image2Mdv::_getGrid(const string &imagePath, ImageGrid &grid) const
     }
   }
 
+  return _checkGrid(grid);
+
+}
+
+//////////////////////////////////////////////////
+// Check a grid. Returns 0 if usable, -1 if not.
+
+int Image2Mdv::_checkGrid(const ImageGrid &grid)
+{
   if (grid.dx == 0.0 || grid.dy == 0.0) {
-    cerr << "ERROR - Image2Mdv::_getGrid" << endl;
+    cerr << "ERROR - Image2Mdv::_checkGrid" << endl;
     cerr << "  Pixel size is zero: dx = " << grid.dx
          << ", dy = " << grid.dy << endl;
     return -1;
   }
-
   return 0;
-
 }
 
 //////////////////////////////////////////////////
@@ -421,7 +487,18 @@ int Image2Mdv::_readWorldFile(const string &worldPath, ImageGrid &grid) const
   grid.dy = vals[3];
   grid.startX = vals[4];
   grid.startY = vals[5];
+  _worldUnitsToMdv(grid);
 
+  return 0;
+
+}
+
+//////////////////////////////////////////////////
+// Convert a grid in world-file units to MDV units: projected
+// world files are usually in metres, MDV grids in km.
+
+void Image2Mdv::_worldUnitsToMdv(ImageGrid &grid) const
+{
   if (_params.in_projection != Params::PROJ_LATLON &&
       _params.world_file_in_meters) {
     grid.dx /= 1000.0;
@@ -429,9 +506,6 @@ int Image2Mdv::_readWorldFile(const string &worldPath, ImageGrid &grid) const
     grid.startX /= 1000.0;
     grid.startY /= 1000.0;
   }
-
-  return 0;
-
 }
 
 //////////////////////////////////////////////////
@@ -462,7 +536,8 @@ time_t Image2Mdv::_getDataTime(const string &imagePath) const
 // Returns 0 on success, -1 on failure.
 
 int Image2Mdv::_writeMdv(const string &imagePath, const QImage &image,
-                         const ImageGrid &grid, time_t dataTime)
+                         const ImageGrid &grid, const MdvxProj &gridProj,
+                         time_t dataTime)
 {
 
   int nx = image.width();
@@ -508,10 +583,7 @@ int Image2Mdv::_writeMdv(const string &imagePath, const QImage &image,
 
   // projection and grid
 
-  MdvxProj proj;
-  if (_initProj(proj)) {
-    return -1;
-  }
+  MdvxProj proj(gridProj);
   proj.setGrid(nx, ny, dx, dy, minx, miny);
 
   // field header

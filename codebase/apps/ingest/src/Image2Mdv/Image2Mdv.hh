@@ -87,12 +87,16 @@ private:
   int _processFile(const string &imagePath);
 
   int _initProj(MdvxProj &proj) const;
-  int _getGrid(const string &imagePath, ImageGrid &grid) const;
+  int _getGeoreference(const string &imagePath, ImageGrid &grid,
+                       MdvxProj &proj) const;
   int _readWorldFile(const string &worldPath, ImageGrid &grid) const;
+  void _worldUnitsToMdv(ImageGrid &grid) const;
+  static int _checkGrid(const ImageGrid &grid);
   static string _findWorldFile(const string &imagePath);
   time_t _getDataTime(const string &imagePath) const;
   int _writeMdv(const string &imagePath, const QImage &image,
-                const ImageGrid &grid, time_t dataTime);
+                const ImageGrid &grid, const MdvxProj &proj,
+                time_t dataTime);
 
 };
 

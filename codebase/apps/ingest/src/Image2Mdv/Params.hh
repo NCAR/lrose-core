@@ -461,6 +461,8 @@ public:
 
   proj_param_t proj;
 
+  tdrp_bool_t use_geotiff_tags;
+
   tdrp_bool_t use_world_file;
 
   tdrp_bool_t world_file_in_meters;
@@ -474,7 +476,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[36];
+  mutable TDRPtable _table[37];
 
   const char *_className;
 
