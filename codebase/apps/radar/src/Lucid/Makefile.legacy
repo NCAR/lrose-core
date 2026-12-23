@@ -58,13 +58,12 @@ HDRS = \
 	Args.hh \
 	GlobalData.hh \
 	GuiManager.hh \
-	Cdraw_P.hh \
 	Cgui_P.hh \
 	Cimages_P.hh \
-	Croutes_P.hh \
 	Csyprod_P.hh \
 	Cterrain_P.hh \
 	ClickReport.hh \
+	FieldData.hh \
 	FieldTableItem.hh \
 	HorizView.hh \
 	LegacyParams.hh \
@@ -113,12 +112,9 @@ NORM_SRCS = \
 	$(PARAMS_CC) \
 	AutomaticImageGenerator.cc \
 	ImageGenerationManager.cc \
-	MovieManager.cc \
 	Args.cc \
-	Cdraw_P.cc \
 	Cgui_P.cc \
 	Cimages_P.cc \
-	Croutes_P.cc \
 	Csyprod_P.cc \
 	Cterrain_P.cc \
 	FieldTableItem.cc \
@@ -127,17 +123,14 @@ NORM_SRCS = \
 	LegacyParams.cc \
 	Main.cc \
 	Product.cc \
-	ProductMgr.cc \
 	ScaledLabel.cc \
 	SymprodRender.cc \
 	SymprodRenderObj.cc \
 	TimeList.cc \
-	TimePlotWidget.cc \
 	VlevelManager.cc \
 	VsectionRoute.cc \
 	WayPts.cc \
 	WindGlyphRenderer.cc \
-	WindManager.cc \
 	WorldPlot.cc \
 	XyBox.cc
 
@@ -147,11 +140,15 @@ MOC_SRCS = \
 	HorizView.cc \
 	MapMenuItem.cc \
 	MdvReader.cc \
+	MovieManager.cc \
 	ProdMenuItem.cc \
+	ProductMgr.cc \
 	TimeControl.cc \
+	TimePlotWidget.cc \
 	VertView.cc \
 	VertManager.cc \
 	VlevelSelector.cc \
+	WindManager.cc \
 	WindMenuItem.cc \
 	ZoomMenuItem.cc
 
@@ -161,11 +158,15 @@ MOC_OUTPUT = \
 	moc_HorizView.cpp \
 	moc_MapMenuItem.cpp \
 	moc_MdvReader.cpp \
+	moc_MovieManager.cpp \
 	moc_ProdMenuItem.cpp \
+	moc_ProductMgr.cpp \
 	moc_TimeControl.cpp \
+	moc_TimePlotWidget.cpp \
 	moc_VertView.cpp \
 	moc_VertManager.cpp \
 	moc_VlevelSelector.cpp \
+	moc_WindManager.cpp \
 	moc_WindMenuItem.cpp \
 	moc_ZoomMenuItem.cpp
 
@@ -204,24 +205,16 @@ include ../../../../../deprecated/build/make_include/lrose_make_tdrp_singleton_t
 #Cimages_P.cc: paramdef.Cidd_images
 #	tdrp_gen -f paramdef.Cidd_images -c++ -class Cimages_P -prog CIDD -add_ncar_copyright
 
-#Cdraw_P.cc: paramdef.Cidd_draw
-#	tdrp_gen -f paramdef.Cidd_draw -c++ -class Cdraw_P -prog CIDD -add_ncar_copyright
-
 #Cterrain_P.cc: paramdef.Cidd_terrain
 #	tdrp_gen -f paramdef.Cidd_terrain -c++ -class Cterrain_P -prog CIDD -add_ncar_copyright
-
-#Croutes_P.cc: paramdef.Cidd_routes
-#	tdrp_gen -f paramdef.Cidd_routes -c++ -class Croutes_P -prog CIDD -add_ncar_copyright
 
 depend: cidd_macros.h $(TDRP_C) depend_generic
 
 #clean_tdrp:
 #	$(RM) Csyprod_P.cc Csyprod_P.hh \
-#	Cdraw_P.cc Cdraw_P.hh \
 #	Cgui_P.cc Cgui_P.hh \
 #	Cimages_P.cc Cimages_P.hh \
-#	Cterrain_P.cc  Cterrain_P.hh \
-#	Croutes_P.cc Croutes_P.hh
+#	Cterrain_P.cc  Cterrain_P.hh
 
 # DO NOT DELETE THIS LINE -- make depend depends on it.
 

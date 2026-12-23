@@ -1,0 +1,280 @@
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
+/* ** Copyright UCAR (c) 1990 - 2016                                         */
+/* ** University Corporation for Atmospheric Research (UCAR)                 */
+/* ** National Center for Atmospheric Research (NCAR)                        */
+/* ** Boulder, Colorado, USA                                                 */
+/* ** BSD licence applies - redistribution and use in source and binary      */
+/* ** forms, with or without modification, are permitted provided that       */
+/* ** the following conditions are met:                                      */
+/* ** 1) If the software is modified to produce derivative works,            */
+/* ** such modified software should be clearly marked, so as not             */
+/* ** to confuse it with the version available from UCAR.                    */
+/* ** 2) Redistributions of source code must retain the above copyright      */
+/* ** notice, this list of conditions and the following disclaimer.          */
+/* ** 3) Redistributions in binary form must reproduce the above copyright   */
+/* ** notice, this list of conditions and the following disclaimer in the    */
+/* ** documentation and/or other materials provided with the distribution.   */
+/* ** 4) Neither the name of UCAR nor the names of its contributors,         */
+/* ** if any, may be used to endorse or promote products derived from        */
+/* ** this software without specific prior written permission.               */
+/* ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS  */
+/* ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      */
+/* ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    */
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
+//////////////////////////////////////////////////////////////////////
+// parameter definitions for Image2Mdv
+//
+// Image2Mdv converts an image file (PNG, JPEG, BMP and the other
+// formats Qt can read) into an MDV file holding one RGBA field
+// (ENCODING_RGBA32), for display as an image by Lucid and CIDD.
+//
+// Parameter names follow the earlier Imlib2-based Image2Mdv, so its
+// parameter files still load, apart from the changes noted in the
+// README.
+//
+//////////////////////////////////////////////////////////////////////
+
+commentdef {
+  p_header = "Image2Mdv";
+  p_text = "Converts an image file into an MDV file holding one RGBA image field. The image is read with Qt (QImage): PNG, JPEG, BMP, GIF and the other formats of the installed Qt image plugins; TIFF needs the Qt imageformats package. The grid comes from GeoTIFF tags, from a world file next to the image, or from the 'grid' parameter.";
+}
+
+commentdef {
+  p_header = "DEBUGGING AND PROCESS CONTROL";
+}
+
+typedef enum {
+  DEBUG_OFF, DEBUG_NORM, DEBUG_VERBOSE
+} debug_t;
+
+paramdef enum debug_t {
+  p_default = DEBUG_OFF;
+  p_descr = "Debug option";
+  p_help = "If set, debug messages will be printed appropriately.";
+} debug;
+
+paramdef string {
+  p_default = "test";
+  p_descr = "Program instance for process registration.";
+  p_help = "In realtime mode the program registers with procmap under this instance.";
+} instance;
+
+commentdef {
+  p_header = "INPUT";
+}
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Run in realtime mode.";
+  p_help = "If FALSE, the images named on the command line (-f, or -i for one) are converted and the program exits. If TRUE, the program watches 'input_dir' and converts each new image file that appears there.";
+} realtime_mode;
+
+paramdef string {
+  p_default = "./";
+  p_descr = "Input directory, for realtime mode.";
+} input_dir;
+
+paramdef string {
+  p_default = "";
+  p_descr = "File name extension, for realtime mode.";
+  p_help = "If set, only files with this extension are processed. Leave blank to process all files.";
+} file_extension;
+
+paramdef int {
+  p_default = 900;
+  p_descr = "Maximum file age for realtime mode (secs).";
+  p_help = "Only files newer than this are processed.";
+} max_realtime_valid_age;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Erase each input file after processing, in realtime mode.";
+  p_help = "Ignored outside realtime mode: the files named on the command line are never erased.";
+} erase_files;
+
+commentdef {
+  p_header = "DATA TIME";
+}
+
+typedef enum {
+  FILE_MODIFY_TIME, SPECIFIED_TIME
+} data_time_source_t;
+
+paramdef enum data_time_source_t {
+  p_default = FILE_MODIFY_TIME;
+  p_descr = "Source of the data time in the MDV file.";
+  p_help = "FILE_MODIFY_TIME: the modification time of the image file, as in the earlier Image2Mdv.\nSPECIFIED_TIME: 'specified_time' (or -time on the command line), useful for fixed backgrounds whose file times are not meaningful.";
+} data_time_source;
+
+paramdef string {
+  p_default = "2000 01 01 00 00 00";
+  p_descr = "Data time for SPECIFIED_TIME.";
+  p_help = "Format is 'yyyy mm dd hh mm ss', UTC.";
+} specified_time;
+
+paramdef int {
+  p_default = 86400000;
+  p_descr = "Valid period of the image (secs).";
+  p_help = "Sets the expire time in the master header to the data time plus this. The default, 1000 days, suits backgrounds such as relief maps.";
+} valid_period_secs;
+
+commentdef {
+  p_header = "OUTPUT";
+}
+
+paramdef string {
+  p_default = "./";
+  p_descr = "Output directory or URL.";
+  p_help = "The file is written in a dated subdirectory, as yyyymmdd/hhmmss.mdv. Ignored if an output path is given with -o.";
+} output_dir;
+
+typedef enum {
+  OUTPUT_MDV, OUTPUT_NCF
+} output_format_t;
+
+paramdef enum output_format_t {
+  p_default = OUTPUT_MDV;
+  p_descr = "Output file format.";
+  p_help = "OUTPUT_MDV: native MDV, read by CIDD and older LROSE builds.\nOUTPUT_NCF: MDV NetCDF (CF). The RGBA field is stored as a 32-bit int variable with the attribute mdv_encoding_type = \"RGBA32\", and read back as RGBA by LROSE builds from December 2026 on; older builds read it as numbers, not colours.\nMdvx writes NetCDF regardless for files of 2 GB or more and for data times from 2038 on.";
+} output_format;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Compress the image field (gzip).";
+  p_help = "Recommended for large images: an RGBA cell takes 4 bytes.";
+} write_compressed_images;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Write a latest_data_info file with each output file.";
+} write_ldata_info;
+
+commentdef {
+  p_header = "IMAGE FIELD";
+}
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Use the alpha channel of the image, if it has one.";
+  p_help = "If TRUE, each pixel's alpha comes from the image (opaque for images without alpha), times 'default_alpha'. If FALSE, every pixel gets 'default_alpha'. The earlier Image2Mdv ignored the image's alpha.";
+} use_image_alpha;
+
+paramdef double {
+  p_default = 1.0;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Alpha applied to the whole image.";
+  p_help = "1.0 = opaque, 0.0 = transparent. Multiplies the image alpha if 'use_image_alpha' is TRUE. Note: CIDD and, by default, Lucid draw any pixel with non-zero alpha as opaque.";
+} default_alpha;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Make pixels of one colour transparent.";
+  p_help = "If TRUE, pixels whose RGB equals 'RGB_transparent_value' get alpha 0. TRUE matches the earlier Image2Mdv, which always did this.";
+} set_RGB_transparent;
+
+typedef struct {
+  int rval;
+  int gval;
+  int bval;
+} rgb_val_t;
+
+paramdef struct rgb_val_t {
+  p_default = {0, 0, 0};
+  p_descr = "RGB value made transparent, if 'set_RGB_transparent' is TRUE.";
+  p_help = "Usually black (0,0,0) or white (255,255,255).";
+} RGB_transparent_value;
+
+paramdef int {
+  p_default = 0xff000000;
+  p_descr = "Missing and bad data value stored in the field header.";
+  p_help = "Kept from the earlier Image2Mdv. Displays use alpha 0, not this value, to leave a pixel undrawn.";
+} missing_data_color;
+
+paramdef string {
+  p_default = "RGBA";
+  p_descr = "Short field name, used in requests (e.g. url&RGBA).";
+} field_name;
+
+paramdef string {
+  p_default = "RGBA Image";
+  p_descr = "Long field name, for legends and information.";
+} field_name_long;
+
+paramdef string {
+  p_default = "RGBA";
+  p_descr = "Field units.";
+} field_units;
+
+commentdef {
+  p_header = "PROJECTION";
+}
+
+typedef enum {
+  PROJ_LATLON,
+  PROJ_FLAT,
+  PROJ_LAMBERT_CONF,
+  PROJ_MERCATOR,
+  PROJ_POLAR_STEREO,
+  PROJ_STEREOGRAPHIC,
+  PROJ_TRANS_MERCATOR,
+  PROJ_ALBERS,
+  PROJ_LAMBERT_AZIM
+} proj_t;
+
+paramdef enum proj_t {
+  p_default = PROJ_LATLON;
+  p_descr = "Projection of the image.";
+  p_help = "The image must be on a regular grid in this projection. Use of 'proj':\n  PROJ_LATLON: none; grid in degrees.\n  PROJ_FLAT: origin_lat, origin_lon; param1 = rotation (deg).\n  PROJ_LAMBERT_CONF: origin_lat, origin_lon; param1 = lat1, param2 = lat2.\n  PROJ_MERCATOR: origin_lat, origin_lon.\n  PROJ_POLAR_STEREO: param1 = tangent_lon; param2 = pole (>= 0 north, < 0 south); param3 = central scale (0 means 1.0); origin_lat, origin_lon = grid origin (if both are 0, the pole).\n  PROJ_STEREOGRAPHIC (oblique): origin_lat, origin_lon = tangent point; param1 = central scale (0 means 1.0).\n  PROJ_TRANS_MERCATOR: origin_lat, origin_lon; param1 = central scale (0 means 1.0).\n  PROJ_ALBERS: origin_lat, origin_lon; param1 = lat1, param2 = lat2.\n  PROJ_LAMBERT_AZIM: origin_lat, origin_lon.\nFor all but PROJ_LATLON the grid is in km.\nThe earlier Image2Mdv also listed ARTCC, POLAR_ST_ELLIP, CYL_EQUIDIST and POLAR_RADAR, which it did not handle correctly; they are no longer accepted.";
+} in_projection;
+
+typedef struct {
+  double origin_lat;
+  double origin_lon;
+  double param1;
+  double param2;
+  double param3;
+  double param4;
+} proj_param_t;
+
+paramdef struct proj_param_t {
+  p_default = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  p_descr = "Projection details.";
+  p_help = "See 'in_projection' for the meaning of each member in each projection.";
+} proj;
+
+commentdef {
+  p_header = "GRID";
+  p_text = "The grid and projection come from the first of: the GeoTIFF tags of the image (use_geotiff_tags), a world file next to the image (use_world_file), and the 'grid' parameter. Only GeoTIFF tags can give the projection; otherwise it comes from in_projection and proj.";
+}
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Take the grid and projection from GeoTIFF tags, if the image has them.";
+  p_help = "GIS tools such as QGIS and GDAL export GeoTIFFs: TIFF images whose tags give the grid (ModelPixelScale and ModelTiepoint, or ModelTransformation) and the projection (GeoKeys). Only geographic lat/lon GeoTIFFs (EPSG:4326 and similar) are supported; they map exactly. Projected GeoTIFFs (UTM, Lambert, Web Mercator, ...) are rejected, because MDV projections use a spherical earth and would misplace them by up to tens of km: reproject them first with 'gdalwarp -t_srs EPSG:4326 in.tif out.tif'. A GeoTIFF with grid tags but no GeoKeys takes its projection from in_projection and proj, with units as for a world file. If the tags are present but cannot be used, the image is not converted. Needs a build with libtiff.";
+} use_geotiff_tags;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Take the grid from a world file next to the image, if there is one.";
+  p_help = "A world file has the image path with its extension replaced by the first and last letters of the extension plus 'w' (front_range.png -> front_range.pgw; .jgw, .tfw, .bpw), or with 'w' appended to the extension (.pngw), or '.wld'. It holds six numbers: pixel size in x, two rotation terms (must be 0), pixel size in y (negative when the first row is the northernmost), and x and y of the centre of the upper-left pixel. If a world file is used it replaces 'grid'; if none is found, 'grid' is used. GeoTIFF tags, if used, come first (see use_geotiff_tags).";
+} use_world_file;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "World file coordinates are in metres.";
+  p_help = "GIS world files for projected images are usually in metres; MDV grids are in km. If TRUE, world file values are divided by 1000. Ignored for PROJ_LATLON, where the world file is in degrees. Also applies to GeoTIFF grid tags without GeoKeys.";
+} world_file_in_meters;
+
+typedef struct {
+  double start_x;
+  double start_y;
+  double dx;
+  double dy;
+} grid_param_t;
+
+paramdef struct grid_param_t {
+  p_default = {-124.757916665, 49.379603205, 0.00416667, -0.00416667};
+  p_descr = "Grid of the image, used if no world file is used.";
+  p_help = "start_x, start_y: centre of the upper-left pixel (the first pixel of the image), in degrees for PROJ_LATLON, km otherwise.\ndx, dy: pixel size, same units. dy is normally negative, since images are stored from the top row down; a positive dy means the first row is the southernmost. A negative dx means the first column is the easternmost.\nThese are the values of a world file (see 'use_world_file').";
+} grid;

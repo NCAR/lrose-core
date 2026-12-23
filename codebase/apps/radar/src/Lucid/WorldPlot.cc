@@ -52,10 +52,9 @@
 #include <Mdv/MdvxField.hh>
 #include <qtplot/ColorMap.hh>
 #include "WorldPlot.hh"
-#include "ProductMgr.hh"
+#include "Product.hh"
 #include "SymprodRenderContext.hh"
 #include "WindGlyphRenderer.hh"
-#include "WindManager.hh"
 
 using namespace std;
 
@@ -87,6 +86,7 @@ WorldPlot::WorldPlot() :
   _xMaxWorld = 1;
   _yMinWorld = 0;
   _yMaxWorld = 1;
+  _saveRequestedLimits();
 
   _plotWidth = 0;
   _plotHeight = 0;
@@ -152,6 +152,14 @@ WorldPlot::WorldPlot() :
 }
 
 ////////////////////////////////////////
+// destructor
+
+WorldPlot::~WorldPlot()
+{
+  _freeImages();
+}
+
+////////////////////////////////////////
 // copy constructor
 
 WorldPlot::WorldPlot(const WorldPlot &rhs):
@@ -190,11 +198,7 @@ WorldPlot &WorldPlot::_copy(const WorldPlot &rhs)
   _widthPixels = rhs._widthPixels;
   _heightPixels = rhs._heightPixels;
   
-  _gridImage = nullptr;
-  _mapsImage = nullptr;
-  _ringsImage = nullptr;
-  _productsImage = nullptr;
-  _windsImage = nullptr;
+  _freeImages();
   
   _xPixOffset = rhs._xPixOffset;
   _yPixOffset = rhs._yPixOffset;
@@ -206,6 +210,10 @@ WorldPlot &WorldPlot::_copy(const WorldPlot &rhs)
   _xMaxWorld = rhs._xMaxWorld;
   _yMinWorld = rhs._yMinWorld;
   _yMaxWorld = rhs._yMaxWorld;
+  _reqXMinWorld = rhs._reqXMinWorld;
+  _reqXMaxWorld = rhs._reqXMaxWorld;
+  _reqYMinWorld = rhs._reqYMinWorld;
+  _reqYMaxWorld = rhs._reqYMaxWorld;
   
   _plotWidth = rhs._plotWidth;
   _plotHeight = rhs._plotHeight;
@@ -333,6 +341,7 @@ void WorldPlot::setWorldLimits(double xMinWorld,
     _yMaxWorld = MIN(yMinWorld, yMaxWorld);
   }
 
+  _saveRequestedLimits();
   updatePixelScales();
 
 }
@@ -350,6 +359,7 @@ void WorldPlot::setWorldLimitsX(double xMinWorld,
     _xMaxWorld = MIN(xMinWorld, xMaxWorld);
   }
     
+  _saveRequestedLimits();
   updatePixelScales();
 
 }
@@ -367,44 +377,11 @@ void WorldPlot::setWorldLimitsY(double yMinWorld,
     _yMaxWorld = MIN(yMinWorld, yMaxWorld);
   }
 
+  _saveRequestedLimits();
   updatePixelScales();
 
 }
 
-///////////////////////////////////////////////////////
-// set zoom limits from pixel space
-
-void WorldPlot::setPixelLimits(int xMin,
-                               int yMin,
-                               int xMax,
-                               int yMax)
-  
-{
-  setWorldLimits(getXWorld(xMin),
-                 getYWorld(yMin),
-                 getXWorld(xMax),
-                 getYWorld(yMax));
-}
-
-void WorldPlot::setPixelLimitsX(int xMin,
-                                int xMax)
-  
-{
-  setWorldLimits(getXWorld(xMin),
-                 _yMinWorld,
-                 getXWorld(xMax),
-                 _yMaxWorld);
-}
-
-void WorldPlot::setPixelLimitsY(int yMin,
-                                int yMax)
-  
-{
-  setWorldLimits(_xMinWorld,
-                 getYWorld(yMin),
-                 _xMaxWorld,
-                 getYWorld(yMax));
-}
 
 ////////////////////////////////////////
 // resize the plot
@@ -416,181 +393,22 @@ void WorldPlot::resize(int width,
   
   _widthPixels = width;
   _heightPixels = height;
+  _xMinWorld = _reqXMinWorld;
+  _xMaxWorld = _reqXMaxWorld;
+  _yMinWorld = _reqYMinWorld;
+  _yMaxWorld = _reqYMaxWorld;
   updatePixelScales();
   
 }
 
-////////////////////////////////////////
-// set the offsets
-
-void WorldPlot::setWindowOffsets(int xOffset,
-                                 int yOffset)
+void WorldPlot::_saveRequestedLimits()
 {
-
-  _xPixOffset = xOffset;
-  _yPixOffset = yOffset;
-  updatePixelScales();
-
+  _reqXMinWorld = _xMinWorld;
+  _reqXMaxWorld = _xMaxWorld;
+  _reqYMinWorld = _yMinWorld;
+  _reqYMaxWorld = _yMaxWorld;
 }
 
-//////////////////////////////////////////////////////////////////////////
-// set the y scale from the x scale - for plotting with aspect ratio 1.0
-
-void WorldPlot::setYscaleFromXscale() 
-
-{
-  
-  if (_yPixelsPerWorld * _xPixelsPerWorld < 0) {
-    _yPixelsPerWorld = _xPixelsPerWorld * -1.0;
-  } else {
-    _yPixelsPerWorld = _xPixelsPerWorld;
-  }
-
-  double yMean = (_yMaxWorld + _yMinWorld) / 2.0;
-  double yHalf = ((_yMaxPixel - _yMinPixel) / 2.0) / _yPixelsPerWorld;
-  _yMinWorld = yMean - yHalf; 
-  _yMaxWorld = yMean + yHalf;
-
-  // recompute transform
-  
-  _transform.reset();
-  _transform.translate(_xMinPixel, _yMinPixel);
-  _transform.scale(_xPixelsPerWorld, _yPixelsPerWorld);
-  _transform.translate(-_xMinWorld, -_yMinWorld);
-    
-  _xMinWindow = getXWorld(_xPixOffset);
-  _yMinWindow = getYWorld(_yPixOffset);
-  _xMaxWindow = getXWorld(_xPixOffset + _widthPixels);
-  _yMaxWindow = getYWorld(_yPixOffset + _heightPixels);
-
-  _computePixPerKm();
-  
-}
-
-//////////////////////////////////////////////////////////////////////////
-// set the x scale from the y scale - for plotting with aspect ratio 1.0
-
-void WorldPlot::setXscaleFromYscale() 
-
-{
-  
-  if (_yPixelsPerWorld * _xPixelsPerWorld < 0) {
-    _xPixelsPerWorld = _yPixelsPerWorld * -1.0;
-  } else {
-    _xPixelsPerWorld = _yPixelsPerWorld;
-  }
-
-  double xMean = (_xMaxWorld + _xMinWorld) / 2.0;
-  double xHalf = ((_xMaxPixel - _xMinPixel) / 2.0) / _xPixelsPerWorld;
-  _xMinWorld = xMean - xHalf; 
-  _xMaxWorld = xMean + xHalf;
-
-  // recompute transform
-  
-  _transform.reset();
-  _transform.translate(_xMinPixel, _yMinPixel);
-  _transform.scale(_xPixelsPerWorld, _yPixelsPerWorld);
-  _transform.translate(-_xMinWorld, -_yMinWorld);
-    
-  _xMinWindow = getXWorld(_xPixOffset);
-  _yMinWindow = getYWorld(_yPixOffset);
-  _xMaxWindow = getXWorld(_xPixOffset + _widthPixels);
-  _yMaxWindow = getYWorld(_yPixOffset + _heightPixels);
-
-  _computePixPerKm();
-
-}
-
-/////////////////////////////////////////////////////////////////////
-// get the rectangle that describes the full window in world coords
-
-QRect WorldPlot::getWorldWindow() const
-
-{
-
-  QRect rect(floor(_xMinWindow * 10000.0 + 0.5),
-             floor(_yMinWindow * 10000.0 + 0.5),
-             floor((_xMaxWindow - _xMinWindow) * 10000.0 + 0.5),
-             floor((_yMaxWindow - _yMinWindow) * 10000.0) + 0.5);
-
-  return rect;
-
-}
-  
-///////////////////////////////
-// draw a point in pixel coords
-
-void WorldPlot::drawPixelPoint(QPainter &painter,
-                               double xx, double yy) 
-
-{
-	
-  painter.save();
-  QPointF qpt(xx, yy);
-  painter.drawPoint(qpt);
-  painter.restore();
-
-}
-
-///////////////////////////////
-// draw a point in world coords
-
-void WorldPlot::drawPoint(QPainter &painter,
-                          double xx, double yy) 
-
-{
-	
-  painter.save();
-  painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth,  _plotHeight);
-
-  double xxx = getXPixel(xx);
-  double yyy = getYPixel(yy);
-
-  QPointF qpt(xxx, yyy);
-  painter.drawPoint(qpt);
-
-  painter.restore();
-
-}
-
-///////////////////////////////
-// draw points in world coords
-
-void WorldPlot::drawPoints(QPainter &painter,
-                           const QVector<QPointF> &points) 
-
-{
-  
-  painter.save();
-  painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth,  _plotHeight);
-
-  QVector<QPointF> pts;
-  for (int ii = 0; ii < points.size(); ii++) {
-    double xxx = getXPixel(points[ii].x());
-    double yyy = getYPixel(points[ii].y());
-    QPointF pt(xxx, yyy);
-    pts.push_back(pt);
-  }
-
-  painter.drawPoints(pts.data(), pts.size());
-
-  painter.restore();
-
-}
-
-///////////////////////////////
-// draw points in pixel coords
-
-void WorldPlot::drawPixelPoints(QPainter &painter,
-                                const QVector<QPointF> &points) 
-
-{
-  
-  painter.save();
-  painter.drawPoints(points.data(), points.size());
-  painter.restore();
-
-}
 
 ///////////////////////////////
 // draw a line in pixel coords
@@ -630,78 +448,6 @@ void WorldPlot::drawLine(QPainter &painter,
 
 }
 
-////////////////////////////////////////////////////////////////////////
-// draw lines between consecutive points, world coords
-
-void WorldPlot::drawLines(QPainter &painter, const QVector<QPointF> &points) 
-
-{
-
-  painter.save();
-  painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth,  _plotHeight);
-
-  QPainterPath path;
-
-  double xx0 = getXPixel(points[0].x());
-  double yy0 = getYPixel(points[0].y());
-
-  path.moveTo(xx0, yy0);
-
-  QVector<QLineF> lines;
-    
-  for (int ii = 1; ii < points.size(); ii++) {
-
-    double xx = getXPixel(points[ii].x());
-    double yy = getYPixel(points[ii].y());
-      
-    path.lineTo(xx, yy);
-
-  }
-
-  painter.drawPath(path);
-  painter.restore();
-}
-
-/////////////////////////
-// draw a rectangle
-  
-void WorldPlot::drawRectangle(QPainter &painter,
-                              double x, double y,
-                              double w, double h) 
-
-{
-
-  double xx = getXPixel(x);
-  double yy = getYPixel(y);
-  double width = w * _xPixelsPerWorld;
-  double height = h * _yPixelsPerWorld * -1.0;
-  yy -= height;
-
-  QRectF rect(xx, yy, width, height);
-
-  painter.drawRect(rect);
-
-}
-
-//////////////////////////////////////////////////
-// fill a rectangle in world coords
-
-void WorldPlot::fillRectangle(QPainter &painter,
-                              const QBrush &brush,
-                              double x, double y,
-                              double w, double h) 
-
-{
-    
-  double xx = getXPixel(x);
-  double yy = getYPixel(y);
-  double width = w * _xPixelsPerWorld;
-  double height = h * _yPixelsPerWorld * -1.0;
-  yy -= height;
-
-  painter.fillRect(xx, yy, width, height, brush);
-
-}
 
 //////////////////////////////////////////////////
 // fill a rectangle in pixel coords
@@ -783,49 +529,6 @@ void WorldPlot::fillPolygonPixelCoords(QPainter &painter,
 
 }
 
-///////////////////
-// fill a trapezium
-
-void WorldPlot::fillTrap(QPainter &painter,
-                         const QBrush &brush,
-                         double x0, double y0,
-                         double x1, double y1,
-                         double x2, double y2,
-                         double x3, double y3)
-  
-{
-
-  painter.save();
-  painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth,  _plotHeight);
-  
-  // create a vector of points
-
-  QVector<QPointF> pts;
-  QPointF pt0(getXPixel(x0), getYPixel(y0));
-  pts.push_back(pt0);
-  QPointF pt1(getXPixel(x1), getYPixel(y1));
-  pts.push_back(pt1);
-  QPointF pt2(getXPixel(x2), getYPixel(y2));
-  pts.push_back(pt2);
-  QPointF pt3(getXPixel(x3), getYPixel(y3));
-  pts.push_back(pt3);
-  pts.push_back(pt0); // close
-
-  // create a polygon from the points
-  QPolygonF poly(pts);
-
-  // add the polygon to a painter path
-  QPainterPath path;
-  path.addPolygon(poly);
-
-  // fill the path
-
-  painter.fillPath(path, brush);
-  // drawPath(painter, path);
-
-  painter.restore();
-
-}
 
 //////////////////////////////////////
 // fill the entire canvas with a color
@@ -898,23 +601,6 @@ void WorldPlot::fillMargins(QPainter &painter,
 
 }
 
-//////////////
-// draw an arc
-
-void WorldPlot::drawArc(QPainter &painter,
-                        double x, double y,
-                        double w, double h,
-                        double startAngle, double arcAngle) 
-{
-	
-  double xx = getXPixel(x);
-  double yy = getYPixel(y);
-  double ww = w * _xPixelsPerWorld;
-  double hh = h * _yPixelsPerWorld * -1.0;
-
-  painter.drawArc(xx, yy, ww, hh, startAngle, arcAngle);
-
-}
 
 //////////////////////
 // draw a general path
@@ -944,18 +630,6 @@ void WorldPlot::drawPath(QPainter &painter, QPainterPath &path)
 
 }
 
-////////////////////////////////////////////////////
-// draw a general path clipped to within the margins
-
-void WorldPlot::drawPathClipped(QPainter &painter, QPainterPath &path)
-
-{
-
-  painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth,  _plotHeight);
-  drawPath(painter, path);
-  painter.setClipping(false);
-
-}
 
 ////////////////////////////////////////////////////
 // draw a general path clipped to within the margins
@@ -1009,32 +683,6 @@ void WorldPlot::drawText(QPainter &painter, const string &text,
     
 }
 
-/////////////////////////////////////
-// draw rotated text in world coords
-    
-void WorldPlot::drawRotatedText(QPainter &painter, const string &text,
-                                double text_x, double text_y,
-                                int flags, double rotationDeg) 
-
-{
-  
-  int ixx = getIxPixel(text_x);
-  int iyy = getIyPixel(text_y);
-  
-  painter.save();
-  painter.translate(ixx, iyy);
-  painter.rotate(rotationDeg);
-
-  QRect tRect(painter.fontMetrics().tightBoundingRect(text.c_str()));
-  QRect bRect(painter.fontMetrics().boundingRect(0, 0,
-                                                 tRect.width() + 2, tRect.height() + 2,
-                                                 flags, text.c_str()));
-    
-  painter.drawText(bRect, flags, text.c_str());
-
-  painter.restore();
-    
-}
 
 //////////////////////////////////////
 // draw centered text in world coords
@@ -1066,42 +714,6 @@ void WorldPlot::drawTextScreenCoords(QPainter &painter, const string &text,
 
 }
 
-/////////////////////////////////////
-// draw rotated text in screen coords
-
-void WorldPlot::drawRotatedTextScreenCoords(QPainter &painter, const string &text,
-                                            int text_ix, int text_iy,
-                                            int flags, double rotationDeg) 
-
-{
-  
-  painter.save();
-  painter.translate(text_ix, text_iy);
-  painter.rotate(rotationDeg);
-  
-  QRect tRect(painter.fontMetrics().tightBoundingRect(text.c_str()));
-  QRect bRect(painter.fontMetrics().boundingRect(0, 0,
-                                                 tRect.width() + 2,
-                                                 tRect.height() + 2,
-                                                 flags, text.c_str()));
-    
-  painter.drawText(bRect, flags, text.c_str());
-  
-  painter.restore();
-    
-}
-
-////////////////////////////////////////
-// draw centered text in screen coords
-
-void WorldPlot::drawTextCenteredScreenCoords(QPainter &painter, const string &text,
-                                             int text_ix, int text_iy) 
-
-{
-
-  drawTextScreenCoords(painter, text, text_ix, text_iy, Qt::AlignCenter);
-
-}
 
 /////////////////////////////////////////////////////////////	
 // Title
@@ -1176,36 +788,6 @@ void WorldPlot::drawTitlesTopCenter(QPainter &painter,
 
 }
 
-/////////////////////////////////////////////////////////	
-// Y axis label
-    
-void WorldPlot::drawYAxisLabelLeft(QPainter &painter,
-                                   const string &label) 
-
-{
-
-  // get bounding rectangle
-  
-  QRect tRect(painter.fontMetrics().tightBoundingRect(label.c_str()));
-  
-  // qreal xx = (qreal) (getXPixCanvas(tRect.height() / 2.0));
-  qreal yy = (qreal) ((_yMinPixel + _yMaxPixel + tRect.width()) / 2.0);
-
-  qreal xx =
-    (qreal) (_xMinPixel - tRect.height() - _axisTextMargin);
-  if (_yAxisLabelsInside) {
-    xx = (qreal) (_xMinPixel + _axisTextMargin);
-  }
-
-  QRectF bRect(0, 0, tRect.width() + 4, tRect.height() + 4);
-  
-  painter.save();
-  painter.translate(xx, yy);
-  painter.rotate(-90);
-  painter.drawText(bRect, Qt::AlignCenter, label.c_str());
-  painter.restore();
-	
-}
 
 ///////////////////////	
 // Legends at top left
@@ -1817,19 +1399,6 @@ void WorldPlot::drawAxisTop(QPainter &painter,
 
 } // drawAxisTop
 
-/////////////////////////
-// draw axes bounding box
-    
-void WorldPlot::drawAxesBox(QPainter &painter)
-  
-{
-  
-  drawLine(painter, _xMinWorld, _yMinWorld, _xMinWorld, _yMaxWorld);
-  drawLine(painter, _xMaxWorld, _yMinWorld, _xMaxWorld, _yMaxWorld);
-  drawLine(painter, _xMinWorld, _yMinWorld, _xMaxWorld, _yMinWorld);
-  drawLine(painter, _xMinWorld, _yMaxWorld, _xMaxWorld, _yMaxWorld);
-
-}
 
 //////////////////////////////////////////////////////  
 // compute linear ticks for normal axis
@@ -1913,369 +1482,6 @@ vector<double> WorldPlot::linearTicks(double minVal,
 	
 }
 
-////////////////////////////////
-// range axes
-
-void WorldPlot::drawRangeAxes(QPainter &painter,
-                              const string &units,
-                              bool drawGrid,
-                              const QColor &lineColor,
-                              const QColor &gridColor,
-                              const QColor &textColor,
-                              const QFont &labelFont,
-                              const QFont &valuesFont,
-                              bool unitsInFeet)
-                              
-{
-
-  double unitsMult = 1.0;
-  if (unitsInFeet) {
-    unitsMult = 1.0 / 0.3048;
-  }
-
-  // save the painter state
-
-  painter.save();
-
-  // axis lines
-
-  painter.setPen(lineColor);
-  drawLine(painter, _xMinWorld, _yMinWorld, _xMinWorld, _yMaxWorld);
-  drawLine(painter, _xMaxWorld, _yMinWorld, _xMaxWorld, _yMaxWorld);
-
-  // units label
-
-  painter.setPen(textColor);
-  painter.setFont(labelFont);
-  QRect unitsRect(painter.fontMetrics().tightBoundingRect(units.c_str()));
-  qreal unitsXLeft =
-    (qreal) (_xMinPixel - unitsRect.width() - _axisTextMargin);
-  qreal unitsY = (qreal) (_yMaxPixel + (unitsRect.height() / 2));
-  QRectF bRectLeft(unitsXLeft, unitsY, 
-                   unitsRect.width() + 2, unitsRect.height() + 5);
-  painter.drawText(bRectLeft, Qt::AlignCenter, units.c_str());
-
-  qreal unitsXRight = (qreal) (_xMaxPixel + _axisTextMargin);
-  QRectF bRectRight(unitsXRight, unitsY,
-                    unitsRect.width() + 2, unitsRect.height() + 5);
-  painter.drawText(bRectRight, Qt::AlignCenter, units.c_str());
-
-  // tick marks
-
-  vector<double> ticks = linearTicks(_yMinWorld * unitsMult,
-                                     _yMaxWorld * unitsMult,
-                                     _yNTicksIdeal, _ySpecifyTicks,
-                                     _yTickMin, _yTickDelta);
-  if (ticks.size() < 1) {
-    painter.restore();
-    return;
-  }
-
-  double delta = ticks[0];
-  if (ticks.size() > 1) {
-    delta = ticks[1] - ticks[0];
-  }
-
-  for (size_t i = 0; i < ticks.size(); i++) {
-
-    painter.setPen(lineColor);
-
-    // ticks left
-
-    double val = ticks[i];
-    double pix = getYPixel(val / unitsMult);
-    QLineF qlineLeft(_xMinPixel, pix,
-                     _xMinPixel + _yAxisTickLen, pix);
-    painter.drawLine(qlineLeft);
-    
-    // ticks right
-    
-    QLineF qlineRight(_xMaxPixel, pix,
-                      _xMaxPixel - _yAxisTickLen, pix);
-    painter.drawLine(qlineRight);
-
-    // grid?
-    
-    if (drawGrid) {
-      if (pix != _yMinPixel && pix != _yMaxPixel) {
-        painter.setPen(gridColor);
-        QLineF qlineGrid(_xMinPixel, pix,
-                         _xMaxPixel, pix);
-        painter.drawLine(qlineGrid);
-      }
-    }
-    
-    // value labels
-
-    painter.setPen(textColor);
-    painter.setFont(valuesFont);
-    
-    string label(getAxisLabel(delta, val));
-    QRect labelRect(painter.fontMetrics().tightBoundingRect(label.c_str()));
-    qreal labelXLeft = (qreal) (_xMinPixel - labelRect.width() - _axisTextMargin);
-    qreal labelXRight = (qreal) (_xMaxPixel + _axisTextMargin);
-    qreal labelY = (qreal) (pix - (labelRect.height() / 2));
-    QRectF bRect2Left(labelXLeft, labelY,
-                      labelRect.width() + 2, labelRect.height() + 5);
-    QRectF bRect2Right(labelXRight, labelY,
-                       labelRect.width() + 2, labelRect.height() + 5);
-    if ((fabs(labelY - unitsY) > labelRect.height() + _axisTextMargin) &&
-        (fabs(labelY - _yMinPixel) > labelRect.height() + _axisTextMargin)) {
-      painter.drawText(bRect2Left, Qt::AlignCenter, label.c_str());
-      painter.drawText(bRect2Right, Qt::AlignCenter, label.c_str());
-    }
-
-  }
-	
-  // restore the painter state
-
-  painter.restore();
-
-}
-
-	
-////////////////////////////////
-// time axes
-    
-void WorldPlot::drawTimeAxes(QPainter &painter,
-                             const DateTime &startTime,
-                             const DateTime &endTime,
-                             bool drawGrid,
-                             const QColor &lineColor,
-                             const QColor &gridColor,
-                             const QColor &textColor,
-                             const QFont &labelFont,
-                             const QFont &valuesFont,
-                             bool drawDistTicks)
-
-{
-	
-  // save the painter state
-  
-  painter.save();
-  
-  // axis lines
-  
-  painter.setPen(lineColor);
-
-  drawLine(painter, _xMinWorld, _yMinWorld, _xMaxWorld, _yMinWorld);
-  drawLine(painter, _xMinWorld, _yMaxWorld, _xMaxWorld, _yMaxWorld);
-
-  // get size of typical time string
-  
-  string templStr("00:00:00");
-  QRect templRect(painter.fontMetrics().tightBoundingRect(templStr.c_str()));
-  double minIntervalSecs = (templRect.width() / _xPixelsPerWorld) * 3.0;
-  int intervalSecs = 86400;
-
-  int canonicalSecs[] = { 1, 2, 3, 5, 10, 15, 20, 30,
-    1 * 60, 2 * 60, 3 * 60, 5 * 60,
-    10 * 60, 15 * 60, 20 * 60, 30 * 60,
-    1 * 3600, 2 * 3600, 3 * 3600, 4 * 3600,
-    6 * 3600, 8 * 3600, 12 * 3600, 24 * 3600 };
-
-  int nCanonical = sizeof(canonicalSecs) / sizeof(int);
-
-  for (int ii = nCanonical - 1; ii > 0; ii--) {
-    if (minIntervalSecs >= canonicalSecs[ii - 1]) {
-      intervalSecs = canonicalSecs[ii];
-      break;
-    }
-  }
-
-  time_t startUsecs =
-    ((time_t) (startTime.utime() / intervalSecs) + 1) * intervalSecs;
-  time_t endUsecs =
-    ((time_t) (endTime.utime() / intervalSecs)) * intervalSecs;
-  int nTicks = (endUsecs - startUsecs) / intervalSecs + 1;
-  
-  vector<DateTime> ticks;
-  for (int ii = 0; ii < nTicks; ii++) {
-    DateTime tickTime(startUsecs + ii * intervalSecs);
-    ticks.push_back(tickTime);
-  }
-
-  // cmopute height of labels
-
-  painter.setFont(valuesFont);
-  QRect testRect(painter.fontMetrics().tightBoundingRect("test"));
-  int labelHt = testRect.height();
-
-  // axis units label
-  
-  painter.setPen(textColor);
-  painter.setFont(labelFont);
-  
-  string units("UTC");
-  QRect unitsRect(painter.fontMetrics().tightBoundingRect(units.c_str()));
-  qreal unitsX = (qreal) (_xMaxPixel - unitsRect.width() / 2);
-  qreal unitsY =
-    (qreal) (_yMinPixel + (unitsRect.height() + _axisTextMargin));
-  if (drawDistTicks) {
-    unitsY += (int) (labelHt * 3.0 / 2.0 + 0.5);
-  }
-  QRectF bRect(unitsX, unitsY,
-               unitsRect.width() + 2, unitsRect.height() + 5);
-  painter.drawText(bRect, Qt::AlignCenter, units.c_str());
-
-  // tick marks
-
-  for (size_t i = 0; i < ticks.size(); i++) {
-    
-    painter.setPen(lineColor);
-
-    const DateTime &tickTime = ticks[i];
-    double val = tickTime - startTime;
-    double pix = getXPixel(val);
-    QLineF qlineBottom(pix, _yMinPixel, pix, _yMinPixel - _xAxisTickLen);
-    painter.drawLine(qlineBottom);
-    QLineF qlineTop(pix, _yMaxPixel, pix, _yMaxPixel + _xAxisTickLen);
-    painter.drawLine(qlineTop);
-
-    // time labels - bottom axis
-    
-    painter.setPen(textColor);
-    painter.setFont(valuesFont);
-
-    char timeLabel[1024];
-    snprintf(timeLabel, 1024, "%.2d:%.2d:%.2d",
-             tickTime.getHour(), tickTime.getMin(), tickTime.getSec());
-    QRect labelRect(painter.fontMetrics().tightBoundingRect(timeLabel));
-    if (((pix + labelRect.width() / 2 + _axisTextMargin) < unitsX) &&
-        ((pix - labelRect.width() / 2 - _axisTextMargin) > _xMinPixel)) {
-      qreal labelX = (qreal) (pix - labelRect.width() / 2.0);
-      qreal labelY = unitsY;
-      QRectF bRect2(labelX, labelY,
-                    labelRect.width() + 2, labelRect.height() + 5);
-      painter.drawText(bRect2, Qt::AlignCenter, timeLabel);
-    }
-
-    // draw a vertical line for day divider
-    
-    if (tickTime.getHour() == 0 && 
-        tickTime.getMin() == 0 && 
-        tickTime.getSec() == 0) {
-      painter.setPen(lineColor);
-      QLineF qlineDivider(pix, _yMinPixel, pix, _yMaxPixel);
-      painter.drawLine(qlineDivider);
-    }
-
-    if (drawGrid) {
-      if (pix != _xMinPixel && pix != _xMaxPixel) {
-        painter.setPen(gridColor);
-        QLineF qlineDivider(pix, _yMinPixel, pix, _yMaxPixel);
-        painter.drawLine(qlineDivider);
-      }
-    }
-
-  }
-	
-  // date labels - top axis
-
-  painter.setPen(textColor);
-  painter.setFont(valuesFont);
-
-  string startTimeLabel = startTime.asString(3);
-  string endTimeLabel = endTime.asString(3);
-  
-  QRect startRect
-    (painter.fontMetrics().tightBoundingRect(startTimeLabel.c_str()));
-  qreal startX = _xMinPixel;
-  qreal startY = _yMaxPixel - startRect.height() * 2;
-  QRectF startRect2(startX, startY, startRect.width() + 2, 
-                    startRect.height() + 5);
-  painter.drawText(startRect2, Qt::AlignCenter, startTimeLabel.c_str());
-  
-  QRect 
-    endRect(painter.fontMetrics().tightBoundingRect(endTimeLabel.c_str()));
-  qreal endX = _xMaxPixel - endRect.width();
-  qreal endY = startY;
-  QRectF endRect2(endX, endY, endRect.width() + 2, endRect.height() + 5);
-  painter.drawText(endRect2, Qt::AlignCenter, endTimeLabel.c_str());
-
-  // restore painter to original state
-
-  painter.restore();
-      
-} // drawTimeAxes
-
-////////////////////////////////
-// distance ticks on time axis
-
-void WorldPlot::drawDistanceTicks(QPainter &painter,
-                                  const DateTime &startTime,
-                                  const vector<double> &tickDists,
-                                  const vector<DateTime> &tickTimes,
-                                  const QColor &lineColor,
-                                  const QColor &textColor,
-                                  const QFont &valuesFont)
-  
-{
-	
-  // save the painter state
-  
-  painter.save();
-  
-  // loop through ticks, ignoring the first one
-
-  double prevPix = -9999;
-
-  for (size_t i = 0; i < tickDists.size(); i++) {
-    
-    const DateTime &tickTime = tickTimes[i];
-    double distVal = tickDists[i];
-    
-    if (!std::isfinite(distVal)) {
-      continue;
-    }
-
-    double timeVal = tickTime - startTime;
-    double pix = getXPixel(timeVal);
-    double deltaPix = pix - prevPix;
-    prevPix = pix;
-
-    // label
-
-    painter.setPen(textColor);
-    painter.setFont(valuesFont);
-    
-    char distLabel[1024];
-    snprintf(distLabel, 1024, "%gkm", distVal);
-    QRect labelRect(painter.fontMetrics().tightBoundingRect(distLabel));
-    
-    if (fabs(deltaPix) < labelRect.width() + 2) {
-      continue;
-    }
-
-    // qreal maxX = (qreal) (_xMaxPixel - labelRect.width() / 2);
-
-    // if (((pix + labelRect.width() / 2 + 2) < maxX) &&
-    //     ((pix - labelRect.width() / 2 - 2) > _xMinPixel)) {
-
-    qreal labelX = (qreal) (pix - labelRect.width() / 2.0);
-    qreal labelY =
-      (qreal) (_yMinPixel + labelRect.height());
-
-    QRectF bRect2(labelX, labelY,
-                  labelRect.width() + 2, labelRect.height() + 5);
-    painter.drawText(bRect2, Qt::AlignCenter, distLabel);
-
-    // ticks above bottom axis
-      
-    painter.setPen(lineColor);
-      
-    QLineF qline(pix, _yMinPixel, pix, _yMinPixel - _xAxisTickLen);
-    painter.drawLine(qline);
-      
-    // }
-
-  } //  i
-	
-  // restore painter to original state
-
-  painter.restore();
-      
-} // drawTimeAxes
 
 ///////////////////////////////////////////////////////////////
 // draw source image into graphics, scaling and translating to
@@ -2379,6 +1585,19 @@ string WorldPlot::getAxisLabel(double delta, double val)
 
   return text;
     
+}
+
+//////////////////////////////////////////////////////////
+// convert lat/lon to display coordinates
+
+void WorldPlot::_latlon2display(double lat, double lon,
+                                double &xx, double &yy,
+                                double zz /* = -9999.0 */) const
+{
+  if (_proj.getProjType() == Mdvx::PROJ_LATLON) {
+    lon = MdvxProj::conditionLon2Ref(lon, (_xMinWorld + _xMaxWorld) / 2.0);
+  }
+  _proj.latlon2xy(lat, lon, xx, yy, zz);
 }
 
 //////////////////////////////////////////////////////////
@@ -2553,6 +1772,11 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
                    _yPixOffset, _colorScaleWidth, _heightPixels,
                    QColor(_params.background_color));
 
+  // No scale for a field without a colour map, e.g. an image (RGBA)
+  if (cmap.empty()) {
+    return;
+  }
+
   // Compute the patch heights for the color scale values
   
   size_t nBlocks = cmap.size() + 2; // leave space at top and bottom, and for units
@@ -2572,19 +1796,15 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
   
   painter.save();
   painter.setPen(Qt::SolidLine);
-  int scaleYTop = 0, scaleYBot = 0;
   for (size_t ii = 0; ii < cmap.size(); ii++) {
     const ColorMap::CmapEntry &entry = cmap[ii];
     QColor color(entry.red, entry.green, entry.blue);
     painter.setBrush(color);
     QRectF r(xStart, topY[ii], width, patchHt+1);
     painter.fillRect(r, color);
-    if (ii == 0) {
-      scaleYBot = topY[ii] + patchHt;
-    } else if (ii == cmap.size() - 1) {
-      scaleYTop = topY[ii];
-    }
   }
+  const double scaleYBot = topY.front() + patchHt;
+  const double scaleYTop = topY.back();
   painter.restore();
   
   // get precision based on data
@@ -2639,7 +1859,8 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
     double scaleHeight = scaleYBot - scaleYTop;
     for (size_t ii = 0; ii < labels.size(); ii++) {
       const ColorMap::CmapLabel &label = labels[ii];
-      double yy = _yMaxPixel + scaleYBot - scaleHeight * label.position;
+      // same frame as the swatches above, which ignore the plot margins
+      double yy = scaleYBot - scaleHeight * label.position;
       painter.drawText(xStart, (int) yy - textHt / 2, 
                        width + 4, textHt + 4, 
                        Qt::AlignCenter | Qt::AlignHCenter, 
@@ -2713,6 +1934,23 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
 }
 
 /////////////////////////////////////////////////////
+// free the images
+
+void WorldPlot::_freeImages()
+{
+  delete _gridImage;
+  delete _mapsImage;
+  delete _ringsImage;
+  delete _productsImage;
+  delete _windsImage;
+  _gridImage = nullptr;
+  _mapsImage = nullptr;
+  _ringsImage = nullptr;
+  _productsImage = nullptr;
+  _windsImage = nullptr;
+}
+
+/////////////////////////////////////////////////////
 // create images with size of the plot
 
 void WorldPlot::_createImage(QImage* &image)
@@ -2729,21 +1967,34 @@ void WorldPlot::_createImage(QImage* &image)
 }
 
 /////////////////////////////////////////////////////////////
-// establish the shared grid canvas without erasing an existing base field
+// clear the shared grid canvas before drawing the gridded layers
 
-void WorldPlot::_prepareGridImageForField(bool isOverlayField)
+void WorldPlot::beginGridLayers()
 {
-  const bool canPreserveBase = isOverlayField && _gridImage != nullptr &&
+  _createImage(_gridImage);
+  _clearGridImage();
+}
+
+/////////////////////////////////////////////////////////////
+// make sure the grid canvas exists at the current size, without
+// erasing layers already drawn on it
+
+void WorldPlot::_ensureGridImage()
+{
+  const bool usable = _gridImage != nullptr &&
     _gridImage->width() == _widthPixels &&
     _gridImage->height() == _heightPixels;
-  _createImage(_gridImage);
-  if (canPreserveBase) {
-    return;
+  if (!usable) {
+    _createImage(_gridImage);
+    _clearGridImage();
   }
+}
 
-  // A main field owns initialization of the shared canvas. An overlay only
-  // initializes when no compatible base exists; its missing cells must
-  // otherwise leave the already-rendered field unchanged.
+/////////////////////////////////////////////////////////////
+// fill the grid canvas with the missing-data and margin colours
+
+void WorldPlot::_clearGridImage()
+{
   QPainter painter(_gridImage);
   const char *missingColor =
     string(_params.missing_data_color) == "transparent" ?
@@ -2800,11 +2051,11 @@ const QImage *WorldPlot::getWindsImage()
 ////////////////////////////////////////////////////////
 // render model winds into their transparent layer
 
-void WorldPlot::renderWinds(const WindManager &windManager)
+void WorldPlot::renderWinds(const vector<WindLayerDisplay> &layers)
 {
   _createImage(_windsImage);
   _windsImage->fill(Qt::transparent);
-  if (!windManager.isEnabled()) {
+  if (layers.empty()) {
     return;
   }
 
@@ -2817,17 +2068,14 @@ void WorldPlot::renderWinds(const WindManager &windManager)
                             qAbs(_yMaxPixel - _yMinPixel) + 1));
 
   bool referenceDrawn = false;
-  for (int layerIndex = 0;
-       layerIndex < windManager.layerCount(); ++layerIndex) {
-    if (!windManager.layerReady(layerIndex)) {
+  for (const WindLayerDisplay &wind : layers) {
+    if (!wind.u || !wind.v) {
       continue;
     }
-
-    const wind_data_t &wind = _gd.layers.wind[layerIndex];
-    const MdvReader *uReader = wind.wind_u;
-    const MdvReader *vReader = wind.wind_v;
-    const int nx = uReader->h_fhdr.nx;
-    const int ny = uReader->h_fhdr.ny;
+    const HorizPlane *uReader = wind.u.get();
+    const HorizPlane *vReader = wind.v.get();
+    const int nx = uReader->fhdr.nx;
+    const int ny = uReader->fhdr.ny;
     GridIndexBounds bounds;
     if (!_computeVisibleGridBounds(*uReader, bounds)) {
       bounds = {0, nx - 1, 0, ny - 1};
@@ -2850,45 +2098,45 @@ void WorldPlot::renderWinds(const WindManager &windManager)
     const int firstX = ((bounds.minX + xStride - 1) / xStride) * xStride;
     const int firstY = ((bounds.minY + yStride - 1) / yStride) * yStride;
 
-    QColor color(wind.color_name);
+    QColor color(QString::fromStdString(wind.style.colorName));
     if (!color.isValid()) {
       color = Qt::white;
     }
-    const double lineWidth = max(1, wind.line_width);
+    const double lineWidth = max(1, wind.style.lineWidth);
     const double scaleSeconds = _params.wind_scaler *
       _params.wind_time_scale_interval * 60.0;
-    const fl32 uMissing = uReader->h_fhdr.missing_data_value;
-    const fl32 uBad = uReader->h_fhdr.bad_data_value;
-    const fl32 vMissing = vReader->h_fhdr.missing_data_value;
-    const fl32 vBad = vReader->h_fhdr.bad_data_value;
+    const fl32 uMissing = uReader->fhdr.missing_data_value;
+    const fl32 uBad = uReader->fhdr.bad_data_value;
+    const fl32 vMissing = vReader->fhdr.missing_data_value;
+    const fl32 vBad = vReader->fhdr.bad_data_value;
 
     for (int iy = firstY; iy <= bounds.maxY; iy += yStride) {
       for (int ix = firstX; ix <= bounds.maxX; ix += xStride) {
         const size_t dataIndex = static_cast<size_t>(iy) * nx + ix;
-        const fl32 rawU = uReader->h_fl32_data[dataIndex];
-        const fl32 rawV = vReader->h_fl32_data[dataIndex];
+        const fl32 rawU = uReader->fl32Data[dataIndex];
+        const fl32 rawV = vReader->fl32Data[dataIndex];
         if (!isfinite(rawU) || !isfinite(rawV) || rawU == uMissing ||
             rawU == uBad || rawV == vMissing || rawV == vBad) {
           continue;
         }
 
-        const double uMps = rawU * wind.data_units_scale_to_mps;
-        const double vMps = rawV * wind.data_units_scale_to_mps;
+        const double uMps = rawU * wind.style.dataUnitsScaleToMps;
+        const double vMps = rawV * wind.style.dataUnitsScaleToMps;
         const double speedMps = hypot(uMps, vMps);
         if (!isfinite(speedMps)) {
           continue;
         }
 
-        const double dataX = uReader->h_fhdr.grid_minx +
-          ix * uReader->h_fhdr.grid_dx;
-        const double dataY = uReader->h_fhdr.grid_miny +
-          iy * uReader->h_fhdr.grid_dy;
+        const double dataX = uReader->fhdr.grid_minx +
+          ix * uReader->fhdr.grid_dx;
+        const double dataY = uReader->fhdr.grid_miny +
+          iy * uReader->fhdr.grid_dy;
         double lat = 0.0;
         double lon = 0.0;
         uReader->proj.xy2latlon(dataX, dataY, lat, lon);
         double displayX = 0.0;
         double displayY = 0.0;
-        _proj.latlon2xy(lat, lon, displayX, displayY);
+        _latlon2display(lat, lon, displayX, displayY);
         const QPointF anchor = getPixelPointF(displayX, displayY);
         if (anchor.x() < qMin(_xMinPixel, _xMaxPixel) - 1 ||
             anchor.x() > qMax(_xMinPixel, _xMaxPixel) + 1 ||
@@ -2908,22 +2156,22 @@ void WorldPlot::renderWinds(const WindManager &windManager)
                           &endLat, &endLon);
         double endX = 0.0;
         double endY = 0.0;
-        _proj.latlon2xy(endLat, endLon, endX, endY);
+        _latlon2display(endLat, endLon, endX, endY);
         const QPointF vectorEnd = getPixelPointF(endX, endY);
         const QPointF screenVelocity = vectorEnd - anchor;
 
-        if (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-            wind.marker_type == TUFT || wind.marker_type == TICKVECTOR) {
+        if (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+            wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR) {
           if (speedMps < 0.1 ||
               fabs(screenVelocity.x()) >= _plotWidth / 4.0 ||
               fabs(screenVelocity.y()) >= _plotHeight / 4.0) {
             continue;
           }
-          const QPointF tail = wind.marker_type == ARROWS ?
+          const QPointF tail = wind.style.markerType == ARROWS ?
             anchor - 0.5 * screenVelocity : anchor;
-          const QPointF head = wind.marker_type == ARROWS ?
+          const QPointF head = wind.style.markerType == ARROWS ?
             anchor + 0.5 * screenVelocity : vectorEnd;
-          if (wind.marker_type == TUFT) {
+          if (wind.style.markerType == TUFT) {
             painter.save();
             painter.setPen(QPen(color, lineWidth));
             painter.drawEllipse(anchor, 1.5, 1.5);
@@ -2935,7 +2183,7 @@ void WorldPlot::renderWinds(const WindManager &windManager)
                                          _params.wind_head_size +
                                            3.0 * (lineWidth - 1.0),
                                          _params.wind_head_angle);
-            if (wind.marker_type == TICKVECTOR) {
+            if (wind.style.markerType == TICKVECTOR) {
               const int tickCount = max(1, _params.wind_scaler - 1);
               const double length = hypot(screenVelocity.x(),
                                           screenVelocity.y());
@@ -2966,7 +2214,7 @@ void WorldPlot::renderWinds(const WindManager &windManager)
                             vMps / speedMps * 10.0, &dirLat, &dirLon);
           double dirX = 0.0;
           double dirY = 0.0;
-          _proj.latlon2xy(dirLat, dirLon, dirX, dirY);
+          _latlon2display(dirLat, dirLon, dirX, dirY);
           toward = getPixelPointF(dirX, dirY) - anchor;
         }
         if (hypot(toward.x(), toward.y()) < 1.0e-6) {
@@ -2977,16 +2225,16 @@ void WorldPlot::renderWinds(const WindManager &windManager)
         bool southern = false;
         WindGlyphRenderer::LabelStyle labelStyle =
           WindGlyphRenderer::LabelStyle::None;
-        if (wind.marker_type == BARB_SH ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.style.markerType == BARB_SH ||
+            wind.style.markerType == LABELEDBARB_SH) {
           southern = true;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           southern = lat < 0.0;
         }
-        if (wind.marker_type == LABELEDBARB ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.style.markerType == LABELEDBARB ||
+            wind.style.markerType == LABELEDBARB_SH) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionAtOrigin;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionTensAtTip;
         }
         WindGlyphRenderer::drawBarb(
@@ -2998,10 +2246,10 @@ void WorldPlot::renderWinds(const WindManager &windManager)
 
     if (!referenceDrawn && _params.display_ref_lines &&
         _params.wind_legends_on &&
-        (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-         wind.marker_type == TUFT || wind.marker_type == TICKVECTOR)) {
-      const double referenceKm = wind.reference_speed *
-        wind.units_scale_factor * scaleSeconds / 1000.0;
+        (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+         wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR)) {
+      const double referenceKm = wind.style.referenceSpeed *
+        wind.style.unitsScaleFactor * scaleSeconds / 1000.0;
       const double pixelsPerKm = fabs(_xPixelsPerKm);
       const double referencePixels = referenceKm * pixelsPerKm;
       if (referencePixels > 1.0 && referencePixels < _plotWidth / 2.0) {
@@ -3015,10 +2263,9 @@ void WorldPlot::renderWinds(const WindManager &windManager)
         painter.setPen(color);
         painter.drawText(head + QPointF(5.0, 4.0),
                          QString("%1: %2 %3")
-                           .arg(QString::fromStdString(
-                             wind.wind_u->legend_name))
-                           .arg(wind.reference_speed)
-                           .arg(wind.units_label ? wind.units_label : ""));
+                           .arg(QString::fromStdString(wind.style.legendName))
+                           .arg(wind.style.referenceSpeed)
+                           .arg(QString::fromStdString(wind.style.unitsLabel)));
         painter.restore();
         referenceDrawn = true;
       }
@@ -3029,7 +2276,7 @@ void WorldPlot::renderWinds(const WindManager &windManager)
 ////////////////////////////////////////////////////////
 // render symbolic products into their transparent layer
 
-void WorldPlot::renderSymprods(ProductMgr &productMgr,
+void WorldPlot::renderSymprods(const vector<const Product *> &products,
                                time_t epochStart,
                                time_t epochEnd,
                                time_t frameStart,
@@ -3040,7 +2287,7 @@ void WorldPlot::renderSymprods(ProductMgr &productMgr,
   _createImage(_productsImage);
   _productsImage->fill(Qt::transparent);
 
-  if (!_gd.prod.products_on || kmAcrossScreen <= 0.0) {
+  if (products.empty() || kmAcrossScreen <= 0.0) {
     return;
   }
 
@@ -3060,52 +2307,59 @@ void WorldPlot::renderSymprods(ProductMgr &productMgr,
                             qAbs(_xMaxPixel - _xMinPixel) + 1,
                             qAbs(_yMaxPixel - _yMinPixel) + 1));
 
-  // The snapshot is read-only during a render. A later retrieval stage will
-  // install completed SPDB results on the GUI thread before calling here.
   SymprodRenderContext context(*this, epochStart, epochEnd,
                                frameStart, frameEnd, dataTime,
                                kmAcrossScreen, iconScale);
-  productMgr.drawQt(painter, context);
+  for (const Product *product : products) {
+    product->drawQt(painter, context);
+  }
 }
 
 /////////////////////////////////////////////////////
 // render a data grid in Cartesian rectangular pixels
 // used if there is no distortion
 
-void WorldPlot::renderGridRect(int fieldNum,
-                               MdvReader *mr,
-                               time_t start_time,
-                               time_t end_time,
-                               bool is_overlay_field)
+void WorldPlot::renderGridRect(const HorizGrid &grid)
   
 {
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
 
   // check that image canvas is the correct size
   
-  _prepareGridImageForField(is_overlay_field);
+  _ensureGridImage();
+
+  if (plane.isImage()) {
+    _renderImageRect(plane);
+    return;
+  }
+
   QPainter painter(_gridImage);
    
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  if (nx <= 0 || ny <= 0 || mr->h_fl32_data.size() < expectedDataSize) {
+  if (nx <= 0 || ny <= 0 || plane.fl32Data.size() < expectedDataSize) {
     return;
   }
 
   GridIndexBounds bounds;
-  if (!_computeVisibleGridBounds(*mr, bounds)) {
+  if (!_computeVisibleGridBounds(plane, bounds)) {
     bounds = {0, nx - 1, 0, ny - 1};
   }
   if (bounds.maxX < bounds.minX || bounds.maxY < bounds.minY) {
     return;
   }
 
-  const double dx = mr->h_fhdr.grid_dx;
-  const double dy = mr->h_fhdr.grid_dy;
-  const double lowX = mr->h_fhdr.grid_minx - dx / 2.0;
-  const double lowY = mr->h_fhdr.grid_miny - dy / 2.0;
-  const fl32 miss = mr->h_fhdr.missing_data_value;
-  const fl32 bad = mr->h_fhdr.bad_data_value;
+  const double dx = plane.fhdr.grid_dx;
+  const double dy = plane.fhdr.grid_dy;
+  const double lowX = plane.fhdr.grid_minx - dx / 2.0;
+  const double lowY = plane.fhdr.grid_miny - dy / 2.0;
+  const fl32 miss = plane.fhdr.missing_data_value;
+  const fl32 bad = plane.fhdr.bad_data_value;
 
   // Matching projections make each cell rectangular in display space.  Draw
   // only the conservative visible index window and install clipping once for
@@ -3121,12 +2375,12 @@ void WorldPlot::renderGridRect(int fieldNum,
     const double height = std::abs(y1 - y0) + 1.0;
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
       const size_t dataIndex = (size_t) iy * (size_t) nx + (size_t) ix;
-      const fl32 fval = mr->h_fl32_data[dataIndex];
+      const fl32 fval = plane.fl32Data[dataIndex];
       if (fval == miss || fval == bad || !std::isfinite(fval) ||
-          !mr->colorMap.withinValidRange(fval)) {
+          !style.colorMap->withinValidRange(fval)) {
         continue;
       }
-      const QBrush *brush = mr->colorMap.dataBrush(fval);
+      const QBrush *brush = style.colorMap->dataBrush(fval);
       const double x0 = getXPixel(lowX + ix * dx);
       const double x1 = getXPixel(lowX + (ix + 1) * dx);
       const double left = std::min(x0, x1);
@@ -3149,17 +2403,118 @@ void WorldPlot::renderGridRect(int fieldNum,
 }
 
 //////////////////////////////////////////////////////////
+// colour for one image (RGBA32) cell
+// Returns false for a transparent cell, which is not drawn.
+//
+// As CIDD: alpha 0 is transparent, and the RGB is scaled by
+// image_intensity. By default any other alpha is drawn opaque; with
+// image_alpha_blending the cell's alpha is kept, so Qt blends it with
+// the layers beneath.
+
+bool WorldPlot::_imageCellColor(ui32 rgba, QColor &color) const
+{
+  const int alpha = MdvGetA(rgba);
+  if (alpha == 0) {
+    return false;
+  }
+  const double intensity = std::clamp(_params.image_intensity, 0.0, 1.0);
+  const int red = (int) (MdvGetR(rgba) * intensity + 0.5);
+  const int green = (int) (MdvGetG(rgba) * intensity + 0.5);
+  const int blue = (int) (MdvGetB(rgba) * intensity + 0.5);
+  color.setRgb(red, green, blue,
+               _params.image_alpha_blending ? alpha : 255);
+  return true;
+}
+
+//////////////////////////////////////////////////////////
+// render an image (RGBA32) field whose projection matches the display
+//
+// The visible cells are copied into one QImage, which is drawn scaled
+// into the cells' pixel rectangle: far faster than a rectangle per cell
+// for large images.
+
+void WorldPlot::_renderImageRect(const HorizPlane &plane)
+{
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
+  const size_t expectedDataSize = (size_t) nx * (size_t) ny;
+  if (nx <= 0 || ny <= 0 || plane.rgba32Data.size() < expectedDataSize) {
+    return;
+  }
+
+  GridIndexBounds bounds;
+  if (!_computeVisibleGridBounds(plane, bounds)) {
+    bounds = {0, nx - 1, 0, ny - 1};
+  }
+  if (bounds.maxX < bounds.minX || bounds.maxY < bounds.minY) {
+    return;
+  }
+  const int width = bounds.maxX - bounds.minX + 1;
+  const int height = bounds.maxY - bounds.minY + 1;
+
+  // pixel rectangle covered by the outer edges of the visible cells
+  const double dx = plane.fhdr.grid_dx;
+  const double dy = plane.fhdr.grid_dy;
+  const double lowX = plane.fhdr.grid_minx - dx / 2.0;
+  const double lowY = plane.fhdr.grid_miny - dy / 2.0;
+  const double xLeft = getXPixel(lowX + bounds.minX * dx);
+  const double xRight = getXPixel(lowX + (bounds.maxX + 1) * dx);
+  const double yTop = getYPixel(lowY + (bounds.maxY + 1) * dy);
+  const double yBottom = getYPixel(lowY + bounds.minY * dy);
+  if (!std::isfinite(xLeft) || !std::isfinite(xRight) ||
+      !std::isfinite(yTop) || !std::isfinite(yBottom)) {
+    return;
+  }
+
+  // MDV rows normally run south to north and QImage rows top down;
+  // negative grid spacing reverses the image in that direction.
+  const bool flipX = xRight < xLeft;
+  const bool flipY = yBottom < yTop;
+  QImage image(width, height, QImage::Format_ARGB32);
+  for (int row = 0; row < height; ++row) {
+    const int iy = flipY ? bounds.minY + row : bounds.maxY - row;
+    QRgb *line = (QRgb *) image.scanLine(row);
+    const ui32 *cells =
+      plane.rgba32Data.data() + (size_t) iy * (size_t) nx + bounds.minX;
+    for (int col = 0; col < width; ++col) {
+      QColor color;
+      const int ix = flipX ? width - 1 - col : col;
+      line[col] = _imageCellColor(cells[ix], color) ? color.rgba() : 0;
+    }
+  }
+  const QRectF target(QPointF(std::min(xLeft, xRight),
+                              std::min(yTop, yBottom)),
+                      QPointF(std::max(xLeft, xRight),
+                              std::max(yTop, yBottom)));
+
+  QPainter painter(_gridImage);
+  painter.save();
+  painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth, _plotHeight);
+  // Smooth when the image is reduced (a detailed picture); keep sharp
+  // cell edges when it is enlarged, as for data grids.
+  painter.setRenderHint(QPainter::SmoothPixmapTransform,
+                        target.width() < width || target.height() < height);
+  painter.drawImage(target, image);
+  painter.restore();
+
+  if (_gd.debug2) {
+    cerr << "renderImageRect visible cells: " << width << " x " << height
+         << " of " << nx << " x " << ny << endl;
+  }
+}
+
+//////////////////////////////////////////////////////////
 // conservatively map the visible display into data-grid indices
 
-bool WorldPlot::_computeVisibleGridBounds(const MdvReader &reader,
+bool WorldPlot::_computeVisibleGridBounds(const HorizPlane &reader,
                                           GridIndexBounds &bounds) const
 {
-  const int nx = reader.h_fhdr.nx;
-  const int ny = reader.h_fhdr.ny;
-  const double dx = reader.h_fhdr.grid_dx;
-  const double dy = reader.h_fhdr.grid_dy;
-  const double gridMinX = reader.h_fhdr.grid_minx;
-  const double gridMinY = reader.h_fhdr.grid_miny;
+  const int nx = reader.fhdr.nx;
+  const int ny = reader.fhdr.ny;
+  const double dx = reader.fhdr.grid_dx;
+  const double dy = reader.fhdr.grid_dy;
+  const double gridMinX = reader.fhdr.grid_minx;
+  const double gridMinY = reader.fhdr.grid_miny;
 
   bounds = {0, nx - 1, 0, ny - 1};
   if (nx <= 0 || ny <= 0 || !std::isfinite(dx) || dx == 0.0 ||
@@ -3258,28 +2613,32 @@ bool WorldPlot::_computeVisibleGridBounds(const MdvReader &reader,
 // render a data grid which is distorted
 // i.e. where the data and display projection do not match
 
-void WorldPlot::renderGridDistorted(int fieldNum,
-                                    MdvReader *mr,
-                                    time_t start_time,
-                                    time_t end_time,
-                                    bool is_overlay_field)
+void WorldPlot::renderGridDistorted(const HorizGrid &grid)
   
 {
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
 
   // check that image canvas is the correct size
   
-  _prepareGridImageForField(is_overlay_field);
+  _ensureGridImage();
   QPainter painter(_gridImage);
    
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
-  if (nx <= 0 || ny <= 0 || mr->h_fl32_data.size() < expectedDataSize) {
+  const bool isImage = plane.isImage();
+  const size_t dataSize = isImage ?
+    plane.rgba32Data.size() : plane.fl32Data.size();
+  if (nx <= 0 || ny <= 0 || dataSize < expectedDataSize) {
     return;
   }
 
   GridIndexBounds bounds;
-  const bool boundsEstimated = _computeVisibleGridBounds(*mr, bounds);
+  const bool boundsEstimated = _computeVisibleGridBounds(plane, bounds);
   if (!boundsEstimated) {
     bounds = {0, nx - 1, 0, ny - 1};
   }
@@ -3287,15 +2646,15 @@ void WorldPlot::renderGridDistorted(int fieldNum,
     return;
   }
 
-  const double dx = mr->h_fhdr.grid_dx;
-  const double dy = mr->h_fhdr.grid_dy;
-  const double lowX = mr->h_fhdr.grid_minx - dx / 2.0;
-  const double lowY = mr->h_fhdr.grid_miny - dy / 2.0;
+  const double dx = plane.fhdr.grid_dx;
+  const double dy = plane.fhdr.grid_dy;
+  const double lowX = plane.fhdr.grid_minx - dx / 2.0;
+  const double lowY = plane.fhdr.grid_miny - dy / 2.0;
   const int nVisibleVerticesX = bounds.maxX - bounds.minX + 2;
 
   // Retain only adjacent projected rows.  This bounds temporary memory by
   // visible width and transforms each candidate vertex exactly once.
-  auto projectRow = [this, mr, lowX, lowY, dx, dy,
+  auto projectRow = [this, &plane, lowX, lowY, dx, dy,
                      &bounds, nVisibleVerticesX]
                     (int gridY, vector<QPointF> &row) {
     row.clear();
@@ -3305,9 +2664,9 @@ void WorldPlot::renderGridDistorted(int fieldNum,
       const int gridX = bounds.minX + localX;
       const double dataX = lowX + gridX * dx;
       double lat, lon;
-      mr->proj.xy2latlon(dataX, dataY, lat, lon);
+      plane.proj.xy2latlon(dataX, dataY, lat, lon);
       double displayX, displayY;
-      _proj.latlon2xy(lat, lon, displayX, displayY);
+      _latlon2display(lat, lon, displayX, displayY);
       row.push_back(getPixelPointF(displayX, displayY));
     }
   };
@@ -3322,8 +2681,11 @@ void WorldPlot::renderGridDistorted(int fieldNum,
                                std::max(_yMinPixel, _yMaxPixel)));
   visiblePixels.adjust(-1.0, -1.0, 1.0, 1.0);
 
-  const fl32 miss = mr->h_fhdr.missing_data_value;
-  const fl32 bad = mr->h_fhdr.bad_data_value;
+  const fl32 miss = plane.fhdr.missing_data_value;
+  const fl32 bad = plane.fhdr.bad_data_value;
+  const double wrapLimitPixels =
+    (_proj.getProjType() == Mdvx::PROJ_LATLON) ?
+    180.0 * fabs(_xPixelsPerWorld) : 0.0;
   size_t cellsDrawn = 0;
   size_t cellsOutside = 0;
 
@@ -3336,10 +2698,17 @@ void WorldPlot::renderGridDistorted(int fieldNum,
     projectRow(iy + 1, upperVertices);
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
       const size_t dataIndex = (size_t) iy * (size_t) nx + (size_t) ix;
-      const fl32 fval = mr->h_fl32_data[dataIndex];
-      if (fval == miss || fval == bad || !std::isfinite(fval) ||
-          !mr->colorMap.withinValidRange(fval)) {
-        continue;
+      QColor imageColor;
+      if (isImage) {
+        if (!_imageCellColor(plane.rgba32Data[dataIndex], imageColor)) {
+          continue;
+        }
+      } else {
+        const fl32 fval = plane.fl32Data[dataIndex];
+        if (fval == miss || fval == bad || !std::isfinite(fval) ||
+            !style.colorMap->withinValidRange(fval)) {
+          continue;
+        }
       }
 
       const int localX = ix - bounds.minX;
@@ -3364,11 +2733,21 @@ void WorldPlot::renderGridDistorted(int fieldNum,
         ++cellsOutside;
         continue;
       }
+      // On a lat/lon display a cell whose corners straddle the seam opposite
+      // the display centre (for example near a pole) would be drawn as a
+      // screen-wide sliver. Such a cell lies at the edge of the world, so
+      // skip it.
+      if (wrapLimitPixels > 0.0 && cellMaxX - cellMinX > wrapLimitPixels) {
+        continue;
+      }
 
-      const QBrush *brush = mr->colorMap.dataBrush(fval);
       QPolygonF polygon;
       polygon << p0 << p1 << p2 << p3;
-      painter.setBrush(*brush);
+      if (isImage) {
+        painter.setBrush(imageColor);
+      } else {
+        painter.setBrush(*style.colorMap->dataBrush(plane.fl32Data[dataIndex]));
+      }
       painter.drawPolygon(polygon);
       ++cellsDrawn;
     }
@@ -3391,22 +2770,23 @@ void WorldPlot::renderGridDistorted(int fieldNum,
 //////////////////////////////////////////////////////////
 // mask horizontal data where terrain reaches the selected height
 
-void WorldPlot::renderTerrainMask(MdvReader *terrain,
+void WorldPlot::renderTerrainMask(const HorizPlanePtr &terrainPlane,
                                   double selectedHeight,
                                   double heightScaler,
                                   const char *coreColor)
 {
-  if (terrain == nullptr || !terrain->isValidH() ||
+  if (!terrainPlane ||
       !std::isfinite(selectedHeight) || !std::isfinite(heightScaler)) {
     return;
   }
+  const HorizPlane *terrain = terrainPlane.get();
 
-  const int nx = terrain->h_fhdr.nx;
-  const int ny = terrain->h_fhdr.ny;
+  const int nx = terrain->fhdr.nx;
+  const int ny = terrain->fhdr.ny;
   const size_t expectedDataSize = static_cast<size_t>(nx) *
                                   static_cast<size_t>(ny);
   if (_gridImage == nullptr || nx <= 0 || ny <= 0 ||
-      terrain->h_fl32_data.size() < expectedDataSize) {
+      terrain->fl32Data.size() < expectedDataSize) {
     return;
   }
 
@@ -3429,12 +2809,12 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
   painter.setPen(Qt::NoPen);
   painter.setBrush(terrainColor);
 
-  const double dx = terrain->h_fhdr.grid_dx;
-  const double dy = terrain->h_fhdr.grid_dy;
-  const double lowX = terrain->h_fhdr.grid_minx - dx / 2.0;
-  const double lowY = terrain->h_fhdr.grid_miny - dy / 2.0;
-  const fl32 missing = terrain->h_fhdr.missing_data_value;
-  const fl32 bad = terrain->h_fhdr.bad_data_value;
+  const double dx = terrain->fhdr.grid_dx;
+  const double dy = terrain->fhdr.grid_dy;
+  const double lowX = terrain->fhdr.grid_minx - dx / 2.0;
+  const double lowY = terrain->fhdr.grid_miny - dy / 2.0;
+  const fl32 missing = terrain->fhdr.missing_data_value;
+  const fl32 bad = terrain->fhdr.bad_data_value;
   const bool matchingProjection =
     terrain->proj.getPjgMath() == _proj.getPjgMath();
 
@@ -3446,7 +2826,7 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
       const double height = std::abs(y1 - y0) + 1.0;
       for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
         const size_t dataIndex = static_cast<size_t>(iy) * nx + ix;
-        const fl32 rawHeight = terrain->h_fl32_data[dataIndex];
+        const fl32 rawHeight = terrain->fl32Data[dataIndex];
         if (!std::isfinite(rawHeight) || rawHeight == missing ||
             rawHeight == bad || rawHeight * heightScaler < selectedHeight) {
           continue;
@@ -3479,7 +2859,7 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
       terrain->proj.xy2latlon(lowX + gridX * dx, dataY, lat, lon);
       double displayX = 0.0;
       double displayY = 0.0;
-      _proj.latlon2xy(lat, lon, displayX, displayY);
+      _latlon2display(lat, lon, displayX, displayY);
       row.push_back(getPixelPointF(displayX, displayY));
     }
   };
@@ -3491,7 +2871,7 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
     projectRow(iy + 1, upperVertices);
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
       const size_t dataIndex = static_cast<size_t>(iy) * nx + ix;
-      const fl32 rawHeight = terrain->h_fl32_data[dataIndex];
+      const fl32 rawHeight = terrain->fl32Data[dataIndex];
       if (!std::isfinite(rawHeight) || rawHeight == missing ||
           rawHeight == bad || rawHeight * heightScaler < selectedHeight) {
         continue;
@@ -3521,20 +2901,21 @@ void WorldPlot::renderTerrainMask(MdvReader *terrain,
 // render filled contours
 // handles both matching and differing data/display projections
 
-void WorldPlot::renderFilledContours(int fieldNum,
-                                     MdvReader *mr,
-                                     time_t start_time,
-                                     time_t end_time,
-                                     bool is_overlay_field)
+void WorldPlot::renderFilledContours(const HorizGrid &grid)
 
 {
-  const PjgMath &dataMath = mr->proj.getPjgMath();
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
+  const PjgMath &dataMath = plane.proj.getPjgMath();
   const PjgMath &displayMath = _proj.getPjgMath();
   const bool distorted = (dataMath != displayMath);
 
-  const int nx = mr->h_fhdr.nx;
-  const int ny = mr->h_fhdr.ny;
-  const vector<ColorMap::CmapEntry> &entries = mr->colorMap.getEntries();
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
+  const vector<ColorMap::CmapEntry> &entries = style.colorMap->getEntries();
 
   // ColorMap's lookup table starts at the first entry minimum and changes
   // color at each entry maximum.  getTransitions() is only populated while
@@ -3555,7 +2936,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
 
   const size_t expectedDataSize = (size_t) nx * (size_t) ny;
   bool contourGeometryValid = (nx >= 2 && ny >= 2 &&
-                               mr->h_fl32_data.size() == expectedDataSize &&
+                               plane.fl32Data.size() == expectedDataSize &&
                                contourValues.size() == entries.size() + 1);
   for (size_t ii = 1; ii < contourValues.size(); ii++) {
     if (!std::isfinite(contourValues[ii - 1]) ||
@@ -3567,29 +2948,27 @@ void WorldPlot::renderFilledContours(int fieldNum,
   }
   if (!contourGeometryValid) {
     if (distorted) {
-      renderGridDistorted(fieldNum, mr, start_time, end_time,
-                          is_overlay_field);
+      renderGridDistorted(grid);
     } else {
-      renderGridRect(fieldNum, mr, start_time, end_time,
-                     is_overlay_field);
+      renderGridRect(grid);
     }
     return;
   }
 
   GridIndexBounds bounds;
-  if (!_computeVisibleGridBounds(*mr, bounds)) {
+  if (!_computeVisibleGridBounds(plane, bounds)) {
     bounds = {0, nx - 1, 0, ny - 1};
   }
 
   const int croppedNx = bounds.maxX - bounds.minX + 1;
   const int croppedNy = bounds.maxY - bounds.minY + 1;
   if (croppedNx < 2 || croppedNy < 2) {
-    _prepareGridImageForField(is_overlay_field);
+    _ensureGridImage();
     return;
   }
 
-  const fl32 missing = mr->h_fhdr.missing_data_value;
-  const fl32 bad = mr->h_fhdr.bad_data_value;
+  const fl32 missing = plane.fhdr.missing_data_value;
+  const fl32 bad = plane.fhdr.bad_data_value;
 
   vector<fl32> contourData;
   contourData.reserve((size_t) croppedNx * (size_t) croppedNy);
@@ -3603,17 +2982,12 @@ void WorldPlot::renderFilledContours(int fieldNum,
 
   for (int iy = bounds.minY; iy <= bounds.maxY; ++iy) {
     for (int ix = bounds.minX; ix <= bounds.maxX; ++ix) {
-      fl32 value = mr->h_fl32_data[(size_t) iy * (size_t) nx + (size_t) ix];
+      fl32 value = plane.fl32Data[(size_t) iy * (size_t) nx + (size_t) ix];
       if (!std::isfinite(value) || value == missing || value == bad) {
         contourData.push_back(missing);
         continue;
       }
-      double displayValue = value;
-      if (mr->h_fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-        displayValue = exp(displayValue);
-      }
-      if (!std::isfinite(displayValue) ||
-          !mr->colorMap.withinValidRange(displayValue)) {
+      if (!style.colorMap->withinValidRange(value)) {
         value = missing;
       }
       contourData.push_back(value);
@@ -3624,7 +2998,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
   // the contour library an owned, uncompressed FLOAT32 field so its internal
   // plane copy and any MDV transform remain independent of later requests.
 
-  Mdvx::field_header_t contourHeader = mr->h_fhdr;
+  Mdvx::field_header_t contourHeader = plane.fhdr;
   contourHeader.nx = croppedNx;
   contourHeader.ny = croppedNy;
   contourHeader.nz = 1;
@@ -3634,7 +3008,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
   contourHeader.compression_type = Mdvx::COMPRESSION_NONE;
   contourHeader.data_element_nbytes = sizeof(fl32);
   contourHeader.volume_size = croppedNx * croppedNy * sizeof(fl32);
-  MdvxField contourField(contourHeader, mr->h_vhdr, contourData.data());
+  MdvxField contourField(contourHeader, plane.vhdr, contourData.data());
 
   MdvxContour contours;
   for (size_t ii = 0; ii < contourValues.size(); ii++) {
@@ -3644,37 +3018,28 @@ void WorldPlot::renderFilledContours(int fieldNum,
     cerr << "ERROR - WorldPlot::renderFilledContours" << endl;
     cerr << "  Cannot compute filled contour triangles" << endl;
     if (distorted) {
-      renderGridDistorted(fieldNum, mr, start_time, end_time,
-                          is_overlay_field);
+      renderGridDistorted(grid);
     } else {
-      renderGridRect(fieldNum, mr, start_time, end_time,
-                     is_overlay_field);
+      renderGridRect(grid);
     }
     return;
   }
 
-  _prepareGridImageForField(is_overlay_field);
-  QImage overlayImage;
-  QImage *contourImage = _gridImage;
-  if (is_overlay_field) {
-    // Filled-contour levels are cumulative. Render an overlay independently
-    // so its synthetic missing/out-of-range levels can clear earlier contour
-    // colors without clearing pixels from the base field.
-    overlayImage = QImage(_widthPixels, _heightPixels,
-                          QImage::Format_ARGB32);
-    overlayImage.fill(Qt::transparent);
-    contourImage = &overlayImage;
-  }
-  QPainter painter(contourImage);
-  const char *missingColor = string(_params.missing_data_color) == "transparent" ?
-    _params.background_color : _params.missing_data_color;
+  _ensureGridImage();
+
+  // Filled-contour levels are cumulative. Render them into a separate
+  // transparent image, so the synthetic missing/out-of-range levels can
+  // clear earlier contour colours without clearing the layers already
+  // drawn beneath (background, other fields), then draw it over the grid.
+  QImage layerImage(_widthPixels, _heightPixels, QImage::Format_ARGB32);
+  layerImage.fill(Qt::transparent);
+  QPainter painter(&layerImage);
 
   // Contour vertices are expressed in the data projection.  Transform only
   // at this final drawing boundary so the same contour topology serves both
   // rectangular grids and grids distorted by the display projection.
 
   const vector<MdvxContourLevel> &levels = contours.getLevels();
-  const QBrush missingBrush{QColor(missingColor)};
   const QBrush transparentBrush{QColor(Qt::transparent)};
   QRectF visiblePixels(QPointF(std::min(_xMinPixel, _xMaxPixel),
                                std::min(_yMinPixel, _yMaxPixel)),
@@ -3692,9 +3057,8 @@ void WorldPlot::renderFilledContours(int fieldNum,
     }
 
     // Levels are cumulative and are painted from low to high. The synthetic
-    // level above the scale must remove colors inherited from lower levels.
-    // For an overlay that means clearing its temporary image; for a main
-    // field it means restoring the configured missing-data color.
+    // level above the scale must remove colors inherited from lower levels,
+    // by clearing them in the layer image.
 
     const QBrush *levelBrush = nullptr;
     const bool clearsPriorLevels =
@@ -3702,7 +3066,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
     if (!clearsPriorLevels) {
       levelBrush = entries[level.index].brush;
     } else {
-      levelBrush = is_overlay_field ? &transparentBrush : &missingBrush;
+      levelBrush = &transparentBrush;
     }
     if (levelBrush == nullptr) {
       continue;
@@ -3723,8 +3087,8 @@ void WorldPlot::renderFilledContours(int fieldNum,
         double yy = triangle.vertex[ivert].y;
         if (distorted) {
           double lat, lon;
-          mr->proj.xy2latlon(xx, yy, lat, lon);
-          _proj.latlon2xy(lat, lon, xx, yy);
+          plane.proj.xy2latlon(xx, yy, lat, lon);
+          _latlon2display(lat, lon, xx, yy);
         }
         points[ivert] = getPixelPointF(xx, yy);
         if (!std::isfinite(points[ivert].x()) ||
@@ -3751,7 +3115,7 @@ void WorldPlot::renderFilledContours(int fieldNum,
       ++trianglesDrawn;
     }
     painter.setCompositionMode(
-      is_overlay_field && clearsPriorLevels ?
+      clearsPriorLevels ?
         QPainter::CompositionMode_Source :
         QPainter::CompositionMode_SourceOver);
     painter.fillPath(levelPath, *levelBrush);
@@ -3759,11 +3123,9 @@ void WorldPlot::renderFilledContours(int fieldNum,
   painter.restore();
   painter.end();
 
-  if (is_overlay_field) {
-    QPainter basePainter(_gridImage);
-    basePainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-    basePainter.drawImage(0, 0, overlayImage);
-  }
+  QPainter basePainter(_gridImage);
+  basePainter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+  basePainter.drawImage(0, 0, layerImage);
 
   if (_gd.debug2) {
     cerr << "renderFilledContours cropped grid: "
@@ -3778,26 +3140,31 @@ void WorldPlot::renderFilledContours(int fieldNum,
 //////////////////////////////////////////////////////////
 // render line contours over the existing filled field
 
-void WorldPlot::renderLineContours(MdvReader *mr)
+void WorldPlot::renderLineContours(const HorizGrid &grid)
 
 {
-  if (mr == nullptr || _gridImage == nullptr ||
-      mr->h_fhdr.nx < 2 || mr->h_fhdr.ny < 2 ||
-      mr->h_fl32_data.size() !=
-        (size_t) mr->h_fhdr.nx * (size_t) mr->h_fhdr.ny ||
-      !std::isfinite(mr->cont_low) || !std::isfinite(mr->cont_high) ||
-      !std::isfinite(mr->cont_interv) || mr->cont_interv <= 0.0 ||
-      mr->cont_high < mr->cont_low) {
+  if (!grid.plane) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
+  if (_gridImage == nullptr ||
+      plane.fhdr.nx < 2 || plane.fhdr.ny < 2 ||
+      plane.fl32Data.size() !=
+        (size_t) plane.fhdr.nx * (size_t) plane.fhdr.ny ||
+      !std::isfinite(style.contLow) || !std::isfinite(style.contHigh) ||
+      !std::isfinite(style.contInterv) || style.contInterv <= 0.0 ||
+      style.contHigh < style.contLow) {
     return;
   }
 
   MdvxContour contours;
   const int maxContourLevels = 10000;
   int nlevels = 0;
-  for (double value = mr->cont_low;
-       value <= mr->cont_high + mr->cont_interv * 1.0e-6 &&
+  for (double value = style.contLow;
+       value <= style.contHigh + style.contInterv * 1.0e-6 &&
          nlevels < maxContourLevels;
-       value = mr->cont_low + (++nlevels) * mr->cont_interv) {
+       value = style.contLow + (++nlevels) * style.contInterv) {
     contours.addVal(value);
   }
   if (nlevels == 0 || nlevels >= maxContourLevels) {
@@ -3807,21 +3174,21 @@ void WorldPlot::renderLineContours(MdvReader *mr)
   // The reader retains only the selected FLOAT32 plane after releasing the
   // source volume. Give MdvxContour a self-contained field whose lifetime
   // covers the complete line construction operation.
-  Mdvx::field_header_t contourHeader = mr->h_fhdr;
+  Mdvx::field_header_t contourHeader = plane.fhdr;
   contourHeader.nz = 1;
   contourHeader.encoding_type = Mdvx::ENCODING_FLOAT32;
   contourHeader.compression_type = Mdvx::COMPRESSION_NONE;
   contourHeader.data_element_nbytes = sizeof(fl32);
   contourHeader.volume_size = contourHeader.nx * contourHeader.ny * sizeof(fl32);
-  MdvxField contourField(contourHeader, mr->h_vhdr,
-                         mr->h_fl32_data.data());
+  MdvxField contourField(contourHeader, plane.vhdr,
+                         plane.fl32Data.data());
   if (contours.computeLines(contourField)) {
     cerr << "ERROR - WorldPlot::renderLineContours" << endl;
     cerr << "  Cannot compute contour lines" << endl;
     return;
   }
 
-  const bool distorted = mr->proj.getPjgMath() != _proj.getPjgMath();
+  const bool distorted = plane.proj.getPjgMath() != _proj.getPjgMath();
   QPainter painter(_gridImage);
   painter.save();
   painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth, _plotHeight);
@@ -3843,8 +3210,8 @@ void WorldPlot::renderLineContours(MdvReader *mr)
         double yy = line.pts[ipt].y;
         if (distorted) {
           double lat, lon;
-          mr->proj.xy2latlon(xx, yy, lat, lon);
-          _proj.latlon2xy(lat, lon, xx, yy);
+          plane.proj.xy2latlon(xx, yy, lat, lon);
+          _latlon2display(lat, lon, xx, yy);
         }
         const QPointF point = getPixelPointF(xx, yy);
         if (ipt == 0) {
@@ -3862,26 +3229,21 @@ void WorldPlot::renderLineContours(MdvReader *mr)
 //////////////////////////////////////////////////////////
 // prepare the grid image when no filled field is rendered
 
-void WorldPlot::prepareGridImageForUnfilledField(bool is_overlay_field)
-
-{
-  _prepareGridImageForField(is_overlay_field);
-}
-
 /////////////////////////////////////////////////////
 // render polar radar grid
 
-void WorldPlot::renderGridRadarPolar(int fieldNum,
-                                     MdvReader *mr,
-                                     time_t start_time,
-                                     time_t end_time,
-                                     bool is_overlay_field)
+void WorldPlot::renderGridRadarPolar(const HorizGrid &grid)
   
 {
+  if (!grid.plane || !grid.style.colorMap) {
+    return;
+  }
+  const HorizPlane &plane = *grid.plane;
+  const FieldStyle &style = grid.style;
 
   // check that image canvas is the correct size
   
-  _prepareGridImageForField(is_overlay_field);
+  _ensureGridImage();
   QPainter painter(_gridImage);
    
   // the data projection type and plot projection type are not the same
@@ -3892,13 +3254,25 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   
   vector< vector<QPointF> > vertices;
   
-  int nx = mr->h_fhdr.nx;
-  int ny = mr->h_fhdr.ny;
-  double dy = mr->h_fhdr.grid_dy;
-  double lowy = mr->h_fhdr.grid_miny - dy / 2.0;
-  double dx = mr->h_fhdr.grid_dx;
-  double lowx = mr->h_fhdr.grid_minx - dx / 2.0;
-  double elevDeg = mr->h_fhdr.grid_minz;
+  // Draw nothing unless the float data covers the whole grid: the
+  // header can disagree with the data, and RGBA fields have no float
+  // data at all.
+
+  const int nx = plane.fhdr.nx;
+  const int ny = plane.fhdr.ny;
+  const size_t expectedDataSize = (size_t) nx * (size_t) ny;
+  const bool isImage = plane.isImage();
+  const size_t dataSize = isImage ?
+    plane.rgba32Data.size() : plane.fl32Data.size();
+  if (nx <= 0 || ny <= 0 || dataSize < expectedDataSize) {
+    return;
+  }
+
+  double dy = plane.fhdr.grid_dy;
+  double lowy = plane.fhdr.grid_miny - dy / 2.0;
+  double dx = plane.fhdr.grid_dx;
+  double lowx = plane.fhdr.grid_minx - dx / 2.0;
+  double elevDeg = plane.fhdr.grid_minz;
   if (!_params.use_cosine_correction) {
     // set elevation angle to 0 so cosine correction is not applied
     elevDeg = 0.0;
@@ -3913,10 +3287,10 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
     for(int ix = 0; ix <= nx; ix++, xx += dx) {
       // compute lat/lon from data projection
       double lat, lon;
-      mr->proj.xy2latlon(xx, yy, lat, lon, elevDeg);
+      plane.proj.xy2latlon(xx, yy, lat, lon, elevDeg);
       // compute x(x,y) in display projection
       double xx1, yy1;
-      _proj.latlon2xy(lat, lon, xx1, yy1, elevDeg);
+      _latlon2display(lat, lon, xx1, yy1, elevDeg);
       // set pixel space point
       QPointF pt = getPixelPointF(xx1, yy1);
       row.push_back(pt);
@@ -3926,22 +3300,33 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
   
   // plot the polygons for each grid cell
 
-  fl32 *val = mr->h_fl32_data.data();
-  fl32 miss = mr->h_fhdr.missing_data_value;
-  fl32 bad = mr->h_fhdr.bad_data_value;
+  fl32 miss = plane.fhdr.missing_data_value;
+  fl32 bad = plane.fhdr.bad_data_value;
   
   // Radar gates can extend beyond the plot rectangle after projection. Keep
   // an overlay from altering the axes and legends retained with its base.
   painter.save();
   painter.setClipRect(_xMinPixel, _yMaxPixel, _plotWidth, _plotHeight);
-  for(int iy = 0; iy < mr->h_fhdr.ny; iy++) {
-    for(int ix = 0; ix < mr->h_fhdr.nx; ix++, val++) {
-      fl32 fval = *val;
-      if (fval == miss || fval == bad || !std::isfinite(fval) ||
-          !mr->colorMap.withinValidRange(fval)) {
-        continue;
+  for(int iy = 0; iy < ny; iy++) {
+    for(int ix = 0; ix < nx; ix++) {
+      const size_t dataIndex = (size_t) iy * (size_t) nx + (size_t) ix;
+      QBrush imageBrush;
+      const QBrush *brush = nullptr;
+      if (isImage) {
+        QColor imageColor;
+        if (!_imageCellColor(plane.rgba32Data[dataIndex], imageColor)) {
+          continue;
+        }
+        imageBrush = QBrush(imageColor);
+        brush = &imageBrush;
+      } else {
+        fl32 fval = plane.fl32Data[dataIndex];
+        if (fval == miss || fval == bad || !std::isfinite(fval) ||
+            !style.colorMap->withinValidRange(fval)) {
+          continue;
+        }
+        brush = style.colorMap->dataBrush(fval);
       }
-      const QBrush *brush = mr->colorMap.dataBrush(fval);
       QVector<QPointF> points;
       points.push_back(vertices[iy][ix]);
       points.push_back(vertices[iy][ix+1]);
@@ -3958,7 +3343,8 @@ void WorldPlot::renderGridRadarPolar(int fieldNum,
  * draw map overlays
  */
 
-void WorldPlot::drawMaps()
+void WorldPlot::drawMaps(const vector<const MapOverlay_t *> &overlays,
+                         double kmAcrossScreen)
 
 {
 
@@ -3976,15 +3362,14 @@ void WorldPlot::drawMaps()
 
   // Loop throughs maps
   
-  for(int ii = _gd.num_map_overlays - 1; ii >= 0; ii--) {
+  for(int ii = (int) overlays.size() - 1; ii >= 0; ii--) {
     
-    if(!_gd.overlays[ii]->active ||
-       (_gd.overlays[ii]->detail_thresh_min > _gd.h_win.km_across_screen) ||
-       (_gd.overlays[ii]->detail_thresh_max < _gd.h_win.km_across_screen))  {
+    const MapOverlay_t *ov = overlays[ii];
+    if(!ov->active ||
+       (ov->detail_thresh_min > kmAcrossScreen) ||
+       (ov->detail_thresh_max < kmAcrossScreen))  {
       continue;
     }
-      
-    MapOverlay_t *ov = _gd.overlays[ii];
 
     // create the pen for this map
     
@@ -4122,74 +3507,88 @@ void WorldPlot::drawMaps()
 }
 
 /////////////////////////////////////////////////////
-// draw the overlays - maps, range rings etc.
+// draw the range rings into their overlay image
 
-void WorldPlot::drawRangeRingsHoriz(int fieldNum,
-                                    MdvReader *mr)
-  
+void WorldPlot::drawRangeRingsHoriz(const HorizPlane *plane)
 {
-  
-  // check that overlay canvas is the correct size
-  
-  _createImage(_ringsImage);
-  
-  // make transparent
-  
-  _ringsImage->fill(Qt::transparent);
 
-  // check if rings are too small at this zoom
-  // if so do not render
-  
-  double nPixPerRing = _xPixelsPerKm * _params.range_ring_spacing_km;
-  if (nPixPerRing< _params.min_pixels_per_range_ring) {
-    return;
-  }
-  
-  
-  // get painter
-  
-  QPainter painter(_ringsImage);
-  
-  // render range rings and az line
-  
+  // ring centres: the fixed ones from the params, and the data origin
+
+  struct Centre {
+    double lat, lon, maxRangeKm;
+  };
+  vector<Centre> centres;
+
   if (_params.plot_range_rings_fixed) {
     if (_params.plot_fixed_rings_at_origin) {
-      _drawRangeRingsHoriz(painter,
-                           _params.proj_origin_lat,
-                           _params.proj_origin_lon,
-                           _params.max_ring_range_km);
+      centres.push_back({_params.proj_origin_lat,
+                         _params.proj_origin_lon,
+                         _params.max_ring_range_km});
     }
     if (_params.plot_fixed_rings_at_added_locations) {
       for (int ii = 0; ii < _params.fixed_ring_locations_n; ii++) {
-        _drawRangeRingsHoriz(painter,
-                             _params._fixed_ring_locations[ii].latitude_deg,
-                             _params._fixed_ring_locations[ii].longitude_deg,
-                             _params.max_ring_range_km);
+        centres.push_back({_params._fixed_ring_locations[ii].latitude_deg,
+                           _params._fixed_ring_locations[ii].longitude_deg,
+                           _params.max_ring_range_km});
       }
     }
   }
-  
-  if (_params.plot_range_rings_from_data) {
+
+  if (_params.plot_range_rings_from_data && plane != nullptr) {
     if (_params.range_rings_for_radar_only) {
-      if (mr->isRadar) {
-        const DsRadarParams &rparams = mr->radarParams;
-        double maxRange = rparams.startRange + rparams.numGates * rparams.gateSpacing;
+      if (plane->isRadar) {
+        const DsRadarParams &rparams = plane->radarParams;
+        double maxRange =
+          rparams.startRange + rparams.numGates * rparams.gateSpacing;
         if (maxRange < 0) {
           maxRange = _params.max_ring_range_km;
         }
-        _drawRangeRingsHoriz(painter,
-                             rparams.latitude,
-                             rparams.longitude,
-                             maxRange);
+        centres.push_back({rparams.latitude, rparams.longitude, maxRange});
       }
     } else {
-      _drawRangeRingsHoriz(painter,
-                           mr->h_fhdr.proj_origin_lat,
-                           mr->h_fhdr.proj_origin_lon,
-                           _params.max_ring_range_km);
+      centres.push_back({plane->fhdr.proj_origin_lat,
+                         plane->fhdr.proj_origin_lon,
+                         _params.max_ring_range_km});
     }
   }
-  
+
+  // The view's paintEvent calls this on every repaint, mouse moves
+  // included. Redraw only when what the rings depend on has changed:
+  // the image size, the world-to-pixel mapping and the centres. The
+  // other ring params do not change while Lucid runs, and
+  // setProjection() clears the key.
+
+  vector<double> key = {
+    (double) _widthPixels, (double) _heightPixels,
+    _xMinWorld, _xMaxWorld, _yMinWorld, _yMaxWorld,
+    (double) _xMinPixel, (double) _yMinPixel,
+    (double) _xMaxPixel, (double) _yMaxPixel
+  };
+  for (const Centre &centre : centres) {
+    key.push_back(centre.lat);
+    key.push_back(centre.lon);
+    key.push_back(centre.maxRangeKm);
+  }
+  if (_ringsImage != nullptr && key == _ringsKey) {
+    return;
+  }
+  _ringsKey = key;
+
+  _createImage(_ringsImage);
+  _ringsImage->fill(Qt::transparent);
+
+  // rings too close together at this zoom are not drawn
+
+  double nPixPerRing = _xPixelsPerKm * _params.range_ring_spacing_km;
+  if (nPixPerRing < _params.min_pixels_per_range_ring) {
+    return;
+  }
+
+  QPainter painter(_ringsImage);
+  for (const Centre &centre : centres) {
+    _drawRangeRingsHoriz(painter, centre.lat, centre.lon, centre.maxRangeKm);
+  }
+
 }
 
 /*************************************************************************
@@ -4209,7 +3608,7 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
   // get origin (x, y) from (lat, lon)
   
   double originX, originY;
-  _proj.latlon2xy(originLat, originLon, originX, originY);
+  _latlon2display(originLat, originLon, originX, originY);
   
   // Set the ring color
 
@@ -4234,7 +3633,7 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
       double lat2, lon2;
       PJGLatLonPlusDxDy(originLat, originLon, dx, dy, &lat2, &lon2);
       double xx2, yy2;
-      _proj.latlon2xy(lat2, lon2, xx2, yy2);
+      _latlon2display(lat2, lon2, xx2, yy2);
       QPointF point = getPixelPointF(xx2, yy2);
       if (iaz == 0) {
         path.moveTo(point);
@@ -4260,7 +3659,7 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
       double lat2, lon2;
       PJGLatLonPlusDxDy(originLat, originLon, dx, dy, &lat2, &lon2);
       double xx2, yy2;
-      _proj.latlon2xy(lat2, lon2, xx2, yy2);
+      _latlon2display(lat2, lon2, xx2, yy2);
       QPointF point = getPixelPointF(xx2, yy2);
       path.lineTo(point);
     } // iring
@@ -4283,11 +3682,22 @@ void WorldPlot::_drawRangeRingsHoriz(QPainter &painter,
     drawTextCentered(painter, labelStr, labelX[ilabel], labelY[ilabel]);
   }
 
-  // Draw the lines along the X and Y axes
-  
+  // Draw the north-south and east-west lines through this ring centre,
+  // out to its outer range, located like the rings themselves so they
+  // stay centred in any display projection.
+
   painter.setPen(_params.range_rings_color);
-  drawLine(painter, 0, -_params.max_ring_range_km, 0, _params.max_ring_range_km);
-  drawLine(painter, -_params.max_ring_range_km, 0, _params.max_ring_range_km, 0);
+  QPointF ends[4];
+  const double dxs[4] = {0.0, 0.0, maxRangeKm, -maxRangeKm};
+  const double dys[4] = {maxRangeKm, -maxRangeKm, 0.0, 0.0};
+  for (int ii = 0; ii < 4; ii++) {
+    double lat2, lon2, xx2, yy2;
+    PJGLatLonPlusDxDy(originLat, originLon, dxs[ii], dys[ii], &lat2, &lon2);
+    _latlon2display(lat2, lon2, xx2, yy2);
+    ends[ii] = getPixelPointF(xx2, yy2);
+  }
+  painter.drawLine(ends[0], ends[1]);
+  painter.drawLine(ends[2], ends[3]);
 
   painter.restore();
   

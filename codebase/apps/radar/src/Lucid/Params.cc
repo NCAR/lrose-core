@@ -603,7 +603,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 1");
     tt->comment_hdr = tdrpStrDup("Parameter sections in this file:");
-    tt->comment_text = tdrpStrDup("\t<DEBUGGING> - diagnostic output levels\n\t<PROCESS_CONTROL> - process registration, caching, and startup mode\n\t<FIELDS> - gridded data fields and their rendering configuration\n\t<DATA_RETRIEVAL> - data request and server-access policies\n\t<MAPS> - map overlay sources and display options\n\t<PROJECTION> - horizontal display projection and origin\n\t<MOVIE_LOOPS> - movie timing and playback controls\n\t<ZOOM_DOMAINS> - predefined display domains\n\t<GUI> - menus, controls, and vertical-level selector\n\t<HORIZ_VIEW> - horizontal-view window and plot layout\n\t<VSECTION_VIEW> - vertical-section selection, window, and plot layout\n\t<COLORS> - shared display colors\n\t<OVERLAYS> - range rings, labels, and other plot overlays\n\t<RENDERING> - contours, overlay fields, and rendering details\n\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n\t<TERRAIN> - terrain and land-use data\n\t<WINDS> - gridded wind fields and rendering\n\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n\n");
+    tt->comment_text = tdrpStrDup("\t<DEBUGGING> - diagnostic output levels\n\t<PROCESS_CONTROL> - process registration, caching, and startup mode\n\t<FIELDS> - gridded data fields and their rendering configuration\n\t<DATA_RETRIEVAL> - data request and server-access policies\n\t<MAPS> - map overlay sources and display options\n\t<PROJECTION> - horizontal display projection and origin\n\t<MOVIE_LOOPS> - movie timing and playback controls\n\t<ZOOM_DOMAINS> - predefined display domains\n\t<GUI> - menus, controls, and vertical-level selector\n\t<HORIZ_VIEW> - horizontal-view window and plot layout\n\t<VSECTION_VIEW> - vertical-section selection, window, and plot layout\n\t<COLORS> - shared display colors\n\t<OVERLAYS> - range rings, labels, and other plot overlays\n\t<RENDERING> - contours, overlay fields, and rendering details\n\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n\t<BASEMAP> - the basemap beneath all fields (CIDD's land use)\n\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n\t<WINDS> - gridded wind fields and rendering\n\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n\n");
     tt++;
     
     // Parameter 'Comment 2'
@@ -819,7 +819,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("fields");
     tt->descr = tdrpStrDup("Fields to be displayed.");
-    tt->help = tdrpStrDup("/ngroup_name: we organize the fields into groups. If all are the same we use a single group. Set the group name to empty if this is just a filler field to organize the field list in the gui./nbutton_label: appears on the GUI. /nlegend_label: appears in the plot. /nurl: location of data or data server. /nfield_name: name in the file. /ncolor_map: name of color map in color_scale_dir. /nunits: units to appear on the display. /ncontour_low: contour rendering lower limit. /ncontour_high: contour rendering upper limit. /ncontour_interval: contour rendering interval. /nrender_mode:/n  POLYGONS: Rectangle/polygon fills of gridded data./n  FILLED_CONTOURS: false color filled contours./n  NONE: do not render filled grid data./noverlay_line_contours: draw line contours over the selected filled rendering./ndisplay_in_menu: display this field in the menu./nbackground_render: render this field automatically in the background./ncomposite_mode: display max over height./nauto_scale: scale automatically./nauto_render: render automatically./n");
+    tt->help = tdrpStrDup("/ngroup_name: we organize the fields into groups. If all are the same we use a single group. Set the group name to empty if this is just a filler field to organize the field list in the gui./nbutton_label: appears on the GUI. /nlegend_label: appears in the plot. /nurl: location of data or data server. /nfield_name: name in the file. /ncolor_map: name of color map in color_scale_dir. For an image field (RGBA32 in MDV, such as a satellite picture or shaded relief), which carries its own colours, use \"none\" or leave it empty; no color scale is drawn. /nunits: units to appear on the display. /ncontour_low: contour rendering lower limit. /ncontour_high: contour rendering upper limit. /ncontour_interval: contour rendering interval. /nrender_mode: ignored for image fields, which are always drawn as images./n  POLYGONS: Rectangle/polygon fills of gridded data./n  FILLED_CONTOURS: false color filled contours./n  NONE: do not render filled grid data./noverlay_line_contours: draw line contours over the selected filled rendering./ndisplay_in_menu: display this field in the menu./nbackground_render: render this field automatically in the background./ncomposite_mode: display max over height./nauto_scale: scale automatically./nauto_render: render automatically./n");
     tt->array_offset = (char *) &_fields - &_start_;
     tt->array_n_offset = (char *) &fields_n - &_start_;
     tt->is_array = TRUE;
@@ -994,18 +994,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'check_data_times'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("check_data_times");
-    tt->descr = tdrpStrDup("Used to reject 'out of date' data.");
-    tt->help = tdrpStrDup("Set this param to TRUE to check and reject for rendering any data that falls outside the movie frame interval + the slop/stretch_factor.");
-    tt->val_offset = (char *) &check_data_times - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
     // Parameter 'time_search_stretch_factor'
     // ctype is 'double'
     
@@ -1052,18 +1040,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.i = 120;
     tt++;
     
-    // Parameter 'datamap_host'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("datamap_host");
-    tt->descr = tdrpStrDup("DataMapper Host");
-    tt->help = tdrpStrDup("Host on which the DataMapper app is running.");
-    tt->val_offset = (char *) &datamap_host - &_start_;
-    tt->single_val.s = tdrpStrDup("localhost");
-    tt++;
-    
     // Parameter 'data_timeout_secs'
     // ctype is 'int'
     
@@ -1098,30 +1074,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("See 'request_compressed_data'.");
     tt->val_offset = (char *) &request_gzip_vol_compression - &_start_;
     tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'forecast_interval_hours'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("forecast_interval_hours");
-    tt->descr = tdrpStrDup("This parameter sets the maximum number of hours in the future a user can select from the quick forecast menu");
-    tt->help = tdrpStrDup("See SHOW_FORECAST_MENU menu bar button");
-    tt->val_offset = (char *) &forecast_interval_hours - &_start_;
-    tt->single_val.d = 24;
-    tt++;
-    
-    // Parameter 'past_interval_hours'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("past_interval_hours");
-    tt->descr = tdrpStrDup("The maximum number of hours in the PAST a user can selectfrom the quick forecast menu");
-    tt->help = tdrpStrDup("See SHOW_PAST_MENU menu bar button.");
-    tt->val_offset = (char *) &past_interval_hours - &_start_;
-    tt->single_val.d = 0;
     tt++;
     
     // Parameter 'clip_to_current_zoom_on_mdv_request'
@@ -1191,18 +1143,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->param_name = tdrpStrDup("Comment 10");
     tt->comment_hdr = tdrpStrDup("Another view of the possible Service Topologies.");
     tt->comment_text = tdrpStrDup("All Local - No Firewalls - Standard Setup\n--------- Local Lan --------------\nLucid<--- MDVP --->DsMdvServer\n\nData Services Behind a firewall\n----- Internet ----|Firewall|------ Local Lan ----------------\nLucid<---HTTP--->DsServer Tunnel<---MDVP--->DsMdvServer\n\nBoth Client and Data Services behind Firewalls\n---Local Lan ---|Firewall|--Internet----|Firewall|--------Local Lan ----------\nLucid<---HTTP--->Http Proxy<---HTTP--->DsServer Tunnel<---MDVP--->DsMdvServer");
-    tt++;
-    
-    // Parameter 'station_loc_url'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("station_loc_url");
-    tt->descr = tdrpStrDup("Full Path File name or http URL to a station data file.");
-    tt->help = tdrpStrDup("The format of each line is:  ID, LAT, LON, ALT(m), TYPE.");
-    tt->val_offset = (char *) &station_loc_url - &_start_;
-    tt->single_val.s = tdrpStrDup("http://www.rap.ucar.edu/maps/Taiwan_stations.dat");
     tt++;
     
     // Parameter 'field_data_queue_max_size'
@@ -1542,30 +1482,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'report_clicks_in_degM_and_nm'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("report_clicks_in_degM_and_nm");
-    tt->descr = tdrpStrDup("Report click position in degrees magnetic and nautical miles.");
-    tt->help = tdrpStrDup("By default distance are in km and bearings in deg T.");
-    tt->val_offset = (char *) &report_clicks_in_degM_and_nm - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'magnetic_variation_deg'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("magnetic_variation_deg");
-    tt->descr = tdrpStrDup("Set the magnetic variation for the display location.");
-    tt->help = tdrpStrDup("Variation is true minus magnetic.");
-    tt->val_offset = (char *) &magnetic_variation_deg - &_start_;
-    tt->single_val.d = 0;
-    tt++;
-    
     // Parameter 'Comment 15'
     
     memset(tt, 0, sizeof(TDRPtable));
@@ -1722,42 +1638,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.i = 500;
     tt++;
     
-    // Parameter 'reset_frames'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("reset_frames");
-    tt->descr = tdrpStrDup("Forces reload of all data every time the movie frames rotate one old frame out and generate a new frame.");
-    tt->help = tdrpStrDup("If TRUE, this will slow down data gathering for movie rendering.");
-    tt->val_offset = (char *) &reset_frames - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'movie_magnify_factor'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("movie_magnify_factor");
-    tt->descr = tdrpStrDup("When a Forecast hour is chosen, magnify the time interval by this factor.");
-    tt->help = tdrpStrDup("This adjusts the frame time_interval to be more appropriate for forecast (model) data, which is often output on a more coarse time interval. When 'Now' is selected the magnification is undone.");
-    tt->val_offset = (char *) &movie_magnify_factor - &_start_;
-    tt->single_val.d = 1;
-    tt++;
-    
-    // Parameter 'moviestart_time_format'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("moviestart_time_format");
-    tt->descr = tdrpStrDup("Set the format for the time string in the movie start time text field of the movie pop-up window.");
-    tt->help = tdrpStrDup("This is set separately from the general time string because you generally don't want any extra text and want to display things in an order that allows for easier entry.");
-    tt->val_offset = (char *) &moviestart_time_format - &_start_;
-    tt->single_val.s = tdrpStrDup("%Y/%m/%d %H:%M:%S");
-    tt++;
-    
     // Parameter 'climo_mode'
     // ctype is '_climo_mode_t'
     
@@ -1802,18 +1682,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("The time_interval will be either '1 day' or '1 year'");
     tt->val_offset = (char *) &climo_frame_span_mins - &_start_;
     tt->single_val.d = 10;
-    tt++;
-    
-    // Parameter 'redraw_interval'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("redraw_interval");
-    tt->descr = tdrpStrDup("Number of milliseconds between checks for images needing redrawn.");
-    tt->help = tdrpStrDup("Set this lower on faster hardware - Recommended 50-250. This sets the ultimate speed of the movie looping.");
-    tt->val_offset = (char *) &redraw_interval - &_start_;
-    tt->single_val.i = 100;
     tt++;
     
     // Parameter 'Comment 17'
@@ -2402,30 +2270,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("See 'man strftime' for format options. Can add additional text as part of the Time string.");
     tt->val_offset = (char *) &label_time_format - &_start_;
     tt->single_val.s = tdrpStrDup("%Y/%m/%d %H:%M:%S");
-    tt++;
-    
-    // Parameter 'layer_legends_on'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("layer_legends_on");
-    tt->descr = tdrpStrDup("Plot a Legend for each Grid overlay.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &layer_legends_on - &_start_;
-    tt->single_val.b = pTRUE;
-    tt++;
-    
-    // Parameter 'cont_legends_on'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("cont_legends_on");
-    tt->descr = tdrpStrDup("Plot a Legend for each Contour overlay.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &cont_legends_on - &_start_;
-    tt->single_val.b = pTRUE;
     tt++;
     
     // Parameter 'wind_legends_on'
@@ -3519,18 +3363,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.s = tdrpStrDup("Lucid");
     tt++;
     
-    // Parameter 'no_data_message'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("no_data_message");
-    tt->descr = tdrpStrDup("Message to display when no data is found.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &no_data_message - &_start_;
-    tt->single_val.s = tdrpStrDup("NO DATA FOUND (in this area at the selected time)");
-    tt++;
-    
     // Parameter 'Comment 31'
     
     memset(tt, 0, sizeof(TDRPtable));
@@ -3558,62 +3390,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->comment_text = tdrpStrDup("In the FIELDS section you can select contour plotting.");
     tt++;
     
-    // Parameter 'contour_fields'
-    // ctype is '_contour_field_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("contour_fields");
-    tt->descr = tdrpStrDup("Fields to be contoured.");
-    tt->help = tdrpStrDup("/nfield_name: name of field in GRIDS list. /ncolor: color for contour lines. /non_at_startup: field on when app starts./n");
-    tt->array_offset = (char *) &_contour_fields - &_start_;
-    tt->array_n_offset = (char *) &contour_fields_n - &_start_;
-    tt->is_array = TRUE;
-    tt->array_len_fixed = FALSE;
-    tt->array_elem_size = sizeof(contour_field_t);
-    tt->array_n = 2;
-    tt->struct_def.name = tdrpStrDup("contour_field_t");
-    tt->struct_def.nfields = 3;
-    tt->struct_def.fields = (struct_field_t *)
-        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
-      tt->struct_def.fields[0].ftype = tdrpStrDup("string");
-      tt->struct_def.fields[0].fname = tdrpStrDup("field_name");
-      tt->struct_def.fields[0].ptype = STRING_TYPE;
-      tt->struct_def.fields[0].rel_offset = 
-        (char *) &_contour_fields->field_name - (char *) _contour_fields;
-      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
-      tt->struct_def.fields[1].fname = tdrpStrDup("color");
-      tt->struct_def.fields[1].ptype = STRING_TYPE;
-      tt->struct_def.fields[1].rel_offset = 
-        (char *) &_contour_fields->color - (char *) _contour_fields;
-      tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
-      tt->struct_def.fields[2].fname = tdrpStrDup("on_at_startup");
-      tt->struct_def.fields[2].ptype = BOOL_TYPE;
-      tt->struct_def.fields[2].rel_offset = 
-        (char *) &_contour_fields->on_at_startup - (char *) _contour_fields;
-    tt->n_struct_vals = 6;
-    tt->struct_vals = (tdrpVal_t *)
-        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
-      tt->struct_vals[0].s = tdrpStrDup("FzLevel");
-      tt->struct_vals[1].s = tdrpStrDup("red");
-      tt->struct_vals[2].b = pFALSE;
-      tt->struct_vals[3].s = tdrpStrDup("SURF_T");
-      tt->struct_vals[4].s = tdrpStrDup("white");
-      tt->struct_vals[5].b = pTRUE;
-    tt++;
-    
-    // Parameter 'label_contours'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("label_contours");
-    tt->descr = tdrpStrDup("Set to TRUE to have numeric labels on line contours.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &label_contours - &_start_;
-    tt->single_val.b = pTRUE;
-    tt++;
-    
     // Parameter 'contour_line_width'
     // ctype is 'int'
     
@@ -3624,78 +3400,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &contour_line_width - &_start_;
     tt->single_val.i = 1;
-    tt++;
-    
-    // Parameter 'smooth_contours'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("smooth_contours");
-    tt->descr = tdrpStrDup("Apply smoothing to data grids before contouring.");
-    tt->help = tdrpStrDup("0 = Off, 1 = single pass, 2 = double pass.");
-    tt->val_offset = (char *) &smooth_contours - &_start_;
-    tt->single_val.i = 0;
-    tt++;
-    
-    // Parameter 'use_alt_contours'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("use_alt_contours");
-    tt->descr = tdrpStrDup("Use Alternate (Mdvx) Contouring Routines.");
-    tt->help = tdrpStrDup("Slower - Nicer labeling - Less smooth. Warning - Does not work correctly when data and display origins are different. Works fine in lat/lon projections");
-    tt->val_offset = (char *) &use_alt_contours - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'add_noise'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("add_noise");
-    tt->descr = tdrpStrDup("Add 1 part in 250 Noise to help smooth contours.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &add_noise - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'special_contour_value'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("special_contour_value");
-    tt->descr = tdrpStrDup("Specify special contour value.");
-    tt->help = tdrpStrDup("Contours at this value will have a wider line.");
-    tt->val_offset = (char *) &special_contour_value - &_start_;
-    tt->single_val.d = 0;
-    tt++;
-    
-    // Parameter 'map_bad_to_min_value'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("map_bad_to_min_value");
-    tt->descr = tdrpStrDup("Contour the bad value, by setting bad cells to have min value in data.");
-    tt->help = tdrpStrDup("Sometimes, for CONTOURING it is useful to make the assumption that the bad and/or missing values should be considered at the minimum of the dynamic range of the data. i.e. if you want bad contoured, set this to TRUE.");
-    tt->val_offset = (char *) &map_bad_to_min_value - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'map_missing_to_min_value'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("map_missing_to_min_value");
-    tt->descr = tdrpStrDup("Contour the missing value, by setting missing cells to have min value in data.");
-    tt->help = tdrpStrDup("Sometimes, for CONTOURING it is useful to make the assumption that the missing and/or missing values should be considered at the minimum of the dynamic range of the data. i.e. if you want missing contoured, set this to TRUE.");
-    tt->val_offset = (char *) &map_missing_to_min_value - &_start_;
-    tt->single_val.b = pFALSE;
     tt++;
     
     // Parameter 'Comment 34'
@@ -4057,31 +3761,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 40");
     tt->comment_hdr = tdrpStrDup("<TERRAIN>");
-    tt->comment_text = tdrpStrDup("Note: Terrain Fields must be on the same projection as the Display");
-    tt++;
-    
-    // Parameter 'terrain_active'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("terrain_active");
-    tt->descr = tdrpStrDup("Is the terrain section active?");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_active - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'terrain_id_label'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("terrain_id_label");
-    tt->descr = tdrpStrDup("Label used for legends");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_id_label - &_start_;
-    tt->single_val.s = tdrpStrDup("Terrain");
+    tt->comment_text = tdrpStrDup("Terrain heights, from a gridded field. In the vertical section the ground is drawn beneath the surface, and in the plan view of a 3-D field on height levels the cells where the ground reaches the selected height are masked. The terrain grid may be on any projection.");
     tt++;
     
     // Parameter 'terrain_url'
@@ -4090,10 +3770,22 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("terrain_url");
-    tt->descr = tdrpStrDup("Used to located gridded terrain data. Set to empty string for no terrain.");
-    tt->help = tdrpStrDup("Terrain_URL \n Note example URL:\n  mdvp::static//venus::mdv/terrain&Elevation\n Field name follows the Ampersand. Use #N for field number override   Use caret: ^ as a substitute for spaces in field names");
+    tt->descr = tdrpStrDup("URL and field of the terrain heights. Empty for no terrain.");
+    tt->help = tdrpStrDup("The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/terrain&Elevation'. It is read once, from the file closest in time to the first time displayed, however far away, and kept as the time changes, so a single file serves for any time.");
     tt->val_offset = (char *) &terrain_url - &_start_;
     tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'terrain_active'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("terrain_active");
+    tt->descr = tdrpStrDup("Show terrain at startup.");
+    tt->help = tdrpStrDup("Terrain can be switched on and off in the vertical section window; this sets its state at startup. Ignored if terrain_url is empty.");
+    tt->val_offset = (char *) &terrain_active - &_start_;
+    tt->single_val.b = pFALSE;
     tt++;
     
     // Parameter 'terrain_height_scaler'
@@ -4102,91 +3794,33 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("terrain_height_scaler");
-    tt->descr = tdrpStrDup("Conversion from terrain units to local coords");
-    tt->help = tdrpStrDup("Choose a scaler which converts plane height values\nDefault is Hecto-feet (FL) per meter");
+    tt->descr = tdrpStrDup("Factor converting terrain values to the units of the data's height levels.");
+    tt->help = tdrpStrDup("MDV height levels are normally in km, and terrain heights in m, so the default, 0.001, converts m to km.");
     tt->val_offset = (char *) &terrain_height_scaler - &_start_;
-    tt->single_val.d = 0.0328083;
+    tt->single_val.d = 0.001;
     tt++;
     
-    // Parameter 'landuse_url'
+    // Parameter 'terrain_surface_color'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("landuse_url");
-    tt->descr = tdrpStrDup("Used to located gridded land use data");
-    tt->help = tdrpStrDup("Land Use URL \n Note URL is of the form mdvp::[param_file]//host.dom::dir/dir&field_name\n Field name follows the Ampersand. Use #N for field number override   Use caret: ^ as a substitute for spaces in field names");
-    tt->val_offset = (char *) &landuse_url - &_start_;
-    tt->single_val.s = tdrpStrDup("mdvp:://tempest:0:topo/relief/mdv&RGBA");
-    tt++;
-    
-    // Parameter 'landuse_colorscale'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("landuse_colorscale");
-    tt->descr = tdrpStrDup("Color lookup table for Land use");
-    tt->help = tdrpStrDup("Land Use colorscale file name\n Note: Lucid looks in the colorscale dir, then in the current dir for this file");
-    tt->val_offset = (char *) &landuse_colorscale - &_start_;
-    tt->single_val.s = tdrpStrDup("terrain.colors");
-    tt++;
-    
-    // Parameter 'landuse_render_method'
-    // ctype is '_terrain_render_type_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = ENUM_TYPE;
-    tt->param_name = tdrpStrDup("landuse_render_method");
-    tt->descr = tdrpStrDup("Land Use rendering style");
-    tt->help = tdrpStrDup("Use Contours only for continious data like elevation");
-    tt->val_offset = (char *) &landuse_render_method - &_start_;
-    tt->enum_def.name = tdrpStrDup("terrain_render_type_t");
-    tt->enum_def.nfields = 3;
-    tt->enum_def.fields = (enum_field_t *)
-        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
-      tt->enum_def.fields[0].name = tdrpStrDup("TERRAIN_RENDER_FILLED_CONT");
-      tt->enum_def.fields[0].val = TERRAIN_RENDER_FILLED_CONT;
-      tt->enum_def.fields[1].name = tdrpStrDup("TERRAIN_RENDER_RECTANGLES");
-      tt->enum_def.fields[1].val = TERRAIN_RENDER_RECTANGLES;
-      tt->enum_def.fields[2].name = tdrpStrDup("TERRAIN_RENDER_DYNAMIC_CONTOURS");
-      tt->enum_def.fields[2].val = TERRAIN_RENDER_DYNAMIC_CONTOURS;
-    tt->single_val.e = TERRAIN_RENDER_RECTANGLES;
-    tt++;
-    
-    // Parameter 'landuse_active'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("landuse_active");
-    tt->descr = tdrpStrDup("Default Display state of Land Use/ Basemap");
+    tt->param_name = tdrpStrDup("terrain_surface_color");
+    tt->descr = tdrpStrDup("Colour of the ground surface line in the vertical section.");
     tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &landuse_active - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'terrain_earth_color1'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("terrain_earth_color1");
-    tt->descr = tdrpStrDup("Earth's skin color");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_earth_color1 - &_start_;
+    tt->val_offset = (char *) &terrain_surface_color - &_start_;
     tt->single_val.s = tdrpStrDup("sienna");
     tt++;
     
-    // Parameter 'terrain_earth_color2'
+    // Parameter 'terrain_fill_color'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("terrain_earth_color2");
-    tt->descr = tdrpStrDup("Earth's core color");
+    tt->param_name = tdrpStrDup("terrain_fill_color");
+    tt->descr = tdrpStrDup("Colour of the ground: the fill below the surface in the vertical section, and the mask in the plan view.");
     tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &terrain_earth_color2 - &_start_;
+    tt->val_offset = (char *) &terrain_fill_color - &_start_;
     tt->single_val.s = tdrpStrDup("red4");
     tt++;
     
@@ -4195,7 +3829,7 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 41");
-    tt->comment_hdr = tdrpStrDup("</TERRAIN>.");
+    tt->comment_hdr = tdrpStrDup("</TERRAIN>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
@@ -4204,6 +3838,118 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 42");
+    tt->comment_hdr = tdrpStrDup("<BASEMAP>");
+    tt->comment_text = tdrpStrDup("A basemap drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use. Not to be confused with the background colours of the windows.");
+    tt++;
+    
+    // Parameter 'basemap_url'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("basemap_url");
+    tt->descr = tdrpStrDup("URL and field of the basemap. Empty for no basemap.");
+    tt->help = tdrpStrDup("The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. It is read once, from the file closest in time to the first time displayed, however far away, and kept as the time changes, so a single file serves for any time.");
+    tt->val_offset = (char *) &basemap_url - &_start_;
+    tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'basemap_active'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("basemap_active");
+    tt->descr = tdrpStrDup("Show the basemap at startup.");
+    tt->help = tdrpStrDup("The basemap can be switched on and off in the Overlays menu; this sets its state at startup. Ignored if basemap_url is empty.");
+    tt->val_offset = (char *) &basemap_active - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'basemap_colorscale'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("basemap_colorscale");
+    tt->descr = tdrpStrDup("Colour scale for a basemap that is a data field.");
+    tt->help = tdrpStrDup("Not needed for an image, which carries its own colours: leave empty, or 'none'. A data field is drawn as filled grid cells with this scale. Lucid looks in the colour scale dir, then in the current dir.");
+    tt->val_offset = (char *) &basemap_colorscale - &_start_;
+    tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'Comment 43'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 43");
+    tt->comment_hdr = tdrpStrDup("</BASEMAP>");
+    tt->comment_text = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'Comment 44'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 44");
+    tt->comment_hdr = tdrpStrDup("<IMAGE_FIELDS>");
+    tt->comment_text = tdrpStrDup("Image fields are fields stored as RGBA32 in MDV, such as a basemap, shaded relief or a satellite picture. These settings apply to all of them: basemap, main field or overlay.");
+    tt++;
+    
+    // Parameter 'image_intensity'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("image_intensity");
+    tt->descr = tdrpStrDup("Intensity of image fields, 0 to 1.");
+    tt->help = tdrpStrDup("The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).");
+    tt->val_offset = (char *) &image_intensity - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.d = 0;
+    tt->max_val.d = 1;
+    tt->single_val.d = 0.8;
+    tt++;
+    
+    // Parameter 'image_alpha_blending'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("image_alpha_blending");
+    tt->descr = tdrpStrDup("Blend image cells with the layers beneath, using their alpha.");
+    tt->help = tdrpStrDup("If FALSE (as CIDD), a cell with alpha 0 is transparent and any other cell is drawn opaque. If TRUE, the alpha of each cell is used, so partly transparent cells are blended with the layers beneath.");
+    tt->val_offset = (char *) &image_alpha_blending - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'image_report_rgba_values'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("image_report_rgba_values");
+    tt->descr = tdrpStrDup("Report the RGBA values of image cells under the cursor.");
+    tt->help = tdrpStrDup("If TRUE, the cursor value report and the click report show the red, green, blue and alpha of an image field's cell. If FALSE, image fields are left out of these reports, as their colours are rarely of use.");
+    tt->val_offset = (char *) &image_report_rgba_values - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'Comment 45'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 45");
+    tt->comment_hdr = tdrpStrDup("</IMAGE_FIELDS>");
+    tt->comment_text = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'Comment 46'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 46");
     tt->comment_hdr = tdrpStrDup("<WINDS>");
     tt->comment_text = tdrpStrDup("Plotting wind vector overlays on grids.");
     tt++;
@@ -4426,18 +4172,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.d = 10;
     tt++;
     
-    // Parameter 'wind_w_scale_factor'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("wind_w_scale_factor");
-    tt->descr = tdrpStrDup("Scale the vertical velocity by this factor, relative to the U/V. ");
-    tt->help = tdrpStrDup("W tends to be small compared to U/V. Scaling it up makes the rendering more meaningful.");
-    tt->val_offset = (char *) &wind_w_scale_factor - &_start_;
-    tt->single_val.d = 10;
-    tt++;
-    
     // Parameter 'wind_units_scale_factor'
     // ctype is 'double'
     
@@ -4474,20 +4208,20 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.s = tdrpStrDup("m/sec");
     tt++;
     
-    // Parameter 'Comment 43'
+    // Parameter 'Comment 47'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 43");
+    tt->param_name = tdrpStrDup("Comment 47");
     tt->comment_hdr = tdrpStrDup("</WINDS>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 44'
+    // Parameter 'Comment 48'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 44");
+    tt->param_name = tdrpStrDup("Comment 48");
     tt->comment_hdr = tdrpStrDup("<IMAGE_GENERATION>");
     tt->comment_text = tdrpStrDup("In creating files for the field catalog, the file name is of the form:\n\n\tcategory.platform.YYYYMMDDHHmm.product_name.ext.\n\nThe following parameters control the output directory, and the construction of the file name. The product_name comprises the field name followed by _HORIZ or _VERT.");
     tt++;
@@ -4912,11 +4646,11 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.e = IMAGE_DEBUG_OFF;
     tt++;
     
-    // Parameter 'Comment 45'
+    // Parameter 'Comment 49'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 45");
+    tt->param_name = tdrpStrDup("Comment 49");
     tt->comment_hdr = tdrpStrDup("GENERATE VSECTION IMAGES");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -4986,11 +4720,11 @@ Params *Params::_instance = (Params *) NULL;
       tt->struct_vals[2].s = tdrpStrDup("(0, 0) (0, 150)");
     tt++;
     
-    // Parameter 'Comment 46'
+    // Parameter 'Comment 50'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 46");
+    tt->param_name = tdrpStrDup("Comment 50");
     tt->comment_hdr = tdrpStrDup("</IMAGE_GENERATION>");
     tt->comment_text = tdrpStrDup("");
     tt++;

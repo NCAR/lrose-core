@@ -7,6 +7,7 @@
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
 
 #include "MovieManager.hh"
+#include "AutomaticImageGenerator.hh"
 
 #include <algorithm>
 #include <iostream>
@@ -223,25 +224,11 @@ void MovieManager::checkFrameReady(bool dependenciesReady)
     }
     std::cerr << std::endl;
   }
-  if (captured && _callbacks.frameRendered) {
-    // Data readiness is normally detected inside GuiManager's 2 ms polling
-    // callback. Advance the controller only after that callback has unwound;
-    // requesting the next frame synchronously here lets the old reader pass
-    // continue against state which already belongs to the next frame.
-    QTimer::singleShot(0, this, [this, completedBuildId, completedFrame]() {
-      // Stop or a replacement build invalidates this queued delivery even if
-      // it happens to be constructing the same frame index.
-      if (completedBuildId != _activeBuildId) {
-        return;
-      }
-      if (_params.debug) {
-        std::cerr << "Movie build: delivering captured frame "
-                  << completedFrame + 1 << std::endl;
-      }
-      if (_callbacks.frameRendered) {
-        _callbacks.frameRendered(completedBuildId, completedFrame);
-      }
-    });
+  if (captured) {
+    // Delivered queued (see the connection in GuiManager), after the
+    // reader completion slot has unwound; the receiver rejects a delivery
+    // for a stopped or replaced build.
+    emit frameCaptured(completedBuildId, completedFrame);
     return;
   }
 
@@ -250,9 +237,7 @@ void MovieManager::checkFrameReady(bool dependenciesReady)
       tr("The movie controller cannot accept the captured frame") :
       tr("Could not capture the movie frame");
   }
-  if (_callbacks.frameCaptureFailed) {
-    _callbacks.frameCaptureFailed(completedBuildId, completedFrame, error);
-  }
+  emit frameCaptureFailed(completedBuildId, completedFrame, error);
 }
 
 /////////////////////////////////////////////////////////////
@@ -292,13 +277,11 @@ void MovieManager::_frameTimedOut()
   _gridReady = false;
   _gridRequestGeneration = -1;
   _verticalReady = false;
-  if (_callbacks.frameCaptureFailed) {
-    _callbacks.frameCaptureFailed(
-      timedOutBuildId, timedOutFrame,
-      tr("Timed out after %1 seconds waiting for %2")
-        .arg(std::max(1, _params.movie_frame_request_timeout_secs))
-        .arg(pending.join(tr(", "))));
-  }
+  emit frameCaptureFailed(
+    timedOutBuildId, timedOutFrame,
+    tr("Timed out after %1 seconds waiting for %2")
+      .arg(std::max(1, _params.movie_frame_request_timeout_secs))
+      .arg(pending.join(tr(", "))));
 }
 
 bool MovieManager::showFrame(int frameIndex)
@@ -340,12 +323,9 @@ bool MovieManager::exportLoop(int frameCount,
     }
   }
 
-  QString outputDirPath = QString::fromUtf8(_params.images_output_dir);
-  outputDirPath.replace("$(HOME)", QDir::homePath());
-  if (outputDirPath.startsWith("$HOME")) {
-    outputDirPath.replace(0, 5, QDir::homePath());
-  }
-  if (outputDirPath.trimmed().isEmpty()) {
+  QString outputDirPath =
+    AutomaticImageGenerator::expandedOutputDir(_params);
+  if (outputDirPath.isEmpty()) {
     message = tr("images_output_dir is empty.");
     return false;
   }

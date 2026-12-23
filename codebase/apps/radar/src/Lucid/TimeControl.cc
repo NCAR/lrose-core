@@ -67,10 +67,6 @@ TimeControl::TimeControl(GuiManager *parent) :
         
 {
 
-  if (_instance != nullptr) {
-    return;
-  }
-
   // initialize variables
   
   _timePanel = NULL;
@@ -172,9 +168,13 @@ TimeControl::TimeControl(GuiManager *parent) :
   _enableAcceptCancel(false);
   _updateResetButton();
 
-  // set instance
-  
-  _instance = this;
+  // GuiManager makes one TimeControl. Should another be made, it is
+  // still fully constructed, but the first stays the instance that
+  // getInstance() returns.
+
+  if (_instance == nullptr) {
+    _instance = this;
+  }
 
 }
 
@@ -194,7 +194,9 @@ TimeControl *TimeControl::getInstance()
 TimeControl::~TimeControl()
   
 {
-
+  if (_instance == this) {
+    _instance = nullptr;
+  }
 }
 
 //////////////////////////////////////////////
@@ -245,14 +247,10 @@ void TimeControl::_populateGui()
   // Keep the time canvas inside the dialog so it follows the controller's
   // window lifetime, movement, and resizing automatically.
   _timePlot = new TimePlotWidget(_timePanel, _params);
-  _timePlot->setRangeEditCallback(
-    [this](time_t startTime, int nFrames) {
-      _applyPendingMovieRange(startTime, nFrames);
-    });
-  _timePlot->setFrameSelectedCallback(
-    [this](int frameIndex) {
-      _selectFrameFromTimePlot(frameIndex);
-    });
+  connect(_timePlot, &TimePlotWidget::rangeEdited,
+          this, &TimeControl::_applyPendingMovieRange);
+  connect(_timePlot, &TimePlotWidget::frameSelected,
+          this, &TimeControl::_selectFrameFromTimePlot);
   _timeLayout->addWidget(_timePlot);
   
   //////////////////////////////////////////////////////////////////////
@@ -734,6 +732,17 @@ DateTime TimeControl::getSelectedTime() const
   return frame ? DateTime(frame->start) : _startTime;
 }
 
+DateTime TimeControl::getSelectedFrameMid() const
+{
+  const TimelineFrame *frame = getFrame(_frameIndex);
+  if (frame) {
+    return DateTime(frame->mid);
+  }
+  DateTime mid(_startTime);
+  mid += _frameIntervalSecs / 2.0;
+  return mid;
+}
+
 const TimelineFrame *TimeControl::getFrame(int frameIndex) const
 {
   const vector<TimelineFrame> &frames =
@@ -742,12 +751,6 @@ const TimelineFrame *TimeControl::getFrame(int frameIndex) const
     return nullptr;
   }
   return &frames[frameIndex];
-}
-
-int TimeControl::getFrameCount() const
-{
-  return static_cast<int>(
-    isMovieActive() ? _movieTimelineFrames.size() : _timelineFrames.size());
 }
 
 DateTime TimeControl::_getGuiSelectedTime() const
@@ -787,7 +790,11 @@ void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
                MovieStopPolicy::StayArchive);
   }
 
+  // Centre the single frame on the target time, as CIDD did for its
+  // archive start, so the data gathered for the frame (closest to its
+  // centre, by default) are those nearest the image's nominal time.
   _startTime = imageTime;
+  _startTime -= _frameIntervalSecs / 2.0;
   _nFramesMovie = 1;
   _frameIndex = 0;
   _guiStartTime = _startTime;
@@ -797,18 +804,12 @@ void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
   _computeFrameTimes();
 
   _publishTimelineRange();
-  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-    if (_gd.mread[ii]) {
-      _gd.mread[ii]->invalidateTimeList();
-    }
-  }
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->reset_product_valid_flags();
-  }
+  emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
 
   _updateTimesInGui();
   _enableAcceptCancel(false);
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 /////////////////////////////////////////////////////////////
@@ -836,17 +837,11 @@ void TimeControl::restoreAfterAutomaticImages(const DateTime &startTime,
   _setRealtimeMode(realtime);
   _computeFrameTimes();
   _publishTimelineRange();
-  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-    if (_gd.mread[ii]) {
-      _gd.mread[ii]->invalidateTimeList();
-    }
-  }
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->reset_product_valid_flags();
-  }
+  emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   _updateTimesInGui();
   _enableAcceptCancel(false);
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 /////////////////////////////////////////////////////////////////////
@@ -883,20 +878,12 @@ void TimeControl::_acceptGuiSelections()
     // Keep the legacy request epoch synchronized with this dialog. Its end is
     // the end of the final frame, matching the canvas band and CIDD semantics.
     _publishTimelineRange();
-    // MDV time lists are queried over the movie domain. Force each field to
-    // publish a matching list after a pending movie edit is accepted.
-    for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-      if (_gd.mread[ii]) {
-        _gd.mread[ii]->invalidateTimeList();
-      }
-    }
-    if (_gd.prod_mgr) {
-      _gd.prod_mgr->reset_product_valid_flags();
-    }
+    emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   } else {
     _publishSelectedFrame();
   }
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 void TimeControl::_cancelGuiSelections()
@@ -1008,6 +995,7 @@ void TimeControl::_stopMovie(const char *reason, MovieStopPolicy policy)
   // the immutable playback image.
   _manager->restoreLiveDisplayAfterMovie();
   _timeHasChanged = true;
+  emit selectedTimeChanged();
   // _manager->statusBar()->showMessage("Movie stopped", 3000);
   if (resumeRealtime) {
     // Entering realtime schedules one immediate update, replacing the movie
@@ -1085,6 +1073,7 @@ void TimeControl::_requestMovieFrame(int frameIndex)
   // asynchronous readers are resolving the previous frame.
   _publishSelectedFrame();
   _timeHasChanged = true;
+  emit selectedTimeChanged();
   _timePlot->setRenderedFrames(_renderedMovieFrames, frameIndex);
   _manager->beginMovieFrameBuild(_movieBuildId, frameIndex);
 }
@@ -1161,8 +1150,16 @@ void TimeControl::_startMoviePlayback()
 
 void TimeControl::_showPlaybackFrame(int frameIndex, bool firstFrame)
 {
-  if (!isMoviePlaying() ||
-      !_manager->showMovieFrame(frameIndex)) {
+  if (!isMoviePlaying()) {
+    return;
+  }
+  if (!_manager->showMovieFrame(frameIndex)) {
+    // A missing cached frame would otherwise leave the movie in Playing
+    // state with its timer stopped. Stop it so the controls and the live
+    // display are restored.
+    cerr << "WARNING - TimeControl: movie frame " << frameIndex + 1
+         << " is not available, stopping playback" << endl;
+    _stopMovie("movie frame unavailable");
     return;
   }
 
@@ -1249,22 +1246,6 @@ void TimeControl::_finishMovieOutput()
   }
 }
 
-//////////////////////////////
-// set number of movie frames
-
-void TimeControl::_setGuiNFrames(int val)
-{
-  _guiNFramesMovie = val;
-}
-
-////////////////////////////////
-// set movie frame interval secs
-
-void TimeControl::_setGuiIntervalSecs(double val)
-{
-  _guiFrameIntervalSecs = val;
-}
-
 /////////////////////////////////////////////////////////////////////
 // grab the start time from the editor widget
 
@@ -1279,19 +1260,6 @@ void TimeControl::_setStartTimeFromEdit(const QDateTime &val)
   _endTimeLabel->setText(_getGuiEndTime().asString(0).c_str());
   _updateSelectedTimeInGui();
   _enableAcceptCancel(true);
-}
-
-////////////////////////////////////////////////////////
-// set gui widget from archive start time
-
-void TimeControl::_setGuiStartTime(const DateTime &val)
-{
-  if (!_startTimeEdit) {
-    return;
-  }
-  _guiStartTime = val;
-  QDateTime qtime = getQDateTime(val);
-  _startTimeEdit->setDateTime(qtime);
 }
 
 ////////////////////////////////////////////////////////
@@ -1473,20 +1441,6 @@ void TimeControl::_applyPendingMovieRange(time_t startTime, int nFrames)
 }
 
 ////////////////////////////////////////////////////////
-// set movie start time
-
-void TimeControl::_setStartTime(const DateTime &stime)
-
-{
-  _startTime = stime;
-  if (!_startTime.isValid()) {
-    _startTime.setToNow();
-  }
-  _guiStartTime = _startTime;
-  _updateTimesInGui();
-}
-
-////////////////////////////////////////////////////////
 // go back by 1 time step
 // accepted immediately
 
@@ -1633,6 +1587,24 @@ void TimeControl::_timeSliderActionTriggered(int action) {
     cerr << "timeSliderActionTriggered, value: "
          << _timeSlider->value() << endl;
   }
+
+  // A drag (SliderMove) is applied on release. Keyboard, wheel and page
+  // steps have no press or release: apply each one at once, as a release
+  // would. Qt has moved sliderPosition, but not yet value, at this point.
+  if (action == QAbstractSlider::SliderNoAction ||
+      action == QAbstractSlider::SliderMove || _timeSliderInProgress) {
+    return;
+  }
+  const int position = _timeSlider->sliderPosition();
+  if (position < 0 || position > _nFramesMovie - 1) {
+    return;
+  }
+  if (isMovieActive()) {
+    _stopMovie("time slider step", MovieStopPolicy::StayArchive);
+  }
+  _enterArchiveModeForTimeChange();
+  _guiFrameIndex = position;
+  _applySliderFrame(position);
 } 
 
 // trap change in slider position
@@ -1662,11 +1634,18 @@ void TimeControl::_timeSliderReleased()
     return;
   }
   _timeSliderInProgress = false;
-  // _guiFrameIndex = value;
+  _applySliderFrame(value);
+}
+
+// make the slider's frame the selected one
+
+void TimeControl::_applySliderFrame(int value)
+{
   _frameIndex = value;
   _updateSelectedTimeInGui();
   _acceptGuiSelections();
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 void TimeControl::_timeSliderPressed() 
@@ -1825,13 +1804,7 @@ bool TimeControl::advanceRealtimeToNow()
   _publishTimelineRange();
 
   if (rangeChanged) {
-    // Availability lists cover the complete timeline, so every field must
-    // discard its old range even though only the displayed field is re-read.
-    for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-      if (_gd.mread[ii]) {
-        _gd.mread[ii]->invalidateTimeList();
-      }
-    }
+    emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   }
 
   if (!pendingGuiEdits) {
@@ -1847,6 +1820,7 @@ bool TimeControl::advanceRealtimeToNow()
     _enableAcceptCancel(false);
   }
   _timeHasChanged = true;
+  emit selectedTimeChanged();
   return true;
 }
 
@@ -2007,16 +1981,5 @@ QDateTime TimeControl::getQDateTime(const DateTime &rtime)
              rtime.getSec());
   QDateTime qtime(date, time);
   return qtime;
-}
-
-DateTime TimeControl::getDateTime(const QDateTime &qtime)
-{
-  DateTime rtime(qtime.date().year(),
-                 qtime.date().month(),
-                 qtime.date().day(),
-                 qtime.time().hour(),
-                 qtime.time().minute(),
-                 qtime.time().second());
-  return rtime;
 }
 

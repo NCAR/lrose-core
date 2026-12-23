@@ -29,16 +29,29 @@
 #include <string>
 #include <vector>
 
+// One row per recent field, in the order the fields were last shown, so
+// the list stays the same as the cursor moves. A field with no value at
+// the location has hasValue false and text "missing" (missing or bad data)
+// or "no data" (outside its grid or section).
 struct ClickReportField {
   std::string name;
   std::string units;
-  double value;
+  double value = 0.0;
+  bool hasValue = true;
+  // When set, shown in place of value (e.g. "R, G, B, A" for an image).
+  std::string text;
 };
 
 // Snapshot of displayed data at a user-selected location. Keeping the report
 // independent of the dialog lets each view own its coordinate sampling while
 // GuiManager remains responsible for presentation.
 struct ClickReport {
+  // The views share one dialog. A report made by a click takes the dialog
+  // for its view; a refresh, when new data arrive, is shown only while the
+  // dialog belongs to the view that sent it.
+  enum class Source { Horizontal, Vertical };
+  Source source = Source::Horizontal;
+  bool fromClick = false;
   time_t dataTime = 0;
   double latitude = 0.0;
   double longitude = 0.0;

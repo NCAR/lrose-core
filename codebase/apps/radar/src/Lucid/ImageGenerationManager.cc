@@ -150,12 +150,7 @@ bool ImageGenerationManager::_validateConfiguration(QString &error) const
     }
   }
 
-  QString outputRoot = QString::fromUtf8(
-    _params.images_output_dir).trimmed();
-  outputRoot.replace("$(HOME)", QDir::homePath());
-  if (outputRoot.startsWith("$HOME")) {
-    outputRoot.replace(0, 5, QDir::homePath());
-  }
+  const QString outputRoot = _resolvedOutputRoot();
   if (outputRoot.isEmpty()) {
     error = tr("images_output_dir must not be empty");
     return false;
@@ -258,6 +253,7 @@ void ImageGenerationManager::_startBatch(const DateTime &imageTime)
   _batchSaved = 0;
   _batchTimedOut = 0;
   _batchProductOmissions = 0;
+  _batchFieldOmissions = 0;
   _batchElapsedTimer.start();
   _active = true;
 
@@ -318,14 +314,76 @@ void ImageGenerationManager::checkReady(bool dependenciesReady,
   Capture capture;
   QString error;
   QString path;
-  const bool captured = _callbacks.captureCurrentJob &&
+  bool captured = _callbacks.captureCurrentJob &&
     _callbacks.captureCurrentJob(capture, error);
+  if (captured && capture.fieldMissing) {
+    // No data time: name and announce the image for the batch time.
+    capture.dataTime = _batchTime;
+    ++_batchFieldOmissions;
+  }
   const bool saved = captured && _publishImage(capture, path, error);
   _completeCurrentJob(saved, path, error);
 }
 
 /////////////////////////////////////////////////////////////
 // fail one job immediately and continue the unattended batch
+
+void ImageGenerationManager::horizontalRequestIssued(int fieldIndex,
+                                                     int generation)
+{
+  if (_active && _generator.hasCurrentJob() &&
+      _generator.currentJobIsHorizontal() &&
+      fieldIndex == _generator.currentJob().fieldIndex) {
+    _generator.setExpectedGeneration(generation);
+  }
+}
+
+ImageGenerationManager::DataCompletion
+  ImageGenerationManager::horizontalDataCompleted(int fieldIndex,
+                                                  int generation,
+                                                  bool valid)
+{
+  if (!_active || !_generator.hasCurrentJob() ||
+      !_generator.currentJobIsHorizontal() ||
+      fieldIndex != _generator.currentJob().fieldIndex) {
+    return DataCompletion::NotCurrentJob;
+  }
+  if (!_generator.acceptDataCompletion(generation)) {
+    return DataCompletion::Rejected;
+  }
+  if (!valid) {
+    // The MDV layer has answered with no data. Write the image without
+    // the field (it says "No data" over the plot) rather than wait for
+    // the timeout or fail the job: the other layers are still of use.
+    cerr << "WARNING - automatic image: no data for field "
+         << _params._fields[fieldIndex].field_name
+         << ", saving the image without it" << endl;
+  }
+  return DataCompletion::Accepted;
+}
+
+ImageGenerationManager::DataCompletion
+  ImageGenerationManager::verticalDataCompleted(int fieldIndex,
+                                                int generation,
+                                                bool valid)
+{
+  // Only the exact request issued for the job is matched; other vertical
+  // completions are ordinary display updates.
+  if (!_active || !_generator.hasCurrentJob() ||
+      !_generator.currentJobIsVertical() ||
+      fieldIndex != _generator.currentJob().fieldIndex ||
+      generation != _generator.expectedGeneration()) {
+    return DataCompletion::NotCurrentJob;
+  }
+  if (!valid) {
+    // The MDV layer has answered: fail now rather than wait for the timeout.
+    failCurrentJob(tr("Vertical-section data are not available for %1")
+                     .arg(_params._fields[fieldIndex].field_name));
+    return DataCompletion::Rejected;
+  }
+  return _generator.acceptDataCompletion(generation) ?
+    DataCompletion::Accepted : DataCompletion::Rejected;
+}
 
 void ImageGenerationManager::failCurrentJob(const QString &error)
 {
@@ -539,6 +597,18 @@ bool ImageGenerationManager::_writeGeoXml(const QString &imagePath,
 }
 
 /////////////////////////////////////////////////////////////
+// images_output_dir expanded and made absolute; empty if not set
+
+QString ImageGenerationManager::_resolvedOutputRoot() const
+{
+  QString outputRoot = AutomaticImageGenerator::expandedOutputDir(_params);
+  if (outputRoot.isEmpty()) {
+    return outputRoot;
+  }
+  return QDir::cleanPath(QDir(outputRoot).absolutePath());
+}
+
+/////////////////////////////////////////////////////////////
 // advertise an image only after all configured files exist
 
 bool ImageGenerationManager::_writeLatestDataInfo(
@@ -547,8 +617,18 @@ bool ImageGenerationManager::_writeLatestDataInfo(
         const DateTime &imageTime,
         QString &error) const
 {
+  // As in CIDD, one _latest_data_info in the top output directory, with
+  // the image path (day and view subdirectories) relative to it, so one
+  // watcher sees every image. An image outside it is advertised in its own
+  // directory.
   const QFileInfo imageInfo(imagePath);
-  const std::string root = imageInfo.absolutePath().toStdString();
+  QString rootDir = _resolvedOutputRoot();
+  QString relPath = QDir(rootDir).relativeFilePath(imageInfo.absoluteFilePath());
+  if (rootDir.isEmpty() || relPath.startsWith("../")) {
+    rootDir = imageInfo.absolutePath();
+    relPath = imageInfo.fileName();
+  }
+  const std::string root = rootDir.toStdString();
   const std::string extension = format.toStdString();
   DsLdataInfo latest(root);
   if (_params.images_debug != Params::IMAGE_DEBUG_OFF) {
@@ -559,10 +639,9 @@ bool ImageGenerationManager::_writeLatestDataInfo(
   latest.setDataFileExt(extension);
   latest.setDataType(extension);
   latest.setUserInfo1("Lucid Output Image");
-  latest.setRelDataPath(imageInfo.fileName().toStdString());
+  latest.setRelDataPath(relPath.toStdString());
   if (latest.write(imageTime.utime())) {
-    error = tr("Cannot write _latest_data_info in %1")
-      .arg(imageInfo.absolutePath());
+    error = tr("Cannot write _latest_data_info in %1").arg(rootDir);
     return false;
   }
   return true;
@@ -582,6 +661,7 @@ void ImageGenerationManager::_completeBatch()
   _totalSaved += _batchSaved;
   _totalTimedOut += _batchTimedOut;
   _totalProductOmissions += _batchProductOmissions;
+  _totalFieldOmissions += _batchFieldOmissions;
   ++_completedBatches;
 
   cerr << "Automatic image batch for " << _batchTime.asString()
@@ -591,6 +671,8 @@ void ImageGenerationManager::_completeBatch()
        << ", timed_out=" << _batchTimedOut
        << ", images_with_product_omissions="
        << _batchProductOmissions
+       << ", images_without_field_data="
+       << _batchFieldOmissions
        << ", elapsed_secs="
        << (_batchElapsedTimer.isValid() ?
              _batchElapsedTimer.elapsed() / 1000.0 : 0.0)
@@ -690,7 +772,9 @@ void ImageGenerationManager::_finishRun(const QString &fatalError)
        << ", failed=" << _totalFailures
        << ", timed_out=" << _totalTimedOut
        << ", images_with_product_omissions="
-       << _totalProductOmissions << endl;
+       << _totalProductOmissions
+       << ", images_without_field_data="
+       << _totalFieldOmissions << endl;
   if (_callbacks.runFinished) {
     _callbacks.runFinished(success);
   }

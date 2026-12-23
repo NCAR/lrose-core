@@ -1819,7 +1819,10 @@ int MdvxField::convert2Vsection(const Mdvx::master_header_t &mhdr,
 
   MdvxProj proj(_fhdr);
   proj.setConditionLon2Origin(true);
-  if (interp) {
+  // RGBA (image) sections are always nearest neighbour: colours cannot be
+  // interpolated, and _computeVsectionRGBA uses the offsets, which
+  // computeWeights() does not fill.
+  if (interp && _fhdr.encoding_type != Mdvx::ENCODING_RGBA32) {
     lut.computeWeights(waypts, n_samples, proj);
   } else {
     lut.computeOffsets(waypts, n_samples, proj);

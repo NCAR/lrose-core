@@ -48,16 +48,14 @@
 #include <QColor>
 #include <QFont>
 #include <QImage>
-#include <toolsa/DateTime.hh>
 #include <Mdv/MdvxProj.hh>
 #include "GlobalData.hh"
 #include "Params.hh"
-#include "MdvReader.hh"
+#include "FieldData.hh"
 #include "ScaledLabel.hh"
 
 class ColorMap;
-class ProductMgr;
-class WindManager;
+class Product;
 
 using namespace std;
 
@@ -74,6 +72,10 @@ public:
   // copy constructor
   
   WorldPlot(const WorldPlot &rhs);
+
+  // destructor - frees the images
+
+  ~WorldPlot();
 
   // Assignment.
   
@@ -94,7 +96,10 @@ public:
   // set world coord limits for window
   // side effect - recomputes transform
 
-  void setProjection(const MdvxProj &proj) { _proj = proj; }
+  void setProjection(const MdvxProj &proj) {
+    _proj = proj;
+    _ringsKey.clear();
+  }
 
   void setPreserveAspectRatio(bool state);
      
@@ -108,19 +113,6 @@ public:
 
   void setWorldLimitsY(double yMinWorld,
                        double yMaxWorld);
-
-  // set zoom limits from pixel space
-  
-  void setPixelLimits(int xMin,
-                      int yMin,
-                      int xMax,
-                      int yMax);
-  
-  void setPixelLimitsX(int xMin,
-                       int xMax);
-
-  void setPixelLimitsY(int yMin,
-                       int yMax);
 
   // set margins
 
@@ -178,16 +170,6 @@ public:
   
   void resize(int width, int height);
 
-  // reset the offsets
-  
-  void setWindowOffsets(int xOffset, int yOffset);
-
-  // set the y scale from the x scale - for plotting with aspect ration 1.0
-  // or vice versa
-
-  void setYscaleFromXscale();
-  void setXscaleFromYscale();
-  
   // get methods
 
   inline int getWidthPixels() const { return _widthPixels; }
@@ -232,7 +214,6 @@ public:
   inline double getYMinWindow() const { return _yMinWindow; }
   inline double getYMaxWindow() const { return _yMaxWindow; }
 
-  QRect getWorldWindow() const;
   QTransform getTransform() const { return _transform; }
   
   inline double getXPixel(double xWorld) const {
@@ -266,26 +247,6 @@ public:
     return (yPixel - _yMinPixel) / _yPixelsPerWorld + _yMinWorld;
   }
   
-  // draw a point in pixel coords
-  
-  void drawPixelPoint(QPainter &painter,
-                      double xx, double yy);
-
-  // draw a point in world coords
-  
-  void drawPoint(QPainter &painter,
-                 double xx, double yy);
-
-  // draw points in pixel coords
-  
-  void drawPixelPoints(QPainter &painter,
-                       const QVector<QPointF> &points);
-
-  // draw points in world coords
-  
-  void drawPoints(QPainter &painter,
-                  const QVector<QPointF> &points);
-
   // draw a line in pixel coords
   
   void drawPixelLine(QPainter &painter,
@@ -297,23 +258,6 @@ public:
   void drawLine(QPainter &painter,
                 double x1, double y1,
                 double x2, double y2);
-
-  // draw lines between consecutive points
-
-  void drawLines(QPainter &painter, const QVector<QPointF> &points);
-
-  // draw a rectangle
-  
-  void drawRectangle(QPainter &painter,
-                     double x, double y,
-                     double w, double h);
-
-  // fill a rectangle
-
-  void fillRectangle(QPainter &painter,
-                     const QBrush &brush,
-                     double x, double y,
-                     double w, double h);
 
   // fill a rectangle in pixel coords
   
@@ -334,15 +278,6 @@ public:
                               const QBrush &brush,
                               const QVector<QPointF> &points);
   
-  // fill a trapezium
-  
-  void fillTrap(QPainter &painter,
-                const QBrush &brush,
-                double x0, double y0,
-                double x1, double y1,
-                double x2, double y2,
-                double x3, double y3);
-
   // fill the entire canvas with a color
   
   void fillCanvas(QPainter &painter,
@@ -356,20 +291,9 @@ public:
   void fillMargins(QPainter &painter,
                    const char *colorName);
   
-  // draw an arc
-
-  void drawArc(QPainter &painter,
-               double x, double y,
-               double w, double h,
-               double startAngle, double arcAngle);
-
   // draw a general path
 
   void drawPath(QPainter &painter, QPainterPath &path);
-
-  // draw a general path clipped to within the margins
-
-  void drawPathClipped(QPainter &painter, QPainterPath &path);
 
   // draw a general path clipped to within the margins
   // points in screen coords
@@ -399,10 +323,6 @@ public:
                 double text_x, double text_y,
                 int flags);
   
-  void drawRotatedText(QPainter &painter, const string &text,
-                       double text_x, double text_y,
-                       int flags, double rotationDeg);
-  
   void drawTextCentered(QPainter &painter, const string &text,
                         double text_x, double text_y);
 	
@@ -412,13 +332,6 @@ public:
                             int text_ix, int text_iy,
                             int flags);
   
-  void drawRotatedTextScreenCoords(QPainter &painter, const string &text,
-                                   int text_ix, int text_iy,
-                                   int flags, double rotationDeg);
-  
-  void drawTextCenteredScreenCoords(QPainter &painter, const string &text,
-                                    int text_ix, int text_iy);
-	
   // Title
     
   void drawTitleTopCenter(QPainter &painter,
@@ -427,10 +340,6 @@ public:
   void drawTitlesTopCenter(QPainter &painter,
                            const vector<string> &titles);
   
-  // Y axis label
-    
-  void drawYAxisLabelLeft(QPainter &painter, const string &label);
-
   // draw legends
   
   void drawLegends(QPainter &painter,
@@ -493,45 +402,6 @@ public:
                    bool doGrid,
                    bool doTickLabels);
   
-  // draw range axes left and right, for bscan
-  
-  void drawRangeAxes(QPainter &painter,
-                     const string &units,
-                     bool drawGrid,
-                     const QColor &lineColor,
-                     const QColor &gridColor,
-                     const QColor &textColor,
-                     const QFont &labelFont,
-                     const QFont &valuesFont,
-                     bool unitsInFeet);
-  
-  // top and bottom axes as time variable, for bscan
-  
-  void drawTimeAxes(QPainter &painter,
-                    const DateTime &startTime,
-                    const DateTime &endTime,
-                    bool drawGrid,
-                    const QColor &lineColor,
-                    const QColor &gridColor,
-                    const QColor &textColor,
-                    const QFont &labelFont,
-                    const QFont &valuesFont,
-                    bool drawDistTicks = false);
-	
-  // distance ticks on time axis
-
-  void drawDistanceTicks(QPainter &painter,
-                         const DateTime &startTime,
-                         const vector<double> &tickDists,
-                         const vector<DateTime> &tickTimes,
-                         const QColor &lineColor,
-                         const QColor &textColor,
-                         const QFont &valuesFont);
-  
-  // draw axes bounding box
-  
-  void drawAxesBox(QPainter &painter);
-  
   // compute linear ticks
   
   static vector<double> linearTicks(double minVal,
@@ -582,69 +452,58 @@ public:
   
   void updatePixelScales();
 
-  // render a data grid in Cartesian rectangular pixels
-  // returns QImage* - owned by this object
+  // Gridded layers (land use, the main field, gridded overlays) share
+  // one grid image. beginGridLayers() clears it once per rendering, to
+  // the missing-data colour; each render call below then draws over
+  // what is already there, leaving it visible where the layer has no
+  // data. Images (RGBA fields) are drawn by the same calls.
 
-  void renderGridRect(int fieldNum,
-                      MdvReader *mr,
-                      time_t start_time,
-                      time_t end_time,
-                      bool is_overlay_field);
+  void beginGridLayers();
+
+  // render a data grid in Cartesian rectangular pixels
+
+  void renderGridRect(const HorizGrid &grid);
   
   // render a data grid in distorted polygon
-  // returns QImage* - owned by this object
 
-  void renderGridDistorted(int fieldNum,
-                           MdvReader *mr,
-                           time_t start_time,
-                           time_t end_time,
-                           bool is_overlay_field);
+  void renderGridDistorted(const HorizGrid &grid);
 
   // render filled contours for either matching or differing projections
 
-  void renderFilledContours(int fieldNum,
-                            MdvReader *mr,
-                            time_t start_time,
-                            time_t end_time,
-                            bool is_overlay_field);
+  void renderFilledContours(const HorizGrid &grid);
 
   // Add line contours to the already-rendered field without replacing its
   // polygon or filled-contour colors.
 
-  void renderLineContours(MdvReader *mr);
+  void renderLineContours(const HorizGrid &grid);
 
   // Mask plan-view cells where the physical terrain surface reaches or
   // exceeds the selected height of the primary field.
-  void renderTerrainMask(MdvReader *terrain,
+  void renderTerrainMask(const HorizPlanePtr &terrainPlane,
                          double selectedHeight,
                          double heightScaler,
                          const char *coreColor);
 
-  // Establish an empty grid layer for a line-only field. Main fields replace
-  // stale data; overlays preserve the field already rendered beneath them.
-
-  void prepareGridImageForUnfilledField(bool is_overlay_field);
-  
   // render a data grid for polar radar data
-  // returns QImage* - owned by this object
   
-  void renderGridRadarPolar(int fieldNum,
-                            MdvReader *mr,
-                            time_t start_time,
-                            time_t end_time,
-                            bool is_overlay_field);
+  void renderGridRadarPolar(const HorizGrid &grid);
 
   // overlays
   
-  void drawMaps();
+  void drawMaps(const vector<const MapOverlay_t *> &overlays,
+                double kmAcrossScreen);
   
-  void drawRangeRingsHoriz(int fieldNum,
-                           MdvReader *mr);
+  // Data-driven rings use the plane's radar or grid origin; with a null
+  // plane only the fixed rings are drawn.
+  void drawRangeRingsHoriz(const HorizPlane *plane);
 
   // Render symbolic products into a transparent cached overlay. Keeping this
   // separate from the grid avoids repeating projection work on mouse moves.
+  // The caller lists the products to draw (none when products are off);
+  // each is drawn from its installed snapshot, which is replaced only on
+  // the GUI thread, between renders.
 
-  void renderSymprods(ProductMgr &productMgr,
+  void renderSymprods(const vector<const Product *> &products,
                       time_t epochStart,
                       time_t epochEnd,
                       time_t frameStart,
@@ -652,8 +511,9 @@ public:
                       time_t dataTime,
                       double kmAcrossScreen);
 
-  // Render all ready model-wind layers into an independent transparent cache.
-  void renderWinds(const WindManager &windManager);
+  // Render model-wind layers into an independent transparent cache. The
+  // caller passes only the layers ready to draw.
+  void renderWinds(const vector<WindLayerDisplay> &layers);
   
   // get images after rendering
   
@@ -691,13 +551,20 @@ private:
   int _widthPixels;
   int _heightPixels;
 
-  // images for rendering
+  // Images for rendering, owned by this object and created on first use.
+  // Copies do not share or copy them: a copy starts with none, and
+  // assignment frees the images it held.
   
-  QImage *_gridImage;
-  QImage *_mapsImage;
-  QImage *_ringsImage;
-  QImage *_productsImage;
-  QImage *_windsImage;
+  QImage *_gridImage = nullptr;
+  QImage *_mapsImage = nullptr;
+  QImage *_ringsImage = nullptr;
+  QImage *_productsImage = nullptr;
+  QImage *_windsImage = nullptr;
+
+  // What the rings image was last drawn for (see drawRangeRingsHoriz).
+  // Not copied: a copy has no rings image, so it draws its own.
+
+  std::vector<double> _ringsKey;
 
   // offset of the window in pixels
   // from the top-left of the main canvas
@@ -717,6 +584,17 @@ private:
   double _xMaxWorld;
   double _yMinWorld;
   double _yMaxWorld;
+
+  // The limits last requested by setWorldLimits*(). With a preserved aspect
+  // ratio the limits above are widened to fit the plot's shape; a resize
+  // refits from these, so a narrow-then-wide resize returns to the same view
+  // instead of growing it.
+
+  double _reqXMinWorld;
+  double _reqXMaxWorld;
+  double _reqYMinWorld;
+  double _reqYMaxWorld;
+  void _saveRequestedLimits();
 
   // size of data area in pixels
 
@@ -809,9 +687,18 @@ private:
   // methods
   
   void _computePixPerKm();
+
+  // Display coordinates of a lat/lon. On a lat/lon display the longitude
+  // is first moved to within 180 degrees of the display centre, so data
+  // whose longitudes lie in another 360-degree band, such as a grid
+  // conditioned to an origin on the other side of the date line, is drawn
+  // where it is seen. Other display projections handle any longitude.
+  void _latlon2display(double lat, double lon,
+                       double &xx, double &yy,
+                       double zz = -9999.0) const;
   void _computeTransform();
 
-  bool _computeVisibleGridBounds(const MdvReader &reader,
+  bool _computeVisibleGridBounds(const HorizPlane &reader,
                                  GridIndexBounds &bounds) const;
 
   // copy method for assignment and copy constructor
@@ -821,7 +708,11 @@ private:
   // create images for rendering
   
   void _createImage(QImage* &image);
-  void _prepareGridImageForField(bool isOverlayField);
+  void _freeImages();
+  void _ensureGridImage();
+  void _clearGridImage();
+  void _renderImageRect(const HorizPlane &plane);
+  bool _imageCellColor(ui32 rgba, QColor &color) const;
   
   void _drawRangeRingsHoriz(QPainter &painter,
                             double originLat,

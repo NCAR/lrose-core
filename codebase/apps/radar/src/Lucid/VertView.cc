@@ -55,30 +55,23 @@
 #include <Mdv/MdvxContour.hh>
 #include <Mdv/MdvxField.hh>
 
-#include "GuiManager.hh"
 #include "VertView.hh"
-#include "VertManager.hh"
 #include "GlobalData.hh"
 #include "MdvReader.hh"
 #include "WindGlyphRenderer.hh"
-#include "WindManager.hh"
 
 using namespace std;
 
-VertView::VertView(QWidget* parent,
-                   const GuiManager &manager,
-                   const VertManager &vertWindow) :
+VertView::VertView(QWidget* parent) :
         QWidget(parent),
         _parent(parent),
-        _manager(manager),
         _params(Params::Instance()),
-        _gd(GlobalData::Instance()),
-        _vertWindow(vertWindow),
+        _movieActive(false),
         _backgroundBrush(QColor(_params.background_color)),
         _heightGridEnabled(_params.vsection_ht_grid_on_at_startup),
         _distanceGridEnabled(_params.vsection_distance_grid_on_at_startup),
         _rubberBand(0),
-        _sectionReader(nullptr)
+        _sectionValid(false)
         
 {
   
@@ -137,6 +130,7 @@ VertView::VertView(QWidget* parent,
   _mouseReleaseY = 0;
   _zoomCornerX = 0;
   _zoomCornerY = 0;
+  _isZoomed = false;
   
   _colorScaleWidth = _params.vsection_color_scale_width;
   
@@ -189,8 +183,8 @@ void VertView::configureWorldCoords(int zoomLevel)
   double xMax = 100.0;
   double yMin = _minHeightKm;
   double yMax = _maxHeightKm;
-  if (_sectionReader != nullptr && _sectionReader->isValidV()) {
-    xMax = _sectionReader->getVertTotalLengthKm();
+  if (_sectionValid) {
+    xMax = _section->totalLengthKm;
     if (xMax <= 0.0) {
       if (_isPolarRhi()) {
         vector<QPointF> corners;
@@ -201,14 +195,14 @@ void VertView::configureWorldCoords(int zoomLevel)
           }
         }
       } else {
-        xMax = (_sectionReader->v_fhdr.nx - 1) *
-               _sectionReader->v_fhdr.grid_dx;
+        xMax = (_section->fhdr.nx - 1) *
+               _section->fhdr.grid_dx;
       }
     }
     // Height limits are in km MSL. Preserve native limits for sections whose
     // vertical coordinate uses other units, such as pressure. A native RHI is
     // stored by elevation angle but transformed to height before display.
-    if (_sectionReader->v_fhdr.vlevel_type != Mdvx::VERT_TYPE_Z &&
+    if (_section->fhdr.vlevel_type != Mdvx::VERT_TYPE_Z &&
         !_isPolarRhi()) {
       const vector<double> edges = _computeVerticalEdges();
       if (edges.size() >= 2) {
@@ -278,7 +272,7 @@ void VertView::configureWorldCoords(int zoomLevel)
 void VertView::mouseReleaseEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     _leftDragActive = false;
     _rubberBand->hide();
     e->accept();
@@ -316,9 +310,17 @@ void VertView::mouseReleaseEvent(QMouseEvent *e)
       _haveClickLocation = true;
       _clickDistanceKm = sample.distanceKm;
       _clickVerticalCoord = sample.verticalCoord;
-      emit clickReportAvailable(_createClickReport(sample));
+      ClickReport report = _createClickReport(sample);
+      report.fromClick = true;
+      emit clickReportAvailable(report);
     }
   
+  } else if (std::abs(_zoomCornerX - _mousePressX) < 5 ||
+             std::abs(_zoomCornerY - _mousePressY) < 5) {
+
+    // A drag along one axis has no extent in the other: the zoom would
+    // divide by zero in the world-to-pixel scale, so ignore it.
+
   } else {
 
     // mouse moved more than 20 pixels, so a zoom occurred
@@ -330,6 +332,7 @@ void VertView::mouseReleaseEvent(QMouseEvent *e)
     _worldReleaseY = _zoomWorld.getYWorld(_zoomCornerY);
 
     _zoomWorld.setWorldLimits(_worldPressX, _worldPressY, _worldReleaseX, _worldReleaseY);
+    _isZoomed = true;
 
     _setTransform(_zoomWorld.getTransform());
 
@@ -337,7 +340,7 @@ void VertView::mouseReleaseEvent(QMouseEvent *e)
 
     // enable unzoom button
 
-    _vertWindow.enableZoomButton();
+    emit unzoomAvailable(true);
     
     // Update the window in the renderers
     
@@ -453,9 +456,9 @@ void VertView::_drawOverlays(QPainter &painter)
   // Segment lengths describe the returned route in the same cumulative
   // kilometer coordinates as the section. Mark only internal joins, and
   // clip them to the current zoom so they never cross the axis margins.
-  if (_sectionReader != nullptr && _sectionReader->isValidV()) {
+  if (_sectionValid) {
     const vector<Mdvx::vsect_segment_t> &segments =
-      _sectionReader->getVertSegments();
+      _section->segments;
     painter.save();
     _zoomWorld.setClippingOn(painter);
     QPen boundaryPen(QColor(_params.vsection_axes_color));
@@ -503,6 +506,33 @@ void VertView::_drawOverlays(QPainter &painter)
 
 }
 
+/////////////////////////////////////////////////////////////
+// say that an image field has no vertical section
+
+void VertView::_drawImageMessage(QPainter &painter)
+{
+  const int left = std::min(_zoomWorld.getXMinPixel(),
+                            _zoomWorld.getXMaxPixel());
+  const int right = std::max(_zoomWorld.getXMinPixel(),
+                             _zoomWorld.getXMaxPixel());
+  const int top = std::min(_zoomWorld.getYMinPixel(),
+                           _zoomWorld.getYMaxPixel());
+  const int bottom = std::max(_zoomWorld.getYMinPixel(),
+                              _zoomWorld.getYMaxPixel());
+  const QRect plot(left, top, right - left + 1, bottom - top + 1);
+  const QString message("Vertical sections are not available for image fields");
+  const int padding = 6;
+  QRect box = painter.fontMetrics().boundingRect
+    (plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  box.adjust(-padding, -padding, padding, padding);
+  painter.save();
+  painter.fillRect(box, QColor(_params.background_color));
+  painter.setPen(QColor(_params.foreground_color));
+  painter.drawRect(box);
+  painter.drawText(plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  painter.restore();
+}
+
 /*************************************************************************
  * _drawLegends()
  */
@@ -518,11 +548,11 @@ void VertView::_drawLegends(QPainter &painter)
     return std::signbit(longitude) ? 'W' : 'E';
   };
 
-  if (_sectionReader != nullptr && _sectionReader->isValidV() &&
-      _sectionReader->getVertWayPts().getNPoints() >= 2) {
-    const WayPts &wayPoints = _sectionReader->getVertWayPts();
+  if (_sectionValid &&
+      _section->wayPts.getNPoints() >= 2) {
+    const WayPts &wayPoints = _section->wayPts;
     const vector<Mdvx::vsect_segment_t> &segments =
-      _sectionReader->getVertSegments();
+      _section->segments;
     for (size_t ii = 0; ii + 1 < wayPoints.getNPoints(); ++ii) {
       double startLat = 0.0;
       double startLon = 0.0;
@@ -614,7 +644,10 @@ void VertView::clear()
   _leftDragActive = false;
   _mouseValueVisible = false;
   _mouseValueText.clear();
-  _sectionReader = nullptr;
+  _section.reset();
+  _sectionValid = false;
+  _sectionStyle = FieldStyle();
+  _sectionTitle.clear();
   _sectionFieldIndex = -1;
   _fieldDataQueue.clear();
   _fieldDataContextValid = false;
@@ -637,16 +670,23 @@ void VertView::refresh()
   _refreshImages();
 }
 
-void VertView::rerenderWinds()
+void VertView::setWinds(const vector<VertWindLayerDisplay> &layers,
+                        bool redraw)
 {
-  _windsPixmapDirty = true;
-  update();
+  _winds = layers;
+  if (redraw) {
+    _windsPixmapDirty = true;
+    update();
+  }
 }
 
-void VertView::rerenderTerrain()
+void VertView::setTerrain(const VertSectionPtr &terrain, bool redraw)
 {
-  _terrainPixmapDirty = true;
-  update();
+  _terrain = terrain;
+  if (redraw) {
+    _terrainPixmapDirty = true;
+    update();
+  }
 }
 
 /*************************************************************************
@@ -727,17 +767,21 @@ void VertView::paintEvent(QPaintEvent *event)
 
   // add color scale
   
-  if (_sectionReader != nullptr) {
+  if (_sectionFieldIndex >= 0 && _sectionStyle.colorMap) {
     // The compact vertical window needs the scale shifted into its plot area,
     // while its units sit above the highest numeric label instead of
     // competing with it.
-    _zoomWorld.drawColorScale(_sectionReader->colorMap, painter,
-                              _params.horiz_axis_label_font_size);
-    string title = _sectionReader->fieldLabelVert();
+    if (_section != nullptr && _section->isImage()) {
+      _drawImageMessage(painter);
+    } else {
+      _zoomWorld.drawColorScale(*_sectionStyle.colorMap, painter,
+                                _params.horiz_axis_label_font_size);
+    }
+    string title = _sectionTitle;
     if (_isPolarRhi()) {
       char rhiAzimuth[128];
       snprintf(rhiAzimuth, sizeof(rhiAzimuth), "  RHI: %g deg",
-               _sectionReader->v_fhdr.grid_minz);
+               _section->fhdr.grid_minz);
       title += rhiAzimuth;
     }
     _zoomWorld.drawTitleTopCenter(painter, title);
@@ -808,7 +852,7 @@ void VertView::clearFieldDataQueue()
 // retain an immutable snapshot for value and click sampling
 
 void VertView::_saveFieldDataToQueue(int fieldIndex,
-                                     const MdvReader &reader)
+                                     const VertSectionPtr &section)
 {
   for (auto ii = _fieldDataQueue.begin(); ii != _fieldDataQueue.end(); ++ii) {
     if (ii->fieldIndex == fieldIndex) {
@@ -825,13 +869,17 @@ void VertView::_saveFieldDataToQueue(int fieldIndex,
 
   VertFieldSnapshot snapshot;
   snapshot.fieldIndex = fieldIndex;
-  snapshot.fieldName = reader.v_fhdr.field_name;
-  snapshot.units = reader.v_fhdr.units;
-  snapshot.mhdr = reader.v_mhdr;
-  snapshot.fhdr = reader.v_fhdr;
-  snapshot.vhdr = reader.v_vhdr;
-  snapshot.data = reader.v_fl32_data;
-  const WayPts &wayPoints = reader.getVertWayPts();
+  // Report rows use the menu label, as in the horizontal view.
+  snapshot.fieldName =
+    (fieldIndex >= 0 && fieldIndex < _params.fields_n) ?
+    string(_params._fields[fieldIndex].button_label) :
+    string(section->fhdr.field_name);
+  snapshot.units = section->fhdr.units;
+  snapshot.mhdr = section->mhdr;
+  snapshot.fhdr = section->fhdr;
+  snapshot.vhdr = section->vhdr;
+  snapshot.section = section;
+  const WayPts &wayPoints = section->wayPts;
   snapshot.route.reserve(wayPoints.getNPoints());
   for (size_t ii = 0; ii < wayPoints.getNPoints(); ++ii) {
     double lat = 0.0;
@@ -839,12 +887,12 @@ void VertView::_saveFieldDataToQueue(int fieldIndex,
     wayPoints.getPoint(ii, lat, lon);
     snapshot.route.emplace_back(lat, lon);
   }
-  snapshot.totalLengthKm = reader.getVertTotalLengthKm();
+  snapshot.totalLengthKm = section->totalLengthKm;
   snapshot.polarRhi =
-    reader.v_fhdr.proj_type == Mdvx::PROJ_RHI_RADAR &&
-    reader.v_fhdr.vlevel_type == Mdvx::VERT_TYPE_AZ;
+    section->fhdr.proj_type == Mdvx::PROJ_RHI_RADAR &&
+    section->fhdr.vlevel_type == Mdvx::VERT_TYPE_AZ;
   snapshot.verticalUnits = snapshot.polarRhi ? "km" :
-    Mdvx::vertTypeZUnits(reader.v_fhdr.vlevel_type);
+    Mdvx::vertTypeZUnits(section->fhdr.vlevel_type);
 
   double radarLat = 0.0;
   double radarLon = 0.0;
@@ -856,40 +904,45 @@ void VertView::_saveFieldDataToQueue(int fieldIndex,
 /////////////////////////////////////////////////////////////
 // install a gridded MDV vertical section
 
-void VertView::setSection(int fieldIndex, const MdvReader *reader)
+void VertView::setSection(const VertSectionDisplay &display)
 {
   const bool refreshMouseValue = _showValue && _mouseValueVisible;
   const bool previousSectionValid =
-    _sectionReader != nullptr && _sectionReader->isValidV();
+    _sectionValid;
   const bool previousPolar = previousSectionValid && _isPolarRhi();
   const int previousVerticalType = previousSectionValid ?
-    _sectionReader->v_fhdr.vlevel_type : Mdvx::VERT_TYPE_Z;
+    _section->fhdr.vlevel_type : Mdvx::VERT_TYPE_Z;
   const string previousVerticalUnits = _verticalUnits;
 
-  _sectionReader = reader;
-  _sectionFieldIndex = fieldIndex;
+  _sectionFieldIndex = display.fieldIndex;
+  _section = display.section;
+  _sectionValid = display.valid && _section != nullptr;
+  _sectionStyle = display.style;
+  _sectionTitle = display.title;
+  _sectionHMhdr = display.hMhdr;
+  _sectionHFhdr = display.hFhdr;
+  _sectionPixmapDirty = true;
   _mouseValueVisible = false;
   _mouseValueText.clear();
   _verticalUnits.clear();
-  if (_sectionReader != nullptr) {
+  if (_section != nullptr) {
     _verticalUnits = _isPolarRhi() ? "km" :
-      Mdvx::vertTypeZUnits(_sectionReader->v_fhdr.vlevel_type);
-    if (_sectionReader->isValidV()) {
-      _saveFieldDataToQueue(fieldIndex, *_sectionReader);
+      Mdvx::vertTypeZUnits(_section->fhdr.vlevel_type);
+    if (_sectionValid && !_section->isImage()) {
+      _saveFieldDataToQueue(display.fieldIndex, _section);
     }
   }
 
-  if (previousSectionValid && _sectionReader != nullptr &&
-      _sectionReader->isValidV()) {
+  if (previousSectionValid && _sectionValid) {
     const bool previousUsesHeight =
       previousPolar || previousVerticalType == Mdvx::VERT_TYPE_Z;
     const bool currentUsesHeight =
       _isPolarRhi() ||
-      _sectionReader->v_fhdr.vlevel_type == Mdvx::VERT_TYPE_Z;
+      _section->fhdr.vlevel_type == Mdvx::VERT_TYPE_Z;
     const bool coordinatesCompatible =
       (previousUsesHeight && currentUsesHeight) ||
       (!previousUsesHeight && !currentUsesHeight &&
-       previousVerticalType == _sectionReader->v_fhdr.vlevel_type &&
+       previousVerticalType == _section->fhdr.vlevel_type &&
        previousVerticalUnits == _verticalUnits);
     if (!coordinatesCompatible) {
       // A numeric click height cannot be reinterpreted as pressure, sigma or
@@ -899,7 +952,6 @@ void VertView::setSection(int fieldIndex, const MdvReader *reader)
     }
   }
   _rebuildSelectedHorizHeightCurve();
-  _savedZooms.clear();
   configureWorldCoords();
 
   if (refreshMouseValue) {
@@ -995,6 +1047,7 @@ void VertView::stopMoviePlayback()
 
 void VertView::setMovieInteractionActive(bool active)
 {
+  _movieActive = active;
   if (!active) {
     return;
   }
@@ -1011,7 +1064,7 @@ void VertView::setMovieInteractionActive(bool active)
 bool VertView::_getRadarLocation(double &latitude, double &longitude,
                                  double &altitudeKm) const
 {
-  if (_sectionReader == nullptr) {
+  if (_sectionFieldIndex < 0) {
     return false;
   }
 
@@ -1029,10 +1082,10 @@ bool VertView::_getRadarLocation(double &latitude, double &longitude,
   };
 
   const Mdvx::master_header_t *mhdr = nullptr;
-  if (locationIsValid(_sectionReader->v_mhdr)) {
-    mhdr = &_sectionReader->v_mhdr;
-  } else if (locationIsValid(_sectionReader->h_mhdr)) {
-    mhdr = &_sectionReader->h_mhdr;
+  if (_section != nullptr && locationIsValid(_section->mhdr)) {
+    mhdr = &_section->mhdr;
+  } else if (locationIsValid(_sectionHMhdr)) {
+    mhdr = &_sectionHMhdr;
   }
   if (mhdr == nullptr) {
     return false;
@@ -1050,8 +1103,8 @@ bool VertView::_getRadarLocation(double &latitude, double &longitude,
 void VertView::_rebuildSelectedHorizHeightCurve()
 {
   _selectedHorizHeightCurve.clear();
-  if (_sectionReader == nullptr || !_sectionReader->isValidV() ||
-      _sectionReader->h_fhdr.proj_type != Mdvx::PROJ_POLAR_RADAR ||
+  if (!_sectionValid ||
+      _sectionHFhdr.proj_type != Mdvx::PROJ_POLAR_RADAR ||
       !std::isfinite(_selectedHorizHeightKm)) {
     return;
   }
@@ -1067,9 +1120,9 @@ void VertView::_rebuildSelectedHorizHeightCurve()
     return;
   }
 
-  const int nx = _sectionReader->v_fhdr.nx;
-  const double dx = _sectionReader->v_fhdr.grid_dx;
-  double totalLengthKm = _sectionReader->getVertTotalLengthKm();
+  const int nx = _section->fhdr.nx;
+  const double dx = _section->fhdr.grid_dx;
+  double totalLengthKm = _section->totalLengthKm;
   if (nx <= 0 || !std::isfinite(dx)) {
     return;
   }
@@ -1088,7 +1141,7 @@ void VertView::_rebuildSelectedHorizHeightCurve()
   distancesKm.reserve(nx + 2);
   distancesKm.push_back(0.0);
   for (int ix = 0; ix < nx; ++ix) {
-    const double distanceKm = _sectionReader->v_fhdr.grid_minx + ix * dx;
+    const double distanceKm = _section->fhdr.grid_minx + ix * dx;
     if (std::isfinite(distanceKm)) {
       distancesKm.push_back(std::max(0.0,
                                      std::min(distanceKm, totalLengthKm)));
@@ -1133,14 +1186,14 @@ void VertView::_rebuildSelectedHorizHeightCurve()
 
 void VertView::_drawSelectedHorizHeight(QPainter &painter)
 {
-  if (_sectionReader == nullptr || !_sectionReader->isValidV() ||
+  if (!_sectionValid ||
       !_plotSelectedHorizHeight ||
       !std::isfinite(_selectedHorizHeightKm)) {
     return;
   }
 
-  const bool polarRadar = _sectionReader != nullptr &&
-    _sectionReader->h_fhdr.proj_type == Mdvx::PROJ_POLAR_RADAR;
+  const bool polarRadar = _sectionFieldIndex >= 0 &&
+    _sectionHFhdr.proj_type == Mdvx::PROJ_POLAR_RADAR;
   if (polarRadar && _selectedHorizHeightCurve.size() < 2) {
     // Do not fall back to a constant line: for a polar field the selected
     // value is an elevation angle, and a missing radar location makes its
@@ -1181,7 +1234,7 @@ void VertView::_drawSelectedHorizHeight(QPainter &painter)
 bool VertView::_getSectionCoordinates(int mouseX, int mouseY,
                                       SectionSample &sample) const
 {
-  if (_sectionReader == nullptr || !_sectionReader->isValidV() ||
+  if (!_sectionValid ||
       _fieldDataQueue.empty() ||
       _fieldDataQueue.front().fieldIndex != _sectionFieldIndex) {
     return false;
@@ -1305,7 +1358,7 @@ bool VertView::_sampleFieldValue(const VertFieldSnapshot &field,
   const int nz = field.fhdr.nz;
   const double dx = field.fhdr.grid_dx;
   if (nx <= 0 || nz <= 0 || !std::isfinite(dx) || dx == 0.0 ||
-      field.data.size() != (size_t) nx * (size_t) nz) {
+      field.section->data.size() != (size_t) nx * (size_t) nz) {
     return false;
   }
 
@@ -1363,14 +1416,9 @@ bool VertView::_sampleFieldValue(const VertFieldSnapshot &field,
 
   const fl32 missing = field.fhdr.missing_data_value;
   const fl32 bad = field.fhdr.bad_data_value;
-  double value = field.data[iz * nx + ix];
+  double value = field.section->data[iz * nx + ix];
   if (!std::isfinite(value) || value == missing || value == bad) {
-    return false;
-  }
-  if (field.fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-    value = exp(value);
-  }
-  if (!std::isfinite(value)) {
+    sample.missing = true;
     return false;
   }
   if (fabs(value) < 0.0001) {
@@ -1390,7 +1438,7 @@ bool VertView::_samplePolarRhiValue(const VertFieldSnapshot &field,
   const Mdvx::field_header_t &fhdr = field.fhdr;
   if (fhdr.nx <= 0 || fhdr.ny <= 0 || fhdr.nz != 1 ||
       fhdr.grid_dx == 0.0 || fhdr.grid_dy == 0.0 ||
-      field.data.size() !=
+      field.section->data.size() !=
         static_cast<size_t>(fhdr.nx) * fhdr.ny) {
     return false;
   }
@@ -1439,14 +1487,9 @@ bool VertView::_samplePolarRhiValue(const VertFieldSnapshot &field,
   const fl32 missing = fhdr.missing_data_value;
   const fl32 bad = fhdr.bad_data_value;
   double value =
-    field.data[static_cast<size_t>(iy) * fhdr.nx + ix];
+    field.section->data[static_cast<size_t>(iy) * fhdr.nx + ix];
   if (!std::isfinite(value) || value == missing || value == bad) {
-    return false;
-  }
-  if (fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-    value = exp(value);
-  }
-  if (!std::isfinite(value)) {
+    sample.missing = true;
     return false;
   }
   if (fabs(value) < 0.0001) {
@@ -1467,14 +1510,17 @@ vector<ClickReportField> VertView::_getFieldValues(
     SectionSample sample;
     sample.distanceKm = distanceKm;
     sample.verticalCoord = verticalCoord;
-    if (!_sampleFieldValue(field, sample)) {
-      continue;
-    }
-
+    // Every field gets a row, so the list does not change as the cursor
+    // moves; a field with no value here says why.
     ClickReportField reportField;
     reportField.name = field.fieldName;
     reportField.units = field.units;
-    reportField.value = sample.value;
+    if (_sampleFieldValue(field, sample)) {
+      reportField.value = sample.value;
+    } else {
+      reportField.hasValue = false;
+      reportField.text = sample.missing ? "missing" : "no data";
+    }
     values.push_back(reportField);
   }
   return values;
@@ -1499,17 +1545,17 @@ bool VertView::_sampleSection(int mouseX, int mouseY,
 bool VertView::_routeLocation(double distanceKm, double &latitude,
                               double &longitude) const
 {
-  if (_sectionReader == nullptr) {
+  if (_section == nullptr) {
     return false;
   }
-  const WayPts &wayPoints = _sectionReader->getVertWayPts();
+  const WayPts &wayPoints = _section->wayPts;
   if (wayPoints.getNPoints() < 2) {
     return false;
   }
 
   double remainingKm = std::max(0.0, distanceKm);
   const vector<Mdvx::vsect_segment_t> &segments =
-    _sectionReader->getVertSegments();
+    _section->segments;
   for (size_t ii = 0; ii + 1 < wayPoints.getNPoints(); ++ii) {
     double startLat, startLon, endLat, endLon;
     wayPoints.getPoint(ii, startLat, startLon);
@@ -1549,6 +1595,7 @@ ClickReport VertView::_createClickReport(const SectionSample &sample) const
 {
   const VertFieldSnapshot &primaryField = _fieldDataQueue.front();
   ClickReport report;
+  report.source = ClickReport::Source::Vertical;
   report.dataTime = primaryField.mhdr.time_centroid;
   report.latitude = sample.latitude;
   report.longitude = sample.longitude;
@@ -1572,8 +1619,8 @@ ClickReport VertView::_createClickReport(const SectionSample &sample) const
 
 void VertView::_updateClickReport()
 {
-  if (!_haveClickLocation || _sectionReader == nullptr ||
-      !_sectionReader->isValidV() || _fieldDataQueue.empty()) {
+  if (!_haveClickLocation || _section == nullptr ||
+      !_sectionValid || _fieldDataQueue.empty()) {
     return;
   }
 
@@ -1625,10 +1672,21 @@ void VertView::_updateMouseValue(int mouseX, int mouseY)
   // reserved for click metadata and filled contours are never regenerated.
   const vector<ClickReportField> fields =
     _getFieldValues(sample.distanceKm, sample.verticalCoord);
+  if (std::none_of(fields.begin(), fields.end(),
+                   [](const ClickReportField &field) {
+                     return field.hasValue || field.text == "missing";
+                   })) {
+    return;
+  }
   for (const ClickReportField &field : fields) {
     char line[1024];
-    snprintf(line, sizeof(line), "%s: %g %s",
-             field.name.c_str(), field.value, field.units.c_str());
+    if (field.hasValue) {
+      snprintf(line, sizeof(line), "%s: %g %s",
+               field.name.c_str(), field.value, field.units.c_str());
+    } else {
+      snprintf(line, sizeof(line), "%s: %s",
+               field.name.c_str(), field.text.c_str());
+    }
     if (!_mouseValueText.empty()) {
       _mouseValueText += "\n";
     }
@@ -1696,35 +1754,35 @@ void VertView::_drawMouseValue(QPainter &painter)
 vector<double> VertView::_computeVerticalEdges() const
 {
   vector<double> edges;
-  if (_sectionReader == nullptr || _sectionReader->v_fhdr.nz <= 0) {
+  if (_section == nullptr || _section->fhdr.nz <= 0) {
     return edges;
   }
 
-  const int nz = _sectionReader->v_fhdr.nz;
+  const int nz = _section->fhdr.nz;
   edges.resize(nz + 1);
   if (nz == 1) {
-    double halfWidth = fabs(_sectionReader->v_fhdr.grid_dz) / 2.0;
+    double halfWidth = fabs(_section->fhdr.grid_dz) / 2.0;
     if (halfWidth == 0.0) {
       halfWidth = 0.5;
     }
-    edges[0] = _sectionReader->v_vhdr.level[0] - halfWidth;
-    edges[1] = _sectionReader->v_vhdr.level[0] + halfWidth;
+    edges[0] = _section->vhdr.level[0] - halfWidth;
+    edges[1] = _section->vhdr.level[0] + halfWidth;
     return edges;
   }
 
   // MDV levels need not be uniformly spaced.  Midpoints preserve the extent
   // represented by each returned level without inventing a uniform grid.
 
-  edges[0] = _sectionReader->v_vhdr.level[0] -
-             (_sectionReader->v_vhdr.level[1] -
-              _sectionReader->v_vhdr.level[0]) / 2.0;
+  edges[0] = _section->vhdr.level[0] -
+             (_section->vhdr.level[1] -
+              _section->vhdr.level[0]) / 2.0;
   for (int iz = 1; iz < nz; ++iz) {
-    edges[iz] = (_sectionReader->v_vhdr.level[iz - 1] +
-                 _sectionReader->v_vhdr.level[iz]) / 2.0;
+    edges[iz] = (_section->vhdr.level[iz - 1] +
+                 _section->vhdr.level[iz]) / 2.0;
   }
-  edges[nz] = _sectionReader->v_vhdr.level[nz - 1] +
-              (_sectionReader->v_vhdr.level[nz - 1] -
-               _sectionReader->v_vhdr.level[nz - 2]) / 2.0;
+  edges[nz] = _section->vhdr.level[nz - 1] +
+              (_section->vhdr.level[nz - 1] -
+               _section->vhdr.level[nz - 2]) / 2.0;
   return edges;
 }
 
@@ -1733,9 +1791,9 @@ vector<double> VertView::_computeVerticalEdges() const
 
 bool VertView::_isPolarRhi() const
 {
-  return _sectionReader != nullptr &&
-    _sectionReader->v_fhdr.proj_type == Mdvx::PROJ_RHI_RADAR &&
-    _sectionReader->v_fhdr.vlevel_type == Mdvx::VERT_TYPE_AZ;
+  return _section != nullptr &&
+    _section->fhdr.proj_type == Mdvx::PROJ_RHI_RADAR &&
+    _section->fhdr.vlevel_type == Mdvx::VERT_TYPE_AZ;
 }
 
 /////////////////////////////////////////////////////////////
@@ -1748,7 +1806,7 @@ bool VertView::_buildPolarRhiCorners(vector<QPointF> &corners) const
     return false;
   }
 
-  const Mdvx::field_header_t &fhdr = _sectionReader->v_fhdr;
+  const Mdvx::field_header_t &fhdr = _section->fhdr;
   if (fhdr.nx <= 0 || fhdr.ny <= 0 || fhdr.nz != 1 ||
       !std::isfinite(fhdr.grid_minx) || !std::isfinite(fhdr.grid_dx) ||
       !std::isfinite(fhdr.grid_miny) || !std::isfinite(fhdr.grid_dy) ||
@@ -1795,11 +1853,11 @@ bool VertView::_buildPolarRhiCorners(vector<QPointF> &corners) const
 
 void VertView::_drawSection(QPainter &painter)
 {
-  if (_sectionReader == nullptr || !_sectionReader->isValidV()) {
+  if (!_sectionValid) {
     return;
   }
 
-  const Mdvx::field_header_t &fhdr = _sectionReader->v_fhdr;
+  const Mdvx::field_header_t &fhdr = _section->fhdr;
   const bool polarRhi = _isPolarRhi();
   if (fhdr.nx <= 0 || fhdr.nz <= 0 ||
       (polarRhi && (fhdr.ny <= 0 || fhdr.nz != 1))) {
@@ -1808,14 +1866,14 @@ void VertView::_drawSection(QPainter &painter)
   const size_t expectedSize = polarRhi ?
     static_cast<size_t>(fhdr.nx) * fhdr.ny :
     static_cast<size_t>(fhdr.nx) * fhdr.nz;
-  if (_sectionReader->v_fl32_data.size() != expectedSize) {
+  if (_section->data.size() != expectedSize) {
     return;
   }
 
   // Both cell and contour renderers leave missing data unpainted. Initialize
   // only the plot area so these holes use the missing color while margins
   // and axes retain the widget background.
-  if ((!polarRhi || _sectionReader->render_method != NONE) &&
+  if ((!polarRhi || _sectionStyle.renderMethod != NONE) &&
       string(_params.missing_data_color) != "transparent") {
     painter.save();
     _zoomWorld.setClippingOn(painter);
@@ -1827,21 +1885,21 @@ void VertView::_drawSection(QPainter &painter)
     // Contours in range/elevation space do not map directly onto the curved
     // distance/height display. Match CIDD by using native gate polygons for
     // both filled rendering choices and leaving NONE completely unfilled.
-    if (_sectionReader->render_method == POLYGONS ||
-        _sectionReader->render_method == FILLED_CONTOURS) {
+    if (_sectionStyle.renderMethod == POLYGONS ||
+        _sectionStyle.renderMethod == FILLED_CONTOURS) {
       _drawPolarRhiCells(painter);
     }
     return;
-  } else if (_sectionReader->render_method == FILLED_CONTOURS) {
+  } else if (_sectionStyle.renderMethod == FILLED_CONTOURS) {
     // A contour failure falls back to cells so valid data is not lost. NONE
     // deliberately bypasses both fill paths while retaining optional lines.
     if (!_drawSectionContours(painter)) {
       _drawSectionCells(painter);
     }
-  } else if (_sectionReader->render_method == POLYGONS) {
+  } else if (_sectionStyle.renderMethod == POLYGONS) {
     _drawSectionCells(painter);
   }
-  if (_sectionReader->overlay_line_contours) {
+  if (_sectionStyle.overlayLineContours) {
     _drawSectionContourLines(painter);
   }
 }
@@ -1856,7 +1914,7 @@ void VertView::_drawPolarRhiCells(QPainter &painter)
     return;
   }
 
-  const Mdvx::field_header_t &fhdr = _sectionReader->v_fhdr;
+  const Mdvx::field_header_t &fhdr = _section->fhdr;
   const fl32 missing = fhdr.missing_data_value;
   const fl32 bad = fhdr.bad_data_value;
   const int cornerStride = fhdr.nx + 1;
@@ -1867,9 +1925,9 @@ void VertView::_drawPolarRhiCells(QPainter &painter)
   for (int iy = 0; iy < fhdr.ny; ++iy) {
     for (int ix = 0; ix < fhdr.nx; ++ix) {
       const fl32 value =
-        _sectionReader->v_fl32_data[static_cast<size_t>(iy) * fhdr.nx + ix];
+        _section->data[static_cast<size_t>(iy) * fhdr.nx + ix];
       if (value == missing || value == bad || !std::isfinite(value) ||
-          !_sectionReader->colorMap.withinValidRange(value)) {
+          !_sectionStyle.colorMap->withinValidRange(value)) {
         continue;
       }
 
@@ -1886,7 +1944,7 @@ void VertView::_drawPolarRhiCells(QPainter &painter)
            << _zoomWorld.getPixelPointF(
                 corners[static_cast<size_t>(iy) * cornerStride + ix + 1].x(),
                 corners[static_cast<size_t>(iy) * cornerStride + ix + 1].y());
-      painter.setBrush(*_sectionReader->colorMap.dataBrush(value));
+      painter.setBrush(*_sectionStyle.colorMap->dataBrush(value));
       painter.drawPolygon(gate);
     }
   }
@@ -1898,40 +1956,38 @@ void VertView::_drawPolarRhiCells(QPainter &painter)
 
 void VertView::_drawSectionCells(QPainter &painter)
 {
-  const int nx = _sectionReader->v_fhdr.nx;
-  const int nz = _sectionReader->v_fhdr.nz;
+  const int nx = _section->fhdr.nx;
+  const int nz = _section->fhdr.nz;
   const vector<double> yEdges = _computeVerticalEdges();
   const double totalLength = _fullWorld.getXMaxWorld();
-  const double dx = _sectionReader->v_fhdr.grid_dx;
-  const fl32 missing = _sectionReader->v_fhdr.missing_data_value;
-  const fl32 bad = _sectionReader->v_fhdr.bad_data_value;
+  const double dx = _section->fhdr.grid_dx;
+  const fl32 missing = _section->fhdr.missing_data_value;
+  const fl32 bad = _section->fhdr.bad_data_value;
 
   painter.save();
   _zoomWorld.setClippingOn(painter);
   painter.setPen(Qt::NoPen);
 
-  if (nz > 1) {
-    for (int iz = 0; iz < nz; ++iz) {
-      for (int ix = 0; ix < nx; ++ix) {
-        const fl32 value = _sectionReader->v_fl32_data[iz * nx + ix];
-        if (value == missing || value == bad || !std::isfinite(value) ||
-            !_sectionReader->colorMap.withinValidRange(value)) {
-          continue;
-        }
-        
-        const double x0 = (ix == 0) ? 0.0 :
-          _sectionReader->v_fhdr.grid_minx +
-          (ix - 0.5) * dx;
-        const double x1 = (ix == nx - 1) ? totalLength :
-          _sectionReader->v_fhdr.grid_minx +
-          (ix + 0.5) * dx;
-        const QPointF p0 = _zoomWorld.getPixelPointF(x0, yEdges[iz]);
-        const QPointF p1 = _zoomWorld.getPixelPointF(x1, yEdges[iz + 1]);
-        QRectF cell(p0, p1);
-        cell = cell.normalized();
-        cell.adjust(0.0, 0.0, 1.0, 1.0);
-        painter.fillRect(cell, *_sectionReader->colorMap.dataBrush(value));
+  for (int iz = 0; iz < nz; ++iz) {
+    for (int ix = 0; ix < nx; ++ix) {
+      const fl32 value = _section->data[iz * nx + ix];
+      if (value == missing || value == bad || !std::isfinite(value) ||
+          !_sectionStyle.colorMap->withinValidRange(value)) {
+        continue;
       }
+      
+      const double x0 = (ix == 0) ? 0.0 :
+        _section->fhdr.grid_minx +
+        (ix - 0.5) * dx;
+      const double x1 = (ix == nx - 1) ? totalLength :
+        _section->fhdr.grid_minx +
+        (ix + 0.5) * dx;
+      const QPointF p0 = _zoomWorld.getPixelPointF(x0, yEdges[iz]);
+      const QPointF p1 = _zoomWorld.getPixelPointF(x1, yEdges[iz + 1]);
+      QRectF cell(p0, p1);
+      cell = cell.normalized();
+      cell.adjust(0.0, 0.0, 1.0, 1.0);
+      painter.fillRect(cell, *_sectionStyle.colorMap->dataBrush(value));
     }
   }
 
@@ -1943,10 +1999,10 @@ void VertView::_drawSectionCells(QPainter &painter)
 
 bool VertView::_drawSectionContours(QPainter &painter)
 {
-  const int nx = _sectionReader->v_fhdr.nx;
-  const int nz = _sectionReader->v_fhdr.nz;
+  const int nx = _section->fhdr.nx;
+  const int nz = _section->fhdr.nz;
   const vector<ColorMap::CmapEntry> &entries =
-    _sectionReader->colorMap.getEntries();
+    _sectionStyle.colorMap->getEntries();
 
   vector<double> contourValues;
   if (!entries.empty()) {
@@ -1957,7 +2013,7 @@ bool VertView::_drawSectionContours(QPainter &painter)
   }
 
   bool geometryValid = nx >= 2 && nz >= 2 &&
-    _sectionReader->v_fhdr.proj_type == Mdvx::PROJ_VSECTION &&
+    _section->fhdr.proj_type == Mdvx::PROJ_VSECTION &&
     contourValues.size() == entries.size() + 1;
   for (size_t ii = 1; ii < contourValues.size(); ++ii) {
     if (!std::isfinite(contourValues[ii - 1]) ||
@@ -1971,9 +2027,9 @@ bool VertView::_drawSectionContours(QPainter &painter)
     return false;
   }
 
-  vector<fl32> contourData = _sectionReader->v_fl32_data;
-  const fl32 missing = _sectionReader->v_fhdr.missing_data_value;
-  const fl32 bad = _sectionReader->v_fhdr.bad_data_value;
+  vector<fl32> contourData = _section->data;
+  const fl32 missing = _section->fhdr.missing_data_value;
+  const fl32 bad = _section->fhdr.bad_data_value;
 
   // Values outside the color scale are intentionally treated like missing
   // data in vertical sections. This prevents weak or sentinel-like values
@@ -1984,24 +2040,19 @@ bool VertView::_drawSectionContours(QPainter &painter)
       value = missing;
       continue;
     }
-    double displayValue = value;
-    if (_sectionReader->v_fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-      displayValue = exp(displayValue);
-    }
-    if (!std::isfinite(displayValue) ||
-        !_sectionReader->colorMap.withinValidRange(displayValue)) {
+    if (!_sectionStyle.colorMap->withinValidRange(value)) {
       value = missing;
     }
   }
 
   // Preserve the vertical-section projection: MdvxContour treats nz as its Y
   // dimension and uses vlevel_header.level[] for nonuniform row coordinates.
-  Mdvx::field_header_t contourHeader = _sectionReader->v_fhdr;
+  Mdvx::field_header_t contourHeader = _section->fhdr;
   contourHeader.encoding_type = Mdvx::ENCODING_FLOAT32;
   contourHeader.compression_type = Mdvx::COMPRESSION_NONE;
   contourHeader.data_element_nbytes = sizeof(fl32);
   contourHeader.volume_size = nx * contourHeader.ny * nz * sizeof(fl32);
-  MdvxField contourField(contourHeader, _sectionReader->v_vhdr,
+  MdvxField contourField(contourHeader, _section->vhdr,
                          contourData.data());
 
   MdvxContour contours;
@@ -2058,27 +2109,27 @@ bool VertView::_drawSectionContours(QPainter &painter)
 
 void VertView::_drawSectionContourLines(QPainter &painter)
 {
-  const int nx = _sectionReader->v_fhdr.nx;
-  const int nz = _sectionReader->v_fhdr.nz;
+  const int nx = _section->fhdr.nx;
+  const int nz = _section->fhdr.nz;
   if (nx < 2 || nz < 2 ||
-      _sectionReader->v_fl32_data.size() != (size_t) nx * (size_t) nz ||
-      !std::isfinite(_sectionReader->cont_low) ||
-      !std::isfinite(_sectionReader->cont_high) ||
-      !std::isfinite(_sectionReader->cont_interv) ||
-      _sectionReader->cont_interv <= 0.0 ||
-      _sectionReader->cont_high < _sectionReader->cont_low) {
+      _section->data.size() != (size_t) nx * (size_t) nz ||
+      !std::isfinite(_sectionStyle.contLow) ||
+      !std::isfinite(_sectionStyle.contHigh) ||
+      !std::isfinite(_sectionStyle.contInterv) ||
+      _sectionStyle.contInterv <= 0.0 ||
+      _sectionStyle.contHigh < _sectionStyle.contLow) {
     return;
   }
 
   MdvxContour contours;
   const int maxContourLevels = 10000;
   int nlevels = 0;
-  for (double value = _sectionReader->cont_low;
-       value <= _sectionReader->cont_high +
-                  _sectionReader->cont_interv * 1.0e-6 &&
+  for (double value = _sectionStyle.contLow;
+       value <= _sectionStyle.contHigh +
+                  _sectionStyle.contInterv * 1.0e-6 &&
          nlevels < maxContourLevels;
-       value = _sectionReader->cont_low +
-                 (++nlevels) * _sectionReader->cont_interv) {
+       value = _sectionStyle.contLow +
+                 (++nlevels) * _sectionStyle.contInterv) {
     contours.addVal(value);
   }
   if (nlevels == 0 || nlevels >= maxContourLevels) {
@@ -2087,13 +2138,13 @@ void VertView::_drawSectionContourLines(QPainter &painter)
 
   // Keep the VSECTION header and nonuniform level coordinates intact so the
   // line geometry shares exactly the same distance/height space as the fill.
-  Mdvx::field_header_t contourHeader = _sectionReader->v_fhdr;
+  Mdvx::field_header_t contourHeader = _section->fhdr;
   contourHeader.encoding_type = Mdvx::ENCODING_FLOAT32;
   contourHeader.compression_type = Mdvx::COMPRESSION_NONE;
   contourHeader.data_element_nbytes = sizeof(fl32);
   contourHeader.volume_size = nx * contourHeader.ny * nz * sizeof(fl32);
-  MdvxField contourField(contourHeader, _sectionReader->v_vhdr,
-                         _sectionReader->v_fl32_data.data());
+  MdvxField contourField(contourHeader, _section->vhdr,
+                         _section->data.data());
   if (contours.computeLines(contourField)) {
     cerr << "ERROR - VertView::_drawSectionContourLines" << endl;
     cerr << "  Cannot compute contour lines" << endl;
@@ -2132,8 +2183,7 @@ void VertView::_drawSectionContourLines(QPainter &painter)
 
 void VertView::_drawWinds(QPainter &painter)
 {
-  if (_sectionReader == nullptr || !_sectionReader->isValidV() ||
-      _gd.wind_mgr == nullptr || !_gd.wind_mgr->isEnabled()) {
+  if (!_sectionValid || _winds.empty()) {
     return;
   }
 
@@ -2160,43 +2210,38 @@ void VertView::_drawWinds(QPainter &painter)
                                  _zoomWorld.getYMinPixel());
 
   bool referenceDrawn = false;
-  for (int layerIndex = 0;
-       layerIndex < _gd.wind_mgr->layerCount(); ++layerIndex) {
-    if (!_gd.wind_mgr->verticalLayerReady(layerIndex)) {
-      continue;
-    }
-
-    const wind_data_t &wind = _gd.layers.wind[layerIndex];
-    const MdvReader *uReader = wind.wind_u;
-    const MdvReader *vReader = wind.wind_v;
+  for (size_t layerIndex = 0; layerIndex < _winds.size(); ++layerIndex) {
+    const VertWindLayerDisplay &wind = _winds[layerIndex];
+    const VertSection *uReader = wind.u.get();
+    const VertSection *vReader = wind.v.get();
     if (uReader == nullptr || vReader == nullptr ||
-        uReader->v_fhdr.vlevel_type != _sectionReader->v_fhdr.vlevel_type) {
+        uReader->fhdr.vlevel_type != _section->fhdr.vlevel_type) {
       // A glyph can be compass-oriented independently of the plot axes, but
       // its anchor height cannot be translated reliably between unlike MDV
       // vertical coordinates. Suppress such a layer rather than misplacing it.
       if (_params.debug >= Params::DEBUG_VERBOSE && uReader != nullptr &&
-          uReader->v_fhdr.vlevel_type != _sectionReader->v_fhdr.vlevel_type) {
+          uReader->fhdr.vlevel_type != _section->fhdr.vlevel_type) {
         cerr << "Vertical wind layer " << layerIndex
              << " uses an incompatible vertical coordinate" << endl;
       }
       continue;
     }
 
-    const int nx = uReader->v_fhdr.nx;
-    const int nz = uReader->v_fhdr.nz;
+    const int nx = uReader->fhdr.nx;
+    const int nz = uReader->fhdr.nz;
     vector<int> visibleX;
     vector<int> visibleZ;
     visibleX.reserve(nx);
     visibleZ.reserve(nz);
     for (int ix = 0; ix < nx; ++ix) {
-      const double distanceKm = uReader->v_fhdr.grid_minx +
-        ix * uReader->v_fhdr.grid_dx;
+      const double distanceKm = uReader->fhdr.grid_minx +
+        ix * uReader->fhdr.grid_dx;
       if (distanceKm >= xMin && distanceKm <= xMax) {
         visibleX.push_back(ix);
       }
     }
     for (int iz = 0; iz < nz; ++iz) {
-      const double level = uReader->v_vhdr.level[iz];
+      const double level = uReader->vhdr.level[iz];
       if (level >= yMin && level <= yMax) {
         visibleZ.push_back(iz);
       }
@@ -2214,37 +2259,37 @@ void VertView::_drawWinds(QPainter &painter)
       visibleZ.size() /
         static_cast<double>(max(1, _params.wind_ideal_y_vectors)) + 0.5)));
 
-    QColor color(wind.color_name);
+    QColor color(QString::fromStdString(wind.style.colorName));
     if (!color.isValid()) {
       color = Qt::white;
     }
-    const double lineWidth = max(1, wind.line_width);
-    const fl32 uMissing = uReader->v_fhdr.missing_data_value;
-    const fl32 uBad = uReader->v_fhdr.bad_data_value;
-    const fl32 vMissing = vReader->v_fhdr.missing_data_value;
-    const fl32 vBad = vReader->v_fhdr.bad_data_value;
+    const double lineWidth = max(1, wind.style.lineWidth);
+    const fl32 uMissing = uReader->fhdr.missing_data_value;
+    const fl32 uBad = uReader->fhdr.bad_data_value;
+    const fl32 vMissing = vReader->fhdr.missing_data_value;
+    const fl32 vBad = vReader->fhdr.bad_data_value;
 
     for (size_t jz = 0; jz < visibleZ.size(); jz += zStride) {
       const int iz = visibleZ[jz];
-      const double level = uReader->v_vhdr.level[iz];
+      const double level = uReader->vhdr.level[iz];
       for (size_t jx = 0; jx < visibleX.size(); jx += xStride) {
         const int ix = visibleX[jx];
         const size_t dataIndex = static_cast<size_t>(iz) * nx + ix;
-        const fl32 rawU = uReader->v_fl32_data[dataIndex];
-        const fl32 rawV = vReader->v_fl32_data[dataIndex];
+        const fl32 rawU = uReader->data[dataIndex];
+        const fl32 rawV = vReader->data[dataIndex];
         if (!isfinite(rawU) || !isfinite(rawV) || rawU == uMissing ||
             rawU == uBad || rawV == vMissing || rawV == vBad) {
           continue;
         }
 
-        const double uMps = rawU * wind.data_units_scale_to_mps;
-        const double vMps = rawV * wind.data_units_scale_to_mps;
+        const double uMps = rawU * wind.style.dataUnitsScaleToMps;
+        const double vMps = rawV * wind.style.dataUnitsScaleToMps;
         const double speedMps = hypot(uMps, vMps);
         if (!isfinite(speedMps)) {
           continue;
         }
-        const double distanceKm = uReader->v_fhdr.grid_minx +
-          ix * uReader->v_fhdr.grid_dx;
+        const double distanceKm = uReader->fhdr.grid_minx +
+          ix * uReader->fhdr.grid_dx;
         const QPointF anchor =
           _zoomWorld.getPixelPointF(distanceKm, level);
 
@@ -2255,18 +2300,18 @@ void VertView::_drawWinds(QPainter &painter)
         const QPointF screenVelocity(
           uMps * scaleSeconds / 1000.0 * pixelsPerKm,
           -vMps * scaleSeconds / 1000.0 * pixelsPerKm);
-        if (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-            wind.marker_type == TUFT || wind.marker_type == TICKVECTOR) {
+        if (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+            wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR) {
           if (speedMps < 0.1 ||
               fabs(screenVelocity.x()) >= plotWidth / 4.0 ||
               fabs(screenVelocity.y()) >= plotHeight / 4.0) {
             continue;
           }
-          const QPointF tail = wind.marker_type == ARROWS ?
+          const QPointF tail = wind.style.markerType == ARROWS ?
             anchor - 0.5 * screenVelocity : anchor;
-          const QPointF head = wind.marker_type == ARROWS ?
+          const QPointF head = wind.style.markerType == ARROWS ?
             anchor + 0.5 * screenVelocity : anchor + screenVelocity;
-          if (wind.marker_type == TUFT) {
+          if (wind.style.markerType == TUFT) {
             painter.setPen(QPen(color, lineWidth));
             painter.drawEllipse(anchor, 1.5, 1.5);
             painter.drawLine(anchor, head);
@@ -2275,7 +2320,7 @@ void VertView::_drawWinds(QPainter &painter)
               painter, tail, head, color, lineWidth,
               _params.wind_head_size + 3.0 * (lineWidth - 1.0),
               _params.wind_head_angle);
-            if (wind.marker_type == TICKVECTOR) {
+            if (wind.style.markerType == TICKVECTOR) {
               const int tickCount = max(1, _params.wind_scaler - 1);
               const double length = hypot(screenVelocity.x(),
                                           screenVelocity.y());
@@ -2303,20 +2348,20 @@ void VertView::_drawWinds(QPainter &painter)
         bool southern = false;
         WindGlyphRenderer::LabelStyle labelStyle =
           WindGlyphRenderer::LabelStyle::None;
-        if (wind.marker_type == BARB_SH ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.style.markerType == BARB_SH ||
+            wind.style.markerType == LABELEDBARB_SH) {
           southern = true;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           double lat = 0.0;
           double lon = 0.0;
           if (_routeLocation(distanceKm, lat, lon)) {
             southern = lat < 0.0;
           }
         }
-        if (wind.marker_type == LABELEDBARB ||
-            wind.marker_type == LABELEDBARB_SH) {
+        if (wind.style.markerType == LABELEDBARB ||
+            wind.style.markerType == LABELEDBARB_SH) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionAtOrigin;
-        } else if (wind.marker_type == METBARB) {
+        } else if (wind.style.markerType == METBARB) {
           labelStyle = WindGlyphRenderer::LabelStyle::DirectionTensAtTip;
         }
         WindGlyphRenderer::drawBarb(
@@ -2328,10 +2373,10 @@ void VertView::_drawWinds(QPainter &painter)
 
     if (!referenceDrawn && _params.display_ref_lines &&
         _params.wind_legends_on && pixelsPerKm > 0.0 &&
-        (wind.marker_type == ARROWS || wind.marker_type == VECTOR ||
-         wind.marker_type == TUFT || wind.marker_type == TICKVECTOR)) {
-      const double referencePixels = wind.reference_speed *
-        wind.units_scale_factor * scaleSeconds / 1000.0 * pixelsPerKm;
+        (wind.style.markerType == ARROWS || wind.style.markerType == VECTOR ||
+         wind.style.markerType == TUFT || wind.style.markerType == TICKVECTOR)) {
+      const double referencePixels = wind.style.referenceSpeed *
+        wind.style.unitsScaleFactor * scaleSeconds / 1000.0 * pixelsPerKm;
       if (referencePixels > 1.0 && referencePixels < plotWidth / 2.0) {
         const QPointF tail(min(_zoomWorld.getXMinPixel(),
                                _zoomWorld.getXMaxPixel()) + 12.0,
@@ -2345,9 +2390,10 @@ void VertView::_drawWinds(QPainter &painter)
         painter.drawText(head + QPointF(5.0, 4.0),
                          QString("%1: %2 %3")
                            .arg(QString::fromStdString(
-                             wind.wind_u->legend_name))
-                           .arg(wind.reference_speed)
-                           .arg(wind.units_label ? wind.units_label : ""));
+                             wind.style.legendName))
+                           .arg(wind.style.referenceSpeed)
+                           .arg(QString::fromStdString(
+                             wind.style.unitsLabel)));
         referenceDrawn = true;
       }
     }
@@ -2360,23 +2406,22 @@ void VertView::_drawWinds(QPainter &painter)
 
 void VertView::_drawTerrain(QPainter &painter)
 {
-  const MdvReader *terrain = _gd.layers.earth.terr;
-  if (_sectionReader == nullptr || !_sectionReader->isValidV() ||
-      (_sectionReader->v_fhdr.vlevel_type != Mdvx::VERT_TYPE_Z &&
+  const VertSection *terrain = _terrain.get();
+  if (!_sectionValid ||
+      (_section->fhdr.vlevel_type != Mdvx::VERT_TYPE_Z &&
        !_isPolarRhi()) ||
-      !_gd.layers.earth.terrain_active || terrain == nullptr ||
-      !terrain->isValidV() ||
+      terrain == nullptr ||
       !isfinite(_params.terrain_height_scaler)) {
     return;
   }
 
-  const int nx = terrain->v_fhdr.nx;
-  if (nx < 2 || terrain->v_fl32_data.size() < static_cast<size_t>(nx)) {
+  const int nx = terrain->fhdr.nx;
+  if (nx < 2 || terrain->data.size() < static_cast<size_t>(nx)) {
     return;
   }
 
-  QColor skinColor(_params.terrain_earth_color1);
-  QColor coreColor(_params.terrain_earth_color2);
+  QColor skinColor(_params.terrain_surface_color);
+  QColor coreColor(_params.terrain_fill_color);
   if (!skinColor.isValid()) {
     skinColor = QColor("sienna");
   }
@@ -2390,8 +2435,8 @@ void VertView::_drawTerrain(QPainter &painter)
 
   const double plotBottom = max(_zoomWorld.getYMinPixel(),
                                 _zoomWorld.getYMaxPixel());
-  const fl32 missing = terrain->v_fhdr.missing_data_value;
-  const fl32 bad = terrain->v_fhdr.bad_data_value;
+  const fl32 missing = terrain->fhdr.missing_data_value;
+  const fl32 bad = terrain->fhdr.bad_data_value;
   vector<QPointF> surface;
   surface.reserve(nx);
 
@@ -2428,14 +2473,14 @@ void VertView::_drawTerrain(QPainter &painter)
   };
 
   for (int ix = 0; ix < nx; ++ix) {
-    const fl32 rawHeight = terrain->v_fl32_data[ix];
+    const fl32 rawHeight = terrain->data[ix];
     if (!isfinite(rawHeight) || rawHeight == missing || rawHeight == bad) {
       drawSurface();
       continue;
     }
 
-    const double distanceKm = terrain->v_fhdr.grid_minx +
-      ix * terrain->v_fhdr.grid_dx;
+    const double distanceKm = terrain->fhdr.grid_minx +
+      ix * terrain->fhdr.grid_dx;
     const double height = rawHeight * _params.terrain_height_scaler;
     if (!isfinite(distanceKm) || !isfinite(height)) {
       drawSurface();
@@ -2446,27 +2491,6 @@ void VertView::_drawTerrain(QPainter &painter)
   drawSurface();
   painter.restore();
 }
-
-/*************************************************************************
- * zoomBack the view
- */
-
-void VertView::zoomBackView()
-{
-  if (_savedZooms.size() == 0) {
-    _zoomWorld = _fullWorld;
-  } else {
-    _zoomWorld = _savedZooms[_savedZooms.size()-1];
-    _savedZooms.pop_back();
-  }
-  if (_savedZooms.size() == 0) {
-    _isZoomed = false;
-  }
-  _setTransform(_zoomWorld.getTransform());
-  _setGridSpacing();
-  _refreshImages();
-}
-
 
 /*************************************************************************
  * setHeightGrid()
@@ -2498,7 +2522,6 @@ void VertView::setHeightRange(double minHeightKm, double maxHeightKm)
 
   _minHeightKm = minHeightKm;
   _maxHeightKm = maxHeightKm;
-  _savedZooms.clear();
   configureWorldCoords();
 }
 
@@ -2540,57 +2563,19 @@ void VertView::setShowValue(bool enabled)
 
 
 /*************************************************************************
- * displayImage()
+ * setSectionStyle(): redraw the shown section after a presentation edit
  */
 
-void VertView::displayImage(const size_t field_num)
+void VertView::setSectionStyle(int fieldIndex, const FieldStyle &style)
 {
-  // The installed reader is the authoritative section identity. Comparing
-  // reader pointers avoids a separate field index becoming stale whenever a
-  // new field's asynchronous vertical request completes.
-  if (field_num >= (size_t) _gd.num_datafields ||
-      _gd.mread[field_num] != _sectionReader) {
+  // The field index is set with the section, so it identifies the field
+  // shown; an edit to another field does not change this view.
+  if (fieldIndex < 0 || fieldIndex != _sectionFieldIndex) {
     return;
   }
+  _sectionStyle = style;
   _sectionPixmapDirty = true;
   update();
-}
-
-
-/*************************************************************************
- * backgroundColor()
- */
-
-void VertView::backgroundColor(const QColor &color)
-{
-  _backgroundBrush.setColor(color);
-  QPalette new_palette = palette();
-  new_palette.setColor(QPalette::Dark, _backgroundBrush.color());
-  setPalette(new_palette);
-  _refreshImages();
-}
-
-
-/*************************************************************************
- * getImage()
- */
-
-QImage* VertView::getImage()
-{
-  QPixmap pixmap = grab();
-  QImage* image = new QImage(pixmap.toImage());
-  return image;
-}
-
-
-/*************************************************************************
- * getPixmap()
- */
-
-QPixmap* VertView::getPixmap()
-{
-  QPixmap* pixmap = new QPixmap(grab());
-  return pixmap;
 }
 
 
@@ -2605,7 +2590,7 @@ QPixmap* VertView::getPixmap()
 void VertView::mousePressEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     e->accept();
     return;
   }
@@ -2685,7 +2670,7 @@ void VertView::mousePressEvent(QMouseEvent *e)
 void VertView::mouseMoveEvent(QMouseEvent * e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     return;
   }
 
@@ -2762,6 +2747,10 @@ void VertView::_resetWorld(int width, int height)
   _zoomWorld = _fullWorld;
   _setTransform(_fullWorld.getTransform());
   _setGridSpacing();
+  if (_isZoomed) {
+    _isZoomed = false;
+    emit unzoomAvailable(false);
+  }
 
 }
 

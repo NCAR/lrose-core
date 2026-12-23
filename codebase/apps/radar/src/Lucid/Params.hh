@@ -148,12 +148,6 @@ public:
   } symprod_render_type_t;
 
   typedef enum {
-    TERRAIN_RENDER_FILLED_CONT = 1,
-    TERRAIN_RENDER_RECTANGLES = 2,
-    TERRAIN_RENDER_DYNAMIC_CONTOURS = 3
-  } terrain_render_type_t;
-
-  typedef enum {
     WIND_ARROW = 0,
     WIND_VECTOR = 1,
     WIND_BARB = 2,
@@ -224,12 +218,6 @@ public:
     double latitude_deg;
     double longitude_deg;
   } range_ring_origin_t;
-
-  typedef struct {
-    char* field_name;
-    char* color;
-    tdrp_bool_t on_at_startup;
-  } contour_field_t;
 
   typedef struct {
     char* field_name;
@@ -607,25 +595,17 @@ public:
 
   tdrp_bool_t replace_underscores;
 
-  tdrp_bool_t check_data_times;
-
   double time_search_stretch_factor;
 
   gather_data_mode_t gather_data_mode;
 
   int update_interval;
 
-  char* datamap_host;
-
   int data_timeout_secs;
 
   tdrp_bool_t request_compressed_data;
 
   tdrp_bool_t request_gzip_vol_compression;
-
-  double forecast_interval_hours;
-
-  double past_interval_hours;
 
   tdrp_bool_t clip_to_current_zoom_on_mdv_request;
 
@@ -636,8 +616,6 @@ public:
   char* http_tunnel_url;
 
   char* http_proxy_url;
-
-  char* station_loc_url;
 
   int field_data_queue_max_size;
 
@@ -674,10 +652,6 @@ public:
 
   tdrp_bool_t use_cosine_correction;
 
-  tdrp_bool_t report_clicks_in_degM_and_nm;
-
-  double magnetic_variation_deg;
-
   int time_plot_bar_height_pixels;
 
   int n_movie_frames;
@@ -700,19 +674,11 @@ public:
 
   int movie_max_dwell_msecs;
 
-  tdrp_bool_t reset_frames;
-
-  double movie_magnify_factor;
-
-  char* moviestart_time_format;
-
   climo_mode_t climo_mode;
 
   int climo_max_time_span_days;
 
   double climo_frame_span_mins;
-
-  int redraw_interval;
 
   zoom_level_t *_zoom_levels;
   int zoom_levels_n;
@@ -790,10 +756,6 @@ public:
   int horiz_color_scale_width;
 
   char* label_time_format;
-
-  tdrp_bool_t layer_legends_on;
-
-  tdrp_bool_t cont_legends_on;
 
   tdrp_bool_t wind_legends_on;
 
@@ -957,26 +919,7 @@ public:
 
   char* horiz_frame_label;
 
-  char* no_data_message;
-
-  contour_field_t *_contour_fields;
-  int contour_fields_n;
-
-  tdrp_bool_t label_contours;
-
   int contour_line_width;
-
-  int smooth_contours;
-
-  tdrp_bool_t use_alt_contours;
-
-  tdrp_bool_t add_noise;
-
-  double special_contour_value;
-
-  tdrp_bool_t map_bad_to_min_value;
-
-  tdrp_bool_t map_missing_to_min_value;
 
   layer_field_t *_layer_fields;
   int layer_fields_n;
@@ -1003,25 +946,27 @@ public:
   symprod_prod_info_t *_symprod_prod_info;
   int symprod_prod_info_n;
 
-  tdrp_bool_t terrain_active;
-
-  char* terrain_id_label;
-
   char* terrain_url;
+
+  tdrp_bool_t terrain_active;
 
   double terrain_height_scaler;
 
-  char* landuse_url;
+  char* terrain_surface_color;
 
-  char* landuse_colorscale;
+  char* terrain_fill_color;
 
-  terrain_render_type_t landuse_render_method;
+  char* basemap_url;
 
-  tdrp_bool_t landuse_active;
+  tdrp_bool_t basemap_active;
 
-  char* terrain_earth_color1;
+  char* basemap_colorscale;
 
-  char* terrain_earth_color2;
+  double image_intensity;
+
+  tdrp_bool_t image_alpha_blending;
+
+  tdrp_bool_t image_report_rgba_values;
 
   tdrp_bool_t winds_on_at_startup;
 
@@ -1041,8 +986,6 @@ public:
   int wind_scaler;
 
   double wind_time_scale_interval;
-
-  double wind_w_scale_factor;
 
   double wind_units_scale_factor;
 
@@ -1130,7 +1073,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[313];
+  mutable TDRPtable _table[295];
 
   const char *_className;
 

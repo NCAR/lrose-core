@@ -123,7 +123,7 @@ int Args::parse (const int argc, const char **argv)
     } else if (!strcmp(argv[i], "-color_scales")) {
       
       if (i < argc - 1) {
-        snprintf(tmp_str, BUFSIZ,  "color_scale_dir = \"%s\";", argv[++i]);
+        snprintf(tmp_str, BUFSIZ,  "color_scale_urls = \"%s\";", argv[++i]);
         TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -145,7 +145,7 @@ int Args::parse (const int argc, const char **argv)
     } else if (!strcmp(argv[i], "-start_x")) {
       
       if (i < argc - 1) {
-        snprintf(tmp_str, BUFSIZ,  "main_window_start_x = %s;", argv[++i]);
+        snprintf(tmp_str, BUFSIZ,  "horiz_window_x_pos = %s;", argv[++i]);
         TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -154,7 +154,7 @@ int Args::parse (const int argc, const char **argv)
     } else if (!strcmp(argv[i], "-start_y")) {
       
       if (i < argc - 1) {
-        snprintf(tmp_str, BUFSIZ,  "main_window_start_y = %s;", argv[++i]);
+        snprintf(tmp_str, BUFSIZ,  "horiz_window_y_pos = %s;", argv[++i]);
         TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -220,17 +220,6 @@ int Args::parse (const int argc, const char **argv)
         // realtime parameters. Apply it to both so it retains its generic
         // meaning regardless of the selected automatic-image mode.
         snprintf(tmp_str, BUFSIZ,  "images_archive_interval_secs = %s;", argv[i]);
-        TDRP_add_override(&override, tmp_str);
-      } else {
-	iret = -1;
-      }
-      
-    } else if (!strcmp(argv[i], "-time_span")) {
-      
-      if (i < argc - 1) {
-        snprintf(tmp_str, BUFSIZ,  "bscan_time_span_secs = %s;", argv[++i]);
-        TDRP_add_override(&override, tmp_str);
-        snprintf(tmp_str, BUFSIZ,  "archive_time_span_secs = %s;", argv[i]);
         TDRP_add_override(&override, tmp_str);
       } else {
 	iret = -1;
@@ -342,9 +331,8 @@ void Args::_usage(ostream &out)
   out << "Usage: " << _progName << " [options as below]\n"
       << "options:\n"
       << "       [ --, -h, -help, -man ] produce this list.\n"
-      << "       [ -archive_url ?] URL for data in archive mode\n"
       << "       [ -clear_cache ] clear the cache for maps and color scales\n"
-      << "       [ -color_scales ? ] specify color scale directory\n"
+      << "       [ -color_scales ? ] color scale directories or URLs\n"
       << "       [ -debug, -d ] print debug messages\n"
       << "       [ -images_end_time \"yyyy mm dd hh mm ss\"]\n"
       << "            set end time for image generation mode\n"
@@ -358,10 +346,6 @@ void Args::_usage(ostream &out)
       << "            set start time for archive mode\n"
       << "       [ -start_x ? ] start x location of main window\n"
       << "       [ -start_y ? ] start y location of main window\n"
-      << "       [ -time_span ?]\n"
-      << "            set time span (secs)\n"
-      << "            applies to bscan time width\n"
-      << "            or archive mode time span\n"
       << "       [ -v, -verbose ] print verbose debug messages\n"
       << "       [ -vv, -extra ] print extra verbose debug messages\n"
       << "legacy options:\n"

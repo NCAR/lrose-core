@@ -362,6 +362,19 @@ int AutomaticImageGenerator::failureCount() const
 }
 
 /////////////////////////////////////////////////////////////
+// images_output_dir with $HOME expanded
+
+QString AutomaticImageGenerator::expandedOutputDir(const Params &params)
+{
+  QString dir = QString::fromUtf8(params.images_output_dir).trimmed();
+  dir.replace("$(HOME)", QDir::homePath());
+  if (dir.startsWith("$HOME")) {
+    dir.replace(0, 5, QDir::homePath());
+  }
+  return dir;
+}
+
+/////////////////////////////////////////////////////////////
 // construct and create the catalog destination for the current job
 
 bool AutomaticImageGenerator::prepareOutput(const Params &params,
@@ -391,11 +404,7 @@ bool AutomaticImageGenerator::prepareOutput(const Params &params,
     return false;
   }
 
-  QString outputRoot = QString::fromUtf8(params.images_output_dir).trimmed();
-  outputRoot.replace("$(HOME)", QDir::homePath());
-  if (outputRoot.startsWith("$HOME")) {
-    outputRoot.replace(0, 5, QDir::homePath());
-  }
+  QString outputRoot = expandedOutputDir(params);
   if (outputRoot.isEmpty()) {
     error = "images_output_dir is empty";
     return false;

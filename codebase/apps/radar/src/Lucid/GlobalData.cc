@@ -61,7 +61,6 @@ GlobalData::GlobalData()
   aspect_correction = 1.0;
   epoch_start = 0;      
   epoch_end  = 0;       
-  model_run_time = 0;  
   MEM_zero(proj_param);
 
   orig_wd = nullptr;           

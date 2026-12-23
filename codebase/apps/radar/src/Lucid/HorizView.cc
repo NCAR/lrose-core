@@ -24,7 +24,6 @@
 
 #include "HorizView.hh"
 #include "VertView.hh"
-#include "GuiManager.hh"
 #include "TimeControl.hh"
 #include "ProductMgr.hh"
 #include "SymprodRenderContext.hh"
@@ -76,14 +75,16 @@ Qt::MouseButton effectiveButton(const QMouseEvent *event)
 
 } // namespace
 
-HorizView::HorizView(QWidget* parent,
-                     GuiManager &manager) :
+HorizView::HorizView(QWidget* parent) :
         QWidget(parent),
         _parent(parent),
-        _manager(manager),
         _params(Params::Instance()),
         _gd(GlobalData::Instance()),
         _selectedField(0),
+        _mapsEnabled(_params.maps_enabled_at_startup),
+        _movieActive(false),
+        _currentProductsOnly(false),
+        _renderFrameValid(false),
         _rubberBand(nullptr)
         
 {
@@ -166,11 +167,6 @@ HorizView::HorizView(QWidget* parent,
 
   _initZooms();
 
-  // timer ??
-  // fires every 50ms. used for boundary editor to
-  // (1) detect shift key down (changes cursor)
-  // (2) get notified if user zooms in or out so the boundary can be rescaled
-  // startTimer(5000);
 
 }
 
@@ -193,31 +189,15 @@ void HorizView::clear()
 }
 
 ////////////////////////////////////////////////////////////////////////
-// Used to notify BoundaryPointEditor if the user has zoomed in/out
-// or is pressing the Shift key
-// Todo: investigate implementing a listener pattern instead
-
-void HorizView::timerEvent(QTimerEvent *event)
-{
-
-  bool doUpdate = false;
-  this->setCursor(Qt::ArrowCursor);
-
-  cerr << "111111111111111111111111111 HorizView::timerEvent" << endl;
-  if (doUpdate) {  //only update if something has changed
-    cerr << "3333333333333333333333333333 HorizView::timerEvent" << endl;
-    update();
-  }
-}
-
-////////////////////////////////////////////////////////////////////////
 // save field data to queue
 
 void HorizView::_saveFieldDataToQueue(int fieldNum)
 {
   if (fieldNum < 0 || fieldNum >= _gd.num_datafields ||
-      _gd.mread[fieldNum] == nullptr) {
-    return;
+      _gd.mread[fieldNum] == nullptr ||
+      !_gd.mread[fieldNum]->getHorizPlane() ||
+      _gd.mread[fieldNum]->horizReadFailed()) {
+    return; // no reader, nothing installed yet, or the latest read failed
   }
 
   MdvReader *mr = _gd.mread[fieldNum];
@@ -241,12 +221,14 @@ void HorizView::_saveFieldDataToQueue(int fieldNum)
 
   HorizFieldSnapshot snapshot;
   snapshot.fieldIndex = fieldNum;
-  snapshot.fieldName = mr->h_fhdr.field_name;
+  // Report rows use the menu label: separate sources can share an MDV
+  // field name, such as DBZ from a Cartesian and a polar source.
+  snapshot.fieldName = _params._fields[fieldNum].button_label;
   snapshot.mhdr = mr->h_mhdr;
   snapshot.fhdr = mr->h_fhdr;
   snapshot.vhdr = mr->h_vhdr;
   snapshot.proj = mr->proj;
-  snapshot.data = mr->h_fl32_data;
+  snapshot.plane = mr->getHorizPlane();
   _fieldDataQueue.push_front(std::move(snapshot));
 
   // A field selection replaces or augments the queue used by the click
@@ -259,6 +241,30 @@ void HorizView::_saveFieldDataToQueue(int fieldNum)
     _updateMouseValue(_mouseValueX, _mouseValueY);
   }
 
+}
+
+/////////////////////////////////////////////////////////////
+// say that the selected field has no data for the time shown
+//
+// Drawn on the widget, not into the cached grid image, so it goes as
+// soon as a read succeeds. Details of the failure are in the log.
+
+void HorizView::_drawNoDataMessage(QPainter &painter, const string &label)
+{
+  const QRect plot(_zoom->getXMinPixel(), _zoom->getYMaxPixel(),
+                   _zoom->getPlotWidth(), _zoom->getPlotHeight());
+  const QString message =
+    QString("No data for %1").arg(QString::fromStdString(label));
+  const int padding = 6;
+  QRect box = painter.fontMetrics().boundingRect
+    (plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  box.adjust(-padding, -padding, padding, padding);
+  painter.save();
+  painter.fillRect(box, QColor(_params.background_color));
+  painter.setPen(QColor(_params.foreground_color));
+  painter.drawRect(box);
+  painter.drawText(plot, Qt::AlignCenter | Qt::TextWordWrap, message);
+  painter.restore();
 }
 
 ////////////////////////////////////////////////////////
@@ -308,7 +314,7 @@ void HorizView::_printNow(int ndecimals,
   auto fraction = now_us.time_since_epoch().count() % 1000000; // microseconds part
   
   // Format and print time
-  out << std::put_time(std::localtime(&now_time_t), "%H:%M:%S");
+  out << std::put_time(std::gmtime(&now_time_t), "%H:%M:%S");
   out << "." << std::setw(ndecimals) << std::setfill('0') << fraction << std::endl;
   
 }
@@ -328,7 +334,7 @@ void HorizView::paintEvent(QPaintEvent *event)
     return;
   }
 
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
 
   // render data grids to grid image in WorldPlot
 
@@ -365,7 +371,7 @@ void HorizView::paintEvent(QPaintEvent *event)
 
   if (_gridsReady && _mapsReady) {
     painter.drawImage(0, 0, *_zoom->getGridImage());
-    if (_manager.mapsEnabled()) {
+    if (_mapsEnabled) {
       painter.drawImage(0, 0, *_zoom->getMapsImage());
     }
     painter.drawImage(0, 0, *_zoom->getWindsImage());
@@ -375,7 +381,7 @@ void HorizView::paintEvent(QPaintEvent *event)
   
   if (_params.plot_range_rings_fixed || _params.plot_range_rings_from_data) {
     MdvReader *mr = _gd.mread[fieldNum];
-    _zoom->drawRangeRingsHoriz(fieldNum, mr);
+    _zoom->drawRangeRingsHoriz(mr ? mr->getHorizPlane().get() : nullptr);
     painter.drawImage(0, 0, *_zoom->getRingsImage());
   }
 
@@ -410,15 +416,24 @@ void HorizView::paintEvent(QPaintEvent *event)
   _zoom->drawAxisBottom(painter, projUnits, true, true, true,
                         _params.horiz_grids_on_at_startup);
   
-  // draw the color scale
+  // draw the color scale; an image (RGBA) field carries its own colours
 
-  const ColorMap &colorMap(_gd.mread[fieldNum]->colorMap);
-  _zoom->drawColorScale(colorMap, painter, _params.horiz_axis_label_font_size);
+  if (!_gd.mread[fieldNum]->isImage()) {
+    const ColorMap &colorMap(_gd.mread[fieldNum]->colorMap);
+    _zoom->drawColorScale(colorMap, painter,
+                          _params.horiz_axis_label_font_size);
+  }
 
   // title
   
   painter.setPen(_params.foreground_color);
   _zoom->drawTitleTopCenter(painter, _params.horiz_frame_label);
+
+  // the selected field's latest read failed: say so over the plot
+
+  if (_gd.mread[fieldNum]->horizReadFailed()) {
+    _drawNoDataMessage(painter, _gd.mread[fieldNum]->button_name);
+  }
 
   // Keep the selected route as a widget overlay rather than baking it into a
   // cached data layer.  It therefore remains visible while fields rerender and
@@ -563,10 +578,27 @@ void HorizView::_updateMouseValue(int mouseX, int mouseY)
   double lat, lon;
   _proj.xy2latlon(worldX, worldY, lat, lon);
 
+  // Show the list only where at least one field has data, so the label
+  // does not follow the cursor across the map outside every grid.
   const vector<ClickReportField> fields = _getFieldValues(lat, lon);
+  if (std::none_of(fields.begin(), fields.end(),
+                   [](const ClickReportField &field) {
+                     return field.hasValue || field.text == "missing";
+                   })) {
+    return;
+  }
   for (const ClickReportField &field : fields) {
     char line[1024];
-    snprintf(line, sizeof(line), "%s: %g", field.name.c_str(), field.value);
+    if (!field.hasValue) {
+      snprintf(line, sizeof(line), "%s: %s",
+               field.name.c_str(), field.text.c_str());
+    } else if (field.text.empty()) {
+      snprintf(line, sizeof(line), "%s: %g",
+               field.name.c_str(), field.value);
+    } else {
+      snprintf(line, sizeof(line), "%s: %s %s", field.name.c_str(),
+               field.units.c_str(), field.text.c_str());
+    }
     if (!_mouseValueText.empty()) {
       _mouseValueText += "\n";
     }
@@ -591,38 +623,70 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
   // The queue retains recently displayed fields, potentially with different
   // projections.  Locate the cursor independently in each saved grid.
   for (const HorizFieldSnapshot &field : _fieldDataQueue) {
-    int gridX, gridY;
-    field.proj.latlon2xyIndex(lat, lon, gridX, gridY);
     const Mdvx::field_header_t &fhdr = field.fhdr;
-    if (gridX < 0 || gridX >= fhdr.nx ||
-        gridY < 0 || gridY >= fhdr.ny) {
+    // Locate the gate as renderGridRadarPolar draws it: polar ranges are
+    // slant ranges, projected to the ground at the elevation angle.
+    double elevDeg = -9999.0;
+    if (field.proj.getProjType() == Mdvx::PROJ_POLAR_RADAR &&
+        _params.use_cosine_correction) {
+      elevDeg = fhdr.grid_minz;
+    }
+    const bool isImage = fhdr.encoding_type == Mdvx::ENCODING_RGBA32;
+    if (isImage && !_params.image_report_rgba_values) {
       continue;
     }
 
+    // Every other field gets a row, so the list does not change as the
+    // cursor moves; a field with no value here says why.
+    ClickReportField reportField;
+    reportField.name = field.fieldName;
+    reportField.units = isImage ? "RGBA" : fhdr.units;
+    reportField.hasValue = false;
+    reportField.text = "no data";
+
+    int gridX, gridY;
+    field.proj.latlon2xyIndex(lat, lon, gridX, gridY, false, elevDeg);
     const int64_t dataIndex = (int64_t) gridY * fhdr.nx + gridX;
-    if (dataIndex < 0 || dataIndex >= (int64_t) field.data.size()) {
+    const int64_t dataSize = isImage ?
+      (int64_t) field.plane->rgba32Data.size() :
+      (int64_t) field.plane->fl32Data.size();
+    if (gridX < 0 || gridX >= fhdr.nx ||
+        gridY < 0 || gridY >= fhdr.ny ||
+        dataIndex < 0 || dataIndex >= dataSize) {
+      values.push_back(reportField);
       continue;
     }
 
-    double value = field.data[dataIndex];
+    // An image cell reports its colour; a transparent cell has no data.
+    if (isImage) {
+      const ui32 cell = field.plane->rgba32Data[dataIndex];
+      if (MdvGetA(cell) == 0) {
+        reportField.text = "missing";
+      } else {
+        char text[64];
+        snprintf(text, sizeof(text), "%d, %d, %d, %d",
+                 (int) MdvGetR(cell), (int) MdvGetG(cell),
+                 (int) MdvGetB(cell), (int) MdvGetA(cell));
+        reportField.hasValue = true;
+        reportField.text = text;
+      }
+      values.push_back(reportField);
+      continue;
+    }
+
+    double value = field.plane->fl32Data[dataIndex];
     if (!std::isfinite(value) ||
         value == fhdr.missing_data_value ||
         value == fhdr.bad_data_value) {
-      continue;
-    }
-    if (fhdr.transform_type == Mdvx::DATA_TRANSFORM_LOG) {
-      value = exp(value);
-    }
-    if (!std::isfinite(value)) {
+      reportField.text = "missing";
+      values.push_back(reportField);
       continue;
     }
     if (fabs(value) < 0.0001) {
       value = 0.0;
     }
-
-    ClickReportField reportField;
-    reportField.name = field.fieldName;
-    reportField.units = fhdr.units;
+    reportField.hasValue = true;
+    reportField.text.clear();
     reportField.value = value;
     values.push_back(reportField);
   }
@@ -633,7 +697,7 @@ vector<ClickReportField> HorizView::_getFieldValues(double lat,
 ////////////////////////////////////////////////////////
 // refresh the report at the latest click location
 
-void HorizView::_updateClickReport()
+void HorizView::_updateClickReport(bool fromClick /* = false */)
 {
   if (!_haveClickLocation || _fieldDataQueue.empty()) {
     return;
@@ -641,6 +705,8 @@ void HorizView::_updateClickReport()
 
   const HorizFieldSnapshot &primaryField = _fieldDataQueue.front();
   ClickReport report;
+  report.source = ClickReport::Source::Horizontal;
+  report.fromClick = fromClick;
   report.dataTime = primaryField.mhdr.time_centroid;
   report.latitude = _worldClickLat;
   report.longitude = _worldClickLon;
@@ -721,8 +787,7 @@ void HorizView::_updateMouseTracking()
 void HorizView::_updateProductPick(int mouseX, int mouseY)
 {
   if (_params.disable_pick_mode || !_gd.prod_mgr ||
-      !_gd.prod.products_on || _renderFrameIndex < 0 ||
-      _renderFrameIndex >= _manager.getTimelineFrameCount()) {
+      !_gd.prod.products_on || !_renderFrameValid) {
     if (_gd.prod_mgr) {
       _gd.prod_mgr->clearPickedObject();
     }
@@ -745,16 +810,16 @@ void HorizView::_updateProductPick(int mouseX, int mouseY)
   _proj.xy2latlon(worldX, worldY, lat, lon);
 
   time_t dataTime = 0;
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
   if (fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum]) {
     dataTime = _gd.mread[fieldNum]->h_date.utime();
   }
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     _gd.prod_mgr->clearPickedObject();
     return;
   }
+  const TimelineFrame *frame = &_renderFrame;
   double iconScale = 1.0;
   if (_params.scale_constant > 0.0) {
     iconScale = log10(_params.scale_constant /
@@ -776,21 +841,20 @@ void HorizView::_updateProductPick(int mouseX, int mouseY)
 void HorizView::_drawPickedProduct(QPainter &painter)
 {
   if (_params.disable_pick_mode || !_gd.prod_mgr ||
-      _renderFrameIndex < 0 ||
-      _renderFrameIndex >= _manager.getTimelineFrameCount()) {
+      !_renderFrameValid) {
     return;
   }
 
   time_t dataTime = 0;
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
   if (fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum]) {
     dataTime = _gd.mread[fieldNum]->h_date.utime();
   }
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     return;
   }
+  const TimelineFrame *frame = &_renderFrame;
   double iconScale = 1.0;
   if (_params.scale_constant > 0.0) {
     iconScale = log10(_params.scale_constant /
@@ -892,15 +956,19 @@ void HorizView::_initZooms()
     if (_proj.getProjType() == Mdvx::PROJ_LATLON &&
         units == Params::ZOOM_LIMITS_IN_KM) {
       
-      // convert km limits to lat/lon
+      // convert km limits to lat/lon: km are relative to the display
+      // origin, and the lat/lon display projection itself is in degrees,
+      // so convert with a flat projection at that origin
       
       double minKmX = minx;
       double maxKmX = maxx;
       double minKmY = miny;
       double maxKmY = maxy;
-      
-      _proj.xy2latlon(minKmX, minKmY, miny, minx);
-      _proj.xy2latlon(maxKmX, maxKmY, maxy, maxx);
+
+      MdvxProj flat;
+      flat.initFlat(_params.proj_origin_lat, _params.proj_origin_lon, 0.0);
+      flat.xy2latlon(minKmX, minKmY, miny, minx);
+      flat.xy2latlon(maxKmX, maxKmY, maxy, maxx);
       
     } else if (_proj.getProjType() != Mdvx::PROJ_LATLON &&
                units == Params::ZOOM_LIMITS_IN_DEG) {
@@ -984,15 +1052,30 @@ void HorizView::_initWorld(WorldPlot &world,
   
 }
 
-//////////////////////////////////////////
+//////////////////////////////////////////////
+// set the timeline frame used for rendering
+//
+// A copy: the frame stays that of the rendered data until the next render,
+// so retained data are redrawn, and products and picks matched, against
+// the frame they were requested for.
+
+void HorizView::setRenderFrame(int frameIndex, const TimelineFrame &frame)
+{
+  _renderFrameIndex = frameIndex;
+  _renderFrame = frame;
+  _renderFrameValid = true;
+}
+
+//////////////////////////////////////////////
 // set flags to control frame rendering
 
-void HorizView::triggerGridRendering(int fieldNum, int frameIndex)
+void HorizView::triggerGridRendering(int fieldNum, int frameIndex,
+                                     const TimelineFrame &frame)
 
 {
 
   _renderFramePage = fieldNum;
-  _renderFrameIndex = frameIndex;
+  setRenderFrame(frameIndex, frame);
 
   // save field data to queue
 
@@ -1014,9 +1097,8 @@ void HorizView::triggerGridRendering(int fieldNum, int frameIndex)
 
 void HorizView::rerenderGrid()
 {
-  const int fieldNum = _manager.getSelectedFieldIndex();
-  if (_renderFrameIndex >= 0 &&
-      _renderFrameIndex < _manager.getTimelineFrameCount() &&
+  const int fieldNum = _selectedField;
+  if (_renderFrameValid &&
       fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum] != nullptr &&
       _gd.mread[fieldNum]->isValidH()) {
@@ -1050,6 +1132,15 @@ void HorizView::rerenderProducts()
 }
 
 /////////////////////////////////////////////////////////////
+// redraw the product layer with only current products, or all again
+
+void HorizView::setCurrentProductsOnly(bool currentOnly)
+{
+  _currentProductsOnly = currentOnly;
+  _renderProducts();
+}
+
+/////////////////////////////////////////////////////////////
 // rerender model winds from retained paired U/V data
 
 void HorizView::rerenderWinds()
@@ -1063,7 +1154,10 @@ void HorizView::_renderWinds()
   if (!_zoom || !_gd.wind_mgr) {
     return;
   }
-  _zoom->renderWinds(*_gd.wind_mgr);
+
+  // WorldPlot draws from plain inputs: the ready layers' planes and
+  // settings.
+  _zoom->renderWinds(_gd.wind_mgr->horizontalLayers());
 }
 
 /////////////////////////////////////////////////////////////
@@ -1136,9 +1230,9 @@ QImage HorizView::captureImageWithoutInteractions()
   image.fill(QColor(QString::fromStdString(_params.background_color)));
   {
     // Render directly into an image instead of using QWidget::grab(). The
-    // latter enters the window-system capture path, where Lucid's 2 ms GUI
-    // timer can issue another data/render cycle while a movie frame is being
-    // captured. Direct rendering remains synchronous and uses the already
+    // latter enters the window-system capture path, where a scheduled
+    // horizontal request can issue another data/render cycle while a movie
+    // frame is being captured. Direct rendering remains synchronous and uses the already
     // settled layer caches for this frame.
     QScopedValueRollback<bool> suppress(
       _suppressInteractionGraphics, true);
@@ -1169,6 +1263,7 @@ void HorizView::stopMoviePlayback()
 
 void HorizView::setMovieInteractionActive(bool active)
 {
+  _movieActive = active;
   if (!active) {
     return;
   }
@@ -1206,11 +1301,11 @@ void HorizView::_renderGrids()
             _renderFrameIndex, _renderFramePage);
   }
 
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     return;
   }
-  _controlRenderGrid(_renderFramePage, frame->start, frame->end);
+  const TimelineFrame *frame = &_renderFrame;
+  _controlRenderGrid(_renderFramePage);
   
 
   _gridsReady = true;
@@ -1226,22 +1321,21 @@ void HorizView::_renderGrids()
 
 void HorizView::_renderProducts()
 {
-  if (!_zoom || !_gd.prod_mgr || _renderFrameIndex < 0 ||
-      _renderFrameIndex >= _manager.getTimelineFrameCount()) {
+  if (!_zoom || !_gd.prod_mgr || !_renderFrameValid) {
     return;
   }
 
   time_t dataTime = 0;
-  const int fieldNum = _manager.getSelectedFieldIndex();
+  const int fieldNum = _selectedField;
   if (fieldNum >= 0 && fieldNum < _gd.num_datafields &&
       _gd.mread[fieldNum] != nullptr) {
     dataTime = _gd.mread[fieldNum]->h_date.utime();
   }
-  const TimelineFrame *frame = _manager.getTimelineFrame(_renderFrameIndex);
-  if (!frame) {
+  if (!_renderFrameValid) {
     return;
   }
-  _zoom->renderSymprods(*_gd.prod_mgr,
+  const TimelineFrame *frame = &_renderFrame;
+  _zoom->renderSymprods(_gd.prod_mgr->displayProducts(_currentProductsOnly),
                         _gd.epoch_start, _gd.epoch_end,
                         frame->start, frame->end,
                         dataTime, _gd.h_win.km_across_screen);
@@ -1252,9 +1346,7 @@ void HorizView::_renderProducts()
  *        and its associated overlays and labels  labels. 
  */
 
-int HorizView::_controlRenderGrid(int page,
-                                  time_t start_time,
-                                  time_t end_time)
+int HorizView::_controlRenderGrid(int page)
 {
 
   if(_params.images_creation_mode != Params::CREATE_IMAGES_THEN_EXIT) {
@@ -1292,30 +1384,37 @@ int HorizView::_controlRenderGrid(int page,
 
     // Use the actual level returned by MDV rather than the requested value;
     // a closest-plane request may legitimately select a neighboring level.
-    _zoom->renderTerrainMask(terrain, mr->h_vhdr.level[0],
+    _zoom->renderTerrainMask(terrain->getHorizPlane(), mr->h_vhdr.level[0],
                              _params.terrain_height_scaler,
-                             _params.terrain_earth_color2);
+                             _params.terrain_fill_color);
   };
  
-  // RENDER the LAND_USE field first
-  if(_gd.layers.earth.landuse_active && _gd.layers.earth.land_use != NULL) {
-    _renderFieldGrid(page, _gd.layers.earth.land_use, start_time, end_time,1);
+  // Clear the grid canvas once, then draw each layer over it, bottom up,
+  // as CIDD did: the basemap (CIDD's land use), then the main field
+  // and the gridded overlays in the configured order. A layer with no
+  // data draws nothing, so the layers beneath it stay visible.
+
+  _zoom->beginGridLayers();
+
+  if (_gd.layers.earth.basemap != nullptr && _gd.layers.earth.basemap_active) {
+    _renderFieldGrid(_gd.layers.earth.basemap);
   }
 
   if(!_params.draw_main_on_top) {
-    _renderFieldGrid(page, mr, start_time, end_time, 0);
+    _renderFieldGrid(mr);
     renderTerrainMask();
   }
      
   /* Render each of the gridded_overlay fields */
   for(int i=0; i < Constants::NUM_GRID_LAYERS; i++) {
-    if(_gd.layers.overlay_field_on[i] && _gd.mread[_gd.layers.overlay_field[i]] != NULL) {
-      _renderFieldGrid(page, _gd.mread[_gd.layers.overlay_field[i]],start_time,end_time,1);
+    MdvReader *overlay = _gd.mread[_gd.layers.overlay_field[i]];
+    if(_gd.layers.overlay_field_on[i] && overlay != NULL && overlay != mr) {
+      _renderFieldGrid(overlay);
     }
   }
   
   if(_params.draw_main_on_top) {
-    _renderFieldGrid(page, mr, start_time, end_time, 0);
+    _renderFieldGrid(mr);
     renderTerrainMask();
   }
 
@@ -1327,11 +1426,7 @@ int HorizView::_controlRenderGrid(int page,
  *    Returns 1 on success, 0 on failure
  */
 
-int HorizView::_renderFieldGrid(int page,
-                                MdvReader *mr,
-                                time_t start_time,
-                                time_t end_time,
-                                bool is_overlay_field)
+int HorizView::_renderFieldGrid(MdvReader *mr)
   
 {
   
@@ -1339,39 +1434,44 @@ int HorizView::_renderFieldGrid(int page,
     return Constants::CIDD_SUCCESS;
   }
 
-  // Render with appropriate rendering routine
+  // Render with appropriate rendering routine.
+  // Images (RGBA fields) are always drawn cell by cell, never contoured,
+  // whatever the field's render method.
   
-  Mdvx::Mdvx::projection_type_t projType = mr->proj.getProjType();
+  Mdvx::projection_type_t projType = mr->proj.getProjType();
   const PjgMath &dataMath = mr->proj.getPjgMath();
   const PjgMath &displayMath = _proj.getPjgMath();
+  const bool isImage = mr->isImage();
   
-  if (mr->render_method == NONE) {
-    _zoom->prepareGridImageForUnfilledField(is_overlay_field);
+  // WorldPlot draws from a snapshot: the installed plane, shared, and a
+  // copy of the field's settings.
+  // Nothing installed yet, or the latest read failed: the installed
+  // plane, if any, belongs to an older request, so draw nothing.
+  const HorizGrid grid{mr->getHorizPlane(), mr->fieldStyle()};
+  if (!grid.plane || mr->horizReadFailed()) {
+    return Constants::CIDD_SUCCESS;
+  }
+
+  if (mr->render_method == NONE && !isImage) {
+    // line contours only, below
   } else if (projType == Mdvx::PROJ_POLAR_RADAR) {
-    _zoom->renderGridRadarPolar(page, mr,
-                                start_time, end_time,
-                                is_overlay_field);
-  } else if (mr->render_method == FILLED_CONTOURS) {
+    _zoom->renderGridRadarPolar(grid);
+  } else if (mr->render_method == FILLED_CONTOURS && !isImage) {
     // Polar data retains its gate polygons, while Cartesian grids share one
     // contour path which handles any projection distortion internally.
-    _zoom->renderFilledContours(page, mr,
-                                start_time, end_time,
-                                is_overlay_field);
+    _zoom->renderFilledContours(grid);
   } else if (dataMath == displayMath) {
-    _zoom->renderGridRect(page, mr,
-                          start_time, end_time,
-                          is_overlay_field);
+    _zoom->renderGridRect(grid);
   } else {
-    _zoom->renderGridDistorted(page, mr,
-                               start_time, end_time,
-                               is_overlay_field);
+    _zoom->renderGridDistorted(grid);
   }
 
   // Line contours are an overlay choice independent of how the underlying
   // colors were filled. Polar radar gates retain their native geometry and do
   // not currently have a Cartesian contour topology suitable for this path.
-  if (mr->overlay_line_contours && projType != Mdvx::PROJ_POLAR_RADAR) {
-    _zoom->renderLineContours(mr);
+  if (mr->overlay_line_contours && !isImage &&
+      projType != Mdvx::PROJ_POLAR_RADAR) {
+    _zoom->renderLineContours(grid);
   }
 
   return Constants::CIDD_SUCCESS;
@@ -1383,8 +1483,8 @@ int HorizView::_renderFieldGrid(int page,
 
 void HorizView::zoomBackView()
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   if (_customZooms.size() <= 1) {
@@ -1407,8 +1507,8 @@ void HorizView::zoomBackView()
 
 void HorizView::zoomOutView()
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   _customZooms.clear();
@@ -1424,8 +1524,8 @@ void HorizView::zoomOutView()
 
 void HorizView::setZoomIndex(int zoomIndex)
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   if (zoomIndex > (int) _definedZooms.size() - 1) {
@@ -1456,13 +1556,14 @@ bool HorizView::checkForZoomChange()
 
 void HorizView::_markZoomChanged()
 {
-  // Request and paint state are intentionally separate. The GUI timer may
-  // consume the request before Qt delivers a paint event; retaining the paint
+  // Request and paint state are intentionally separate. The request may be
+  // consumed before Qt delivers a paint event; retaining the paint
   // flag prevents a newly copied WorldPlot from exposing empty image buffers.
   _zoomRequestPending = true;
   _zoomChanged = true;
   _gridsReady = false;
   _mapsReady = false;
+  emit zoomChanged();
 }
 
 /*************************************************************************
@@ -1472,13 +1573,13 @@ void HorizView::_markZoomChanged()
 void HorizView::setRingsFixed(const bool enabled)
 {
   _params.plot_range_rings_fixed = (enabled?pTRUE:pFALSE);
-  _manager.setOverlaysHaveChanged(true);
+  emit overlaysChanged();
 }
 
 void HorizView::setRingsDataDriven(const bool enabled)
 {
   _params.plot_range_rings_from_data = (enabled?pTRUE:pFALSE);
-  _manager.setOverlaysHaveChanged(true);
+  emit overlaysChanged();
 }
 
 
@@ -1489,30 +1590,7 @@ void HorizView::setRingsDataDriven(const bool enabled)
 void HorizView::setGrids(const bool enabled)
 {
   _params.horiz_grids_on_at_startup = (enabled?pTRUE:pFALSE);
-  _manager.setOverlaysHaveChanged(true);
-}
-
-
-/*************************************************************************
- * getImage()
- */
-
-QImage* HorizView::getImage()
-{
-  QPixmap pixmap = grab();
-  QImage* image = new QImage(pixmap.toImage());
-  return image;
-}
-
-
-/*************************************************************************
- * getPixmap()
- */
-
-QPixmap* HorizView::getPixmap()
-{
-  QPixmap* pixmap = new QPixmap(grab());
-  return pixmap;
+  emit overlaysChanged();
 }
 
 
@@ -1527,9 +1605,9 @@ QPixmap* HorizView::getPixmap()
 void HorizView::mousePressEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     _activeMouseButton = Qt::NoButton;
-    _manager.showMovieInteractionBlocked();
+    emit movieInteractionBlocked();
     e->accept();
     return;
   }
@@ -1591,7 +1669,7 @@ void HorizView::mousePressEvent(QMouseEvent *e)
 void HorizView::mouseMoveEvent(QMouseEvent * e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     return;
   }
 
@@ -1693,7 +1771,7 @@ void HorizView::leaveEvent(QEvent *event)
 void HorizView::mouseReleaseEvent(QMouseEvent *e)
 {
 
-  if (_manager.isMovieActive()) {
+  if (_movieActive) {
     _activeMouseButton = Qt::NoButton;
     _panPreviewActive = false;
     unsetCursor();
@@ -1784,7 +1862,7 @@ void HorizView::mouseReleaseEvent(QMouseEvent *e)
 
     // HorizView owns coordinate conversion and grid sampling; GuiManager
     // receives a view-independent report and owns its presentation.
-    _updateClickReport();
+    _updateClickReport(true);
     update();
 
   } else {
@@ -1816,7 +1894,7 @@ void HorizView::mouseReleaseEvent(QMouseEvent *e)
     
     // enable unzooms
     
-    _manager.enableUnzoomButtons(true);
+    emit unzoomAvailable(true);
     
     // render
     
@@ -1838,8 +1916,8 @@ void HorizView::mouseReleaseEvent(QMouseEvent *e)
 
 void HorizView::mouseDoubleClickEvent(QMouseEvent *e)
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     e->accept();
     return;
   }
@@ -2013,8 +2091,8 @@ void HorizView::_drawVsectionRoute(QPainter &painter)
 
 void HorizView::_panView(int mouseReleaseX, int mouseReleaseY)
 {
-  if (_manager.isMovieActive()) {
-    _manager.showMovieInteractionBlocked();
+  if (_movieActive) {
+    emit movieInteractionBlocked();
     return;
   }
   const int deltaPixelsX = mouseReleaseX - _mousePressX;
@@ -2073,7 +2151,7 @@ void HorizView::_panView(int mouseReleaseX, int mouseReleaseY)
 
   _updateGlobalCurrentZoom();
   _markZoomChanged();
-  _manager.enableUnzoomButtons(true);
+  emit unzoomAvailable(true);
   update();
 }
 
@@ -2084,19 +2162,12 @@ void HorizView::_panView(int mouseReleaseX, int mouseReleaseY)
 void HorizView::resizeEvent(QResizeEvent * e)
 {
 
+  // Each zoom refits its own requested limits to the new shape.
   for (size_t ii = 0; ii < _definedZooms.size(); ii++) {
     _definedZooms[ii].resize(width(), height());
-    if ((int) ii < _params.zoom_levels_n) {
-      const Params::zoom_level_t &zoomLevel = _params._zoom_levels[ii];
-      _definedZooms[ii].setWorldLimits(zoomLevel.min_x, zoomLevel.min_y,
-                                       zoomLevel.max_x, zoomLevel.max_y);
-    }
   }
   for (size_t ii = 0; ii < _customZooms.size(); ii++) {
     _customZooms[ii].resize(width(), height());
-  }
-  if (!_pixmap.isNull()) {
-    _pixmap = _pixmap.scaled(width(), height());
   }
   _sizeChanged = true;
   
@@ -2126,7 +2197,11 @@ void HorizView::resize(const int width, const int height)
 void HorizView::_renderMaps()
 {
 
-  _zoom->drawMaps();
+  vector<const MapOverlay_t *> overlays;
+  for (int ii = 0; ii < _gd.num_map_overlays; ii++) {
+    overlays.push_back(_gd.overlays[ii]);
+  }
+  _zoom->drawMaps(overlays, _gd.h_win.km_across_screen);
   _mapsReady = true;
   
 }

@@ -81,7 +81,6 @@ public:
 
   SymprodRenderObj * get_closest_obj() {return closest_obj;}
 
-  void fill_export_fields(vector<world_pt_t> &wpt, string &label);
   
   int _objDataType;
 

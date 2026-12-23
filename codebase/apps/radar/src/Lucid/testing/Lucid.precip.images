@@ -353,18 +353,6 @@ replace_underscores = TRUE;
 //
 //======================================================================
  
-///////////// check_data_times ////////////////////////
-//
-// Used to reject 'out of date' data.
-//
-// Set this param to TRUE to check and reject for rendering any data 
-//   that falls outside the movie frame interval + the 
-//   slop/stretch_factor.
-//
-// Type: boolean
-
-check_data_times = FALSE;
-
 ///////////// time_search_stretch_factor //////////////
 //
 // Sets the allowable time error for data to appear in movie frames.
@@ -412,16 +400,6 @@ gather_data_mode = FIRST_BEFORE_END_OF_FRAME;
 
 update_interval = 30;
 
-///////////// datamap_host ////////////////////////////
-//
-// DataMapper Host.
-//
-// Host on which the DataMapper app is running.
-//
-// Type: string
-
-datamap_host = "";
-
 ///////////// data_timeout_secs ///////////////////////
 //
 // Number of seconds to wait for data to come in before giving up.
@@ -463,28 +441,6 @@ request_gzip_vol_compression = FALSE;
 // Type: int
 
 model_run_list_hours = 24;
-
-///////////// forecast_interval_hours /////////////////
-//
-// This parameter sets the maximum number of hours in the future a user 
-//   can select from the quick forecast menu.
-//
-// See SHOW_FORECAST_MENU menu bar button.
-//
-// Type: double
-
-forecast_interval_hours = 24;
-
-///////////// past_interval_hours /////////////////////
-//
-// The maximum number of hours in the PAST a user can selectfrom the 
-//   quick forecast menu.
-//
-// See SHOW_PAST_MENU menu bar button.
-//
-// Type: double
-
-past_interval_hours = 96;
 
 ///////////// clip_to_current_zoom_on_mdv_request /////
 //
@@ -598,16 +554,6 @@ http_proxy_url = "";
 // Type: double
 
 locator_margin_km = 50;
-
-///////////// station_loc_url /////////////////////////
-//
-// Full Path File name or http URL to a station data file.
-//
-// The format of each line is:  ID, LAT, LON, ALT(m), TYPE.
-//
-// Type: string
-
-station_loc_url = "";
 
 ///////////// field_data_queue_max_size ///////////////
 //
@@ -925,26 +871,6 @@ proj_offset_origin_longitude = 0;
 
 use_cosine_correction = TRUE;
 
-///////////// report_clicks_in_degM_and_nm ////////////
-//
-// Report click position in degrees magnetic and nautical miles.
-//
-// By default distance are in km and bearings in deg T.
-//
-// Type: boolean
-
-report_clicks_in_degM_and_nm = FALSE;
-
-///////////// magnetic_variation_deg //////////////////
-//
-// Set the magnetic variation for the display location.
-//
-// Variation is true minus magnetic.
-//
-// Type: double
-
-magnetic_variation_deg = 0;
-
 //======================================================================
 //
 // </PROJECTION>.
@@ -1055,43 +981,6 @@ movie_min_dwell_msecs = 30;
 
 movie_max_dwell_msecs = 500;
 
-///////////// reset_frames ////////////////////////////
-//
-// Forces reload of all data every time the movie frames rotate one old 
-//   frame out and generate a new frame.
-//
-// If TRUE, this will slow down data gathering for movie rendering.
-//
-// Type: boolean
-
-reset_frames = FALSE;
-
-///////////// movie_magnify_factor ////////////////////
-//
-// When a Forecast hour is chosen, magnify the time interval by this 
-//   factor.
-//
-// This adjusts the frame time_interval to be more appropriate for 
-//   forecast (model) data, which is often output on a more coarse time 
-//   interval. When 'Now' is selected the magnification is undone.
-//
-// Type: double
-
-movie_magnify_factor = 1;
-
-///////////// moviestart_time_format //////////////////
-//
-// Set the format for the time string in the movie start time text field 
-//   of the movie pop-up window.
-//
-// This is set separately from the general time string because you 
-//   generally don't want any extra text and want to display things in an 
-//   order that allows for easier entry.
-//
-// Type: string
-
-moviestart_time_format = "%H:%M %m/%d/%Y";
-
 ///////////// climo_mode //////////////////////////////
 //
 // Sets the interval over which the climatology is computed.
@@ -1129,17 +1018,6 @@ climo_max_time_span_days = 365;
 // Type: double
 
 climo_frame_span_mins = 10;
-
-///////////// redraw_interval /////////////////////////
-//
-// Number of milliseconds between checks for images needing redrawn.
-//
-// Set this lower on faster hardware - Recommended 50-250. This sets the 
-//   ultimate speed of the movie looping.
-//
-// Type: int
-
-redraw_interval = 100;
 
 //======================================================================
 //
@@ -1715,22 +1593,6 @@ label_time_format = "%Y/%m/%d %H:%M:%S";
 // Type: string
 
 frame_range_time_format = "%H:%M";
-
-///////////// layer_legends_on ////////////////////////
-//
-// Plot a Legend for each Grid overlay.
-//
-// Type: boolean
-
-layer_legends_on = TRUE;
-
-///////////// cont_legends_on /////////////////////////
-//
-// Plot a Legend for each Contour overlay.
-//
-// Type: boolean
-
-cont_legends_on = TRUE;
 
 ///////////// wind_legends_on /////////////////////////
 //
@@ -2684,14 +2546,6 @@ clip_overlay_fields = FALSE;
 
 horiz_frame_label = "PRECIP";
 
-///////////// no_data_message /////////////////////////
-//
-// Message to display when no data is found.
-//
-// Type: string
-
-no_data_message = "NO DATA FOUND (in this area at the selected time)";
-
 //======================================================================
 //
 // </OVERLAYS>.
@@ -2712,33 +2566,6 @@ no_data_message = "NO DATA FOUND (in this area at the selected time)";
 //
 //======================================================================
  
-///////////// contour_fields //////////////////////////
-//
-// Fields to be contoured.
-//
-// /nfield_name: name of field in GRIDS list. /ncolor: color for contour 
-//   lines. /non_at_startup: field on when app starts./n.
-//
-// Type: struct
-//   typedef struct {
-//      string field_name;
-//      string color;
-//      boolean on_at_startup;
-//   }
-//
-// 1D array - variable length.
-
-contour_fields = {
-};
-
-///////////// label_contours //////////////////////////
-//
-// Set to TRUE to have numeric labels on line contours.
-//
-// Type: boolean
-
-label_contours = FALSE;
-
 ///////////// contour_line_width //////////////////////
 //
 // Width of contour lines.
@@ -2746,74 +2573,6 @@ label_contours = FALSE;
 // Type: int
 
 contour_line_width = 1;
-
-///////////// smooth_contours /////////////////////////
-//
-// Apply smoothing to data grids before contouring.
-//
-// 0 = Off, 1 = single pass, 2 = double pass.
-//
-// Type: int
-
-smooth_contours = 0;
-
-///////////// use_alt_contours ////////////////////////
-//
-// Use Alternate (Mdvx) Contouring Routines.
-//
-// Slower - Nicer labeling - Less smooth. Warning - Does not work 
-//   correctly when data and display origins are different. Works fine in 
-//   lat/lon projections.
-//
-// Type: boolean
-
-use_alt_contours = FALSE;
-
-///////////// add_noise ///////////////////////////////
-//
-// Add 1 part in 250 Noise to help smooth contours.
-//
-// Type: boolean
-
-add_noise = FALSE;
-
-///////////// special_contour_value ///////////////////
-//
-// Specify special contour value.
-//
-// Contours at this value will have a wider line.
-//
-// Type: double
-
-special_contour_value = 0.25;
-
-///////////// map_bad_to_min_value ////////////////////
-//
-// Contour the bad value, by setting bad cells to have min value in 
-//   data.
-//
-// Sometimes, for CONTOURING it is useful to make the assumption that 
-//   the bad and/or missing values should be considered at the minimum of 
-//   the dynamic range of the data. i.e. if you want bad contoured, set 
-//   this to TRUE.
-//
-// Type: boolean
-
-map_bad_to_min_value = FALSE;
-
-///////////// map_missing_to_min_value ////////////////
-//
-// Contour the missing value, by setting missing cells to have min value 
-//   in data.
-//
-// Sometimes, for CONTOURING it is useful to make the assumption that 
-//   the missing and/or missing values should be considered at the minimum 
-//   of the dynamic range of the data. i.e. if you want missing contoured, 
-//   set this to TRUE.
-//
-// Type: boolean
-
-map_missing_to_min_value = FALSE;
 
 //======================================================================
 //
@@ -3191,36 +2950,29 @@ symprod_prod_info = {
 //
 // <TERRAIN>.
 //
-// Note: Terrain Fields must be on the same projection as the Display.
+// Terrain heights, and the background (CIDD's land use).
 //
 //======================================================================
  
 ///////////// terrain_active //////////////////////////
 //
-// Is the terrain section active?.
+// Show terrain at startup.
+//
+// Terrain can be switched on and off in the vertical section window; 
+//   this sets its state at startup. Ignored if terrain_url is empty.
 //
 // Type: boolean
 
 terrain_active = TRUE;
 
-///////////// terrain_id_label ////////////////////////
-//
-// Label used for legends.
-//
-// Type: string
-
-terrain_id_label = "Terrain";
-
 ///////////// terrain_url /////////////////////////////
 //
-// Used to located gridded terrain data. Set to empty string for no 
-//   terrain.
+// URL and field of the terrain heights. Empty for no terrain.
 //
-// Terrain_URL 
-//  Note example URL:
-//   mdvp::static//venus::mdv/terrain&Elevation
-//  Field name follows the Ampersand. Use #N for field number override   
-//   Use caret: ^ as a substitute for spaces in field names.
+// The MDV URL, then the field name after the last '&', e.g. 
+//   'mdvp:://localhost::mdv/terrain&Elevation'. The file closest in time 
+//   to the displayed time is used, however far away, so a single file 
+//   serves for any time.
 //
 // Type: string
 
@@ -3228,78 +2980,68 @@ terrain_url = "mdvp::terrain//localhost:0:/home/dixon/data/lucid/precip/mdv/terr
 
 ///////////// terrain_height_scaler ///////////////////
 //
-// Conversion from terrain units to local coords.
+// Factor converting terrain values to the units of the data's height 
+//   levels.
 //
-// Choose a scaler which converts plane height values
-// Default is Hecto-feet (FL) per meter.
+// MDV height levels are normally in km, and terrain heights in m, so 
+//   the default, 0.001, converts m to km.
 //
 // Type: double
 
 terrain_height_scaler = 0.001;
 
-///////////// landuse_url /////////////////////////////
+///////////// basemap_url /////////////////////////////
 //
-// Used to located gridded land use data.
+// URL and field of the basemap. Empty for no basemap.
 //
-// Land Use URL 
-//  Note URL is of the form 
-//   mdvp::[param_file]//host.dom::dir/dir&field_name
-//  Field name follows the Ampersand. Use #N for field number override   
-//   Use caret: ^ as a substitute for spaces in field names.
-//
-// Type: string
-
-landuse_url = "";
-
-///////////// landuse_colorscale //////////////////////
-//
-// Color lookup table for Land use.
-//
-// Land Use colorscale file name
-//  Note: Lucid looks in the colorscale dir, then in the current dir for 
-//   this file.
+// The MDV URL, then the field name after the last '&', e.g. 
+//   'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any 
+//   projection. The file closest in time to the displayed time is used, 
+//   however far away, so a single file serves for any time.
 //
 // Type: string
 
-landuse_colorscale = "terrain_precip.colors";
+basemap_url = "";
 
-///////////// landuse_render_method ///////////////////
+///////////// basemap_active //////////////////////////
 //
-// Land Use rendering style.
+// Show the basemap at startup.
 //
-// Use Contours only for continious data like elevation.
-//
-// Type: enum
-// Options:
-//     TERRAIN_RENDER_FILLED_CONT
-//     TERRAIN_RENDER_RECTANGLES
-//     TERRAIN_RENDER_DYNAMIC_CONTOURS
-
-landuse_render_method = TERRAIN_RENDER_FILLED_CONT;
-
-///////////// landuse_active //////////////////////////
-//
-// Default Display state of Land Use/ Basemap.
+// The basemap can be switched on and off in the Overlays menu; this 
+//   sets its state at startup. Ignored if basemap_url is empty.
 //
 // Type: boolean
 
-landuse_active = FALSE;
+basemap_active = TRUE;
 
-///////////// terrain_earth_color1 ////////////////////
+///////////// basemap_colorscale //////////////////////
 //
-// Earth's skin color.
+// Colour scale for a basemap that is a data field.
 //
-// Type: string
-
-terrain_earth_color1 = "sienna";
-
-///////////// terrain_earth_color2 ////////////////////
-//
-// Earth's core color.
+// Not needed for an image, which carries its own colours: leave empty, 
+//   or 'none'. A data field is drawn as filled grid cells with this 
+//   scale. Lucid looks in the colour scale dir, then in the current dir.
 //
 // Type: string
 
-terrain_earth_color2 = "red4";
+basemap_colorscale = "";
+
+///////////// terrain_surface_color ///////////////////
+//
+// Colour of the ground surface line in the vertical section.
+//
+// Type: string
+
+terrain_surface_color = "sienna";
+
+///////////// terrain_fill_color //////////////////////
+//
+// Colour of the ground: the fill below the surface in the vertical 
+//   section, and the mask in the plan view.
+//
+// Type: string
+
+terrain_fill_color = "red4";
 
 //======================================================================
 //
@@ -3483,17 +3225,6 @@ wind_time_scale_interval = 10;
 //     WIND_LABELEDBARB_SH
 
 wind_marker_type = WIND_METBARB;
-
-///////////// wind_w_scale_factor /////////////////////
-//
-// Scale the vertical velocity by this factor, relative to the U/V. .
-//
-// W tends to be small compared to U/V. Scaling it up makes the 
-//   rendering more meaningful.
-//
-// Type: double
-
-wind_w_scale_factor = 10;
 
 ///////////// wind_units_scale_factor /////////////////
 //
