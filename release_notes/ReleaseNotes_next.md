@@ -59,6 +59,12 @@
 
 * **Titan** - the temperature-override message from the sounding is printed only at the verbose debug level.
 
+# ECCO (convective/stratiform partitioning)
+
+* **Freezing and divergence level heights fixed** - `ConvStratFinder` (libs/radar) and `Ecco` interpolated the height of a temperature from the level above the crossing instead of the level below, so the heights came out one level spacing too high. This changes the ECCO echo types (shallow, mid, deep and the stratiform layers) wherever temperature-based levels are used, in the output of Ecco, EccoStats, RadxCartDP, Radx2Grid and Titan (`identify_convective_regions`).
+
+* **Divergence level default is now -25C** (`deep_threshold_temp`, was -12C), as in the ECCO paper (Dixon and Romatschke 2022, https://doi.org/10.1175/JTECH-D-22-0018.1). Params files that set it keep their value.
+
 # MdvSim
 
 * **apps/mdv_utils/MdvSim** - for NetCDF inputs, copies the files and shifts the times in place (`copy_ncf_inputs`, default TRUE), instead of decoding and re-encoding: about 0.1 s per volume instead of about 40 s, and the data are not quantized again. New `output_time_mode` `ARCHIVE_TIMES` (`-archive_times`) keeps the input times, plus `time_offset_secs`, with `replay_rate` setting only the pace. `time_gen` is shifted only for forecast data or when it equals the centroid time. Warns when a product is more than 2 s late.

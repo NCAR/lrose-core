@@ -870,10 +870,14 @@ void Ecco::_computeHts(double tempC,
           // check for normal profile and inversion
           if ((tempBelow >= tempC && tempAbove <= tempC) ||
               (tempBelow <= tempC && tempAbove >= tempC)) {
+            // interpolate up from the level below; if both levels
+            // are at tempC, take the lower one
             double deltaTemp = tempAbove - tempBelow;
             double deltaHt = zProfile[iz] - zProfile[iz-1];
-            double interpHt =
-              zProfile[iz] + ((tempC - tempBelow) / deltaTemp) * deltaHt;
+            double interpHt = zProfile[iz-1];
+            if (deltaTemp != 0.0) {
+              interpHt += ((tempC - tempBelow) / deltaTemp) * deltaHt;
+            }
             hts[xyIndex] = interpHt;
             htFound = true;
           }

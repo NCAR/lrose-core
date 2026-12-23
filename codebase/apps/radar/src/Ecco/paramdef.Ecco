@@ -292,9 +292,9 @@ paramdef double {
 } shallow_threshold_temp;
 
 paramdef double {
-  p_default = -12.0;
+  p_default = -25.0;
   p_descr = "Deep cloud temperature threshold (degC).";	
-  p_help = "Deep clouds extend above this height. Used if vert_levels_type = VERT_LEVELS_BY_TEMP.";
+  p_help = "Deep clouds extend above this height. Used if vert_levels_type = VERT_LEVELS_BY_TEMP. This is the divergence level of the ECCO paper (Dixon and Romatschke 2022, https://doi.org/10.1175/JTECH-D-22-0018.1), which uses -25C.";
 } deep_threshold_temp;
 
 paramdef double {

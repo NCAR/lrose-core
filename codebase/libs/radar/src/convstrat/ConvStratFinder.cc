@@ -1706,10 +1706,14 @@ void ConvStratFinder::_setHts(double tempC,
           // check for normal profile and inversion
           if ((tempBelow >= tempC && tempAbove <= tempC) ||
               (tempBelow <= tempC && tempAbove >= tempC)) {
+            // interpolate up from the level below; if both levels
+            // are at tempC, take the lower one
             double deltaTemp = tempAbove - tempBelow;
             double deltaHt = _zKm[iz] - _zKm[iz-1];
-            double interpHt =
-              _zKm[iz] + ((tempC - tempBelow) / deltaTemp) * deltaHt;
+            double interpHt = _zKm[iz-1];
+            if (deltaTemp != 0.0) {
+              interpHt += ((tempC - tempBelow) / deltaTemp) * deltaHt;
+            }
             htGrid[xyIndex] = interpHt;
             htFound = true;
           }
