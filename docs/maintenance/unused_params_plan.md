@@ -39,18 +39,45 @@ By group:
 | cidd        | 10 |
 | others      | 33 |
 
+## Scope
+
+- Apps built by CMake, that is, listed with `lrose_add_app()` in their
+  category manifest. Six directories with paramdef files are not built,
+  and go in a separate section of the output, unchecked:
+  `radar/src/Ecco/ResTestEcco`, `radar/src/HawkEye/legacy/HawkEyeGl`,
+  `radar/src/HcrVelCorrect/ReadEgm2008`, `radar/src/RadarModelQc`,
+  `radar/src/TerrainHtServer` and `spdb_utils/src/SpdbMultSim`.
+- Leave out the TDRP test apps in `apps/tdrp` (4 paramdef files).
+- Whole parameters only. Unused fields of struct parameters and unused
+  enum options are out of scope for this pass; they could be a second
+  pass with the same script.
+
 ## Method
 
-A script makes the first pass; people check what it finds.
+A script makes the first pass, a build confirms it, and people check
+what is left.
 
 1. For each app directory, read the parameter names from its paramdef
-   files (`paramdef <type> { ... } name;` and `name[]` for arrays).
-   Note the TDRP class each file generates, as an app can have several
-   (Lucid had `Params` and the `C*_P` classes for CIDD translation).
+   files (`paramdef <type> { ... } name;`, `name[]` and `name[N]` for
+   arrays, `name[][]` for 2D arrays). Skip `typedef enum { ... }`,
+   `typedef struct { ... }` and `commentdef` blocks, which are not
+   parameters. Note the TDRP class each file generates, as an app can
+   have several (Lucid had `Params` and the `C*_P` classes for CIDD
+   translation).
 2. Search the app's own sources for each name, leaving out the
    generated TDRP files (`Params.cc/.hh` and any other `tdrp_gen`
-   output). Count the forms TDRP generates: `name`, `_name` and
-   `name_n` for arrays, `name_n1`/`name_n2` for 2D arrays.
+   output). Match member access, not the bare name: `\.name\b` or
+   `->name\b`. A bare-name search reports common names (`debug`,
+   `mode`, `instance`, `input_dir`, `start_time`, `field_name`) as used
+   whenever a local variable or another class's member has the same
+   name. Matching the member, not the object, also works whatever the
+   Params object is called (`_params`, `params`, `_p`, `pp`). Search for
+   every name TDRP generates:
+   - scalars and fixed-size arrays (`name[N]`): `name`;
+   - variable-length arrays: `_name` and `name_n`;
+   - 2D arrays: `_name`, `__name`, `name_n1` and `name_n2`.
+   Record the matching lines with each hit, so the person checking can
+   see what matched.
 3. A name with no hits is a candidate. Record it with:
    - the app and paramdef file;
    - a category: **no reference** (no hit at all), or **no effect**
@@ -58,10 +85,24 @@ A script makes the first pass; people check what it finds.
      by the script);
    - a verdict column, filled in when someone checks it: remove, keep
      (with the reason), or unsure.
-4. Calibrate on Lucid first. A pass over Lucid before its cleanup
+4. Confirm the **no reference** candidates by building. For each app,
+   remove all its candidates from the paramdef and build that app's
+   CMake target. If it builds, no code reads them: this covers shared
+   libraries, macros and other directories that include `Params.hh`.
+   If it fails, the compiler errors name the parameters that are read;
+   put those back, mark them, and build again. One build per app, not
+   per parameter. Do this in a scratch git worktree with its own build
+   directory: the build regenerates `Params.cc/.hh` in the source tree,
+   and a cmake reconfigure has deleted tracked `Params.hh` files
+   before. Discard the worktree afterwards; the removal itself is a
+   separate step (see "Removal").
+5. Calibrate on Lucid first. A pass over Lucid before its cleanup
    (`git show 9467a1667:codebase/apps/radar/src/Lucid/paramdef.Lucid`)
-   should find the same 23 parameters.
-5. Run one group first (radar or Radx), check a sample of its
+   should find the same 23 parameters, and no others. Explain every
+   extra parameter it reports (a false positive) and every one of the
+   23 it misses before going on. The roughly ten **no effect**
+   parameters are read by code, so the script should not report them.
+6. Run one group first (radar or Radx), check a sample of its
    candidates by hand, and fix the script before running the rest.
 
 ## Pitfalls
@@ -69,54 +110,70 @@ A script makes the first pass; people check what it finds.
 The script can report a parameter as unused when it is not:
 
 - The app passes its `Params` object to code in another directory or a
-  shared library, which reads the parameter there. Search the libraries
-  for the names the script reports, and follow `#include "Params.hh"`
-  outside the app directory.
-- The member name is built by a macro, or the parameter is read through
-  the TDRP table by name (`_params.getTable()`, `tdrpFindParam`).
+  shared library, which reads the parameter there. The build check
+  (method step 4) catches this.
+- An app reuses another app's `Params`, through a shared include
+  directory or a paramdef copied from another app. The build check
+  catches this too, if the other app is built as well.
 - The parameter is read from the params file by something other than
-  the app: scripts, or other programs. Operational configurations and
-  the scripts in lrose-bootstrap, lrose-displays and project repositories
-  are not visible from the app's sources.
-- Parameters shared through a common paramdef or included file.
+  the app: scripts, or other programs. Operational configurations, the
+  scripts in lrose-bootstrap, lrose-displays and project repositories,
+  and the user documentation in lrose-docs are not visible from the
+  app's sources.
+
+Reading parameters by name through the TDRP table is not a concern:
+no app source outside the generated files calls `getTable()`.
 
 It can also report a parameter as used when it has no effect:
 
 - The name appears only in a comment, a string or a debug print.
+  Matching member access (method step 2) leaves out most of these.
 - The value is copied into a struct or global that nothing reads. In
   Lucid about ten parameters were like this. The script cannot find
   these; they come from reviewing an app by hand, as for Lucid.
 
-The list will therefore undercount parameters with no effect, and
-overcount unused ones until the cross-directory checks are done.
+The list will therefore undercount parameters with no effect. After
+the build check, the **no reference** list should be close to exact
+for code in this repository; what remains is use from outside it.
 
 ## Removal
 
 - Removing a parameter makes TDRP warn about it in existing params
-  files; it does not stop the app. Still, many of these apps run in
-  operations, and their params files live outside this repository.
+  files (`warn_on_extra_params.c`, on by default); it does not stop
+  the app. Still, many of these apps run in operations, and their
+  params files live outside this repository.
 - Start with apps under active development. For old operational apps,
   record the candidates and leave the parameters unless the app is
   being worked on.
-- Removing a parameter means changing the paramdef (`Params.cc/.hh` are
-  regenerated by the CMake build), any code that writes it (for
-  example a legacy translator, as in Lucid's `LegacyParams`), and the
-  params files checked in under the app (`testing/`, examples). Load
-  each changed params file to check that only the removed names' warnings go away.
+- Removing a parameter means changing:
+  - the paramdef;
+  - `Params.cc/.hh`, which are checked in: regenerate them (the CMake
+    build does this) and commit them with the paramdef;
+  - any code that writes it (for example a legacy translator, as in
+    Lucid's `LegacyParams`);
+  - the params files checked in under the app (`testing/`, examples).
+- Then check the params files. Load each old params file with the new
+  app: it should warn about the removed names, and nothing else. Load
+  each updated file: it should give no warnings.
 
 ## Effort
 
 - Script and calibration on Lucid: about an hour.
-- First group (radar, 97 files): one session, including a sample check.
+- First group (radar, 97 files): one session, including the build
+  check and a sample check by hand.
 - The raw list is likely to hold hundreds of candidates. Checking them
-  is the slow part; the document should rank them (no reference
-  anywhere, then no reference in the app but a hit elsewhere) rather
-  than claim certainty.
+  by hand is the slow part.
 
 ## Output
 
-`docs/maintenance/unused_params.md`: one section per group, one table
-per app, with the columns parameter, paramdef file, category, verdict,
-notes. A summary at the top gives counts per group and the date and
-script version of the pass. The script itself goes in `tools/`, as a
-code-maintenance tool.
+- `docs/maintenance/unused_params.md`: one section per group, one
+  table per app, with the columns parameter, paramdef file, category,
+  verdict, notes. Rank the candidates rather than claim certainty: no
+  reference anywhere (confirmed by the build) first, then no reference
+  in the app but a hit elsewhere. A summary at the top gives counts
+  per group and the date and script version of the pass. A last
+  section lists the unbuilt directories (see "Scope").
+- `docs/maintenance/unused_params.tsv`: the same rows, written by the
+  script, so a later pass can be compared with this one. Verdicts are
+  kept in the `.md`.
+- The script itself goes in `tools/`, as a code-maintenance tool.
