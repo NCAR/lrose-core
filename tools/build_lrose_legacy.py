@@ -15,7 +15,9 @@
 # legacy build lives in deprecated/build (make_include, scripts,
 # checklists, templates), out of the way of the CMake build.
 #
-# The Makefiles are stored in git as Makefile.legacy. This script
+# The Makefiles are stored in git as Makefile.legacy, under
+# deprecated/build/legacy_makefiles. The legacy build is no longer
+# maintained, so it may drift from the CMake build. This script
 # restores them first (restoreLegacyMakefiles.py --restore, for
 # codebase/), and leaves them in place afterwards, so individual
 # apps can be rebuilt with make. Remove them when done with:

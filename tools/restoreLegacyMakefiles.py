@@ -5,9 +5,16 @@
 # Restore or remove the legacy Makefiles, for testing the legacy
 # make build alongside the cmake build during the transition.
 #
-# The legacy Makefiles are stored in git as Makefile.legacy.
+# The legacy Makefiles are stored in git as Makefile.legacy, in a
+# tree that mirrors lrose-core, under deprecated/build/legacy_makefiles.
+# E.g. deprecated/build/legacy_makefiles/codebase/libs/toolsa/src/
+# Makefile.legacy is restored to codebase/libs/toolsa/src/Makefile.
+# Keeping them out of codebase means the cmake build and its
+# maintenance never see them. Makefile.legacy files that sit beside
+# the code under deprecated/apps and deprecated/libs are restored in
+# place.
 #
-#   --restore  copy each Makefile.legacy to Makefile
+#   --restore  copy each Makefile.legacy to its Makefile
 #   --clean    delete each Makefile that is identical to its
 #              Makefile.legacy. Makefiles that differ are kept
 #              and listed, so local edits are never lost.
@@ -31,6 +38,9 @@ import argparse
 legacySuffix = ".legacy"
 legacyNames = ["Makefile" + legacySuffix, "makefile" + legacySuffix]
 skipDirs = [".git", "build", "_build", "CMakeFiles"]
+
+# where the legacy Makefiles are stored, relative to coreDir
+storeDirRel = os.path.join("deprecated", "build", "legacy_makefiles")
 
 def main():
 
@@ -63,13 +73,25 @@ def main():
     coreDir = os.path.abspath(options.coreDir)
     dirs = [d.strip() for d in options.dirs.split(",") if d.strip()]
 
+    storeDir = os.path.join(coreDir, storeDirRel)
     pairs = []
+    noTargetDir = []
     for d in dirs:
         top = os.path.join(coreDir, d)
         if not os.path.isdir(top):
             print("WARNING - dir not found, skipping: " + top, file=sys.stderr)
             continue
-        pairs.extend(findLegacyMakefiles(top))
+        # from the store, e.g. for codebase
+        storeTop = os.path.join(storeDir, d)
+        if os.path.isdir(storeTop):
+            found, missing = findLegacyMakefiles(storeTop, top)
+            pairs.extend(found)
+            noTargetDir.extend(missing)
+        # in place, e.g. for deprecated/apps; the store itself is
+        # skipped, since its files are not Makefiles for their own dir
+        found, missing = findLegacyMakefiles(top, top, skip=storeDir)
+        pairs.extend(found)
+        noTargetDir.extend(missing)
 
     if len(pairs) == 0:
         print("No Makefile.legacy files found under: " + ", ".join(dirs))
@@ -134,6 +156,14 @@ def main():
         print("  removed             : %d" % nRemoved)
         print("  not present         : %d" % nMissing)
 
+    if noTargetDir:
+        print("")
+        print("%d stored Makefile.legacy files have no source dir to "
+              "restore to (dir moved or removed); skipped:" %
+              len(noTargetDir))
+        for legacy in noTargetDir:
+            print("  " + os.path.relpath(legacy, coreDir))
+
     if caseConflicts:
         print("")
         print("%d dirs have a makefile whose name differs only in case "
@@ -160,22 +190,37 @@ def main():
     return 0
 
 ########################################################################
-# Find (legacy, target, exact) tuples under top, without following symlinks
+# Find the Makefile.legacy files under legacyTop, without following
+# symlinks. Each one is restored to the matching dir under targetTop
+# (the same dir, when legacyTop == targetTop). Dir skip, if given,
+# is not searched.
+#
+# Returns (pairs, missing):
+#   pairs:   (legacy, target, exact) tuples; exact is True if a file
+#            with exactly the target name (case included) exists
+#   missing: legacy files whose target dir does not exist
 
-def findLegacyMakefiles(top):
+def findLegacyMakefiles(legacyTop, targetTop, skip=None):
 
     pairs = []
-    for root, dirs, files in os.walk(top):
-        dirs[:] = sorted(d for d in dirs if d not in skipDirs)
+    missing = []
+    for root, dirs, files in os.walk(legacyTop):
+        dirs[:] = sorted(d for d in dirs if d not in skipDirs and
+                         os.path.join(root, d) != skip)
         for name in files:
-            if name in legacyNames:
-                legacy = os.path.join(root, name)
-                targetName = name[:-len(legacySuffix)]
-                target = os.path.join(root, targetName)
-                # exact: a file with exactly this name (case included)
-                exact = targetName in files
-                pairs.append((legacy, target, exact))
-    return pairs
+            if name not in legacyNames:
+                continue
+            legacy = os.path.join(root, name)
+            targetName = name[:-len(legacySuffix)]
+            targetDir = os.path.join(targetTop,
+                                     os.path.relpath(root, legacyTop))
+            if not os.path.isdir(targetDir):
+                missing.append(legacy)
+                continue
+            target = os.path.join(targetDir, targetName)
+            exact = targetName in os.listdir(targetDir)
+            pairs.append((legacy, target, exact))
+    return pairs, missing
 
 if __name__ == "__main__":
     sys.exit(main())
