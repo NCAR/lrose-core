@@ -97,7 +97,8 @@ private:
   
   typedef enum {
     POLYGONS,
-    FILLED_CONTOURS
+    FILLED_CONTOURS,
+    NO_FILL
   } GridRenderMode;
 
   class Field {
@@ -252,23 +253,6 @@ private:
     double max_y;
   };
 
-  // contour fields
-  // fields to be rendered as contours
-  
-  class ContourField {
-  public:
-    ContourField() {
-      field_name = "";
-      color = "white";
-      on_at_startup = false;
-    }
-    ~ContourField() {
-    }
-    string field_name;
-    string color;
-    bool on_at_startup;
-  };
-
   // layer fields
   // fields that are overlays
   
@@ -401,10 +385,9 @@ private:
   int _readWinds();
   WindRenderMode _getWindRenderMode(const char* markerStr);
   int _readMaps();
+  string _lineWithEnv(const char *start, int len);
   int _readSymprodsTdrp();
   int _readTerrainTdrp();
-  // int _readRouteWindsTdrp();
-  // int _readDrawExportTdrp();
   int _readImageGenTdrp();
   void _parseStringIntoTime(const string &timeStr, DateTime &dtime);
 

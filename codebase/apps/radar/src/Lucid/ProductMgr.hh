@@ -36,17 +36,17 @@
 #include "GlobalData.hh"
 #include "Params.hh"
 #include "Product.hh"
-#include <dsserver/DmapAccess.hh>
+#include <QObject>
 #include <QSet>
+#include <QString>
 #include <QThread>
-#include <functional>
 #include <memory>
 
 class SymprodRenderObj;
 class QPainter;
+class QTimer;
 struct SymprodRenderContext;
 class WorldPlot;
-class QObject;
 
 struct SymprodRequestKey {
   time_t startTime = 0;
@@ -99,10 +99,17 @@ struct SymprodReadResult {
 
 ///////////////////////////////////////////////////////////////
 // class definition
+//
+// Each product has at most one SPDB request in flight, plus the latest
+// pending one, which replaces any earlier pending request; a hung server
+// therefore holds one thread per product. Failed requests are retried by
+// the manager's own timer.
 
-class ProductMgr
+class ProductMgr : public QObject
 
 {
+
+  Q_OBJECT
 
 public:
 
@@ -126,15 +133,7 @@ public:
   // state, for example after a menu toggle or explicit reload.
   void refreshActiveProducts();
 
-  void setProductsChangedCallback(const std::function<void()> &callback) {
-    _productsChangedCallback = callback;
-  }
-
-  void setStatusCallback(
-    const std::function<void(const string &, bool)> &callback) {
-    _statusCallback = callback;
-  }
-  
+ 
   // Turn on/off the product - Skip rendering if active != TRUE
   void set_product_active(int product, int active);
 
@@ -144,24 +143,11 @@ public:
   // Reset all valid flags to invalid
   void reset_product_valid_flags(void);
   
-  // Reset valid flags of products that should retrieve new data when the
-  // current zoom changes
-
-  void reset_product_valid_flags_zoom(void);
-  
-  // Reset valid flags of products that should retrieve new data when the
-  // vertical level changes in the display
-
-  void reset_product_valid_flags_vert(void);
-  
-  // Set the data valid state for one product
-  void set_product_data_valid(int product, int valid);
-
-  // Get the validity flag for the indicated product
-  int get_product_data_valid(int product);
-  
-  void drawQt(QPainter &painter,
-              const SymprodRenderContext &context);
+  // The products to draw: none when products are off. With currentOnly,
+  // only those whose installed snapshot answers the current request, so an
+  // automatic image never shows an older snapshot of a product it reports
+  // as omitted.
+  vector<const Product *> displayProducts(bool currentOnly) const;
 
   bool pickClosestObject(double lat, double lon,
                          const SymprodRenderContext &context,
@@ -169,9 +155,6 @@ public:
   void clearPickedObject() { _active_Rob = nullptr; }
   void drawPickedQt(QPainter &painter,
                     const SymprodRenderContext &context) const;
-
-  // Returns the number of products marked as invalid.
-  int num_products_invalid(void);
 
   // True only when every active product has installed the exact request key
   // currently desired by the display. Movie capture uses this stronger test
@@ -186,11 +169,6 @@ public:
   // Returns the number of products its supervising
   int get_num_products(void);
 
-  // Check DataMapper information for updated data.
-  void check_product_validity(time_t tm, DmapAccess &dmap);
-
-  void fillExportFields(vector<world_pt_t> &wpt, string &label) const;
-  
   const Product *getProduct(int index) const {
     if (index >= 0 && index < (int) _products.size()) {
       return _products[index].get();
@@ -199,8 +177,17 @@ public:
     }
   }
 
+signals:
+
+  // A product's snapshot was replaced, or its request failed (index -1:
+  // the product set changed, e.g. a product was switched on or off).
+  void productsChanged(int index);
+
+  // progress and error messages for the status bar
+  void statusChanged(const QString &message, bool isError);
+
 protected:
-  
+
   Params &_params;
   GlobalData &_gd;
   vector<unique_ptr<Product>> _products;
@@ -210,24 +197,35 @@ private:
 
   void _startRequest(const SymprodReadRequest &request);
   void _handleResult(SymprodReadResult *result);
+  void _scheduleRefresh(int delayMsecs);
+  void _invalidate(size_t index);
+  void _requestFailed(int index);
   void _computeLatLonBounds(const WorldPlot &plot,
                             double &minLat, double &minLon,
                             double &maxLat, double &maxLon) const;
   void _requestCapturedState();
 
   vector<int> _generations;
+  // a worker is running for the product (at most one)
   vector<bool> _requestInFlight;
+  // the latest request, waiting for the running worker to finish
+  vector<SymprodReadRequest> _pendingRequests;
+  vector<bool> _pendingValid;
+  // false after a reset: the next refresh makes a new request even if the
+  // key is unchanged
+  vector<bool> _desiredKeyValid;
   vector<bool> _installedKeyValid;
   vector<bool> _timeListValid;
   vector<time_t> _timeListStarts;
   vector<time_t> _timeListEnds;
-  vector<time_t> _retryNotBefore;
+  vector<qint64> _retryNotBeforeMsecs;
   vector<SymprodRequestKey> _desiredKeys;
   vector<SymprodRequestKey> _installedKeys;
+  // Threads are children of this manager, which is also their completion
+  // context: the destructor joins them, and destruction cancels any queued
+  // completion.
   QSet<QThread *> _readThreads;
-  // This QObject owns the request threads and is also their queued-completion
-  // context. Releasing it after joining workers cancels every pending callback.
-  unique_ptr<QObject> _completionContext;
+  QTimer *_refreshTimer;
   bool _shuttingDown;
 
   bool _lastDisplayStateValid;
@@ -239,8 +237,6 @@ private:
   double _lastMinLon;
   double _lastMaxLat;
   double _lastMaxLon;
-  std::function<void()> _productsChangedCallback;
-  std::function<void(const string &, bool)> _statusCallback;
 
 };
 

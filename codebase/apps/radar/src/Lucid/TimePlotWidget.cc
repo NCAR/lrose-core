@@ -473,17 +473,15 @@ void TimePlotWidget::_finishZoom()
     static_cast<double>(std::max(_dragStart.x(), _dragCurrent.x())),
     plot.left(), plot.right());
   if (right - left < 4.0) {
-    if (_frameSelectedCallback) {
-      const double clickTime = _timeForPixel(
-        std::clamp(static_cast<double>(_dragCurrent.x()),
-                   plot.left(), plot.right()),
-        _pressViewStart, _pressViewEnd);
-      const int frame = std::clamp(
-        static_cast<int>(floor((clickTime - _movieStart) /
-                               _frameIntervalSecs)),
-        0, _nFrames - 1);
-      _frameSelectedCallback(frame);
-    }
+    const double clickTime = _timeForPixel(
+      std::clamp(static_cast<double>(_dragCurrent.x()),
+                 plot.left(), plot.right()),
+      _pressViewStart, _pressViewEnd);
+    const int frame = std::clamp(
+      static_cast<int>(floor((clickTime - _movieStart) /
+                             _frameIntervalSecs)),
+      0, _nFrames - 1);
+    emit frameSelected(frame);
     return;
   }
   const double start = _floorToFrame(
@@ -493,8 +491,8 @@ void TimePlotWidget::_finishZoom()
   if (end - start >= _frameIntervalSecs) {
     const int nFrames = static_cast<int>(
       llround((end - start) / _frameIntervalSecs));
-    if (_rangeEditCallback && nFrames <= Constants::MAX_FRAMES) {
-      _rangeEditCallback(static_cast<time_t>(llround(start)), nFrames);
+    if (nFrames <= Constants::MAX_FRAMES) {
+      emit rangeEdited(static_cast<time_t>(llround(start)), nFrames);
     }
   }
 }
@@ -507,8 +505,8 @@ void TimePlotWidget::_finishPan()
   const double frameDelta = round(delta / _frameIntervalSecs);
   _viewStart = _pressViewStart + frameDelta * _frameIntervalSecs;
   _viewEnd = _pressViewEnd + frameDelta * _frameIntervalSecs;
-  if (frameDelta != 0.0 && _rangeEditCallback) {
-    _rangeEditCallback(static_cast<time_t>(llround(_viewStart)), _nFrames);
+  if (frameDelta != 0.0) {
+    emit rangeEdited(static_cast<time_t>(llround(_viewStart)), _nFrames);
   }
 }
 
@@ -547,7 +545,5 @@ void TimePlotWidget::_finishExpand()
     }
     return;
   }
-  if (_rangeEditCallback) {
-    _rangeEditCallback(static_cast<time_t>(llround(newStart)), newNFrames);
-  }
+  emit rangeEdited(static_cast<time_t>(llround(newStart)), newNFrames);
 }

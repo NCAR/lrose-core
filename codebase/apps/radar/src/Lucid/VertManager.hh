@@ -48,8 +48,11 @@
 #include "Params.hh"
 #include "VertView.hh"
 
-class GuiManager;
 // class DisplayField;
+
+// The vertical-section window. It holds no reference to GuiManager: the
+// owner pushes the movie state in, and the window reports user actions
+// through signals.
 
 class DLL_EXPORT VertManager : public QMainWindow
 {
@@ -69,7 +72,7 @@ public:
    * @param[in] parent   The parent widget.
    */
   
-  explicit VertManager(GuiManager *manager);
+  explicit VertManager(QWidget *parent);
 
   /**
    * @brief Destructor
@@ -87,21 +90,38 @@ public:
                       const DateTime &validTime,
                       double routeLengthKm);
 
-  // enable the zoom button - called by VertView
-  
-  void enableZoomButton() const;
-  void setMovieInteractionActive(bool active);
+  // Movie state, set by the owner on every change. While a movie is
+  // active the view's transform and overlays are frozen; while one is
+  // building the window cannot be closed.
+
+  void setMovieState(bool active, bool building);
 
 signals:
 
   void singleSegmentVsectionChanged(bool enabled);
   void windowGeometryChanged();
 
+  // the window was resized (moves do not change the section geometry)
+  void windowResized();
+
+  // the user closed the window
+  void closed();
+
+  // a key press in this window, for the owner's shortcuts
+  void keyPressed(QKeyEvent *event);
+
+  // the user toggled terrain display
+  void terrainEnabledChanged(bool enabled);
+
+  // an action was refused because a movie is building
+  void movieInteractionBlocked();
+
 private slots:
   
   // override
   
   virtual void _unzoom();
+  void _viewUnzoomAvailable(bool available);
   void _setMinimumHeight();
   void _setMaximumHeight();
   
@@ -114,12 +134,11 @@ protected:
   // Protected members //
   ///////////////////////
 
-  // the polar manager that created this window
-
-  GuiManager *_guiManager;
-
   Params &_params;
   GlobalData &_gd;
+
+  bool _movieActive;
+  bool _movieBuilding;
 
   string _fieldName;
   DateTime _validTime;

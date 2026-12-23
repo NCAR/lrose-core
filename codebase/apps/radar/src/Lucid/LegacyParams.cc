@@ -34,13 +34,13 @@
 #include "Constants.hh"
 #include "LegacyParams.hh"
 #include "Cimages_P.hh"
-// #include "Croutes_P.hh"
 #include "Csyprod_P.hh"
 #include "Cterrain_P.hh"
-#include "Cdraw_P.hh"
 #include <cerrno>
 #include <iostream>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <toolsa/DateTime.hh>
 #include <toolsa/umisc.h>
 #include <toolsa/str.h>
@@ -168,18 +168,6 @@ int LegacyParams::translateToTdrp(const string &legacyParamsPath,
   if (_readTerrainTdrp()) {
     return -1;
   }
-    
-  // read in route winds from old tdrp section, write to main params
-  
-  // if (_readRouteWindsTdrp()) {
-  //   return -1;
-  // }
-    
-  // read in draw export from old tdrp section, write to main params
-  
-  // if (_readDrawExportTdrp()) {
-  //   return -1;
-  // }
     
   // read in image generation from old tdrp section, write to main params
   
@@ -828,10 +816,8 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
 
   Cgui_P gui_P;
   Csyprod_P syprod_P;
-  Cdraw_P draw_P;
   Cimages_P images_P;
   Cterrain_P terrain_P;
-  // Croutes_P routes_P;
   
   string params_text = ParamsTextMasterHeader;
   params_text += _getDefaultTdrpParams("GUI_CONFIG", &gui_P);
@@ -839,11 +825,9 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
   params_text += ParamsTextWinds;
   params_text += ParamsTextMaps;
   params_text += ParamsTextMainParams;
-  // params_text += _getDefaultTdrpParams("DRAW_EXPORT", &draw_P);
   params_text += _getDefaultTdrpParams("IMAGE_GENERATION", &images_P);
   params_text += _getDefaultTdrpParams("SYMPRODS", &syprod_P);
   params_text += _getDefaultTdrpParams("TERRAIN", &terrain_P);
-  // params_text += _getDefaultTdrpParams("ROUTE_WINDS", &routes_P);
   
   // Allocate space for the buffer copy
   
@@ -870,53 +854,48 @@ int LegacyParams::_loadKeyValPairsDefault(char* &db_buf, int &db_len)
 //                     and set Global Struct members
 // 
 
+////////////////////////////////////////////////////////////////////////
+// copy one params line, with environment variables substituted, into a
+// string (usubstitute_env needs a writable buffer with room to expand)
+
+string LegacyParams::_lineWithEnv(const char *start, int len)
+{
+  vector<char> buf(len + 10000, '\0');
+  STRcopy(buf.data(), start, len);
+  usubstitute_env(buf.data(), (int) buf.size());
+  return string(buf.data());
+}
+
 int LegacyParams::_loadKeyValPairsFile(const string &fname,
                                        char* &db_buf,
                                        int &db_len)
 {
 
-  FILE *infile;
-  
-  // create temp buffer
-  
-  int tmpLen = 1000000;
-  char *tmpBuf = new char[tmpLen];
-  
-  // Open DB file
-  
-  if((infile = fopen(fname.c_str(),"r")) == NULL) {
+  // Read the whole file, whatever its size (CIDD's 1 MB limit truncated
+  // larger files silently).
+
+  std::ifstream infile(fname, std::ios::binary);
+  if (!infile) {
     perror(fname.c_str());
     fprintf(stderr,"Problems Opening %s\n",fname.c_str());
     return -1;
   }
-  
-  // Read into tmp buf
-  db_len = fread(tmpBuf, 1, tmpLen, infile);
-  if(db_len <= 0) {
-    perror(fname.c_str());
+  const string contents((std::istreambuf_iterator<char>(infile)),
+                        std::istreambuf_iterator<char>());
+  if (infile.bad() || contents.empty()) {
     fprintf(stderr,"ERROR - LegacyParams::_loadKeyValsPairsFile\n");
-    fprintf(stderr,"  Params file name: %s\n", fname.c_str());
+    fprintf(stderr,"  Cannot read params file: %s\n", fname.c_str());
     return -1;
   }
-  
+
   // Allocate space for the whole file plus a null
+  db_len = (int) contents.size();
   if((db_buf = (char *)  calloc(db_len + 1, 1)) == NULL) {
     fprintf(stderr,"Problems allocating %d bytes for parameter file\n",
             db_len);
     return -1;
   }
-  
-  // copy in
-  
-  memcpy(db_buf, tmpBuf, db_len);
-  db_buf[db_len] = '\0'; // Make sure to null terminate
-  delete[] tmpBuf;
-  
-  // Close DB file
-  if(fclose(infile) != 0 )  {
-    fprintf(stderr,"Problems Closing %s\n",fname.c_str());
-    return -1;
-  }
+  memcpy(db_buf, contents.data(), db_len);
 
   return 0;
   
@@ -1045,8 +1024,9 @@ int LegacyParams::_readMainParams()
   
   // IF demo_time is set in the params, set to start in archive mode
   
+  // CIDD took any demo_time of 8 or more characters, e.g. "12:00 6/26".
   string demoTimeStr = _getString("cidd.demo_time", "", false);
-  if (demoTimeStr.size() >= 12) {
+  if (demoTimeStr.size() >= 8) {
     DateTime dtime;
     _parseStringIntoTime(demoTimeStr, dtime);
     fprintf(_tdrpFile, "start_mode = MODE_ARCHIVE;\n");
@@ -1070,17 +1050,14 @@ int LegacyParams::_readMainParams()
   } else if (climoStr.find("yearly") != string::npos) {
     fprintf(_tdrpFile, "climo_mode = CLIMO_YEARLY_INTERVAL;\n");
   }
-  // _getBoolean("cidd.use_local_timestamps", 0);
+  // cidd.use_local_timestamps is deliberately not translated: Lucid uses
+  // UTC times everywhere.
 
   /* movies */
   _getLong("cidd.max_time_list_span", 365, true, "climo_max_time_span_days");
   _getDouble("cidd.frame_span", 10.0, true, "climo_frame_span_mins");
 
   // movies
-  _getDouble("cidd.forecast_interval", 2.0, true, "forecast_interval_hours");
-  _getDouble("cidd.past_interval", 0.0, true, "past_interval_hours");
-  _getDouble("cidd.movie_magnify_factor",1.0);
-  _getBoolean("cidd.check_data_times", 0);
   // _getString("cidd.movieframe_time_format", "%H%M");
   // _getLong("cidd.movieframe_time_mode", 0);
 
@@ -1098,9 +1075,7 @@ int LegacyParams::_readMainParams()
     fprintf(_tdrpFile, "gather_data_mode = CLOSEST_TO_FRAME_CENTER;\n");
   }
   
-  _getLong("cidd.redraw_interval", Constants::REDRAW_INTERVAL);
   _getLong("cidd.update_interval", Constants::UPDATE_INTERVAL);
-  _getString("cidd.datamap_host", "");
   _getLong("cidd.data_timeout_secs", 10);
   // _getLong("cidd.simple_command_timeout_secs",30);
   // _getLong("cidd.complex_command_timeout_secs",180);
@@ -1110,7 +1085,6 @@ int LegacyParams::_readMainParams()
   _getBoolean("cidd.movie_on", 0);
   _getLong("cidd.movie_delay", 3000, true, "loop_delay_msecs");
   _getLong("cidd.movie_speed_msec", 75, true, "movie_dwell_msecs");
-  _getBoolean("cidd.reset_frames", 0);
 
   // model data
 
@@ -1130,7 +1104,7 @@ int LegacyParams::_readMainParams()
           _runOnceAndExit ? "CREATE_IMAGES_THEN_EXIT" :
                             "CREATE_IMAGES_ON_REALTIME_SCHEDULE");
   const string imageDemoTime = _getString("cidd.demo_time", "", false);
-  if (htmlMode && imageDemoTime.size() >= 12) {
+  if (htmlMode && imageDemoTime.size() >= 8) {
     DateTime imageTime;
     _parseStringIntoTime(imageDemoTime, imageTime);
     fprintf(_tdrpFile,
@@ -1233,8 +1207,6 @@ int LegacyParams::_readMainParams()
 
   // _getBoolean("cidd.enable_status_window", 0);
   // _getBoolean("cidd.report_clicks_in_status_window", 0);
-  _getBoolean("cidd.report_clicks_in_degM_and_nm", 0);
-  _getDouble("cidd.magnetic_variation_deg", 0);
   
   /* Toggle for enabling a Save Image Panel */
 
@@ -1306,7 +1278,7 @@ int LegacyParams::_readMainParams()
     
   } // i
   
-  fprintf(_tdrpFile, "start_zoom_label = %s;\n", startZoomLabel.c_str());
+  fprintf(_tdrpFile, "start_zoom_label = \"%s\";\n", startZoomLabel.c_str());
   
   fprintf(_tdrpFile, "zoom_levels = {\n");
   for(size_t izoom = 0; izoom < zooms.size(); izoom++) {
@@ -1348,7 +1320,6 @@ int LegacyParams::_readMainParams()
   _getString("cidd.map_file_subdir", "$(HOME)/git/lrose-displays/maps",
              true, "map_urls");
   // _getDouble("cidd.locator_margin_km", 50.0);
-  _getString("cidd.station_loc_url", "");
 
   int maps_font_mode = _getLong("cidd.font_display_mode", 1, false);
   if (maps_font_mode == 0) {
@@ -1421,13 +1392,10 @@ int LegacyParams::_readMainParams()
   // time labels
 
   _getString("cidd.label_time_format", "%m/%d/%y %H:%M:%S");
-  _getString("cidd.moviestart_time_format", "%H:%M %m/%d/%Y");
   // _getString("cidd.frame_range_time_format", "%H:%M");
 
   // Get the on/off state of the extra legend plotting - Force to either 0 or 1
 
-  _getBoolean("cidd.layer_legends_on", 1);
-  _getBoolean("cidd.cont_legends_on", 1);
   _getBoolean("cidd.wind_legends_on", 1);
 
   /* Toggle for displaying data labels */
@@ -1564,84 +1532,17 @@ int LegacyParams::_readMainParams()
   //   fprintf(_tdrpFile, "wind_marker_type = WIND_ARROW;\n");
   // }
     
-  _getDouble("cidd.wind_w_scale_factor", 10.0);
   _getDouble("cidd.wind_units_scale_factor", 1.0);
   _getDouble("cidd.wind_reference_speed", 10.0);
   _getString("cidd.wind_units_label", "m/sec");
 
-  // bad and missing values
-  _getBoolean("cidd.map_bad_to_min_value", 0);
-  _getBoolean("cidd.map_missing_to_min_value", 0);
-
   ////////////////////////////////////////////////////////
-  // fields to be contoured
-  
-  fprintf(_tdrpFile, "// <CONTOURS>\n");
-
-  vector<ContourField> contours;
-  
-  for(int ii = 0; ii < 20; ii++) {
-    
-    // get entry
-    
-    char str_buf[1024];
-    snprintf(str_buf, 1023, "cidd.contour%d_field", ii + 1);
-    string val = _getString(str_buf, "not_found", false);
-    if (val.find("not_found") == 0) {
-      continue;
-    }
-    
-    // tokenize based on spaces, min of 2 tokens
-    
-    vector<string> toks;
-    TaStr::tokenize(val, " ", toks);
-    if (toks.size() < 2) {
-      continue;
-    }
-    
-    ContourField contour;
-    contour.field_name = toks[0];
-    contour.color = toks[1];
-    contour.on_at_startup = true;
-
-    // check third token for "off"
-    
-    if (toks.size() > 2) {
-      if (toks[2].find("off") != string::npos) {
-        contour.on_at_startup = false;
-      }
-    }
-    
-    contours.push_back(contour);
-    
-  } // i
-
-  // write to TDRP
-  
-  fprintf(_tdrpFile, "contour_fields = {\n");
-  for(size_t ii = 0; ii < contours.size(); ii++) {
-    ContourField &contour = contours[ii];
-    fprintf(_tdrpFile, "  {\n");
-    fprintf(_tdrpFile, "    field_name = \"%s\",\n", contour.field_name.c_str());
-    fprintf(_tdrpFile, "    color = \"%s\",\n", contour.color.c_str());
-    fprintf(_tdrpFile, "    on_at_startup = %s\n", (contour.on_at_startup?"true":"false"));
-    fprintf(_tdrpFile, "  }\n");
-    if (ii < contours.size() - 1) {
-      fprintf(_tdrpFile, "  ,\n");
-    }
-  } // izoom
-  fprintf(_tdrpFile, "};\n");
-
   // contours
-  _getBoolean("cidd.label_contours",1);
-  _getLong("cidd.contour_line_width", 1);
-  _getLong("cidd.smooth_contours", 0);
-  _getBoolean("cidd.use_alt_contours", 0);
-  _getBoolean("cidd.add_noise", 0);
-  _getDouble("cidd.special_contour_value", 0.0);
+  // CIDD contourN_field overlays and their rendering options are not
+  // supported by Lucid, so only the line width is translated.
 
-  fprintf(_tdrpFile, "// </CONTOURS>\n");
-  
+  _getLong("cidd.contour_line_width", 1);
+
   ////////////////////////////////////////////////////////
   // layer overlay fields
   
@@ -1720,7 +1621,11 @@ int LegacyParams::_readMainParams()
   
   // field menu - number of columns
 
-  _numMenuCols = _getLong("cidd.num_field_menu_cols", 1);
+  _numMenuCols = _getLong("cidd.num_field_menu_cols", 1, false);
+  if (_numMenuCols < 1) {
+    _numMenuCols = 1; // as Lucid's own parameter requires
+  }
+  fprintf(_tdrpFile, "num_field_menu_cols = %d;\n", _numMenuCols);
   
   // display modes
 
@@ -1739,13 +1644,12 @@ int LegacyParams::_readMainParams()
   // labels
 
   _getString("cidd.horiz_frame_label", "Lucid");
-  _getString("cidd.no_data_message", "NO DATA FOUND (in this area at the selected time)");
   // _getString("cidd.status_info_file", "");
   // _getString("cidd.help_command", "");
 
   // image intensity
 
-  // _getDouble("cidd.image_inten", 0.8);
+  _getDouble("cidd.image_inten", 0.8, true, "image_intensity");
   // _getLong("cidd.inten_levels", 32);
   // _getDouble("cidd.data_inten", 1.0);
 
@@ -1891,11 +1795,7 @@ int LegacyParams::_readGrids()
       
       // create space for text line
 
-      fld.text_line.resize(len + 10000);
-      STRcopy((char *) fld.text_line.c_str(), start_ptr, len);
-      
-      /* Do Environment variable substitution */
-      usubstitute_env((char *) fld.text_line.c_str(), len + 10000);
+      fld.text_line = _lineWithEnv(start_ptr, len);
       
       flds.push_back(fld);
 
@@ -1997,8 +1897,9 @@ int LegacyParams::_readGrids()
       fld.render_mode = FILLED_CONTOURS;
     }
 
+    // CIDD drew lcont fields as line contours only, with no fill.
     if (strncasecmp(cfield[8],"lcont",4) == 0) {
-      fld.render_mode = POLYGONS;
+      fld.render_mode = NO_FILL;
       fld.overlay_line_contours = true;
     }
 
@@ -2073,7 +1974,8 @@ int LegacyParams::_readGrids()
   // delet menu lines with no valid fields
 
   vector<Field> finalFlds;
-  int nMenuRows = (int) ((validFlds.size() - 1) / _numMenuCols) + 1;
+  const int nValid = (int) validFlds.size();
+  int nMenuRows = nValid > 0 ? (nValid - 1) / _numMenuCols + 1 : 0;
   for (int irow = 0; irow < nMenuRows; irow++) {
     // get fields for this row
     vector<Field> goodFlds, emptyFlds;
@@ -2124,6 +2026,9 @@ int LegacyParams::_readGrids()
         break;
       case FILLED_CONTOURS:
         fprintf(_tdrpFile, "    render_mode = FILLED_CONTOURS,\n");
+        break;
+      case NO_FILL:
+        fprintf(_tdrpFile, "    render_mode = NONE,\n");
         break;
     }
     fprintf(_tdrpFile, "    overlay_line_contours = %s,\n",
@@ -2209,10 +2114,7 @@ int LegacyParams::_readWinds()
       if(*start_ptr != '#' && num_fields >= 7) {
         Wind wind;
         // create space for text line
-        wind.text_line.resize(len + 10000);
-        STRcopy((char *) wind.text_line.c_str(), start_ptr, len);
-        /* Do Environment variable substitution */
-        usubstitute_env((char *) wind.text_line.c_str(), len + 10000);
+        wind.text_line = _lineWithEnv(start_ptr, len);
         winds.push_back(wind);
       }
 
@@ -2463,10 +2365,7 @@ int LegacyParams::_readMaps()
         if(*start_ptr != '#' && num_fields >= 7) {
           MapOverlay overlay;
           // create space for text line
-          overlay.text_line.resize(len + 10000);
-          STRcopy((char *) overlay.text_line.c_str(), start_ptr, len);
-          /* Do Environment variable substitution */
-          usubstitute_env((char *) overlay.text_line.c_str(), len + 10000);
+          overlay.text_line = _lineWithEnv(start_ptr, len);
           overlays.push_back(overlay);
         }
         
@@ -2758,35 +2657,36 @@ int LegacyParams::_readTerrainTdrp()
 
   if (terrain_active) {
     
+    // CIDD's id_label and land_use_render_method have no Lucid
+    // equivalent: the layers are labelled "Terrain" and "Basemap",
+    // and a data-field basemap is drawn as cells. CIDD's land use
+    // is Lucid's basemap, and landuse_active its startup state.
+    //
+    // terrain_height_scaler is always 0.001 (terrain in m, height
+    // levels in km). CIDD files often carry other values, such as the
+    // old default of hundreds of feet per metre, which do not suit
+    // Lucid's km height levels.
+
     fprintf(_tdrpFile, "terrain_active = TRUE;\n");
-    fprintf(_tdrpFile, "terrain_id_label = \"%s\";\n", terrain.id_label);
     fprintf(_tdrpFile, "terrain_url = \"%s\";\n", terrain.terrain_url);
-    fprintf(_tdrpFile, "terrain_height_scaler = %lg;\n", terrain.height_scaler);
-    fprintf(_tdrpFile, "landuse_url = \"%s\";\n", terrain.landuse_url);
-    fprintf(_tdrpFile, "landuse_colorscale = \"%s\";\n", terrain.landuse_colorscale);
-    if (strlen(terrain.landuse_url) > 0) {
-      fprintf(_tdrpFile, "landuse_active = TRUE;\n");
-    } else {
-      fprintf(_tdrpFile, "landuse_active = FALSE;\n");
+    fprintf(_tdrpFile, "terrain_height_scaler = 0.001;\n");
+    fprintf(_tdrpFile, "terrain_surface_color = \"%s\";\n",
+            terrain.earth_color1);
+    fprintf(_tdrpFile, "terrain_fill_color = \"%s\";\n",
+            terrain.earth_color2);
+
+    // A <TERRAIN> section without landuse_url gets Cterrain_P's
+    // built-in default, a URL on a retired host (tempest). Treat that
+    // as no land use, so Lucid does not try to read from it.
+    string landuseUrl = terrain.landuse_url;
+    if (landuseUrl == "mdvp:://tempest:0:topo/relief/mdv&RGBA") {
+      landuseUrl.clear();
     }
-    
-    switch (terrain.land_use_render_method) {
-      case Cterrain_P::RENDER_FILLED_CONT:
-        fprintf(_tdrpFile,
-                "landuse_render_method = TERRAIN_RENDER_FILLED_CONT;\n");
-        break;
-      case Cterrain_P::RENDER_RECTANGLES:
-        fprintf(_tdrpFile,
-                "landuse_render_method = TERRAIN_RENDER_RECTANGLES;\n");
-        break;
-      case Cterrain_P::RENDER_DYNAMIC_CONTOURS:
-        fprintf(_tdrpFile,
-                "landuse_render_method = TERRAIN_RENDER_DYNAMIC_CONTOURS;\n");
-        break;
-    }
-    
-    fprintf(_tdrpFile, "terrain_earth_color1 = \"%s\";\n", terrain.earth_color1);
-    fprintf(_tdrpFile, "terrain_earth_color2 = \"%s\";\n", terrain.earth_color2);
+    fprintf(_tdrpFile, "basemap_url = \"%s\";\n", landuseUrl.c_str());
+    fprintf(_tdrpFile, "basemap_active = %s;\n",
+            terrain.landuse_active ? "TRUE" : "FALSE");
+    fprintf(_tdrpFile, "basemap_colorscale = \"%s\";\n",
+            terrain.landuse_colorscale);
 
   } else {
     
@@ -2907,10 +2807,8 @@ void LegacyParams::printLegacyDefaults(ostream &out)
 
   Cgui_P gui_P;
   Csyprod_P syprod_P;
-  Cdraw_P draw_P;
   Cimages_P images_P;
   Cterrain_P terrain_P;
-  // Croutes_P routes_P;
   
   string params_text = ParamsTextMasterHeader;
   params_text += _getDefaultTdrpParams("GUI_CONFIG", &gui_P);
@@ -2921,8 +2819,6 @@ void LegacyParams::printLegacyDefaults(ostream &out)
   params_text += _getDefaultTdrpParams("IMAGE_GENERATION", &images_P);
   params_text += _getDefaultTdrpParams("SYMPRODS", &syprod_P);
   params_text += _getDefaultTdrpParams("TERRAIN", &terrain_P);
-  // params_text += _getDefaultTdrpParams("DRAW_EXPORT", &draw_P);
-  // params_text += _getDefaultTdrpParams("ROUTE_WINDS", &routes_P);
 
   out << params_text << endl;
 
@@ -2935,9 +2831,15 @@ void LegacyParams::printLegacyDefaults(ostream &out)
 void LegacyParams::_parseStringIntoTime(const string &timeStr, DateTime &dtime)
 {
 
+  // As in CIDD, the short forms set only the fields they give, over the
+  // current time. All times are UTC: CIDD's use_local_timestamps is not
+  // supported.
+
   double field[16];
   int num_fields = STRparse_double(timeStr.c_str(), field, 40, 16);
-  int year = 0, month = 0, day= 0, hour = 0, min = 0, sec = 0;
+  DateTime now(time(nullptr));
+  int year = now.getYear(), month = now.getMonth(), day = now.getDay();
+  int hour = now.getHour(), min = now.getMin(), sec = now.getSec();
   
   switch(num_fields) {
     
@@ -2973,6 +2875,7 @@ void LegacyParams::_parseStringIntoTime(const string &timeStr, DateTime &dtime)
       min = (int)(field[1]) % 60;
       month = (int)(field[2]) % 13;
       day = (int)(field[3]) % 32;
+      sec = 0;
       break;
       
     case 2:     /* min:sec */
@@ -2982,199 +2885,11 @@ void LegacyParams::_parseStringIntoTime(const string &timeStr, DateTime &dtime)
       
     case 1:     /* min */
       min = (int)(field[0]) % 60;
+      sec = 0;
       break;
   }
 
   dtime.set(year, month, day, hour, min, sec);
 
 }
-
-#ifdef NOT_ANY_MORE
-
-/************************************************************************
- * Read in route winds params
- */
-
-int LegacyParams::_readRouteWindsTdrp()
-  
-{
-
-  // Instantiate the route winds params object
-  
-  Croutes_P routes;
-  
-  // read in buffer
-  
-  long param_text_len = 0, param_text_line_no = 0;
-  const char *param_text =
-    _findTagText(_paramsBuf, "ROUTE_WINDS",
-                 &param_text_len, &param_text_line_no);
-  
-  if(param_text == NULL || param_text_len <=0 ) {
-    fprintf(stderr,"Warning: No ROUTE_WINDS Section in params\n");
-    fprintf(_tdrpFile, "route_winds_active = FALSE;\n");
-  } else {
-    // Set the routes object from the buffer
-    if(routes.loadFromBuf("ROUTE WINDS TDRP Section",
-                          NULL,param_text,
-                          param_text_len,
-                          param_text_line_no,
-                          TRUE, FALSE) < 0) {
-      fprintf(stderr,
-              "Problems with <ROUTE_WINDS> params in legacy params file.\n");
-      fprintf(stderr,"Please fix.\n");
-      return -1;
-    }
-  }
-  
-  // write it out to tdrp file, changing param names as appropriate
-  
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// <ROUTE_VSECTIONS>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  
-  fprintf(_tdrpFile, "route_winds_active = TRUE;\n");
-  
-  switch (routes.debug) {
-    case Croutes_P::DEBUG_OFF:
-      fprintf(_tdrpFile, "route_debug = ROUTE_DEBUG_OFF;\n");
-      break;
-    case Croutes_P::DEBUG_NORM:
-      fprintf(_tdrpFile, "route_debug = ROUTE_DEBUG_NORM;\n");
-      break;
-    case Croutes_P::DEBUG_VERBOSE:
-      fprintf(_tdrpFile, "route_debug = ROUTE_DEBUG_VERBOSE;\n");
-      break;
-  }
-  
-  fprintf(_tdrpFile, "route_font_height = %d;\n",
-          routes.font_height);
-  fprintf(_tdrpFile, "route_add_waypoints_labels = %d;\n",
-          routes.add_waypoints_labels);
-  fprintf(_tdrpFile, "route_add_wind_text = %d;\n",
-          routes.add_wind_text);
-  
-  switch (routes.label_style) {
-    case Croutes_P::REGULAR_INTERVALS:
-      fprintf(_tdrpFile,
-              "route_label_style = ROUTE_REGULAR_INTERVALS;\n");
-      break;
-    case Croutes_P::EQUAL_DIVISIONS:
-      fprintf(_tdrpFile,
-              "route_label_style = ROUTE_EQUAL_DIVISIONS;\n");
-      break;
-  }
-  
-  fprintf(_tdrpFile, "route_label_interval = %lg;\n",
-          routes.label_interval);
-  fprintf(_tdrpFile, "route_num_labels = %d;\n",
-          routes.num_route_labels);
-  fprintf(_tdrpFile, "route_track_line_width = %d;\n",
-          routes.route_track_line_width);
-
-  fprintf(_tdrpFile, "route_u_url = \"%s\";\n", routes.u_url);
-  fprintf(_tdrpFile, "route_v_url = \"%s\";\n", routes.v_url);
-
-  fprintf(_tdrpFile, "route_paths = {\n");
-  for (int ii = 0; ii < routes.route_paths_n; ii++) {
-    fprintf(_tdrpFile, "  \"%s\"", routes._route_paths[ii]);
-    if (ii == routes.route_paths_n - 1) {
-      fprintf(_tdrpFile, "\n");
-    } else {
-      fprintf(_tdrpFile, ",\n");
-    }
-  }
-  fprintf(_tdrpFile, "};\n");
-
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// </ROUTE_VSECTIONS>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  
-  return 0;
-  
-}
-
-/************************************************************************
- * Read in draw export params
- */
-
-int LegacyParams::_readDrawExportTdrp()
-  
-{
-
-  // Instantiate the draw params object, which will load the defaults
-  
-  Cdraw_P draw;
-
-  // read in DRAW buffer
-
-  bool draw_export_active = true;
-  long param_text_len = 0, param_text_line_no = 0;
-  const char *param_text =
-    _findTagText(_paramsBuf,"DRAW_EXPORT",
-                 &param_text_len, &param_text_line_no);
-  
-  if(param_text == NULL || param_text_len <=0 ) {
-    fprintf(stderr,"Warning: No DRAW_EXPORT Section in params\n");
-    fprintf(stderr,"Will be disabled\n");
-    draw_export_active = false;
-  } else {
-    // Set the symprod object from the buffer
-    if(draw.loadFromBuf("DRAW_EXPORT TDRP Section",
-                        NULL,param_text,
-                        param_text_len,
-                        param_text_line_no,
-                        TRUE, FALSE) < 0) {
-      fprintf(stderr,"Problems with <DRAW_EXPORT> params in legacy params file.\n");
-      fprintf(stderr,"Please fix.\n");
-      fprintf(stderr,"Will be disabled\n");
-      draw_export_active = false;
-    }
-  }
-
-  // write it out to tdrp file, changing param names as appropriate
-  
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// <DRAW_EXPORT>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-
-  if (draw_export_active) {
-    
-    fprintf(_tdrpFile, "draw_export_active = TRUE;\n");
-
-    fprintf(_tdrpFile, "draw_export_info = {\n");
-    
-    for (int ii = 0; ii < draw.dexport_info_n; ii++) {
-      
-      Cdraw_P::dexport_t &info = draw._dexport_info[ii];
-      
-      fprintf(_tdrpFile, "  {\n");
-      fprintf(_tdrpFile, "    id_label = \"%s\",\n", info.id_label);
-      fprintf(_tdrpFile, "    url = \"%s\",\n", info.url);
-      fprintf(_tdrpFile, "    valid_minutes = %lg,\n", info.valid_minutes);
-      fprintf(_tdrpFile, "    default_id_no = %d,\n",
-              info.default_id_no);
-      fprintf(_tdrpFile, "    default_label = \"%s\"\n", info.default_label);
-      fprintf(_tdrpFile, "  }\n");
-      if (ii < draw.dexport_info_n - 1) {
-        fprintf(_tdrpFile, "  ,\n");
-      }
-    } // ii
-    fprintf(_tdrpFile, "};\n");
-
-  } else {
-
-    fprintf(_tdrpFile, "draw_export_active = FALSE;\n");
-
-  }
-  
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  fprintf(_tdrpFile, "// </DRAW_EXPORT>\n");
-  fprintf(_tdrpFile, "//////////////////////////////////////////\n");
-  
-  return 0;
-  
-}
-
-#endif
 

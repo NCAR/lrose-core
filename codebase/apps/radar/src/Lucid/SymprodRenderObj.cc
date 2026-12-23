@@ -214,11 +214,6 @@ double SymprodRenderObj::dist(double lat, double lon)
   return 999999.0;
 }
 
-void SymprodRenderObj::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{ 
-  fprintf(stderr,"SymprodRenderObj::Should not Get Here - Fill\n");
-}
-
 //////////////////////////////////////////////////////////////////////////////
 // Text objects
 
@@ -301,11 +296,6 @@ double SymprodRenderText::dist(double lat, double lon)
                    lat, lon, &d, &theta);
 
   return d;
-}
-
-void SymprodRenderText::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  label =   _text;
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -391,20 +381,6 @@ double SymprodRenderPolyline::dist(double lat, double lon)
   return d;
 }
 
-void SymprodRenderPolyline::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  world_pt_t w;
-
-  for (int i = 0; i < _props.num_points; i++)  {
-    w.lon = _points[i].lon;
-    w.lat = _points[i].lat;
-    wpt.push_back(w);
-  }
-  w.lat = -9999.9;
-  w.lon = -9999.9;
-  wpt.push_back(w);
-}
-
 //////////////////////////////////////////////////////////////////////////////
 // Iconline objects
 
@@ -472,19 +448,6 @@ double SymprodRenderIconline::dist(double lat, double lon)
   PJGLatLon2RTheta(_props.origin.lat,_props.origin.lon,lat,lon,&d,&theta);
 
   return d;
-}
-
-
-void SymprodRenderIconline::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  world_pt_t w;
-
-  w.lon = _props.origin.lon;
-  w.lat = _props.origin.lat;
-  wpt.push_back(w);
-  w.lat = -9999.9;
-  w.lon = -9999.9;
-  wpt.push_back(w);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -559,20 +522,6 @@ double SymprodRenderStrokedIcon::dist(double lat, double lon)
   }
 
   return d;
-}
-
-void SymprodRenderStrokedIcon::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  world_pt_t w;
-
-  for (int ipt = 0; ipt < _props.num_icon_pts; ipt++) {
-    w.lon = _iconOrigins[ipt].lon;
-    w.lat = _iconOrigins[ipt].lat;
-    wpt.push_back(w);
-  }
-  w.lat = -9999.9;
-  w.lon = -9999.9;
-  wpt.push_back(w);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -678,25 +627,6 @@ double SymprodRenderNamedIcon::dist(double lat, double lon)
                                    lat, lon);
 }
 
-void SymprodRenderNamedIcon::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  if (!_iconOrigins) {
-    return;
-  }
-  for (int ii = 0; ii < _props.num_icons; ++ii) {
-    world_pt_t point;
-    point.lat = _iconOrigins[ii].lat;
-    point.lon = _iconOrigins[ii].lon;
-    wpt.push_back(point);
-  }
-  world_pt_t separator;
-  separator.lat = -9999.9;
-  separator.lon = -9999.9;
-  wpt.push_back(separator);
-  label.assign(_props.name,
-               strnlen(_props.name, SYMPROD_ICON_NAME_LEN));
-}
-
 //////////////////////////////////////////////////////////////////////////////
 // BitmapIcon objects
 
@@ -764,20 +694,6 @@ double SymprodRenderBitmapIcon::dist(double lat, double lon)
 {
   return nearestIconOriginDistance(_iconOrigins, _props.num_icons,
                                    lat, lon);
-}
-
-void SymprodRenderBitmapIcon::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  world_pt_t w;
-
-  for (int ipt = 0; ipt < _props.num_icons; ipt++) {
-    w.lon = _iconOrigins[ipt].lon;
-    w.lat = _iconOrigins[ipt].lat;
-    wpt.push_back(w);
-  }
-  w.lat = -9999.9;
-  w.lon = -9999.9;
-  wpt.push_back(w);
 }
 
 
@@ -863,18 +779,6 @@ double SymprodRenderArc::dist(double lat, double lon)
   return d;
 }
 
-void SymprodRenderArc::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  world_pt_t w;
-
-  w.lon = _props.origin.lon;
-  w.lat = _props.origin.lat;
-  wpt.push_back(w);
-  w.lat = -9999.9;
-  w.lon = -9999.9;
-  wpt.push_back(w);
-}
-
 
 //////////////////////////////////////////////////////////////////////////////
 // Rectangle objects
@@ -925,18 +829,6 @@ double SymprodRenderRectangle::dist(double lat, double lon)
   PJGLatLon2RTheta(_props.origin.lat,_props.origin.lon,lat,lon,&d,&theta);
 
   return d;
-}
-
-void SymprodRenderRectangle::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  world_pt_t w;
-
-  w.lon = _props.origin.lon;
-  w.lat = _props.origin.lat;
-  wpt.push_back(w);
-  w.lat = -9999.9;
-  w.lon = -9999.9;
-  wpt.push_back(w);
 }
 
 
@@ -1134,10 +1026,4 @@ double SymprodRenderChunk::dist(double lat, double lon)
   //PJGLatLon2RTheta(_props.origin.lat,_props.origin.lon,lat,lon,&d,&theta);
 
   return d;
-}
-
-
-void SymprodRenderChunk::fill_export_fields( vector<world_pt_t> &wpt, string &label)
-{
-  // Do nothing. - Not implemented.
 }

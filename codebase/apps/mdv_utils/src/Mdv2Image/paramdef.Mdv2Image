@@ -1,0 +1,270 @@
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
+/* ** Copyright UCAR (c) 1990 - 2016                                         */
+/* ** University Corporation for Atmospheric Research (UCAR)                 */
+/* ** National Center for Atmospheric Research (NCAR)                        */
+/* ** Boulder, Colorado, USA                                                 */
+/* ** BSD licence applies - redistribution and use in source and binary      */
+/* ** forms, with or without modification, are permitted provided that       */
+/* ** the following conditions are met:                                      */
+/* ** 1) If the software is modified to produce derivative works,            */
+/* ** such modified software should be clearly marked, so as not             */
+/* ** to confuse it with the version available from UCAR.                    */
+/* ** 2) Redistributions of source code must retain the above copyright      */
+/* ** notice, this list of conditions and the following disclaimer.          */
+/* ** 3) Redistributions in binary form must reproduce the above copyright   */
+/* ** notice, this list of conditions and the following disclaimer in the    */
+/* ** documentation and/or other materials provided with the distribution.   */
+/* ** 4) Neither the name of UCAR nor the names of its contributors,         */
+/* ** if any, may be used to endorse or promote products derived from        */
+/* ** this software without specific prior written permission.               */
+/* ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS  */
+/* ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      */
+/* ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    */
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
+//////////////////////////////////////////////////////////////////////
+// parameter definitions for Mdv2Image
+//
+// Mdv2Image writes each plane of each field of an MDV file as an
+// image: RGBA image fields with their own colours, data fields
+// through a colour scale.
+//
+// Parameter names follow the earlier Imlib2-based Mdv2Image where
+// the meaning is unchanged; see the README for the differences.
+//
+//////////////////////////////////////////////////////////////////////
+
+commentdef {
+  p_header = "Mdv2Image";
+  p_text = "Writes MDV fields as images, one per field and plane. RGBA image fields (ENCODING_RGBA32) are written with their own colours. Data fields are coloured with a colour scale (CIDD/Lucid .colors files); missing data, and data outside the scale, are transparent. Images are written with Qt (QImage): PNG, JPEG, BMP; TIFF with libtiff, or else the Qt imageformats plugins. A world file can be written alongside, and TIFFs of lat/lon grids get GeoTIFF tags, so that Image2Mdv and GIS tools can place the image.";
+}
+
+commentdef {
+  p_header = "DEBUGGING";
+}
+
+typedef enum {
+  DEBUG_OFF, DEBUG_NORM, DEBUG_VERBOSE
+} debug_t;
+
+paramdef enum debug_t {
+  p_default = DEBUG_OFF;
+  p_descr = "Debug option";
+  p_help = "If set, debug messages will be printed appropriately.";
+} debug;
+
+commentdef {
+  p_header = "DATA INPUT";
+}
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to specify the file by time.";
+  p_help = "If TRUE, the file is found in 'url' using the read search parameters below (or -url and -time on the command line). If FALSE, the file at 'path' is read (or the files given with -f).";
+} specify_file_by_time;
+
+paramdef string {
+  p_default = ".";
+  p_descr = "URL or directory, for reads by time.";
+} url;
+
+paramdef string {
+  p_default = ".";
+  p_descr = "File path, for reads by path.";
+} path;
+
+typedef enum {
+  READ_LATEST             = 0,
+  READ_CLOSEST            = 1,
+  READ_FIRST_BEFORE       = 2,
+  READ_FIRST_AFTER        = 3,
+  READ_BEST_FORECAST      = 4,
+  READ_SPECIFIED_FORECAST = 5
+} read_search_mode_t;
+
+paramdef enum read_search_mode_t {
+  p_default = READ_CLOSEST;
+  p_descr = "Mode for searching for data in time, for reads by time.";
+  p_help = "For all except LATEST, set the search time and margin. For SPECIFIED_FORECAST also set the lead time.";
+} read_search_mode;
+
+paramdef string {
+  p_default = "1970 01 01 00 00 00";
+  p_descr = "Search time, for reads by time.";
+  p_help = "Format is 'yyyy mm dd hh mm ss'.";
+} read_search_time;
+
+paramdef int {
+  p_default = 3600;
+  p_descr = "Margin around the search time (secs).";
+  p_help = "Applies to all search modes except LATEST.";
+} read_search_margin;
+
+paramdef int {
+  p_default = 0;
+  p_descr = "Forecast lead time (secs); the search time is the generate time.";
+  p_help = "READ_SPECIFIED_FORECAST only.";
+} read_forecast_lead_time;
+
+commentdef {
+  p_header = "READ CONTROL";
+}
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to read only the fields named in 'read_field_names'.";
+} read_set_field_names;
+
+paramdef string {
+  p_default = {"DBZ"};
+  p_descr = "Fields to read.";
+} read_field_names[];
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to read only the fields numbered in 'read_field_nums'.";
+  p_help = "Ignored if read_set_field_names is TRUE.";
+} read_set_field_nums;
+
+paramdef int {
+  p_default = {0};
+  p_descr = "Field numbers to read.";
+} read_field_nums[];
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to set horizontal limits.";
+} read_set_horiz_limits;
+
+typedef struct {
+  float min_lat;
+  float min_lon;
+  float max_lat;
+  float max_lon;
+} horiz_limits_t;
+
+paramdef struct horiz_limits_t {
+  p_default = {-90.0, -180.0, 90.0, 180.0};
+  p_descr = "Horizontal limits for the read.";
+} read_horiz_limits;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to set vlevel limits.";
+  p_help = "Mutually exclusive with read_set_plane_num_limits.";
+} read_set_vlevel_limits;
+
+paramdef float {
+  p_default = 0;
+  p_descr = "Lower vlevel limit.";
+} read_lower_vlevel;
+
+paramdef float {
+  p_default = 0;
+  p_descr = "Upper vlevel limit.";
+} read_upper_vlevel;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to set plane number limits.";
+  p_help = "Mutually exclusive with read_set_vlevel_limits.";
+} read_set_plane_num_limits;
+
+paramdef int {
+  p_default = 0;
+  p_descr = "Lower plane number limit.";
+} read_lower_plane_num;
+
+paramdef int {
+  p_default = 0;
+  p_descr = "Upper plane number limit.";
+} read_upper_plane_num;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to composite the planes (column maximum) in the read.";
+  p_help = "Not for RGBA fields: the composite of colours is not meaningful.";
+} read_composite;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to decimate the data in the read.";
+  p_help = "The number of points in a plane will not exceed 'decimation_max_nxy'.";
+} read_set_decimation;
+
+paramdef int {
+  p_default = 10000000;
+  p_descr = "Maximum number of points in a plane, when decimating.";
+} decimation_max_nxy;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to convert log-transformed fields to linear.";
+} read_transform_to_linear;
+
+commentdef {
+  p_header = "COLOUR SCALES";
+  p_text = "Used for data fields; RGBA image fields keep their own colours.";
+}
+
+paramdef string {
+  p_default = ".";
+  p_descr = "Directory of the colour scale files.";
+} color_scale_dir;
+
+typedef struct {
+  string field_name;
+  string color_file;
+} color_scale_t;
+
+paramdef struct color_scale_t {
+  p_default = {
+    { "DBZ", "dbz.colors" }
+  };
+  p_descr = "Colour scale file for each field.";
+  p_help = "Files are in 'color_scale_dir', in the CIDD/Lucid .colors format (lines of 'min max colour') or the XML format read by Lucid. A field with no entry, or whose file cannot be read, is coloured with a rainbow scale over the field's data range.";
+} color_scales[];
+
+commentdef {
+  p_header = "IMAGE OUTPUT";
+}
+
+paramdef string {
+  p_default = "png";
+  p_descr = "Type of output images, also the file extension.";
+  p_help = "png, jpg, bmp, tif. JPEG has no transparency: transparent pixels come out black. TIFFs are written with libtiff, as deflate-compressed RGBA, if the build has it, and otherwise with the Qt imageformats plugins.";
+} image_type;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "Write GeoTIFF tags in TIFF images of lat/lon grids.";
+  p_help = "The tags give the grid (ModelPixelScale, ModelTiepoint) and the projection (WGS84 lat/lon, EPSG:4326), so GIS tools and Image2Mdv place the image without a world file. Only for lat/lon grids: MDV projections use a spherical earth, which GIS tools would misread as the WGS84 ellipsoid, so projected grids get no tags; use their world file. Needs a build with libtiff.";
+} write_geotiff_tags;
+
+paramdef string {
+  p_default = "./";
+  p_descr = "Directory for the output images.";
+} output_dir;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to include the data time in the output file names.";
+  p_help = "Names are field[_yyyymmddhhmmss][_plane].type; the plane number is added if the field has more than one plane.";
+} include_time_in_fname;
+
+paramdef int {
+  p_default = 0;
+  p_descr = "Height of the output images (pixels).";
+  p_help = "The width is scaled to keep the aspect ratio of the grid. 0 keeps one pixel per grid cell.";
+} height;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "Write a world file next to each image.";
+  p_help = "Same name with extension 'first and last letters of the image type, plus w' (.pgw for png). Gives the centre of the upper-left pixel and the pixel size, so Image2Mdv can read the image back on the same grid. Not written for radar polar or vertical-section grids.";
+} write_world_file;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "World file coordinates in metres, for projected grids.";
+  p_help = "GIS world files for projected images are usually in metres; MDV grids are in km. Ignored for lat/lon grids, where the world file is in degrees. Matches Image2Mdv's world_file_in_meters.";
+} world_file_in_meters;

@@ -12,7 +12,6 @@
 #define TimePlotWidget_HH
 
 #include <ctime>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -33,6 +32,8 @@ struct TimePlotSeries
 
 class TimePlotWidget : public QWidget
 {
+  Q_OBJECT
+
 public:
   explicit TimePlotWidget(QWidget *parent, const Params &params);
 
@@ -42,16 +43,16 @@ public:
   void setProductSeries(const std::vector<TimePlotSeries> &series);
   void setRenderedFrames(const std::vector<bool> &renderedFrames,
                          int buildingFrame);
-  void setRangeEditCallback(
-    const std::function<void(time_t, int)> &callback) {
-    _rangeEditCallback = callback;
-  }
-  void setFrameSelectedCallback(const std::function<void(int)> &callback) {
-    _frameSelectedCallback = callback;
-  }
   void fitMovie();
 
   QSize sizeHint() const override;
+
+signals:
+
+  // a frame-aligned movie range edited on the canvas (pending until Accept)
+  void rangeEdited(time_t startTime, int nFrames);
+  // a single click selected this frame
+  void frameSelected(int frameIndex);
 
 protected:
   void paintEvent(QPaintEvent *event) override;
@@ -80,8 +81,6 @@ private:
   DragMode _dragMode;
   QPoint _dragStart;
   QPoint _dragCurrent;
-  std::function<void(time_t, int)> _rangeEditCallback;
-  std::function<void(int)> _frameSelectedCallback;
 
   QRectF _plotRect() const;
   double _pixelForTime(double time) const;

@@ -14,10 +14,13 @@ history file.
 ## Goal
 
 The checked-in `CMakeLists.txt` files are the build. The legacy
-Makefiles are kept, renamed to `Makefile.legacy`, as a fall-back for
-users who still want the make build (`tools/build_lrose_legacy.py`,
-full build only). They will be deleted when the legacy build is
-retired (see "Retiring the legacy build").
+Makefiles are kept, renamed to `Makefile.legacy` and stored in
+`deprecated/build/legacy_makefiles/`, as a fall-back for users who
+still want the make build (`tools/build_lrose_legacy.py`, full build
+only). Since 2026-12-22 the legacy build is no longer maintained or
+checked: changes go into the `CMakeLists.txt` files only. The
+Makefiles will be deleted when the legacy build is retired (see
+"Retiring the legacy build").
 
 ## Current state
 
@@ -50,10 +53,13 @@ retired (see "Retiring the legacy build").
   modules in `cmake/`, maintenance tools and the legacy build's entry
   points in `tools/`, these documents in `docs/cmake/`, and the rest
   of the legacy build in `deprecated/build/`.
-- **Legacy make build**, kept as a fall-back for the full build only:
-  1,686 `Makefile.legacy` files (947 in `codebase/`, 739 in
-  `deprecated/`), restored by `tools/build_lrose_legacy.py`. Last
-  checked 2026-12-15.
+- **Legacy make build**, kept as a fall-back for the full build only,
+  and no longer maintained (2026-12-22): it may drift from the
+  CMake build. The 955 `Makefile.legacy` files for `codebase/` are in
+  `deprecated/build/legacy_makefiles/codebase/`, under their source
+  paths (moved 2026-12-22); the 739 for the deprecated code sit
+  beside it in `deprecated/`. `tools/build_lrose_legacy.py` restores
+  them as `Makefile` in the source tree. Last built 2026-12-15.
 - **TDRP** generated classes stay checked in, regenerated with the
   current `tdrp_gen` on 2026-12-15, so builds no longer rewrite them.
 - **lrose-bootstrap** builds with plain cmake and presets, keeps its
@@ -111,7 +117,7 @@ In rough order. The plan file orders the larger steps.
 | Script | Purpose |
 |---|---|
 | `tools/build_lrose_legacy.py` | Full legacy build: restores the Makefiles, builds, installs and checks |
-| `tools/restoreLegacyMakefiles.py --restore` | Copy each `Makefile.legacy` to `Makefile`, for a legacy build |
+| `tools/restoreLegacyMakefiles.py --restore` | Copy each `Makefile.legacy` from `deprecated/build/legacy_makefiles/` to `Makefile` in its source dir, for a legacy build |
 | `tools/restoreLegacyMakefiles.py --clean` | Delete each `Makefile` identical to its `.legacy` copy. Lists any that differ, and leaves them. |
 | `tools/restoreLegacyMakefiles.py --status` | Report restored, missing and differing Makefiles |
 | `deprecated/build/cmake/renameLegacyMakefiles.py` | One-time rename, already run (archived). |
@@ -160,6 +166,7 @@ tracked (e.g. `pre-cmake-only`).
 | Rename the Makefiles themselves to `Makefile.legacy`, and delete the templates | The templates did not cover every Makefile. Renaming keeps each Makefile's git history. |
 | Visible `.legacy` names, not hidden dot files | The files are kept for reference. Dot files are hidden from `ls`, editors, ripgrep and fd. |
 | Keep the `.legacy` files as a fall-back for a while, then delete them | When the legacy build is retired, tag the last revision that has it and delete them. `git show <tag>:<path>/Makefile.legacy` then reads any of them. |
+| Store the `codebase/` Makefiles in `deprecated/build/legacy_makefiles/`, and stop maintaining the legacy build (2026-12-22) | The CMake build is settled. Out of `codebase/`, the Makefiles no longer show up beside the code or in searches, and need no matching edits. The tree mirrors `codebase/`, so the restore script still finds each one's source dir. |
 | Build into `build/<name>` (2026-12-15) | Until 2026-12-15 `build/` was a tracked directory of build tooling, so builds went to `_build/`. Now each build has its own subdirectory of `build/`: presets use `build/<preset>`, and `run_cmake_build` uses `build/default`, the same tree as the `default` preset. Subdirectories, so that no build tree sits inside another. `_build/` stays in `.gitignore` for older trees. |
 | Remove the top-level `build/` directory (done 2026-12-15) | Transition documents to `docs/cmake/`, maintenance tools and `build_lrose_legacy.py` to `tools/`, the rest of the legacy build to `deprecated/build/`. See step 2 of [cmake_transition_plan.md](./cmake_transition_plan.md). |
 | Keep the TDRP generated files (`Params.cc`, `Params.hh` and the other TDRP classes) checked in (2026-12-15) | They are the easiest place to read an app's parameters, without building. Both builds would work without them (tested). Edit the `paramdef`, regenerate, and commit both; after a change to `tdrp_gen` output, regenerate and commit them all. |
@@ -475,7 +482,8 @@ When the CMake build is final and bootstrap no longer needs Makefiles:
    tag in the build docs. (`pre-cmake-only` marks the layout before
    go-live; the legacy build kept since then is newer.)
 2. Delete (the one list of files kept only for the legacy build):
-   - All `Makefile.legacy` files, `deprecated/build/package_makefiles/`
+   - All `Makefile.legacy` files (`deprecated/build/legacy_makefiles/`,
+     and those in the deprecated code tree), `deprecated/build/package_makefiles/`
      (the `_makefiles/` directories, archived 2026-12-15) and the
      `_makefiles/` directories in the deprecated code tree.
    - `deprecated/build/`: `make_include/`, `set_build_env/`,

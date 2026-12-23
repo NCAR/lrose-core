@@ -32,6 +32,7 @@
 //
 ///////////////////////////////////////////////////////////////
 
+#include <algorithm>
 #include <string>
 #include <cmath>
 #include <cstdlib>
@@ -192,6 +193,14 @@ GuiManager::GuiManager() :
   _timerEventCount = 0;
   _mapsEnabled = _params.maps_enabled_at_startup;
 
+  // Created first: setting up the windows already reports state changes.
+  // Requests wait for startup (_startupDone), which schedules the first.
+
+  _requestTimer = new QTimer(this);
+  _requestTimer->setSingleShot(true);
+  connect(_requestTimer, &QTimer::timeout,
+          this, &GuiManager::_serviceHorizontalRequest);
+
   // initialize
 
   _main = NULL;
@@ -260,8 +269,10 @@ GuiManager::GuiManager() :
   movieCallbacks.beginFrameRequest = [this](bool includeVertical) {
     _terrainHorizontalSettled = true;
     _terrainHorizontalRequestPending = false;
+    _settleHorizontalLayers();
     _terrainVerticalSettled = true;
     _horizontalRequestHasChanged = true;
+    scheduleHorizontalRequest();
     if (_horiz) {
       _horiz->stopMoviePlayback();
     }
@@ -314,24 +325,13 @@ GuiManager::GuiManager() :
       _vert->stopMoviePlayback();
     }
   };
-  movieCallbacks.frameRendered = [this](uint64_t buildId, int frameIndex) {
-    if (_timeControl) {
-      _timeControl->movieFrameRendered(buildId, frameIndex);
-    }
-  };
-  movieCallbacks.frameCaptureFailed =
-    [this](uint64_t buildId, int frameIndex, const QString &error) {
-      if (_timeControl) {
-        _timeControl->movieFrameCaptureFailed(buildId, frameIndex, error);
-      }
-    };
   movieCallbacks.pendingDependencies = [this]() {
     QStringList pending;
     if (_gd.prod.products_on && _gd.prod_mgr &&
         !_gd.prod_mgr->activeProductsReady()) {
       pending << tr("symbolic products");
     }
-    if (_gd.wind_mgr && !_gd.wind_mgr->activeWindsReady()) {
+    if (_gd.wind_mgr && !_gd.wind_mgr->activeWindsSettled()) {
       pending << tr("horizontal winds");
     }
     if (_movieManager && _movieManager->includesVertical() &&
@@ -340,6 +340,9 @@ GuiManager::GuiManager() :
     }
     if (!_terrainHorizontalSettled) {
       pending << tr("horizontal terrain");
+    }
+    if (!_horizontalLayersSettled()) {
+      pending << tr("background and overlay fields");
     }
     if (_movieManager && _movieManager->includesVertical() &&
         !_terrainVerticalSettled) {
@@ -397,7 +400,7 @@ GuiManager::GuiManager() :
     [this](ImageGenerationManager::Capture &capture, QString &error) {
       return _captureAutomaticImage(
         capture.image, capture.dataTime, capture.world,
-        capture.writeGeoXml, error);
+        capture.writeGeoXml, capture.fieldMissing, error);
     };
   imageCallbacks.runFinished = [](bool success) {
     QTimer::singleShot(0, qApp, [success]() {
@@ -434,12 +437,6 @@ GuiManager::~GuiManager()
   delete _movieManager;
   _movieManager = nullptr;
 
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->setProductsChangedCallback(std::function<void()>());
-    _gd.prod_mgr->setStatusCallback(
-      std::function<void(const string &, bool)>());
-  }
-
 }
 
 //////////////////////////////////////////////////
@@ -459,8 +456,51 @@ int GuiManager::run(QApplication &app)
   pos.setY(_params.horiz_window_y_pos);
   move(pos);
   
-  // set timer running
-  
+  // U and V complete independently. WindManager signals once it has
+  // revalidated the pair for the current display request.
+
+  if (_gd.wind_mgr) {
+    connect(_gd.wind_mgr, &WindManager::horizontalWindsChanged, this,
+            [this]() {
+              if (_horiz) {
+                _horiz->rerenderWinds();
+              }
+              _checkMovieFrameReady();
+              _checkAutomaticImageReady();
+            });
+    connect(_gd.wind_mgr, &WindManager::verticalWindsChanged, this,
+            [this]() {
+              if (_vert) {
+                _pushVerticalWinds();
+              }
+              _checkMovieFrameReady();
+              _checkAutomaticImageReady();
+            });
+  }
+
+  // Horizontal requests follow state-change signals, merged by a 0 ms
+  // single-shot timer into one request per pass of the event loop.
+
+  connect(_horiz, &HorizView::zoomChanged,
+          this, &GuiManager::scheduleHorizontalRequest);
+  connect(_timeControl, &TimeControl::selectedTimeChanged,
+          this, &GuiManager::scheduleHorizontalRequest);
+  connect(_timeControl, &TimeControl::timelineRangeChanged,
+          this, &GuiManager::_timelineRangeChanged);
+
+  // Movie frame outcomes go straight to the time controller. A captured
+  // frame is queued: it is detected inside a reader completion slot, and
+  // TimeControl then requests the next frame. A failure is synchronous, so
+  // the build stops before anything else runs.
+  connect(_movieManager, &MovieManager::frameCaptured,
+          _timeControl, &TimeControl::movieFrameRendered,
+          Qt::QueuedConnection);
+  connect(_movieManager, &MovieManager::frameCaptureFailed,
+          _timeControl, &TimeControl::movieFrameCaptureFailed);
+
+  // set timer running: 2 ms ticks for the startup steps, then the slower
+  // housekeeping interval (see timerEvent)
+
   _mainTimerId = startTimer(2); // msecs
   
   return app.exec();
@@ -521,6 +561,7 @@ uint64_t GuiManager::prepareMovieBuild(int frameCount)
   _terrainHorizontalSettled = true;
   _terrainHorizontalRequestPending = false;
   _terrainVerticalSettled = true;
+  _settleHorizontalLayers();
   return _movieManager->prepareBuild(
     frameCount, includeVertical,
     QString::fromStdString(getSelectedFieldLabel()));
@@ -596,21 +637,6 @@ bool GuiManager::isMovieActive() const
   return _timeControl && _timeControl->isMovieActive();
 }
 
-int GuiManager::getTimelineFrameCount() const
-{
-  return _timeControl ? _timeControl->getFrameCount() : 0;
-}
-
-int GuiManager::getTimelineFrameIndex() const
-{
-  return _timeControl ? _timeControl->getFrameIndex() : -1;
-}
-
-const TimelineFrame *GuiManager::getTimelineFrame(int frameIndex) const
-{
-  return _timeControl ? _timeControl->getFrame(frameIndex) : nullptr;
-}
-
 void GuiManager::movieStateChanged()
 {
   const bool building = isMovieBuilding();
@@ -659,7 +685,7 @@ void GuiManager::movieStateChanged()
     _horiz->setMovieInteractionActive(active);
   }
   if (_vertWindow) {
-    _vertWindow->setMovieInteractionActive(active);
+    _vertWindow->setMovieState(active, building);
   }
   if (_showVertAct) {
     // A cached vertical loop may be hidden and reopened. If no vertical cache
@@ -706,7 +732,7 @@ void GuiManager::setTerrainEnabled(bool enabled)
       _horiz->rerenderGrid();
     }
     if (_vert != nullptr) {
-      _vert->rerenderTerrain();
+      _pushVerticalTerrain();
     }
     _checkMovieFrameReady();
     _checkAutomaticImageReady();
@@ -721,7 +747,7 @@ void GuiManager::setTerrainEnabled(bool enabled)
     _horiz->rerenderGrid();
   }
   if (_vert != nullptr) {
-    _vert->rerenderTerrain();
+    _pushVerticalTerrain();
   }
 }
 
@@ -733,12 +759,13 @@ void GuiManager::_checkMovieFrameReady()
   const bool productsReady = !_gd.prod.products_on || !_gd.prod_mgr ||
     _gd.prod_mgr->activeProductsReady();
   const bool horizontalWindsReady = !_gd.wind_mgr ||
-    _gd.wind_mgr->activeWindsReady();
+    _gd.wind_mgr->activeWindsSettled();
   const bool verticalWindsReady =
     !_movieManager->includesVertical() || !_gd.wind_mgr ||
     _gd.wind_mgr->activeVerticalWindsSettled();
   const bool verticalTerrainReady =
     !_movieManager->includesVertical() || _terrainVerticalSettled;
+  const bool layersReady = _horizontalLayersSettled();
   if (_params.debug) {
     cerr << "Movie readiness: frame=" << _movieManager->buildFrame() + 1
          << " products=" << (productsReady ? "ready" : "pending")
@@ -746,7 +773,8 @@ void GuiManager::_checkMovieFrameReady()
          << " vertWinds=" << (verticalWindsReady ? "ready" : "pending")
          << " horizTerrain="
          << (_terrainHorizontalSettled ? "ready" : "pending")
-         << " vertTerrain=" << (verticalTerrainReady ? "ready" : "pending");
+         << " vertTerrain=" << (verticalTerrainReady ? "ready" : "pending")
+         << " layers=" << (layersReady ? "ready" : "pending");
     if (!productsReady && _gd.prod_mgr) {
       cerr << " productRequests="
            << (_gd.prod_mgr->activeProductRequestsSettled() ?
@@ -758,7 +786,7 @@ void GuiManager::_checkMovieFrameReady()
   }
   _movieManager->checkFrameReady(
     productsReady && horizontalWindsReady && verticalWindsReady &&
-    _terrainHorizontalSettled && verticalTerrainReady);
+    _terrainHorizontalSettled && verticalTerrainReady && layersReady);
 }
 
 //////////////////////////////////////////////////
@@ -798,17 +826,24 @@ void GuiManager::timerEvent(QTimerEvent *event)
   // Handle widget stuff that can't be done at initial setup.  For some reason
   // the widget sizes are off until we get to this point.  There's probably
   // a better way to do this, but I couldn't figure anything out.
-  
+  // The first request waits for this setup.
+
   if (_timerEventCount == 0) {
     _handleFirstTimerEvent();
-  }    
+    _startupDone = true;
+    scheduleHorizontalRequest();
+  }
   _timerEventCount++;
 
   // get the time control into the right place
   // we need to let the windows fully draw
-  
+  // Startup is then complete: slow the timer to the housekeeping interval,
+  // since requests no longer depend on it.
+
   if (_timerEventCount == 10) {
     _placeTimeControl();
+    killTimer(_mainTimerId);
+    _mainTimerId = startTimer(_housekeepingIntervalMsecs);
   }
 
   // Wait until the initial show/resize events have settled. Automatic output
@@ -820,37 +855,6 @@ void GuiManager::timerEvent(QTimerEvent *event)
     _imageGenerationManager->start();
   }
 
-  // handle client events
-  
-  if(_gd.coord_expt->client_event != NO_MESSAGE) {
-    _handleClientEvent();
-  }
-
-  // is previous read still busy?
-  
-  MdvReader *mr = _gd.mread[_fieldNum];
-  if (!mr->getReadBusyH()) {
-    // read the H data if needed
-    _checkAndReadH(mr);
-  }
-
-  // U and V complete independently. Publish a new wind overlay only after
-  // the manager has revalidated the pair for the current display request.
-  if (_gd.wind_mgr && _gd.wind_mgr->poll()) {
-    if (_horiz) {
-      _horiz->rerenderWinds();
-    }
-    _checkMovieFrameReady();
-    _checkAutomaticImageReady();
-  }
-  if (_gd.wind_mgr && _gd.wind_mgr->pollVertical()) {
-    if (_vert) {
-      _vert->rerenderWinds();
-    }
-    _checkMovieFrameReady();
-    _checkAutomaticImageReady();
-  }
-  
 }
 
 ///////////////////////////////////////////////
@@ -879,6 +883,7 @@ void GuiManager::_resizeFinished()
   }
   _horiz->resize(_horizFrame->width(), _horizFrame->height());
   _resized = true;
+  scheduleHorizontalRequest();
 }
 
 ////////////////////////////////////////////////////////////////
@@ -985,11 +990,16 @@ void GuiManager::_setupWindows()
 
   // configure the HORIZ
 
-  _horiz = new HorizView(_horizFrame, *this);
+  _horiz = new HorizView(_horizFrame);
+  _horiz->setSelectedField(_fieldNum);
+  _horiz->setMapsEnabled(_mapsEnabled);
   if (_gd.prod_mgr) {
     // SPDB workers publish data on the GUI thread. Regenerate only the
     // transparent product layer when a product snapshot is replaced.
-    _gd.prod_mgr->setProductsChangedCallback([this]() {
+    // ProductMgr retries failed requests on its own timer. The connection
+    // is dropped when either object is destroyed.
+    connect(_gd.prod_mgr, &ProductMgr::productsChanged,
+            this, [this](int) {
       if (_horiz) {
         _horiz->rerenderProducts();
       }
@@ -999,21 +1009,40 @@ void GuiManager::_setupWindows()
       _checkMovieFrameReady();
       _checkAutomaticImageReady();
     });
-    // _gd.prod_mgr->setStatusCallback(
-    //   [this](const string &message, bool isError) {
+    // connect(_gd.prod_mgr, &ProductMgr::statusChanged,
+    //   this, [this](const QString &message, bool isError) {
     //     // Successful requests use a brief progress message. Errors remain
     //     // visible longer while the previous valid product stays displayed.
-    //     statusBar()->showMessage(QString::fromStdString(message),
+    //     statusBar()->showMessage(message,
     //                              isError ? 15000 : 3000);
     //   });
   }
 
   connect(_horiz, &HorizView::verticalRouteCompleted,
           this, &GuiManager::_verticalRouteCompleted);
+
+  // The views hold no reference to this manager: they report user actions
+  // through signals, and the display state is pushed into them.
+  connect(_horiz, &HorizView::overlaysChanged,
+          this, [this]() { setOverlaysHaveChanged(true); });
+  connect(_horiz, &HorizView::unzoomAvailable,
+          this, &GuiManager::enableUnzoomButtons);
+  connect(_horiz, &HorizView::movieInteractionBlocked,
+          this, &GuiManager::showMovieInteractionBlocked);
   
   // Create the VERT window
 
   _vertWindow = new VertManager(this);
+  connect(_vertWindow, &VertManager::keyPressed,
+          this, &GuiManager::keyPressEvent);
+  connect(_vertWindow, &VertManager::windowResized,
+          this, &GuiManager::stopMovieForDisplayChange);
+  connect(_vertWindow, &VertManager::closed,
+          this, &GuiManager::vertWindowClosed);
+  connect(_vertWindow, &VertManager::terrainEnabledChanged,
+          this, &GuiManager::setTerrainEnabled);
+  connect(_vertWindow, &VertManager::movieInteractionBlocked,
+          this, &GuiManager::showMovieInteractionBlocked);
   connect(_vertWindow, &VertManager::singleSegmentVsectionChanged,
           _horiz, &HorizView::setSingleSegmentVsection);
   connect(_vertWindow, &VertManager::windowGeometryChanged, this,
@@ -1034,6 +1063,9 @@ void GuiManager::_setupWindows()
   // Each view owns the projection-specific sampling while GuiManager owns
   // the one shared dialog and its visibility policy.
   const auto displayClickReport = [this](const ClickReport &report) {
+    if (!report.fromClick && report.source != _clickReportSource) {
+      return;
+    }
     updateClickReport(report);
     showClickDialog();
   };
@@ -1068,6 +1100,10 @@ void GuiManager::_setupWindows()
   
   _timeControl = new TimeControl(this);
   _timeControl->refreshDataAvailability();
+  // Until the first data are rendered, render against the first frame.
+  if (_horiz && _timeControl->getFrame(0)) {
+    _horiz->setRenderFrame(0, *_timeControl->getFrame(0));
+  }
 
   _realtimeUpdateTimer = new QTimer(this);
   const int maxIntervalSecs = std::numeric_limits<int>::max() / 1000;
@@ -1343,6 +1379,18 @@ void GuiManager::_createActions()
   _dataRingsAct->setCheckable(true);
   _dataRingsAct->setChecked(_params.plot_range_rings_from_data);
   connect(_dataRingsAct, &QAction::triggered, _horiz, &HorizView::setRingsDataDriven);
+
+  // show basemap, if one is configured (CIDD's land use on/off)
+
+  _basemapAct = nullptr;
+  if (_gd.layers.earth.basemap != nullptr) {
+    _basemapAct = new QAction(tr("Basemap"), this);
+    _basemapAct->setStatusTip(tr("Turn the basemap on/off"));
+    _basemapAct->setCheckable(true);
+    _basemapAct->setChecked(_gd.layers.earth.basemap_active != 0);
+    connect(_basemapAct, &QAction::toggled,
+            this, &GuiManager::_setBasemapActive);
+  }
   
   // show values in data window
 
@@ -1373,6 +1421,9 @@ void GuiManager::_createActions()
       _vertWindow->show();
       _vertWindow->raise();
       _vertWindow->activateWindow();
+      if (_vertSectionStale && _vsectionRoute.size() >= 2) {
+        _requestVerticalSection();
+      }
       return;
     }
     _vertWindow->close();
@@ -1530,10 +1581,29 @@ void GuiManager::_populateMapsMenu()
 void GuiManager::_setMapsEnabled(bool enable)
 {
   _mapsEnabled = enable;
+  if (_horiz) {
+    _horiz->setMapsEnabled(enable);
+  }
   mapDisplayChanged();
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "==>> maps enabled? " << (_mapsEnabled?"Y":"N") << endl;
   }
+}
+
+/////////////////////////////////////////////////////////////
+// show or hide the basemap
+//
+// The basemap is one of the gridded layers, so this goes through the
+// overlay-change path: the next request pass requests it, or cancels
+// its pending request so a hidden basemap cannot hold up a movie frame
+// or automatic image, and the view is redrawn.
+
+void GuiManager::_setBasemapActive(bool active)
+{
+  _gd.layers.earth.basemap_active =
+    (active && _gd.layers.earth.basemap != nullptr) ? 1 : 0;
+  _params.basemap_active = _gd.layers.earth.basemap_active ? pTRUE : pFALSE;
+  setOverlaysHaveChanged(true);
 }
 
 /////////////////////////////////////////////////////////////
@@ -1667,7 +1737,7 @@ void GuiManager::_populateWindsMenu()
         static_cast<tdrp_bool_t>(checked);
       if (_gd.wind_mgr) {
         _gd.wind_mgr->setLayerEnabled(iwind, checked);
-        _gd.wind_mgr->requestData(_timeControl->getSelectedTime().utime(),
+        _gd.wind_mgr->requestData(_timeControl->getSelectedFrameMid().utime(),
                                   _vlevelManager.getRequestedLevel(),
                                   _fieldNum);
         _requestVerticalWinds();
@@ -1676,7 +1746,7 @@ void GuiManager::_populateWindsMenu()
         _horiz->rerenderWinds();
       }
       if (_vert) {
-        _vert->rerenderWinds();
+        _pushVerticalWinds();
       }
       _checkAutomaticImageReady();
     });
@@ -1698,7 +1768,7 @@ void GuiManager::_setWindsEnabled(bool enable)
   _params.winds_on_at_startup = static_cast<tdrp_bool_t>(enable);
   if (_gd.wind_mgr) {
     _gd.wind_mgr->setEnabled(enable);
-    _gd.wind_mgr->requestData(_timeControl->getSelectedTime().utime(),
+    _gd.wind_mgr->requestData(_timeControl->getSelectedFrameMid().utime(),
                               _vlevelManager.getRequestedLevel(),
                               _fieldNum);
     _requestVerticalWinds();
@@ -1707,7 +1777,7 @@ void GuiManager::_setWindsEnabled(bool enable)
     _horiz->rerenderWinds();
   }
   if (_vert) {
-    _vert->rerenderWinds();
+    _pushVerticalWinds();
   }
   _checkAutomaticImageReady();
   if (_params.debug >= Params::DEBUG_VERBOSE) {
@@ -1788,6 +1858,9 @@ void GuiManager::_populateOverlaysMenu()
   _overlaysMenu->addAction(_gridsAct);
   _overlaysMenu->addAction(_fixedRingsAct);
   _overlaysMenu->addAction(_dataRingsAct);
+  if (_basemapAct != nullptr) {
+    _overlaysMenu->addAction(_basemapAct);
+  }
   _overlaysMenu->addSeparator();
 
 }
@@ -1860,7 +1933,7 @@ void GuiManager::_createFieldMenu()
   _fieldTable = new QTableWidget(_fieldMenu);
   _fieldMenuLayout->addWidget(_fieldTable);
 
-  int ncols = _params.num_field_menu_cols;
+  int ncols = std::max(1, _params.num_field_menu_cols);
   int nfields = _params.fields_n;
   int nrows = (int) ((double) (nfields - 1) / ncols) + 1;
   
@@ -2050,10 +2123,11 @@ void GuiManager::_showFieldContextMenu(const QPoint &pos)
 
             // Column-max is an MDV request option rather than a rendering
             // choice.  Queue a new horizontal read for the active field; the
-            // normal timer path waits for an existing read and deliberately
+            // normal request path waits for an existing read and deliberately
             // leaves the vertical-section request and display unchanged.
             if (fieldNum == _fieldNum) {
               _horizontalRequestHasChanged = true;
+              scheduleHorizontalRequest();
             }
           });
 
@@ -2129,7 +2203,7 @@ void GuiManager::_applyFieldRenderingChange(int fieldNum)
     _horiz->rerenderGrid();
   }
   if (_vert != nullptr) {
-    _vert->displayImage(fieldNum);
+    _vert->setSectionStyle(fieldNum, _gd.mread[fieldNum]->fieldStyle());
   }
 }
 
@@ -2196,24 +2270,29 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
     return;
   }
 
+  const FieldTableItem *item =
+    (const FieldTableItem *) _fieldTable->item(row, col);
+  int fieldIndex = (item ? item->getFieldIndex() : -1);
+
+  // Filler cells (from "====" and "None" menu rows) have no field.
+  // Keep the current field, and put the highlight back on its cell,
+  // so that _fieldNum always indexes a valid reader.
+
+  if (fieldIndex < 0 || fieldIndex >= _params.fields_n) {
+    _fieldTable->setCurrentCell(_fieldTableRow, _fieldTableCol);
+    _fieldHasChanged = false;
+    return;
+  }
+
   _prevFieldTableCol = _fieldTableCol;
   _prevFieldTableRow = _fieldTableRow;
   
   _fieldTableCol = col;
   _fieldTableRow = row;
   
-  const FieldTableItem *item =
-    (const FieldTableItem *) _fieldTable->item(row, col);
-
   _prevFieldNum = _fieldNum;
-  _fieldNum = item->getFieldIndex();
-  if (_fieldNum < 0 || _fieldNum >= _params.fields_n) {
-    _fieldHasChanged = false;
-    return;
-  }
-  
-  _gd.mread[_fieldNum]->h_data_valid = 0;
-
+  _fieldNum = fieldIndex;
+  _horiz->setSelectedField(_fieldNum);
   if (_params.debug) {
     const Params::field_t *fparams = item->getFieldParams();
     cerr << "Changing to field: " << fparams->button_label << endl;
@@ -2225,20 +2304,69 @@ void GuiManager::_fieldTableCellClicked(int row, int col)
   }
 
   _fieldHasChanged = true;
+  scheduleHorizontalRequest();
 
   // A completed route describes display geometry rather than a particular
   // field.  Reuse it so the vertical view follows the horizontal field
   // selection without requiring the user to draw the section again.
 
+  // Read it only while the window is shown: a hidden section is requested
+  // once, when the window is shown again.
+
   if (_vsectionRoute.size() >= 2) {
-    _requestVerticalSection();
+    if (_vertWindow != nullptr && _vertWindow->isVisible()) {
+      _requestVerticalSection();
+    } else {
+      _vertSectionStale = true;
+    }
   }
   
 }
 
 //////////////////////////////////////////////////////////////
-// check if we need new H data, and read accordingly
-// then trigger rendering if appropriate
+// schedule a horizontal request check
+//
+// Every change which may need new horizontal data (field, level, time,
+// zoom, size, overlays, request options) calls this. The single-shot 0 ms
+// timer merges the changes made in one pass of the event loop into one
+// request, as the 2 ms polling timer did.
+
+void GuiManager::scheduleHorizontalRequest()
+{
+  if (_requestTimer != nullptr && !_requestTimer->isActive()) {
+    _requestTimer->start(0);
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// run a scheduled horizontal request check
+
+void GuiManager::_serviceHorizontalRequest()
+{
+  if (!_startupDone ||
+      _fieldNum < 0 || _fieldNum >= _gd.num_datafields) {
+    return;
+  }
+
+  // A blocking read of the main field cannot be interrupted. Leave the
+  // change flags set, and check again when the reader completes (the
+  // completion slot reschedules); the request then holds the latest state.
+
+  MdvReader *mr = _gd.mread[_fieldNum];
+  if (mr->getReadBusyH()) {
+    connect(mr, &MdvReader::horizontalReadComplete,
+            this, &GuiManager::_mainHorizontalReadComplete,
+            Qt::UniqueConnection);
+    _horizRequestDeferred = true;
+    return;
+  }
+  _horizRequestDeferred = false;
+  _checkAndReadH(mr);
+}
+
+//////////////////////////////////////////////////////////////
+// check if we need new H data, and request it accordingly; rendering
+// follows the reader's completion signal (_mainHorizontalReadComplete)
   
 void GuiManager::_checkAndReadH(MdvReader *mr)
 {
@@ -2274,11 +2402,15 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
   const TimelineFrame *frame = _timeControl->getFrame(frameIndex);
 
   if (stateHasChanged) {
+    connect(mr, &MdvReader::horizontalReadComplete,
+            this, &GuiManager::_mainHorizontalReadComplete,
+            Qt::UniqueConnection);
     const int generation = mr->requestHorizPlane(
-      _timeControl->getSelectedTime().utime(),
+      _timeControl->getSelectedFrameMid().utime(),
       _vlevelManager.getRequestedLevel(),
       _fieldNum,
       true);
+    _mainHorizRequestGeneration = generation;
     if (_movieManager->buildFrame() == frameIndex) {
       // Frame indices repeat across builds. Record the exact reader request
       // issued for this frame so a late completion cannot open the capture
@@ -2286,71 +2418,119 @@ void GuiManager::_checkAndReadH(MdvReader *mr)
       _movieManager->expectGridGeneration(frameIndex, generation);
     }
     if (_gd.wind_mgr) {
-      _gd.wind_mgr->requestData(_timeControl->getSelectedTime().utime(),
+      _gd.wind_mgr->requestData(_timeControl->getSelectedFrameMid().utime(),
                                 _vlevelManager.getRequestedLevel(),
                                 _fieldNum);
     }
-    if (_imageGenerationManager->isActive() &&
-        _imageGenerationManager->currentJobIsHorizontal() &&
-        _imageGenerationManager->hasCurrentJob() &&
-        _fieldNum == _imageGenerationManager->currentJob().fieldIndex &&
-        mr == _gd.mread[_fieldNum]) {
-      _imageGenerationManager->setExpectedGeneration(generation);
-    }
+    _requestHorizontalLayers();
+    _imageGenerationManager->horizontalRequestIssued(_fieldNum, generation);
     if (_gd.prod_mgr && frame) {
       _gd.prod_mgr->requestData(frame->start, frame->end,
                                 _timeControl->getSelectedTime().utime(),
                                 _vlevelManager.getRequestedLevel(),
                                 *_horiz->getZoomWorld());
     }
-  } else if (_gd.prod_mgr &&
-             _gd.prod_mgr->num_products_invalid() > 0) {
-    _gd.prod_mgr->refreshActiveProducts();
   }
-  
-  // check for new data
-  
-  if (mr->isNewH()) {
-    if (!mr->isValidH()) {
-      cerr << "ERROR - GuiManager::timerEvent" << endl;
-      cerr << "  mr->requestHorizPlane" << endl;
-      if (frame) {
-        cerr << "  time_start: " << DateTime::strm(frame->start) << endl;
-        cerr << "  time_end: " << DateTime::strm(frame->end) << endl;
-      }
-      cerr << "  page: " << _fieldNum << endl;
+
+}
+
+//////////////////////////////////////////////////////////////
+// the movie timeline changed
+//
+// Availability lists cover the whole timeline, so every field discards
+// its list, not only the displayed one; products are requested again.
+
+void GuiManager::_timelineRangeChanged(time_t /* startTime */,
+                                       time_t /* endTime */)
+{
+  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
+    if (_gd.mread[ii]) {
+      _gd.mread[ii]->invalidateTimeList();
     }
-    // The main header determines whether its vertical coordinate can be
-    // compared meaningfully with MSL terrain. Start that optional request
-    // before rendering so a retained terrain plane can be used immediately.
-    _requestHorizontalTerrain();
-    _horiz->triggerGridRendering(_fieldNum, frameIndex);
-    if (_imageGenerationManager->isActive() &&
-        _imageGenerationManager->currentJobIsHorizontal() &&
-        _imageGenerationManager->hasCurrentJob() &&
-        _fieldNum == _imageGenerationManager->currentJob().fieldIndex &&
-        mr == _gd.mread[_fieldNum] && mr->isValidH() &&
-        _imageGenerationManager->acceptDataCompletion(
-          mr->getHorizCompletedGeneration())) {
+  }
+  if (_gd.prod_mgr) {
+    _gd.prod_mgr->reset_product_valid_flags();
+  }
+}
+
+//////////////////////////////////////////////////////////////
+// the main field's horizontal read completed
+//
+// Only the completion of the latest request for the current main field
+// is used. A failed read is not retried: the next request (or, in
+// realtime, the next update) reads again.
+
+void GuiManager::_mainHorizontalReadComplete(MdvReader *mr,
+                                             int generation,
+                                             bool success)
+{
+  // Any completion frees the reader: run a deferred request check.
+  if (_horizRequestDeferred) {
+    scheduleHorizontalRequest();
+  }
+
+  if (_fieldNum < 0 || _fieldNum >= _gd.num_datafields ||
+      mr != _gd.mread[_fieldNum] ||
+      generation != _mainHorizRequestGeneration) {
+    return;
+  }
+  const int frameIndex = _timeControl->getFrameIndex();
+
+  if (!success) {
+    if (_params.debug) {
+      cerr << "WARNING - GuiManager: read failed for field "
+           << mr->button_name << endl;
+    }
+    // Redraw without the field (the view skips a field whose read
+    // failed), so the display shows the field selected, with its layers,
+    // rather than keeping the previous field's picture.
+    if (const TimelineFrame *frame = _timeControl->getFrame(frameIndex)) {
+      _horiz->triggerGridRendering(_fieldNum, frameIndex, *frame);
+    }
+    // The read has settled, with no data: an automatic image or movie
+    // frame waiting for it goes ahead without the field, rather than
+    // waiting for its timeout.
+    if (_imageGenerationManager->horizontalDataCompleted(
+          _fieldNum, generation, false) ==
+        ImageGenerationManager::DataCompletion::Accepted) {
       _checkAutomaticImageReady();
     }
-    if (_movieManager->markGridReady(
-          frameIndex, mr->getHorizCompletedGeneration())) {
+    if (_movieManager->markGridReady(frameIndex, generation)) {
       if (_params.debug) {
-        cerr << "Movie readiness: horizontal grid ready for frame "
-             << frameIndex + 1
-             << " generation=" << mr->getHorizCompletedGeneration()
-             << endl;
+        cerr << "Movie readiness: no data for frame " << frameIndex + 1
+             << ", captured without the field" << endl;
       }
       _checkMovieFrameReady();
     }
-    if (_fieldNum < _gd.num_datafields) {
-      _vlevelManager.set(*_gd.mread[_fieldNum]);
-    }
-    _vert->setSelectedHorizHeight(_vlevelManager.getSelectedLevel());
-    _vlevelSelector->update();
-    _timeControl->refreshDataAvailability();
+    return;
   }
+
+  // The main header determines whether its vertical coordinate can be
+  // compared meaningfully with MSL terrain. Start that optional request
+  // before rendering so a retained terrain plane can be used immediately.
+  _requestHorizontalTerrain();
+  if (const TimelineFrame *frame = _timeControl->getFrame(frameIndex)) {
+    _horiz->triggerGridRendering(_fieldNum, frameIndex, *frame);
+  }
+  if (_imageGenerationManager->horizontalDataCompleted(
+        _fieldNum, generation, mr->isValidH()) ==
+      ImageGenerationManager::DataCompletion::Accepted) {
+    _checkAutomaticImageReady();
+  }
+  if (_movieManager->markGridReady(
+        frameIndex, generation)) {
+    if (_params.debug) {
+      cerr << "Movie readiness: horizontal grid ready for frame "
+           << frameIndex + 1
+           << " generation=" << generation
+           << endl;
+    }
+    _checkMovieFrameReady();
+  }
+  _vlevelManager.set(*mr);
+  _vert->setSelectedHorizHeight(_vlevelManager.getSelectedLevel());
+  _vlevelSelector->update();
+  _timeControl->refreshDataAvailability();
 
 }
 
@@ -2454,6 +2634,7 @@ void GuiManager::_invalidateDisplayedData(bool refreshProductsImmediately)
   // Use the normal request path so a reload waits for any active horizontal
   // read and preserves the displayed image until replacement data arrive.
   _horizontalRequestHasChanged = true;
+  scheduleHorizontalRequest();
   if (_horiz) {
     // Reload must not combine newly requested data with snapshots retained
     // under the same time/level key before the explicit refresh.
@@ -2479,9 +2660,12 @@ void GuiManager::_invalidateDisplayedData(bool refreshProductsImmediately)
   // A visible vertical section is part of the current display state.  Reuse
   // its retained route; request generations prevent an older in-flight result
   // from replacing this explicit reload when it eventually completes.
-  if (_vertWindow != nullptr && _vertWindow->isVisible() &&
-      _vsectionRoute.size() >= 2) {
-    _requestVerticalSection();
+  if (_vsectionRoute.size() >= 2) {
+    if (_vertWindow != nullptr && _vertWindow->isVisible()) {
+      _requestVerticalSection();
+    } else {
+      _vertSectionStale = true;
+    }
   }
 }
 
@@ -2620,6 +2804,7 @@ void GuiManager::_restoreAutomaticDisplayState()
     _automaticSavedRealtime);
   _vlevelManager.requestLevel(_automaticSavedHeight);
   _vlevelHasChanged = true;
+  scheduleHorizontalRequest();
   setZoomIndex(_automaticSavedZoom);
   if (_automaticSavedField >= 0 &&
       _automaticSavedField < _gd.num_datafields) {
@@ -2667,10 +2852,11 @@ void GuiManager::_startAutomaticHorizontalJob()
   const int fieldIndex = job.fieldIndex;
 
   // Apply both outer dimensions before selecting the field. Their normal
-  // invalidation paths then let the timer issue one request containing the
+  // invalidation paths then let the scheduler issue one request containing the
   // complete height, geometry, and field state for this job.
   _vlevelManager.requestLevel(job.heightKm);
   _vlevelHasChanged = true;
+  scheduleHorizontalRequest();
   setZoomIndex(job.zoomIndex);
   _selectAutomaticImageField(fieldIndex);
 
@@ -2739,6 +2925,9 @@ void GuiManager::_selectAutomaticImageField(int fieldIndex,
 {
   _prevFieldNum = _fieldNum;
   _fieldNum = fieldIndex;
+  if (_horiz) {
+    _horiz->setSelectedField(_fieldNum);
+  }
   _fieldHasChanged = requestHorizontal;
 
   // Keep the visible selector consistent for diagnostics without routing the
@@ -2772,10 +2961,11 @@ void GuiManager::_checkAutomaticImageReady()
   const bool windsReady = !windsRelevant ||
     (_imageGenerationManager->currentJobIsVertical() ?
        _gd.wind_mgr->activeVerticalWindsSettled() :
-       _gd.wind_mgr->activeWindsReady());
+       _gd.wind_mgr->activeWindsSettled());
   const bool terrainReady =
     _imageGenerationManager->currentJobIsVertical() ?
-      _terrainVerticalSettled : _terrainHorizontalSettled;
+      _terrainVerticalSettled :
+      (_terrainHorizontalSettled && _horizontalLayersSettled());
   const int unavailableProducts =
     productsRelevant && !_params.images_require_all_symprods ?
       _gd.prod_mgr->numActiveProductsUnavailable() : 0;
@@ -2812,11 +3002,13 @@ bool GuiManager::_captureAutomaticImage(QImage &image,
                                         DateTime &dataTime,
                                         const WorldPlot *&world,
                                         bool &writeGeoXml,
+                                        bool &fieldMissing,
                                         QString &error)
 {
   image = QImage();
   world = nullptr;
   writeGeoXml = false;
+  fieldMissing = false;
   error.clear();
   if (!_imageGenerationManager->hasCurrentJob()) {
     error = tr("No automatic image job is active");
@@ -2857,18 +3049,31 @@ bool GuiManager::_captureAutomaticImage(QImage &image,
     return true;
   }
 
-  if (!_horiz || !reader || !reader->isValidH() ||
-      reader->getHorizCompletedGeneration() !=
-        _imageGenerationManager->expectedGeneration()) {
+  // The job's read either installed data, or failed (the image is then
+  // written without the field).
+  const int expected = _imageGenerationManager->expectedGeneration();
+  const bool noData = reader != nullptr &&
+    reader->horizReadFailed() && reader->getHorizGeneration() == expected;
+  if (!_horiz || !reader ||
+      (!noData &&
+       (!reader->isValidH() ||
+        reader->getHorizCompletedGeneration() != expected))) {
     error = tr("The completed horizontal data do not match the requested field");
     return false;
   }
+  // Products whose request failed are reported as omitted: leave out their
+  // older snapshots too.
+  _horiz->setCurrentProductsOnly(true);
   image = _horiz->captureImageWithoutInteractions();
+  _horiz->setCurrentProductsOnly(false);
   if (image.isNull()) {
     error = tr("Could not capture the horizontal view");
     return false;
   }
-  dataTime = DateTime(reader->h_date);
+  if (!noData) {
+    dataTime = DateTime(reader->h_date);
+  }
+  fieldMissing = noData;
   world = _horiz->getZoomWorld();
   writeGeoXml = true;
   return true;
@@ -2921,12 +3126,9 @@ void GuiManager::_saveViewImages()
     return;
   }
 
-  QString outputDirPath = QString::fromUtf8(_params.images_output_dir);
-  outputDirPath.replace("$(HOME)", QDir::homePath());
-  if (outputDirPath.startsWith("$HOME")) {
-    outputDirPath.replace(0, 5, QDir::homePath());
-  }
-  if (outputDirPath.trimmed().isEmpty()) {
+  QString outputDirPath =
+    AutomaticImageGenerator::expandedOutputDir(_params);
+  if (outputDirPath.isEmpty()) {
     QMessageBox::critical(this, tr("Cannot save images"),
                           tr("images_output_dir is empty."));
     return;
@@ -3039,21 +3241,20 @@ void GuiManager::_showInteractionHelp(const QPoint &pos)
 }
 
 
-/**********************************************************************
- * HANDLE_CLIENT_EVENT: 
- */
-
-void GuiManager::_handleClientEvent()
-{
-  // Remote CIDD client commands are not implemented by the Qt application.
-}
-
 /////////////////////////////
 // update data at the latest click point
 
 void GuiManager::updateClickReport(const ClickReport &report)
 {
   if (!_clickReportDialog) {
+    return;
+  }
+  // Both views refresh their own last click when new data arrive. Show a
+  // refresh only from the view clicked last, so the dialog does not switch
+  // to the other view's location after a field change.
+  if (report.fromClick) {
+    _clickReportSource = report.source;
+  } else if (report.source != _clickReportSource) {
     return;
   }
 
@@ -3096,7 +3297,8 @@ void GuiManager::updateClickReport(const ClickReport &report)
     QTableWidgetItem *nameItem =
       new QTableWidgetItem(field.name.c_str());
     snprintf(text, sizeof(text), "%g", field.value);
-    QTableWidgetItem *valueItem = new QTableWidgetItem(text);
+    QTableWidgetItem *valueItem = new QTableWidgetItem
+      (field.text.empty() ? text : field.text.c_str());
     valueItem->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
     QTableWidgetItem *unitsItem =
       new QTableWidgetItem(field.units.c_str());
@@ -3194,6 +3396,7 @@ int GuiManager::_requestVerticalSection()
       _fieldNum < 0 || _fieldNum >= _gd.num_datafields) {
     return -1;
   }
+  _vertSectionStale = false;
 
   WayPts wayPts;
   for (const VsectionRoute::Point &point : _vsectionRoute.points()) {
@@ -3211,7 +3414,7 @@ int GuiManager::_requestVerticalSection()
           Qt::UniqueConnection);
   // statusBar()->showMessage("Requesting vertical section");
   const int generation = reader->requestVertSection(
-    _timeControl->getSelectedTime(), _fieldNum, wayPts);
+    _timeControl->getSelectedFrameMid(), _fieldNum, wayPts);
   _requestVerticalWinds();
   _requestVerticalTerrain();
   return generation;
@@ -3230,8 +3433,41 @@ int GuiManager::_requestVerticalWinds()
   for (const VsectionRoute::Point &point : _vsectionRoute.points()) {
     wayPts.addPoint(point.lat, point.lon);
   }
-  return _gd.wind_mgr->requestVerticalData(
-    _timeControl->getSelectedTime(), _fieldNum, wayPts);
+  const int serial = _gd.wind_mgr->requestVerticalData(
+    _timeControl->getSelectedFrameMid(), _fieldNum, wayPts);
+  // The layers are now waiting for data; the view drops them at its next
+  // redraw, as it did when it read the manager live.
+  _pushVerticalWinds(false);
+  return serial;
+}
+
+/////////////////////////////////////////////////////////////
+// push the vertical wind layers and terrain profile into VertView
+//
+// VertView draws only what it is given. Push on completion and on menu
+// changes (redraw), and when a request starts (no redraw: the layer was
+// not ready from then on, but stayed drawn until the view's next redraw).
+
+void GuiManager::_pushVerticalWinds(bool redraw)
+{
+  if (_vert == nullptr) {
+    return;
+  }
+  _vert->setWinds(_gd.wind_mgr ? _gd.wind_mgr->verticalLayers() :
+                                 vector<VertWindLayerDisplay>(),
+                  redraw);
+}
+
+void GuiManager::_pushVerticalTerrain(bool redraw)
+{
+  if (_vert == nullptr) {
+    return;
+  }
+  MdvReader *terrain = _gd.layers.earth.terr;
+  const bool ready = _gd.layers.earth.terrain_active &&
+    terrain != nullptr && terrain->isValidV();
+  _vert->setTerrain(ready ? terrain->getVertSection() : VertSectionPtr(),
+                    redraw);
 }
 
 /////////////////////////////////////////////////////////////
@@ -3260,6 +3496,10 @@ int GuiManager::_requestHorizontalTerrain()
   MdvReader *terrain = _gd.layers.earth.terr;
   _terrainHorizontalSettled = true;
   if (!_horizontalTerrainApplies() || terrain == nullptr) {
+    // Cancel any outstanding read, so its completion is ignored.
+    if (terrain != nullptr && _terrainHorizontalRequestGeneration >= 0) {
+      terrain->cancelHorizRequest(_terrainHorizontalRequestGeneration);
+    }
     _terrainHorizontalRequestGeneration = -1;
     _terrainHorizontalRequestPending = false;
     return -1;
@@ -3280,15 +3520,118 @@ int GuiManager::_requestHorizontalTerrain()
 
   _terrainHorizontalRequestPending = false;
   _terrainHorizontalSettled = false;
+  // An unchanged static request is served from the retained data, but its
+  // completion is still signalled (queued), like a read.
   _terrainHorizontalRequestGeneration = terrain->requestHorizPlane(
-    _timeControl->getSelectedTime(), 0.0, _fieldNum);
-
-  // An unchanged static request completes synchronously from retained data
-  // and therefore does not pass through readDoneH or emit a completion signal.
-  if (terrain->isNewH()) {
-    _terrainHorizontalSettled = true;
-  }
+    _timeControl->getSelectedFrameMid(), 0.0, _fieldNum);
   return _terrainHorizontalRequestGeneration;
+}
+
+/////////////////////////////////////////////////////////////
+// gridded layers to draw with the main field: the basemap, if on,
+// and the gridded overlay fields which are on, except the main field
+
+std::vector<MdvReader *> GuiManager::_activeHorizontalLayers() const
+{
+  std::vector<MdvReader *> layers;
+  MdvReader *main = (_fieldNum >= 0 && _fieldNum < _gd.num_datafields) ?
+    _gd.mread[_fieldNum] : nullptr;
+  if (_gd.layers.earth.basemap != nullptr && _gd.layers.earth.basemap_active) {
+    layers.push_back(_gd.layers.earth.basemap);
+  }
+  for (int ii = 0; ii < Constants::NUM_GRID_LAYERS; ii++) {
+    if (!_gd.layers.overlay_field_on[ii]) {
+      continue;
+    }
+    MdvReader *overlay = _gd.mread[_gd.layers.overlay_field[ii]];
+    if (overlay != nullptr && overlay != main &&
+        std::find(layers.begin(), layers.end(), overlay) == layers.end()) {
+      layers.push_back(overlay);
+    }
+  }
+  return layers;
+}
+
+/////////////////////////////////////////////////////////////
+// request the gridded layers for the current time, level and zoom
+
+void GuiManager::_requestHorizontalLayers()
+{
+  const std::vector<MdvReader *> layers = _activeHorizontalLayers();
+
+  // Forget layers no longer drawn, e.g. an overlay field which is now
+  // the main field. Cancelling only affects the request made here: a
+  // newer request (the main field's) has a newer generation.
+  for (auto it = _layerRequests.begin(); it != _layerRequests.end(); ) {
+    if (std::find(layers.begin(), layers.end(), it->first) == layers.end()) {
+      it->first->cancelHorizRequest(it->second.generation);
+      it = _layerRequests.erase(it);
+    } else {
+      ++it;
+    }
+  }
+
+  for (MdvReader *layer : layers) {
+    connect(layer, &MdvReader::horizontalReadComplete,
+            this, &GuiManager::_layerHorizontalReadComplete,
+            Qt::UniqueConnection);
+    // The basemap is static, so request level 0 and keep it cached
+    // across level changes; overlays follow the main field's level.
+    const double level = (layer == _gd.layers.earth.basemap) ?
+      0.0 : _vlevelManager.getRequestedLevel();
+    LayerRequest &request = _layerRequests[layer];
+    request.generation = layer->requestHorizPlane(
+      _timeControl->getSelectedFrameMid(), level, _fieldNum, false);
+    // settled by the completion signal, queued even for a cache hit
+    request.settled = false;
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// have all requested gridded layers completed (or failed)?
+
+bool GuiManager::_horizontalLayersSettled() const
+{
+  for (const auto &entry : _layerRequests) {
+    if (!entry.second.settled) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/////////////////////////////////////////////////////////////
+// a new movie frame starts from a clean readiness state, as for terrain
+
+void GuiManager::_settleHorizontalLayers()
+{
+  for (auto &entry : _layerRequests) {
+    entry.second.settled = true;
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// a gridded layer read has completed: redraw with it
+
+void GuiManager::_layerHorizontalReadComplete(MdvReader *reader,
+                                              int generation,
+                                              bool success)
+{
+  auto it = _layerRequests.find(reader);
+  if (it == _layerRequests.end() || generation != it->second.generation) {
+    return;
+  }
+  it->second.settled = true;
+  if (!success) {
+    // Layers are optional: stop MdvReader's indefinite retries, so a
+    // missing file does not keep reading. The next request tries again.
+    reader->cancelHorizRequest(generation);
+  }
+  if (_horiz != nullptr) {
+    _horiz->rerenderGrid();
+  }
+  _checkMovieFrameReady();
+  _checkAutomaticImageReady();
 }
 
 /////////////////////////////////////////////////////////////
@@ -3320,8 +3663,11 @@ int GuiManager::_requestVerticalTerrain(const VsectionRoute &route)
           this, &GuiManager::_terrainVerticalReadComplete,
           Qt::UniqueConnection);
   _terrainVerticalRequestGeneration = terrain->requestVertSection(
-    _timeControl->getSelectedTime(), _fieldNum, wayPts);
+    _timeControl->getSelectedFrameMid(), _fieldNum, wayPts);
   _terrainVerticalSettled = _terrainVerticalRequestGeneration < 0;
+  // The reader is now waiting for data; the view drops the old profile at
+  // its next redraw, as it did when it read the reader live.
+  _pushVerticalTerrain(false);
   return _terrainVerticalRequestGeneration;
 }
 
@@ -3370,26 +3716,27 @@ void GuiManager::_verticalReadComplete(MdvReader *reader)
     }
   }
 
-  _vert->setSection(_fieldNum, reader);
+  VertSectionDisplay display;
+  display.fieldIndex = _fieldNum;
+  display.section = reader->getVertSection();
+  display.valid = reader->isValidV();
+  display.style = reader->fieldStyle();
+  display.title = reader->fieldLabelVert();
+  display.hMhdr = reader->h_mhdr;
+  display.hFhdr = reader->h_fhdr;
+  _vert->setSection(display);
   _vertWindow->setSectionInfo(_params._fields[_fieldNum].field_name,
                               reader->v_date,
                               reader->getVertTotalLengthKm());
 
-  // Automatic vertical output is tied to the exact request generation. A
-  // failed completion advances immediately; waiting for the timeout would
-  // only delay an unattended batch after the MDV layer has already answered.
-  if (_imageGenerationManager->isActive() &&
-      _imageGenerationManager->currentJobIsVertical() &&
-      reader == _gd.mread[
-        _imageGenerationManager->currentJob().fieldIndex] &&
-      reader->getVertGeneration() ==
-        _imageGenerationManager->expectedGeneration()) {
-    if (!reader->isValidV()) {
-      _imageGenerationManager->failCurrentJob(
-        tr("Vertical-section data are not available for %1")
-          .arg(_params._fields[_fieldNum].field_name));
-    } else if (_imageGenerationManager->acceptDataCompletion(
-                 reader->getVertGeneration())) {
+  // Automatic vertical output is tied to the exact request generation.
+  const ImageGenerationManager::DataCompletion imageCompletion =
+    _imageGenerationManager->verticalDataCompleted(
+      _fieldNum, reader->getVertGeneration(), reader->isValidV());
+  if (imageCompletion !=
+      ImageGenerationManager::DataCompletion::NotCurrentJob) {
+    if (imageCompletion ==
+        ImageGenerationManager::DataCompletion::Accepted) {
       _checkAutomaticImageReady();
     }
     return;
@@ -3450,8 +3797,8 @@ void GuiManager::_terrainHorizontalReadComplete(MdvReader *reader,
 
   _terrainHorizontalSettled = true;
   if (!success) {
-    // Terrain is optional. Stop MdvReader's normal indefinite retry policy so
-    // a missing static file does not prevent movies or unattended images.
+    // Terrain is optional: forget the failed request, so a missing static
+    // file does not hold up movies or unattended images.
     reader->cancelHorizRequest(generation);
     _terrainHorizontalRequestGeneration = -1;
   }
@@ -3477,7 +3824,7 @@ void GuiManager::_terrainVerticalReadComplete(MdvReader *reader)
   // the profile when the reader is invalid.
   _terrainVerticalSettled = true;
   if (_vert) {
-    _vert->rerenderTerrain();
+    _pushVerticalTerrain();
   }
   _checkMovieFrameReady();
   _checkAutomaticImageReady();
@@ -3486,10 +3833,9 @@ void GuiManager::_terrainVerticalReadComplete(MdvReader *reader)
 /////////////////////////////
 // vert window has closed
 
-void GuiManager::vertWindowClosed(QCloseEvent *event)
+void GuiManager::vertWindowClosed()
 
 {
-  Q_UNUSED(event);
   if (_timeControl && _timeControl->isMoviePlaying()) {
     // Horizontal playback images contain the route overlay captured with the
     // vertical view. Return to live rendering so hiding the route is visible

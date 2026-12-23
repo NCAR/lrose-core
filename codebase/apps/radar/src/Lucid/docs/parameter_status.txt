@@ -21,8 +21,8 @@
 # proj_set_offset_origin
 # proj_offset_origin_latitude
 # proj_offset_origin_longitude
-report_clicks_in_degM_and_nm
-magnetic_variation_deg
+# report_clicks_in_degM_and_nm (removed)
+# magnetic_variation_deg (removed)
 
 # GUI and interaction:
 
@@ -80,21 +80,45 @@ magnetic_variation_deg
 
 # Wind rendering:
 
-wind_w_scale_factor
+# wind_w_scale_factor (removed)
+
+# Removed 2026-12-22 (review item 8): these 23 parameters were read by
+# nothing, so they were taken out of paramdef.Lucid, out of the
+# LegacyParams translation and out of the testing params files.
+# A params file that still sets one gets a TDRP warning, nothing else.
+#
+#   movies and timing: forecast_interval_hours, past_interval_hours,
+#     movie_magnify_factor, check_data_times, reset_frames,
+#     moviestart_time_format, redraw_interval
+#   data retrieval: datamap_host, station_loc_url
+#   clicks: report_clicks_in_degM_and_nm, magnetic_variation_deg
+#   legends and messages: layer_legends_on, cont_legends_on,
+#     no_data_message (Lucid draws its own "No data for <field>")
+#   contours: contour_fields, label_contours, smooth_contours,
+#     use_alt_contours, add_noise, special_contour_value
+#   values: map_bad_to_min_value, map_missing_to_min_value
+#   winds: wind_w_scale_factor
+#
+# contour_fields was CIDD's list of contour overlay fields. Lucid
+# never drew them, so the feature is not supported; a CIDD file's
+# cidd.contourN_field entries are ignored. contour_line_width is
+# still read and still translated.
 
 ## Functionally orphaned areas
 
 A few additional parameters are technically read, but do not appear to lead to working functionality:
 
-draw_export_info is copied into GlobalData, but nothing subsequently consumes it. draw_export_active is not checked at all.
+# draw_export_info is copied into GlobalData, but nothing subsequently consumes it. draw_export_active is not checked at all.
+# RESOLVED: both are gone from paramdef.Lucid; Cdraw_P, CIDD's draw-export TDRP class, compiled but never used, was removed 2026-12-22.
 
 # The route-wind URLs, paths, and enable flag initialize old CIDD structures, but I found no current rendering or request path that consumes those structures afterward. route_debug can still affect diagnostic output.
+# RESOLVED 2026-12-22: route winds removed entirely (Croutes_P, the LegacyParams reader); Lucid has no route-wind parameters.
 
-Several old overlay parameters remain around active contour/layer code. contour_fields and layer_fields are still used, but some related controls in the unused list above are not.
+# RESOLVED 2026-12-22: contour_fields and its related controls removed (see above); layer_fields is still used.
 
 ## Significant oddities
 
-Legacy image generation changes terrain state
+Legacy image generation changes terrain state (RESOLVED: _readImageGenTdrp no longer writes terrain_active)
 
 In LegacyParams.cc (LegacyParams.cc:3034), _readImageGenTdrp() writes:
 
@@ -138,7 +162,7 @@ Projection options are advertised but not implemented
 
 The false-easting, false-northing, offset-origin, and vertical-perspective-radius parameters are not read. A user could configure them believing they affect projection setup, but they currently do nothing.
 
-terrain_active is ignored
+terrain_active is ignored (RESOLVED 2026-12-22: Lucid.cc _initTerrain honours it; the vertical window toggles it)
 
 Lucid.cc (Lucid.cc:1163) creates and enables terrain whenever terrain_url is nonempty. It never checks the documented terrain_active parameter.
 

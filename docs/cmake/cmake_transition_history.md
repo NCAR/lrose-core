@@ -682,6 +682,19 @@ Master, after go-live:
   - A `paramdef` with no `;` after `p_descr` stops the build
     (`No ';' found to end item p_descr`, the line number, make
     error 255); the checked-in `Params` files are untouched.
+- **Legacy Makefiles moved out of `codebase/`** (2026-12-22). The 955
+  `Makefile.legacy` files in `codebase/` were moved with `git mv` to
+  `deprecated/build/legacy_makefiles/codebase/`, under their original
+  paths, so `git log --follow` still shows their history.
+  `tools/restoreLegacyMakefiles.py` now copies each one from there to
+  `Makefile` in its source directory (and still restores the 739 in
+  `deprecated/apps` and `deprecated/libs` in place). The legacy build
+  is no longer maintained: changes to `CMakeLists.txt` are no longer
+  copied into the `Makefile.legacy` files, and the legacy build is no
+  longer checked. Checked: `--restore --dirs codebase` restored all
+  955, each identical to its stored copy, and `make -n` in
+  `codebase/libs/toolsa/src` finds its includes; `--clean` removed
+  them all.
 
 How the Linux tests were run before go-live: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;

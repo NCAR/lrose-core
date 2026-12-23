@@ -44,12 +44,6 @@ class MdvReader;
 /////////////////////////////////////////////////////////////////
 // enums
 
-typedef enum wind_mode_t {
-  WIND_MODE_ON = 0,     /* Wind vectors on in each frame */
-  WIND_MODE_LAST = 1,   /* Wind vectors on only in the last frame */
-  WIND_MODE_STILL =  2  /* Wind vectors on only in the last framef movie is off */
-} wind_mode_t;
-
 typedef enum wind_marker_t {
   ARROWS = 1,           // Centered Arrow
   TUFT = 2,             // Trailing Tuft
@@ -67,35 +61,11 @@ typedef enum wind_marker_t {
 typedef enum {
   POLYGONS = 0,
   FILLED_CONTOURS = 1,
-  NONE = 2,
-  // Retained internally for the separate terrain rendering configuration.
-  DYNAMIC_CONTOURS = 3
+  NONE = 2
 } render_method_t;
  
 /////////////////////////////////////////////////////////////////
 // worker classes
-
-class contour_info_t {
-public:
-  contour_info_t() {
-    field = 0;
-    active = 0;
-    labels_on = 0;
-    num_levels = 0;
-    min = 0.0;
-    max = 0.0;
-    interval = 0.0;
-    MEM_zero(color_name);
-  }
-  int field;      /* global field number to contour */
-  int active;
-  int labels_on;
-  int num_levels;
-  double  min;
-  double  max;
-  double  interval;
-  char color_name[Constants::NAME_LENGTH];  /* Color name*/
-};
 
 class vert_spacing_t {    /* Vertical Spacing Information */
 public:
@@ -108,25 +78,6 @@ public:
   double min;
   double cent;
   double max;
-};
-
-typedef struct {
-  double lat;
-  double lon;
-} world_pt_t;
-
-class margin_t { /* Margin settings */
-public:
-  margin_t() {
-    left = 0;
-    top = 0;
-    right = 0;
-    bot = 0;
-  }
-  int left; /* pixels at left to avoid */
-  int top; /* pixels at top to avoid */
-  int right; /* pixels at right to avoid */
-  int bot; /* pixels at bottom to avoid */
 };
 
 class draw_dim_t { /* Drawable dimensions */
@@ -197,14 +148,14 @@ class earth_data_t
 public:
   earth_data_t() {
     terrain_active = 0;
-    landuse_active = 0;
+    basemap_active = 0;
     terr = nullptr;
-    land_use = nullptr;
+    basemap = nullptr;
   }
   int terrain_active;       /* if True - draw terrain features */
-  int landuse_active;       /* if True - draw landuse features */
-  MdvReader *terr;          // terrain
-  MdvReader *land_use;
+  int basemap_active;       // if True - draw (and request) the basemap
+  MdvReader *terr;          // terrain heights, if configured
+  MdvReader *basemap;       // basemap beneath all fields, if configured
 };
 
 class route_track_t {  // Route track
@@ -234,24 +185,6 @@ public:
   char navaid_id[Constants::MAX_ROUTE][16];
   char route_label[64];
 };
-
-class route_data_t {
-public:
-  route_data_t() {
-    has_params = 0;
-    active_route = 0;
-    num_predef_routes = 0;
-    route = nullptr;
-    u_wind = nullptr;
-    v_wind = nullptr;
-  }
-  int has_params;      // 1 =  Parameters exist in configuration file
-  int active_route;    // which route is active.
-  int num_predef_routes;
-  route_track_t *route;// Predefined routes
-  MdvReader *u_wind;
-  MdvReader *v_wind;
-}; 
 
 class prod_detail_thresh_t
 {
@@ -285,78 +218,25 @@ public:
   
   layers_t() {
     wind_vectors = 0;
-    init_state_wind_vectors = 0;
-    set_field_mode = 0;
-    cur_overlay_layer = 0;
-    cur_contour_layer = 0;
-    cur_map_overlay = 0;
-    cur_wind_overlay = 0;
-    layer_legends_on = 0;
-    cont_legends_on = 0;
-    wind_legends_on = 0;
-    contour_line_width = 0;
-    smooth_contours = 0;
-    use_alt_contours = 0;
-    add_noise = 0;
-    map_bad_to_min_value = 0;
-    map_missing_to_min_value = 0;
     num_wind_sets = 0;
-    wind_mode = WIND_MODE_ON;
-    wind_scaler = 0;
-    wind_time_scale_interval = 0;
-    special_contour_value = 0;
     MEM_zero(overlay_field_on);
     MEM_zero(overlay_field);
-    MEM_zero(overlay_min);
-    MEM_zero(overlay_max);
   }
   
   int wind_vectors;   /* Flag to turn on/off wind vectors as a whole */
-  int init_state_wind_vectors;  /* starting state of wind_vectors */
-  int set_field_mode;  /* 1 = set contour field parameters, 2 = set overlay field params */
-  
-  int cur_overlay_layer;    /* Which layer we are setting 0 - NUM_GRID_LAYERS -1 */
-  int cur_contour_layer;    /* Which layer we are setting 0 - NUM_CONT_LAYERS -1 */
-  int cur_map_overlay;      /* Which map overlay is being manipulated */
-  int cur_wind_overlay;     /* Which wind set is being manipulated */   
-  
-  int layer_legends_on;     // Control variables for plotting legend/Titles
-  int cont_legends_on;
-  int wind_legends_on;
-  
-  int contour_line_width;
-  int smooth_contours;     // Apply smoothing before contouring ;  0-2 are valid values 
-  int use_alt_contours;    // 1 =  Use the Alternate Contouring routines 
-  int add_noise;           // Add 1 part in 250 of noise to contours 1 == true
-  int map_bad_to_min_value; // 1 == true
-  int map_missing_to_min_value; // 1 == true
   
   int overlay_field_on[Constants::NUM_GRID_LAYERS];  /* Flag to turn on overlaid grid */
   int overlay_field[Constants::NUM_GRID_LAYERS];  /* Which field to render */
   
   int num_wind_sets;    /* */
-  wind_mode_t wind_mode;  /* wind display mode */
-  int wind_scaler; // Time displayed is wind_scaler * wind_time_scale_interval
-  double wind_time_scale_interval; /* minutes interval-  wind vector scale */
   
   vector<wind_data_t> wind; /* Pointer to Array of wind set info */
   
-  route_data_t route_wind; // Route winds data and info
-  
-  earth_data_t earth; // Terrain/ Land use data and  info
-  
-  contour_info_t cont[Constants::NUM_CONT_LAYERS];
-  
-  prod_info_t prod;
-  
-  double overlay_min[Constants::NUM_GRID_LAYERS]; /* Clip all values in grid below this */
-  double overlay_max[Constants::NUM_GRID_LAYERS]; /* Clip all values in grid above this */
-  
-  double special_contour_value;      // which value to draw wider 
+  earth_data_t earth; // Terrain and basemap data and info
   
 };
 
-// window data - for each display mode, horiz and vcert
+// plan view window data
 
 class win_param_t {
 
@@ -364,78 +244,27 @@ public:
   
   win_param_t()
   {
-    
-    ip = nullptr;
-    
-    active = 0;
-    min_height = 0;
-    min_width = 0;
     zoom_level = 0;
-    prev_zoom_level = 0;
-    cur_cache_im = 0;
-    last_cache_im = 0;
     num_zoom_levels = 0;
     start_zoom_level = 0;
-    selectionChanged = 0;
-    
-    legends_start_x = 0;
-    legends_start_y = 0;
-    legends_delta_y = 0;
-    
     origin_lat = 0.0;
     origin_lon = 0.0;
-    reset_click_lon = 0.0;
-    reset_click_lat = 0.0;
     min_x = max_x = 0.0;
     min_y = max_y = 0.0;
-    min_lat = max_lat = 0.0;
-    min_lon = max_lon = 0.0;
-    min_r = max_r = 0.0;
-    min_deg = max_deg = 0.0;
     cmin_x = cmax_x = 0.0;
     cmin_y = cmax_y = 0.0;
-    
     km_across_screen = 0.0;
-    
-    // MEM_zero(route);
-    
-    vis_pdev = nullptr;
-    
-    MEM_zero(title);
-    MEM_zero(image_dir);
-    MEM_zero(image_fname);
-    MEM_zero(image_command);
-    
   }
   
-  int *ip; /* instance pointer; hook to XView object structures*/
-  int active; /* set to 1 if window is currently active */
-  int min_height; /* minimum height window is allowed to get to */
-  int min_width; /* minimum width window is allowed to get to */
   int zoom_level; /* index to use for zoom boundary coords */
-  int prev_zoom_level; /* index to use for zoom boundary coords */
-  int cur_cache_im; /* index to current XID Cache */
-  int last_cache_im; /* index to last XID Cache */
   int num_zoom_levels; /* number of stored zoom levels */
   int start_zoom_level; /* The starting zoom level - for reset function */
-  int selectionChanged;
-  
-  int legends_start_x; /* the X value for the first legend character */
-  int legends_start_y; /* the Y value for the first legend */
-  int legends_delta_y; /* the Y spacing between the legends */
 
   double origin_lat; /* Latitude origin of the window's coord system */
   double origin_lon; /* Longitude origin of the window's coord system */
-  double reset_click_lon; /* Latitude */
-  double reset_click_lat; /* Longitude */
 
   double min_x,max_x; /* Km limits of full display area */
   double min_y,max_y; /* Km limits of full display area */
-  double min_lat,max_lat; /* Globe limits of full display area */
-  double min_lon,max_lon; /* Globe limits of full display area */
-  double min_r,max_r; /* Radial r limits of full display area */
-
-  double min_deg,max_deg;/* Radial deg limits of full display area */
 
   double cmin_x,cmax_x; /* X limits of current display area */
   double cmin_y,cmax_y; /* Y limits of current display area */
@@ -444,17 +273,8 @@ public:
 
   route_track_t route;
 
-  QPaintDevice *vis_pdev; /* X ID of Visible canvas */
-  draw_dim_t win_dim; /* Window dimensions and position */
-  draw_dim_t can_dim; /* Canvas dimensions and position */
   draw_dim_t img_dim; /* Image Pixmaps dimensions and positions */
-  margin_t margin; /* Canvas Margin dimensions */
 
-  char title[Constants::MAX_TITLE];
-  char image_dir[Constants::MAX_PATH];
-  char image_fname[Constants::MAX_PATH];
-  char image_command[Constants::MAX_PATH];
-	 
 };
 
 ///////////////////////////////////////////////////////////////////////
@@ -684,7 +504,6 @@ public:
   double aspect_correction; // Aspect ratio correction for LAT-LON mode 
   time_t epoch_start;      //  The start of the movie loop
   time_t epoch_end ;       //  the end of the movie loop
-  time_t model_run_time;  //  Which Model run to use.  When 0 = Ask for "lastest"
 
   // projections
   
@@ -700,8 +519,7 @@ public:
   
   // X WINDOW Params
 
-  win_param_t h_win;     // Plan view X window parameters
-  win_param_t v_win;     // Cross Section (Vert) view X window parameters
+  win_param_t h_win;     // Plan view window parameters
 
   // Symbolic products - features
   

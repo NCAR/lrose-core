@@ -63,10 +63,24 @@
 #include "ScaledLabel.hh"
 #include "VsectionRoute.hh"
 #include "WorldPlot.hh"
+#include "MdvReader.hh" // VertSectionPtr, FieldStyle
 
-class GuiManager;
-class VertManager;
-class MdvReader;
+// What VertView draws: a field's vertical section and the settings to
+// draw it with, copied from the reader when the section is installed.
+
+struct VertSectionDisplay {
+  int fieldIndex = -1;
+  // the reader's latest section (null before the first), and whether it
+  // is the field's current data (false after a failed read)
+  VertSectionPtr section;
+  bool valid = false;
+  FieldStyle style;
+  string title; // the field's vertical-section label
+  // The horizontal headers: the radar location when the section lacks
+  // one, and whether the field is polar radar data.
+  Mdvx::master_header_t hMhdr{};
+  Mdvx::field_header_t hFhdr{};
+};
 
 // Widget for vertical display.
 
@@ -89,9 +103,7 @@ class DLL_EXPORT VertView : public QWidget
    * @param[in] params   TDRP parameters.
    */
 
-  explicit VertView(QWidget* parent, 
-                    const GuiManager &manager,
-                    const VertManager &vertWindow);
+  explicit VertView(QWidget* parent);
 
   /**
    * @brief Destructor.
@@ -116,11 +128,11 @@ class DLL_EXPORT VertView : public QWidget
                            const VsectionRoute &route);
   void clearFieldDataQueue();
 
-  // Install the latest MDV vertical section. MdvReader is owned for the
-  // lifetime of the application; this view retains a non-owning pointer for
-  // rendering and an immutable snapshot for cursor and click sampling.
+  // Install a vertical section to draw. The view keeps the snapshot it is
+  // given, not the reader, so a later request cannot change what is drawn
+  // until the next setSection().
 
-  void setSection(int fieldIndex, const MdvReader *reader);
+  void setSection(const VertSectionDisplay &display);
 
   // Immutable widget composites keep vertical playback synchronized with the
   // horizontal loop without retaining mutable MDV buffers for every frame.
@@ -133,40 +145,6 @@ class DLL_EXPORT VertView : public QWidget
   void stopMoviePlayback();
   void setMovieInteractionActive(bool active);
 
-  // render frame based on movie index
-  
-  /**
-   * @brief Specify the background color.
-   *
-   * @param[in] color     The background color.
-   *
-   * @notes This method is not currently called anywhere.
-   */
-
-  void backgroundColor(const QColor &color);
-
-  /**
-   * @brief Capture an image of the display.
-   *
-   * @return Returns the image. The caller must delete it when finished
-   *         with it.
-   *
-   * @notes This method is not currently called anywhere.
-   */
-
-  QImage *getImage();
-
-  /**
-   * @brief Capture a pixmap of the display.
-   *
-   * @return Returns the pixmap. The caller must delete it when finished
-   *         with it.
-   *
-   * @notes This method is not currently called anywhere.
-   */
-
-  QPixmap *getPixmap();
-		      
   /**
    * @brief Get the aspect ratio of the display.
    *
@@ -176,7 +154,7 @@ class DLL_EXPORT VertView : public QWidget
   // get zooms
   
   const WorldPlot getZoomWorld() const { return _zoomWorld; }
-  const vector<WorldPlot> getSavedZooms() const { return _savedZooms; }
+  bool isZoomed() const { return _isZoomed; }
 
  signals:
 
@@ -185,6 +163,9 @@ class DLL_EXPORT VertView : public QWidget
   ////////////////
 
   void clickReportAvailable(const ClickReport &report);
+
+  // The view was zoomed in: the window can enable its unzoom action.
+  void unzoomAvailable(bool available);
   
   //////////////
   // Qt slots //
@@ -210,30 +191,22 @@ class DLL_EXPORT VertView : public QWidget
   
   void refresh();
 
-  // Rebuild only the inexpensive wind overlay; the gridded section cache may
-  // contain filled contours and remains valid across an asynchronous U/V
-  // completion or a wind-menu change.
-  void rerenderWinds();
-  void rerenderTerrain();
+  // Set the wind layers (ready ones only) and the terrain section (null:
+  // none) drawn over the section. With redraw, only that overlay is
+  // rebuilt: the gridded section cache, which may hold filled contours,
+  // stays valid. Without, the new state is drawn at the next redraw.
+  void setWinds(const vector<VertWindLayerDisplay> &layers,
+                bool redraw = true);
+  void setTerrain(const VertSectionPtr &terrain, bool redraw = true);
 
   // paint event
 
   void paintEvent(QPaintEvent *event);
 
-  /**
-   * @brief Slot called when a beam has finished rendering.
-   *
-   * @params[in] field_num   The index of the field that was rendered.  This
-   *                         is used to check if this was the selected field.
-   */
+  // Replace the presentation settings (colour map, render method,
+  // contours) of the field shown, after an edit; other fields are ignored.
 
-  void displayImage(const size_t field_num);
-
-  /**
-   * @brief go back to prev zoom
-   */
-
-  void zoomBackView();
+  void setSectionStyle(int fieldIndex, const FieldStyle &style);
 
   /**
    * @brief Set height and distance grid visibility independently.
@@ -271,14 +244,13 @@ class DLL_EXPORT VertView : public QWidget
    */
 
   QWidget *_parent;
-  const GuiManager &_manager;
 
   Params &_params;
-  GlobalData &_gd;
 
-  // QMainWindow
-  
-  const VertManager &_vertWindow;
+  // Movie build or playback is active: canvas interaction is blocked.
+  // Set by the owner through setMovieInteractionActive().
+
+  bool _movieActive;
 
   // route length
   
@@ -372,12 +344,22 @@ class DLL_EXPORT VertView : public QWidget
   bool _isZoomed;
   QTransform _zoomTransform;
   WorldPlot _zoomWorld;
-  vector<WorldPlot> _savedZooms;
 
-  // Current gridded MDV vertical section.
+  // Current gridded MDV vertical section (see VertSectionDisplay).
+  // _section may be kept from before a failed read; _sectionValid says
+  // whether it is the field's current data.
 
-  const MdvReader *_sectionReader;
   int _sectionFieldIndex;
+  VertSectionPtr _section;
+  bool _sectionValid;
+  FieldStyle _sectionStyle;
+  string _sectionTitle;
+  Mdvx::master_header_t _sectionHMhdr{};
+  Mdvx::field_header_t _sectionHFhdr{};
+
+  // Wind and terrain overlays, pushed by the owner (setWinds, setTerrain).
+  vector<VertWindLayerDisplay> _winds;
+  VertSectionPtr _terrain;
   string _verticalUnits;
 
   // Value reporting owns immutable copies because an MdvReader may publish a
@@ -391,7 +373,7 @@ class DLL_EXPORT VertView : public QWidget
     Mdvx::master_header_t mhdr;
     Mdvx::field_header_t fhdr;
     Mdvx::vlevel_header_t vhdr;
-    vector<fl32> data;
+    VertSectionPtr section; // shared data, not a copy
     vector<QPointF> route;
     double totalLengthKm = 0.0;
     bool polarRhi = false;
@@ -433,6 +415,9 @@ class DLL_EXPORT VertView : public QWidget
     double latitude = 0.0;
     double longitude = 0.0;
     double value = 0.0;
+    // set when the location is inside the section but the value there is
+    // missing or bad
+    bool missing = false;
   };
   
   ///////////////////////
@@ -456,7 +441,7 @@ class DLL_EXPORT VertView : public QWidget
   vector<double> _computeVerticalEdges() const;
   bool _isPolarRhi() const;
   bool _buildPolarRhiCorners(vector<QPointF> &corners) const;
-  void _saveFieldDataToQueue(int fieldIndex, const MdvReader &reader);
+  void _saveFieldDataToQueue(int fieldIndex, const VertSectionPtr &section);
   bool _getSectionCoordinates(int mouseX, int mouseY,
                               SectionSample &sample) const;
   bool _sampleFieldValue(const VertFieldSnapshot &field,
@@ -487,6 +472,8 @@ class DLL_EXPORT VertView : public QWidget
 
   void _drawOverlays(QPainter &painter);
   void _drawLegends(QPainter &painter);
+  // Image (RGBA) fields have no vertical section; say so in the plot.
+  void _drawImageMessage(QPainter &painter);
 
   /**
    * @brief Initialize the full window transform to use for the widget.
