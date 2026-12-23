@@ -733,7 +733,10 @@ As planned for stage 2 (next-stage plan §3), made concrete:
 - **Parity** after every step: `run_titandp_parity.sh` (all options
   off) and `compare_tserver.sh`. Also a parity run with all options
   **on**, comparing only the v5 columns: the new code must not change
-  them.
+  them. The v5 parity check stays for as long as D14 holds: it is the
+  only check that the v5 columns still agree with Titan. Once the DP
+  properties are judged solid, a DP regression check is added beside
+  it, not in its place (S11).
 - **Independent check** (`apps/titan/src/TitanDP/dpcheck/`): a Python
   script that reads the input volumes (the `.mdv.cf.nc` files read
   directly with xarray) and the storm runs (`store_storm_runs = TRUE`),
@@ -774,6 +777,7 @@ go (D11); S1 comes first, since the rest store into it.
 | S8 | Rotation: LLSD `AzShear` added to RadxCartDP, then its storm and layer stats in TitanDP; meso depth; deviant motion, Bunkers and SRH in the tracks (§5.8); the Cartesian fallback only if needed | S3 |
 | S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3) | S3-S5 |
 | S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5-S7 |
+| S11 | DP regression baseline and check, beside the v5 parity check (§9.3) | S10, regenerated KFTG volumes |
 
 ### 9.1 S1, done 2026-12-23
 
@@ -854,6 +858,32 @@ read (`readAllHeaders()` on CF NetCDF may decode the whole file); if
 so, read the field list another way, or try the read and fall back
 only when it fails. Then measure each field group's read cost, and
 rerun the options-on parity, which has no result yet.
+
+### 9.3 S11, the DP regression check (planned)
+
+The v5 parity check covers only the v5 columns. Once the DP properties
+are judged solid, a second check guards everything else: the `dp_`
+columns, the extension columns (gprops and layers) and `dp_params`.
+Both run after every change from then on.
+
+- **Baseline:** a frozen TitanDP run, made after the S10 review, when
+  the user is satisfied with the properties. Before that the
+  properties change on purpose, so a baseline would only get in the
+  way; the independent check (`dpcheck`, §8) verifies them meanwhile.
+- **Inputs:** on the KFTG volumes regenerated with the ECCO height fix
+  (D8). The baseline records the input data version and the commit it
+  was made with.
+- **Coverage:** every option on (`TitanDP.dp_all_on`), over both test
+  days with the daily restart, as the parity run; later a case for
+  path (c) once MRMS data is at hand.
+- **Comparison:** simpler than `compare_titan_titandp.py`, since both
+  sides are TitanDP files: scans, storms and track numbers must match
+  exactly, so every variable in both files is compared, with the same
+  float tolerances (D5 of the implementation plan), and a variable on
+  one side only is reported.
+- **Rebaselining:** a deliberate, logged step, with its reason in the
+  test log, when a property's definition changes on purpose, so a
+  regression is never taken as the new reference by accident.
 
 ## 10. Decisions (user, 2026-12-23)
 
