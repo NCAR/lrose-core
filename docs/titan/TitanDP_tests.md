@@ -76,7 +76,7 @@ The real-data checks use one hour of KFTG data, 2015-06-26
     print/                   PrintTitanFiles dumps
 ```
 
-The unit tests T0-T8 need no data: they build a synthetic day in
+The unit tests T0-T10 need no data: they build a synthetic day in
 memory. Only R1 and the `PrintTitanDP` checks need the files above.
 
 ---
@@ -161,6 +161,8 @@ to a table is covered without changing the tests.
 | T6 | file locking | HDF5 file locking with two processes. A reader holding the storms file makes two appends fail and keep their scan details, and the next append writes both scans. A writer holding the file makes a reader with a short wait fail, and one with a long wait succeed. |
 | T7 | include check | Runs `check_includes.sh` (section 3) from the source checkout. |
 | T8 | storms/tracks pair reader | `PairReader`, which reads a storms file and a tracks file consistently: a tracks file behind the storms file (the storms data is cut to the tracks file's scans); a consistent pair; a restart in progress, of both kinds (storms truncated below what the tracks were built from, and re-appended to the same count with a new `modify_code`), which fails after the retries and reads again once the tracks file is rewritten, also when another process rewrites it during the retries; a tracks file with no storms commit state (a TitanFile file), which is not checked; and missing files. |
+| T9 | extension columns and DP settings | In memory (storm properties plan §4.2): 2-D extension columns (shape, width checks, the dimension shared by name, index range); layer extension columns through the detail window (a column added part way through goes to the scans held; a reader's columns are put in the schema's order and added to it; rows that do not match the layers are refused; truncation and `clear()` keep the columns); `DpParams` (equality whatever the order, `firstDifference()`, dimension length conflicts, empty arrays and names refused); `DpProps` members start missing. |
+| T10 | DP settings in the storms file | The settings stored in `storms/dp_params`, with `n_pid_classes` defined once in the storms group and used by the gprops and layers 2-D columns and the settings; the `dp_` columns present; an append with other settings refused (the error names the difference, nothing written, the scans stay uncommitted), then accepted with the settings put back; a rerun from the first scan with other settings makes the file again, with the modify code carried on; a file with no settings has no group and reads as empty settings. The synthetic day used by T1, T5 and T8 also carries a 2-D gprops column, 1-D and 2-D layer columns and DP settings, so those round trips cover them. |
 | R1 | real data | Needs `-titan_nc`. Reads a Tstorms2NetCDF file, writes it as TitanDP files one scan at a time as in real time, reads them back and compares exactly, and checks the derived entry links against the file's v5 offsets. |
 
 Two behaviours found by these tests are worth knowing when changing

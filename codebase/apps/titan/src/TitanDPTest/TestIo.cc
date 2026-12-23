@@ -877,4 +877,115 @@ void testRealData(const Options &opts)
   nc_close(outId);
 }
 
+/////////////////////////////////////////////////////////////
+// T10. DP settings and 2-D extension columns in the storms file
+// (storm properties plan §4.2): the settings are stored and read back;
+// an append with other settings is refused, unless it rewrites the
+// file from its first scan; 2-D columns of the gprops and layers
+// tables share their dimension with the settings, in the storms
+// group; a file with no settings reads as empty settings.
+
+void testDpSettingsFile(const Options &opts)
+{
+  Dataset src(1000);
+  TrackSet ts;
+  buildSynthetic(src, ts);
+  std::string dir = testDir(opts, "T10");
+
+  Dataset rt(2);
+  rt.params() = src.params();
+  StormsFileWriter sw(dir);
+  replay(src, rt, 0, 3);
+  TDPT_CHECK_MSG(sw.append(rt) == 0, sw.errStr());
+  int64_t code3 = sw.commitInfo().modifyCode;
+
+  // the layout: one n_pid_classes, in the storms group
+  {
+    int ncid = -1;
+    ncCheck(nc_open(sw.path().c_str(), NC_NOWRITE, &ncid), "open");
+    int storms = groupByPath(ncid, "storms");
+    int dimid = -1;
+    TDPT_CHECK(nc_inq_dimid(storms, "n_pid_classes", &dimid) == NC_NOERR);
+    size_t len = 0;
+    nc_inq_dimlen(storms, dimid, &len);
+    TDPT_CHECK(len == 4);
+    for (const char *path : {"storms/gprops", "storms/layers", "storms/dp_params"}) {
+      int grp = groupByPath(ncid, path);
+      const char *var = std::string(path) == "storms/dp_params" ?
+        "pid_class_code" : "pid_vol_frac";
+      int varid = -1, ndims = 0, dims[2] = {-1, -1};
+      TDPT_CHECK_MSG(nc_inq_varid(grp, var, &varid) == NC_NOERR, path);
+      nc_inq_varndims(grp, varid, &ndims);
+      nc_inq_vardimid(grp, varid, dims);
+      TDPT_CHECK_MSG(dims[ndims - 1] == dimid, path);
+    }
+    // the DP props are compiled columns, with the prefix
+    int gprops = groupByPath(ncid, "storms/gprops");
+    int varid = -1;
+    TDPT_CHECK(nc_inq_varid(gprops, "dp_ltg_count", &varid) == NC_NOERR &&
+               nc_inq_varid(gprops, "dp_zdr_col_exists", &varid) == NC_NOERR);
+    nc_close(ncid);
+  }
+
+  // other settings: refused, and nothing written
+  Dataset changed(2);
+  StormsFileReader sr;
+  TDPT_CHECK_MSG(sr.read(sw.path(), changed) == 0, sr.errStr());
+  TDPT_CHECK(changed.dpParams() == src.dpParams());
+  replay(src, changed, 3, 4);
+  changed.dpParams().setDouble("divergence_level_temp", -12.0, "C",
+                               "divergence level temperature");
+  StormsFileWriter sw2(dir);
+  TDPT_CHECK(sw2.append(changed) == -1 && !sw2.lastFailureWasLock());
+  TDPT_CHECK_MSG(sw2.errStr().find("divergence_level_temp: values differ") !=
+                 std::string::npos, sw2.errStr());
+  CommitInfo ci;
+  std::string err;
+  TDPT_CHECK_MSG(readCommitInfo(sw.path(), ci, err) == 0, err);
+  TDPT_CHECK(ci.nScansCommitted == 3 && ci.modifyCode == code3 &&
+             changed.nScansCommitted() == 3 && changed.hasDetails(3));
+
+  // the settings put back: the append goes ahead
+  changed.dpParams() = src.dpParams();
+  TDPT_CHECK_MSG(sw2.append(changed) == 0, sw2.errStr());
+  TDPT_CHECK(sw2.commitInfo().nScansCommitted == 4);
+
+  // a rerun of the day from its first scan with other settings makes
+  // the file again, and the modify code carries on
+  Dataset rerun(1000);
+  rerun.params() = src.params();
+  replay(src, rerun, 0, 2);
+  rerun.dpParams().setInts("pid_class_code", "n_pid_classes", {3, 4, 6, 10});
+  rerun.dpParams().setDouble("divergence_level_temp", -12.0, "C",
+                             "divergence level temperature");
+  StormsFileWriter sw3(dir);
+  TDPT_CHECK_MSG(sw3.append(rerun) == 0, sw3.errStr());
+  TDPT_CHECK(sw3.commitInfo().nScansCommitted == 2 &&
+             sw3.commitInfo().modifyCode == code3 + 2);
+  Dataset back(1000);
+  TDPT_CHECK_MSG(sr.read(sw.path(), back, readAll()) == 0, sr.errStr());
+  TDPT_CHECK(compareStorms(rerun, back, true) == 0);
+  TDPT_CHECK(back.dpParams().find("divergence_level_temp")->doubles[0] == -12.0);
+
+  // no settings: no group, and empty settings on read
+  std::string dir2 = testDir(opts, "T10b");
+  Dataset plain(1000);
+  replay(src, plain, 0, 2);
+  plain.dpParams().clear();
+  StormsFileWriter sw4(dir2);
+  TDPT_CHECK_MSG(sw4.append(plain) == 0, sw4.errStr());
+  Dataset plainBack(1000);
+  plainBack.dpParams().setInt("left_over", 1);
+  TDPT_CHECK_MSG(sr.read(sw4.path(), plainBack, readAll()) == 0, sr.errStr());
+  TDPT_CHECK(plainBack.dpParams().empty());
+  {
+    int ncid = -1;
+    ncCheck(nc_open(sw4.path().c_str(), NC_NOWRITE, &ncid), "open");
+    int storms = groupByPath(ncid, "storms");
+    int grp = -1;
+    TDPT_CHECK(nc_inq_ncid(storms, "dp_params", &grp) != NC_NOERR);
+    nc_close(ncid);
+  }
+}
+
 } // namespace tdtest

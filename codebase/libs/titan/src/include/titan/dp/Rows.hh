@@ -46,8 +46,12 @@
 //    ragged lists, design doc §5.1), and the scan first/last byte
 //    offsets. The serializer writes the file variables that the
 //    TitanData model has for these, as derived values (§3.1).
-//  - Lightning-count fields are dropped (not computed by Titan,
-//    design doc §6.1), and so is gprops_union_type.
+//  - The v5 lightning-count fields are dropped (not computed by
+//    Titan, design doc §6.1), and so is gprops_union_type. TitanDP's
+//    own lightning counts are in DpProps.
+//  - Gprops embed DpProps: the derived storm properties added in
+//    stage 2 (dual-pol, model, ECCO, terrain, lightning; storm
+//    properties plan §4.1), stored with the prefix dp_.
 //  - Verification results at the tracks-file level (TrackHeader
 //    verify, forecast_bias, forecast_rmse) are left out until
 //    verification is ported (deferred, plan D4). The per-complex-track
@@ -60,7 +64,10 @@
 // field table (design doc §3.2).
 //
 // All members are value-initialized to zero (like the v5 structs,
-// which Titan clears with memset), except where noted.
+// which Titan clears with memset), except where noted: DpProps
+// members start missing, since most are computed only if an option
+// asks for them, and zero would read as a real value (no lightning,
+// no column).
 //
 // Mike Dixon, EOL, NCAR, Boulder, CO, USA
 // Dec 2026
@@ -150,6 +157,105 @@ struct ScanRow {
   float ht_of_freezing = 0.0f; // km MSL
   int32_t scan_num = 0;       // set by Dataset
   int32_t nstorms = 0;        // set by Dataset
+
+};
+
+/////////////////////////////////////////////////////////////
+// Derived storm properties with a fixed definition (storm properties
+// plan §4.1, §5), embedded in gprops with the prefix dp_. Each group
+// is computed only if its option is on, and is missing otherwise.
+// Properties driven by class tables or other params (PID class
+// fractions, generic field statistics, histograms) are extension
+// columns instead.
+//
+// Heights are km MSL unless the name says otherwise. Volume fractions
+// are of the storm volume.
+
+struct DpProps {
+
+  // Source of the temperature used for a storm's temperature
+  // properties (plan §3.2), in temp_source.
+
+  enum TempSource : int32_t {
+    kTempNone = 0,
+    kTempFromInputVolume = 1,   // 3-D field in the input volume
+    kTempFromModelData = 2,     // model data remapped to the radar grid
+    kTempFromColumn = 3,        // the storm's model column profile
+    kTempStandardAtmos = 4      // ICAO standard atmosphere
+  };
+
+  // precip from a rate field, over the projected area (§5.1)
+
+  float precip_flux_from_rate = kMissingFloat;   // m3/s
+  float precip_rate_mean = kMissingFloat;        // mm/hr
+  float precip_rate_max = kMissingFloat;         // mm/hr
+
+  // temperature levels, means over the projected area (§5.2)
+
+  float freezing_level_ht = kMissingFloat;       // km
+  float ht_minus20 = kMissingFloat;              // km
+  float divergence_level_ht = kMissingFloat;     // km
+  float top_above_frz = kMissingFloat;           // km
+  float base_below_frz = kMissingFloat;          // km
+  float ht_of_dbz_max_above_frz = kMissingFloat; // km
+
+  // temperature volume fractions and volumes (§5.3)
+
+  float vol_frac_temp_above_0c = kMissingFloat;
+  float vol_frac_temp_below_0c = kMissingFloat;
+  float vol_frac_mixed_phase_layer = kMissingFloat;  // 0C to divergence level
+  float vol_frac_above_div_level = kMissingFloat;
+  float vol_frac_temp_missing = kMissingFloat;
+  float vol_above_frz = kMissingFloat;           // km3
+  float vol_mixed_phase_layer = kMissingFloat;   // km3
+
+  // ZDR and KDP columns: the region above the freezing level where
+  // the field exceeds a threshold (thresholds in dp_params; §5.6)
+
+  float zdr_col_ht = kMissingFloat;              // km, column top
+  float zdr_col_vol = kMissingFloat;             // km3
+  float kdp_col_ht = kMissingFloat;              // km, column top
+  float kdp_col_vol = kMissingFloat;             // km3
+
+  // model environment at the storm (§5.2)
+
+  float model_u_mean = kMissingFloat;            // m/s, steering layer
+  float model_v_mean = kMissingFloat;            // m/s
+  float shear_0_6km_u = kMissingFloat;           // m/s
+  float shear_0_6km_v = kMissingFloat;           // m/s
+  float rh_mean_mid = kMissingFloat;             // %
+
+  // rotation (§5.8)
+
+  float az_shear_max_low = kMissingFloat;        // /s, 0-2 km AGL
+  float az_shear_max_mid = kMissingFloat;        // /s, 3-6 km AGL
+  float meso_depth = kMissingFloat;              // km
+
+  // terrain and data quality (§5.11)
+
+  float terrain_ht_mean = kMissingFloat;         // km
+  float base_agl = kMissingFloat;                // km
+  float top_agl = kMissingFloat;                 // km
+  float coverage_frac = kMissingFloat;
+  float lowest_beam_ht_mean = kMissingFloat;     // km
+  float blocked_frac = kMissingFloat;
+
+  // lightning (§5.7)
+
+  float ltg_rate = kMissingFloat;                // per min
+  float ltg_cg_pos_frac = kMissingFloat;
+
+  int32_t ltg_count = kMissingInt32;
+  int32_t ltg_count_cg = kMissingInt32;
+  int32_t ltg_count_ic = kMissingInt32;
+
+  // flags: 1 true, 0 false
+
+  int32_t zdr_col_exists = kMissingInt32;
+  int32_t kdp_col_exists = kMissingInt32;
+  int32_t meso_present = kMissingInt32;
+
+  int32_t temp_source = kMissingInt32;           // TempSource
 
 };
 
@@ -246,6 +352,10 @@ struct GpropsRow {
   // polygon vertices
 
   PolyArray proj_area_polygon{};
+
+  // derived properties, stored with the prefix dp_
+
+  DpProps dp;
 
 };
 

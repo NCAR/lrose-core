@@ -476,9 +476,14 @@ dp_storm_stats = {
   (percentiles need the storm's values in memory: fine per storm).
 - Regions: `ALL`, `BELOW_FREEZING`, `ABOVE_FREEZING`,
   `MIXED_PHASE_LAYER`, `CONVECTIVE` (echo type convective).
-- ZDR and KDP columns (proposed): height and volume of ZDR > 1 dB
-  above the freezing level, and of KDP > 1 deg/km, as updraft and
-  heavy-rain proxies. Supercell signatures (§5.8) build on these.
+- ZDR and KDP columns (user, 2026-12-23), as updraft and heavy-rain
+  proxies, compiled (`DpProps`): for each, a threshold param
+  (`zdr_col_threshold_db`, e.g. 1 dB; `kdp_col_threshold`, e.g.
+  1 deg/km; stored in `dp_params`) defines the column as the storm
+  cells above the freezing level where the field exceeds it. The
+  properties, as a start: `zdr_col_exists` (flag), `zdr_col_ht`
+  (km, the column top) and `zdr_col_vol` (km3); the same for KDP.
+  Supercell signatures (§5.8) build on these.
 
 ### 5.7 Lightning
 
@@ -695,7 +700,7 @@ go (D11); S1 comes first, since the rest store into it.
 
 | Step | Content | Depends on |
 |---|---|---|
-| S1 | Library: 2-D and layer extension columns, `dp_params` group, per-file settings check, PrintTitanDP; unit tests (§4.2) | D1, D2 |
+| S1 | Library: 2-D and layer extension columns, `dp_params` group, per-file settings check, PrintTitanDP; unit tests (§4.2). **Done** 2026-12-23 (§9.1) | D1, D2 |
 | S2 | App: `DpFields` registry and read on demand; `DpProps` skeleton in `Props`; option switches; run-time baseline | S1 |
 | S3 | `TempGrid` (input volume source); freezing level, -20 C and divergence heights; temperature fractions and volumes; stored model winds and shear (§5.2, §5.3) | S2, D3, D5 |
 | S4 | Precip flux from rate fields (§5.1); terrain and data-quality props (§5.11) | S2 |
@@ -705,6 +710,41 @@ go (D11); S1 comes first, since the rest store into it.
 | S8 | Rotation: LLSD `AzShear` added to RadxCartDP, then its storm and layer stats in TitanDP; meso depth; deviant motion, Bunkers and SRH in the tracks (§5.8); the Cartesian fallback only if needed | S3 |
 | S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3) | S3-S5 |
 | S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5-S7 |
+
+### 9.1 S1, done 2026-12-23
+
+The data model in `libs/titan` (`titan_dp`):
+
+- **`DpProps`** (`Rows.hh`), embedded in `GpropsRow` as `dp`, written
+  with the prefix `dp_`: the compiled properties of §5 (precip from a
+  rate field; temperature levels, fractions and volumes; ZDR and KDP
+  columns; model environment; rotation; terrain and data quality;
+  lightning; `temp_source`). Members start missing (`kMissingFloat`,
+  `kMissingInt32`), not zero. `GpropsRow` grows from 568 to 736 bytes.
+- **2-D extension columns** (`ExtColumns.hh`): `addColumn2D(name,
+  width, dimName)`, `value(icol, irow, k)`. In the file, a variable
+  (row, dim), with the dimension defined in the storms group, so the
+  gprops and layers tables and `dp_params` share it. The tolerant
+  reader loads unknown 2-D variables as 2-D columns.
+- **Layer extension columns** (`Dataset`): a schema of columns in the
+  `Dataset` and a set per scan in `ScanDetails`, following the detail
+  window; `addLayersExtColumn()`, `addLayersExtColumn2D()`,
+  `layerExtValue(icol, stormIndex, ilayer, k)`.
+- **`DpParams`** (`DpParams.hh`): named int, double and string scalars
+  and 1-D arrays, held in the `Dataset` and stored in
+  `storms/dp_params`.
+- **Settings check** (`StormsFileWriter`): an append to a file whose
+  stored settings differ is refused, naming the difference, unless it
+  starts from the file's first scan, when the file is made again.
+- `PrintTitanDP` prints the settings, 2-D columns and layer columns;
+  `TitanDPToV5` serves `dp_ltg_count` as v5's `ltg_count`.
+- Tests: T9 and T10 (`TitanDP_tests.md`), and the synthetic day
+  extended; all pass.
+
+For the app (S2): a refused append must not leave the app retrying
+every scan with growing memory; treat it as an unreadable day file is
+treated now (NetCDF output off for the day, with an error), and say
+how to recover.
 
 Separately, not blocking: the RadxCartDP terrain crash (§2.2) and
 the `MdvMergeDP` plan (§3.4). The ECCO height fix is done (D8).

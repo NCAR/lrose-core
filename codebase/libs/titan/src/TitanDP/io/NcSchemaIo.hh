@@ -37,8 +37,10 @@
 //    type is converted by the netCDF library (old TitanFile files store
 //    some int64 offsets as int).
 //  - extension columns: written as float variables on the row
-//    dimension; on read, any numeric variable on the row dimension
-//    that no field claims is loaded as an extension column.
+//    dimension, 2-D columns on (row, dim); on read, any numeric 1-D or
+//    2-D variable on the row dimension that no field claims is loaded
+//    as an extension column.
+//  - DpParams: scalar and 1-D variables in their own group.
 //
 // The netCDF C API is used directly, rather than Ncxx: it has typed
 // start/count calls for every type the model uses (including int64 as
@@ -65,6 +67,7 @@
 #include <vector>
 #include <netcdf.h>
 #include <titan/dp/Constants.hh>
+#include <titan/dp/DpParams.hh>
 #include <titan/dp/ExtColumns.hh>
 #include <titan/dp/Fields.hh>
 #include <titan/dp/Grid.hh>
@@ -147,6 +150,11 @@ int getSubGroup(int root, int parent, const std::string &name);
 
 // define a dimension (len 0: unlimited), or return the existing one
 int defDim(int grp, const std::string &name, size_t len);
+
+// Define a fixed dimension of length len > 0 in grp, or return the
+// one visible from grp (its own or a parent's); throws if that one
+// has another length. For dimensions shared between groups.
+int defFixedDim(int grp, const std::string &name, size_t len);
 
 // a dimension visible from grp (its own or a parent's), or -1
 int findDim(int grp, const std::string &name);
@@ -238,6 +246,10 @@ struct Table {
   int deflateLevel = 0;  // 0: no compression
   bool shuffle = false;
   const Grid *grid = nullptr;  // resolves the units tokens; nullptr: km
+  // group in which the second dimensions of 2-D extension columns are
+  // defined, so tables and the dp_params group under it share them;
+  // -1: grp
+  int extDimGrp = -1;
 };
 
 namespace detail {
@@ -463,17 +475,33 @@ T getScalar(int grp, const std::string &name, T dflt)
 /////////////////////////////////////////////////////////////
 // extension columns (float, on the table's row dimension)
 
-// Write rows [start, start + n) of every extension column, defining
-// variables for columns new to the file.
+// Write rows [extStart, extStart + n) of every extension column to
+// file rows [fileStart, fileStart + n), defining variables (and the
+// dimensions of 2-D columns, in t.extDimGrp) for columns new to the
+// file. The first form has extStart = fileStart.
 void writeExtColumns(const Table &t, const ExtColumnSet &ext,
                      int64_t start, size_t n);
+void writeExtColumns(const Table &t, const ExtColumnSet &ext,
+                     int64_t fileStart, size_t extStart, size_t n);
 
-// Load rows [start, start + n) of every numeric 1-D variable on the
-// row dimension whose name is not in knownNames into ext, as extension
-// columns (design doc §3.4), at rows [extStart, extStart + n). ext must
-// already have that many rows.
+// Load rows [start, start + n) of every numeric 1-D or 2-D variable on
+// the row dimension whose name is not in knownNames into ext, as
+// extension columns (design doc §3.4), at rows [extStart, extStart +
+// n). A 2-D variable becomes a 2-D column named for its second
+// dimension. ext must already have that many rows.
 void readExtColumns(const Table &t, const std::vector<std::string> &knownNames,
                     int64_t start, size_t n, ExtColumnSet &ext, size_t extStart);
+
+/////////////////////////////////////////////////////////////
+// DpParams: one variable per entry in grp, int, double or string,
+// scalar or 1-D on a dimension defined in dimGrp (shared with the 2-D
+// extension columns), with units and long_name attributes.
+
+void writeDpParams(int grp, int dimGrp, const DpParams &params);
+
+// Read every variable of grp into params (cleared first). Variables
+// of other types or shapes are skipped.
+void readDpParams(int grp, DpParams &params);
 
 } // namespace nc
 } // namespace titan_dp

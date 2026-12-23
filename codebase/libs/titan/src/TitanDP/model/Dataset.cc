@@ -86,6 +86,7 @@ void Dataset::beginScan(const ScanRow &hdr)
   det.histBase = _sumHist;
   det.runsBase = _sumRuns;
   det.projRunsBase = _sumProjRuns;
+  det.layersExt = _layersExtSchema;
   _details.push_back(std::move(det));
 
   _inScan = true;
@@ -118,6 +119,7 @@ int64_t Dataset::addStorm(const GpropsRow &gp,
   det.hist.insert(det.hist.end(), hist.begin(), hist.end());
   det.runs.insert(det.runs.end(), runs.begin(), runs.end());
   det.projRuns.insert(det.projRuns.end(), projRuns.begin(), projRuns.end());
+  det.layersExt.resize(det.layers.size());
 
   _sumLayers += (int64_t) layers.size();
   _sumHist += (int64_t) hist.size();
@@ -310,6 +312,106 @@ Span<const RunRow> Dataset::projRuns(int64_t stormIndex) const
 }
 
 /////////////////////////////////////////////////////////////
+// layer extension columns
+
+size_t Dataset::addLayersExtColumn(const std::string &name,
+                                   const std::string &units,
+                                   const std::string &longName)
+{
+  ExtColumn col;
+  col.name = name;
+  col.units = units;
+  col.longName = longName;
+  return _addLayersExt(col);
+}
+
+size_t Dataset::addLayersExtColumn2D(const std::string &name, size_t width,
+                                     const std::string &dimName,
+                                     const std::string &units,
+                                     const std::string &longName)
+{
+  ExtColumnSet check;   // validates the shape before the schema changes
+  check.addColumn2D(name, width, dimName, units, longName);
+  return _addLayersExt(check.column(0));
+}
+
+// Add a column to the schema and to every scan held, keeping one
+// order everywhere: the schema is the only place columns are added,
+// so a scan's index for a column is the schema's.
+
+size_t Dataset::_addLayersExt(const ExtColumn &col)
+{
+  size_t icol = _layersExtSchema.addColumnLike(col);
+  for (ScanDetails &det : _details) {
+    det.layersExt.addColumnLike(col);
+  }
+  return icol;
+}
+
+// Make det.layersExt hold the schema's columns, in the schema's order,
+// with one row per layer row. Columns det brings that the schema lacks
+// (a reader found them in the file) are added to the schema first.
+
+void Dataset::_conformLayersExt(ScanDetails &det)
+{
+  ExtColumnSet &in = det.layersExt;
+  if (in.nColumns() > 0 && in.nRows() != det.layers.size()) {
+    throw std::logic_error("titan_dp::Dataset::setScanDetails: layer extension "
+                           "rows do not match the layer rows");
+  }
+  for (size_t c = 0; c < in.nColumns(); c++) {
+    if (_layersExtSchema.findColumn(in.column(c).name) < 0) {
+      _addLayersExt(in.column(c));
+    }
+  }
+  ExtColumnSet out = _layersExtSchema;
+  out.resize(det.layers.size());
+  for (size_t c = 0; c < out.nColumns(); c++) {
+    int ic = in.findColumn(out.column(c).name);
+    if (ic < 0) {
+      continue;
+    }
+    const ExtColumn &src = in.column(ic);
+    if (src.width != out.column(c).width) {
+      throw std::logic_error("titan_dp::Dataset: layer extension column " +
+                             src.name + " has another width in the schema");
+    }
+    out.column(c).data = src.data;
+  }
+  det.layersExt = std::move(out);
+}
+
+size_t Dataset::_layerExtRow(int64_t stormIndex, int ilayer,
+                             const ScanDetails *&det) const
+{
+  const GpropsRow &gp = storm(stormIndex);
+  det = _findDetails(_stormScan[stormIndex]);
+  if (det == nullptr) {
+    throw std::logic_error("titan_dp::Dataset::layerExtValue: details not held for "
+                           "storm's scan");
+  }
+  if (ilayer < 0 || ilayer >= gp.n_layers) {
+    throw std::out_of_range("titan_dp::Dataset::layerExtValue: layer " +
+                            std::to_string(ilayer) + " out of range");
+  }
+  return (size_t) (gp.layer_props_offset - det->layersBase + ilayer);
+}
+
+float &Dataset::layerExtValue(size_t icol, int64_t stormIndex, int ilayer, size_t k)
+{
+  const ScanDetails *det = nullptr;
+  size_t row = _layerExtRow(stormIndex, ilayer, det);
+  return const_cast<ScanDetails *>(det)->layersExt.value(icol, row, k);
+}
+
+float Dataset::layerExtValue(size_t icol, int64_t stormIndex, int ilayer, size_t k) const
+{
+  const ScanDetails *det = nullptr;
+  size_t row = _layerExtRow(stormIndex, ilayer, det);
+  return det->layersExt.value(icol, row, k);
+}
+
+/////////////////////////////////////////////////////////////
 // commit state and the detail window
 
 void Dataset::setScansCommitted(int nScans)
@@ -353,6 +455,8 @@ void Dataset::setScanDetails(ScanDetails &&details)
                              "the scan's gprops offsets and counts");
     }
   }
+
+  _conformLayersExt(details);
 
   // replace, or insert in scan order
 

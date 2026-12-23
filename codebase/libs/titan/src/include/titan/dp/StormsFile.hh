@@ -96,6 +96,13 @@ public:
   // the truncated scan count, overwriting the stale rows, and sets the
   // committed counts back (design doc §4.3).
   //
+  // DP settings: ds.dpParams() is stored in the storms/dp_params group
+  // of a new file. Appending to a file whose stored settings differ
+  // fails (errStr says what differs), since they fix the file's class
+  // and bin dimensions and the meaning of its columns; unless the
+  // append starts from the file's first scan, when the file is made
+  // again.
+  //
   // The file is named from ds.fileTime(). If that is not set, all
   // scans of ds must be on one UTC day. No scan may be in progress.
 
@@ -146,7 +153,9 @@ public:
   // field tables don't have become gprops extension columns (design
   // doc §3.4). Detail rows are read through each storm's stored
   // offsets and counts, so a file need not be compact; in ds they are
-  // compact. Returns 0 on success, -1 on error.
+  // compact. The DP settings and the layer extension columns (layer
+  // variables the field tables don't have) are read too. Returns 0
+  // on success, -1 on error.
 
   int read(const std::string &path, Dataset &ds);
   int read(const std::string &path, Dataset &ds, const Options &options);

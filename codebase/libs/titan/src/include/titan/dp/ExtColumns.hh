@@ -31,9 +31,17 @@
 // tolerant reader also loads variables it doesn't know as extension
 // columns, so they survive a read-modify-write (§3.4).
 //
-// An ExtColumnSet belongs to one table and has one value per row of
-// that table in every column. New rows and new columns are filled
-// with kMissingFloat.
+// An ExtColumnSet belongs to one table and has one entry per row of
+// that table in every column. An entry is one value, or for a 2-D
+// column a fixed number of values (its width), such as one per PID
+// class or per histogram bin. A 2-D column names the dimension of its
+// second axis (n_pid_classes, n_zdr_bins); columns that share a
+// dimension name must have the same width. In the file a 2-D column
+// is a variable (row, dim). New rows and new columns are filled with
+// kMissingFloat.
+//
+// A set with columns but no rows serves as a schema: the Dataset
+// keeps one for the layers table, whose rows are held per scan.
 //
 // Mike Dixon, EOL, NCAR, Boulder, CO, USA
 // Dec 2026
@@ -54,21 +62,40 @@ struct ExtColumn {
   std::string name;      // NetCDF variable name
   std::string units;     // may hold a units token (Fields.hh)
   std::string longName;
-  std::vector<float> data;
+  size_t width = 1;      // values per row; 1 for a 1-D column
+  std::string dimName;   // second dimension of a 2-D column; empty if 1-D
+  std::vector<float> data;   // nRows * width, row by row
 };
 
 class ExtColumnSet {
 
 public:
 
-  // Add a column, or return the existing one with this name (its
+  // Add a 1-D column, or return the existing one with this name (its
   // units and long name are then left as they are). Returns the
   // column index. Indexes are stable; references to columns are not
-  // (adding a column may move them).
+  // (adding a column may move them). Throws std::logic_error if a
+  // column of this name exists with another width.
 
   size_t addColumn(const std::string &name,
                    const std::string &units = "",
                    const std::string &longName = "");
+
+  // Add a 2-D column of width values per row, whose second dimension
+  // is dimName, or return the existing one. Throws std::logic_error if
+  // width is 0, dimName is empty, a column of this name exists with
+  // another width or dimension, or another column uses dimName with
+  // another width.
+
+  size_t addColumn2D(const std::string &name, size_t width,
+                     const std::string &dimName,
+                     const std::string &units = "",
+                     const std::string &longName = "");
+
+  // Add a column with the shape and attributes of col (data ignored),
+  // or return the existing one; for copying a schema.
+
+  size_t addColumnLike(const ExtColumn &col);
 
   // Index of the named column, or -1.
 
@@ -78,10 +105,17 @@ public:
   ExtColumn &column(size_t icol) { return _columns.at(icol); }
   const ExtColumn &column(size_t icol) const { return _columns.at(icol); }
 
-  // value access by column index and row
+  // value access by column index, row, and for a 2-D column the
+  // index along the second dimension
 
-  float &value(size_t icol, size_t irow) { return _columns.at(icol).data.at(irow); }
-  float value(size_t icol, size_t irow) const { return _columns.at(icol).data.at(irow); }
+  float &value(size_t icol, size_t irow, size_t k = 0) {
+    ExtColumn &col = _columns.at(icol);
+    return col.data.at(irow * col.width + _checkK(col, k));
+  }
+  float value(size_t icol, size_t irow, size_t k = 0) const {
+    const ExtColumn &col = _columns.at(icol);
+    return col.data.at(irow * col.width + _checkK(col, k));
+  }
 
   // number of rows, the same in every column
 
@@ -100,6 +134,9 @@ private:
 
   std::vector<ExtColumn> _columns;
   size_t _nRows = 0;
+
+  static size_t _checkK(const ExtColumn &col, size_t k);
+  size_t _add(ExtColumn &&col);
 
 };
 

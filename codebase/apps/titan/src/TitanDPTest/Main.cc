@@ -99,6 +99,8 @@ const std::vector<Test> &allTests()
     {"T6", "file locking", tdtest::testLocking},
     {"T7", "include check", tdtest::testIncludes},
     {"T8", "storms/tracks pair reader", tdtest::testPairReader},
+    {"T9", "extension columns and DP settings", tdtest::testExtAndDpParams},
+    {"T10", "DP settings in the storms file", tdtest::testDpSettingsFile},
     {"R1", "real data (needs -titan_nc)", tdtest::testRealData},
   };
   return tests;

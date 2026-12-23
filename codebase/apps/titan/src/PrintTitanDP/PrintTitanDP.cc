@@ -304,6 +304,11 @@ void PrintTitanDP::_printStormsFields(FILE *out)
   for (size_t icol = 0; icol < ext.nColumns(); icol++) {
     fprintf(out, "  gprops extension column: %s\n", ext.column(icol).name.c_str());
   }
+  const ExtColumnSet &layersExt = _ds.layersExtSchema();
+  for (size_t icol = 0; icol < layersExt.nColumns(); icol++) {
+    fprintf(out, "  layers extension column: %s\n",
+            layersExt.column(icol).name.c_str());
+  }
   fprintf(out, "\n");
 
   // the params have no grid-dependent units, so any grid will do
@@ -311,6 +316,12 @@ void PrintTitanDP::_printStormsFields(FILE *out)
   fprintf(out, "  STORM PARAMS\n");
   printBlock(out, "    ", _ds.params(), Grid());
   fprintf(out, "\n");
+
+  if (!_ds.dpParams().empty()) {
+    fprintf(out, "  DP PARAMS\n");
+    fields_print::printDpParams(out, "    ", _ds.dpParams());
+    fprintf(out, "\n");
+  }
 
   bool full = (_params.print_level == Params::LEVEL_FULL);
   for (int iscan = _startScan; iscan <= _endScan; iscan++) {
@@ -360,7 +371,7 @@ void PrintTitanDP::_printStormFields(FILE *out, int64_t stormIndex, bool details
     const ExtColumn &col = ext.column(icol);
     string units = resolveUnits(col.units, grid);
     fprintf(out, "      %s = %s%s%s\n", col.name.c_str(),
-            fields_print::valueStr(ext.value(icol, (size_t) stormIndex)).c_str(),
+            fields_print::extValueStr(ext, icol, (size_t) stormIndex).c_str(),
             units.empty() ? "" : " ", units.c_str());
   }
   fprintf(out, "\n");
@@ -373,6 +384,7 @@ void PrintTitanDP::_printStormFields(FILE *out, int64_t stormIndex, bool details
                              std::to_string(iscan));
   }
   printTable(out, "      ", "LAYERS", _ds.layers(stormIndex), grid);
+  _printLayersExt(out, stormIndex, grid);
   printTable(out, "      ", "DBZ HISTOGRAM", _ds.hist(stormIndex), grid);
   if (_params.print_runs) {
     printTable(out, "      ", "RUNS", _ds.runs(stormIndex), grid);
@@ -380,6 +392,39 @@ void PrintTitanDP::_printStormFields(FILE *out, int64_t stormIndex, bool details
   }
   fprintf(out, "\n");
 
+}
+
+// The layer extension columns of a storm, one line per layer, after
+// the LAYERS table. Nothing is printed if the file has none.
+
+void PrintTitanDP::_printLayersExt(FILE *out, int64_t stormIndex, const Grid &grid)
+{
+  const ExtColumnSet &schema = _ds.layersExtSchema();
+  if (schema.nColumns() == 0) {
+    return;
+  }
+  int nLayers = _ds.storm(stormIndex).n_layers;
+  fprintf(out, "      LAYER EXTENSION COLUMNS: %d rows\n", nLayers);
+  for (int ilayer = 0; ilayer < nLayers; ilayer++) {
+    fprintf(out, "      %6d", ilayer);
+    for (size_t icol = 0; icol < schema.nColumns(); icol++) {
+      const ExtColumn &col = schema.column(icol);
+      std::string text;
+      for (size_t k = 0; k < col.width; k++) {
+        if (k > 0) {
+          text += " ";
+        }
+        text += fields_print::valueStr(_ds.layerExtValue(icol, stormIndex, ilayer, k));
+      }
+      if (!col.dimName.empty()) {
+        text = "[" + text + "]";
+      }
+      std::string units = resolveUnits(col.units, grid);
+      fprintf(out, "  %s = %s%s%s", col.name.c_str(), text.c_str(),
+              units.empty() ? "" : " ", units.c_str());
+    }
+    fprintf(out, "\n");
+  }
 }
 
 //////////////////////////////////////////////////

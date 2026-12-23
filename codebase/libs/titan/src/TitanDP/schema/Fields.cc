@@ -65,6 +65,8 @@ const char *const kKgPerM2 = "kg/m2";
 const char *const kKmPerHr = "km/hr";
 const char *const kPercent = "%";
 const char *const kMm = "mm";
+const char *const kMmPerHr = "mm/hr";
+const char *const kPerMin = "/min";
 
 } // namespace
 
@@ -168,6 +170,75 @@ const std::vector<LeafField<Contingency>> &contingencyFields()
     { "n_success", &C::n_success, kNone, "number of successes" },
     { "n_failure", &C::n_failure, kNone, "number of failures" },
     { "n_false_alarm", &C::n_false_alarm, kNone, "number of false alarms" },
+  };
+  return table;
+}
+
+const std::vector<LeafField<DpProps>> &dpPropsFields()
+{
+  using D = DpProps;
+  static const std::vector<LeafField<D>> table = {
+    { "precip_flux_from_rate", &D::precip_flux_from_rate, kM3PerSec,
+      "precip flux from the precip rate field, over the projected area" },
+    { "precip_rate_mean", &D::precip_rate_mean, kMmPerHr,
+      "mean precip rate over the projected area" },
+    { "precip_rate_max", &D::precip_rate_max, kMmPerHr,
+      "max precip rate over the projected area" },
+    { "freezing_level_ht", &D::freezing_level_ht, kKm,
+      "freezing level, mean over the projected area" },
+    { "ht_minus20", &D::ht_minus20, kKm,
+      "height of -20C, mean over the projected area" },
+    { "divergence_level_ht", &D::divergence_level_ht, kKm,
+      "height of the divergence level temperature, mean over the projected area" },
+    { "top_above_frz", &D::top_above_frz, kKm, "storm top above the freezing level" },
+    { "base_below_frz", &D::base_below_frz, kKm, "storm base below the freezing level" },
+    { "ht_of_dbz_max_above_frz", &D::ht_of_dbz_max_above_frz, kKm,
+      "height of max reflectivity above the freezing level" },
+    { "vol_frac_temp_above_0c", &D::vol_frac_temp_above_0c, kNone,
+      "volume fraction with temperature above 0C" },
+    { "vol_frac_temp_below_0c", &D::vol_frac_temp_below_0c, kNone,
+      "volume fraction with temperature below 0C" },
+    { "vol_frac_mixed_phase_layer", &D::vol_frac_mixed_phase_layer, kNone,
+      "volume fraction between 0C and the divergence level temperature" },
+    { "vol_frac_above_div_level", &D::vol_frac_above_div_level, kNone,
+      "volume fraction colder than the divergence level temperature" },
+    { "vol_frac_temp_missing", &D::vol_frac_temp_missing, kNone,
+      "volume fraction with no temperature" },
+    { "vol_above_frz", &D::vol_above_frz, kKm3, "volume above the freezing level" },
+    { "vol_mixed_phase_layer", &D::vol_mixed_phase_layer, kKm3,
+      "volume between 0C and the divergence level temperature" },
+    { "zdr_col_ht", &D::zdr_col_ht, kKm, "ZDR column top" },
+    { "zdr_col_vol", &D::zdr_col_vol, kKm3, "ZDR column volume" },
+    { "kdp_col_ht", &D::kdp_col_ht, kKm, "KDP column top" },
+    { "kdp_col_vol", &D::kdp_col_vol, kKm3, "KDP column volume" },
+    { "model_u_mean", &D::model_u_mean, kMPerSec, "model U, steering layer mean" },
+    { "model_v_mean", &D::model_v_mean, kMPerSec, "model V, steering layer mean" },
+    { "shear_0_6km_u", &D::shear_0_6km_u, kMPerSec, "model 0-6 km bulk shear, U" },
+    { "shear_0_6km_v", &D::shear_0_6km_v, kMPerSec, "model 0-6 km bulk shear, V" },
+    { "rh_mean_mid", &D::rh_mean_mid, kPercent, "model RH, mid-level mean" },
+    { "az_shear_max_low", &D::az_shear_max_low, kPerSec, "max azimuthal shear, 0-2 km AGL" },
+    { "az_shear_max_mid", &D::az_shear_max_mid, kPerSec, "max azimuthal shear, 3-6 km AGL" },
+    { "meso_depth", &D::meso_depth, kKm, "depth of rotation above the meso threshold" },
+    { "terrain_ht_mean", &D::terrain_ht_mean, kKm,
+      "terrain height, mean over the projected area" },
+    { "base_agl", &D::base_agl, kKm, "storm base above ground" },
+    { "top_agl", &D::top_agl, kKm, "storm top above ground" },
+    { "coverage_frac", &D::coverage_frac, kNone, "volume fraction with radar coverage" },
+    { "lowest_beam_ht_mean", &D::lowest_beam_ht_mean, kKm,
+      "lowest beam height, mean over the projected area" },
+    { "blocked_frac", &D::blocked_frac, kNone, "volume fraction with beam blockage" },
+    { "ltg_rate", &D::ltg_rate, kPerMin, "lightning rate" },
+    { "ltg_cg_pos_frac", &D::ltg_cg_pos_frac, kNone,
+      "fraction of cloud-to-ground strikes with positive polarity" },
+    { "ltg_count", &D::ltg_count, kNone, "lightning strike count" },
+    { "ltg_count_cg", &D::ltg_count_cg, kNone, "cloud-to-ground strike count" },
+    { "ltg_count_ic", &D::ltg_count_ic, kNone, "intra-cloud strike count" },
+    { "zdr_col_exists", &D::zdr_col_exists, kNone, "flag: ZDR column present" },
+    { "kdp_col_exists", &D::kdp_col_exists, kNone, "flag: KDP column present" },
+    { "meso_present", &D::meso_present, kNone, "flag: mesocyclone present" },
+    { "temp_source", &D::temp_source, kNone,
+      "temperature source: 1 input volume, 2 model data, 3 model column, "
+      "4 standard atmosphere" },
   };
   return table;
 }
@@ -320,6 +391,7 @@ const std::vector<Field<GpropsRow>> &gpropsFields()
     { "hail_FOKRcategory", &G::hailFOKRcategory, kNone, "Foote-Krauss hail category (0-4)" },
     { "proj_area_polygon", &G::proj_area_polygon, "grid_units",
       "lengths of rays from proj area centroid to polygon vertices" },
+    { "dp_", Embed<G, DpProps>{ &G::dp, &dpPropsFields, false }, kNone, "" },
   };
   return table;
 }

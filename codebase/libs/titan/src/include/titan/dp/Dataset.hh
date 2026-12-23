@@ -25,9 +25,11 @@
 // titan/dp/Dataset.hh
 //
 // The in-memory storms data for one day (design doc §3.1): the
-// identification params, the scans, the storm global properties
-// (gprops) with their extension columns, and the per-storm detail
-// tables (layers, dbz histograms, runs, projected-area runs).
+// identification params, the settings of the derived properties
+// (DpParams), the scans, the storm global properties (gprops) with
+// their extension columns, and the per-storm detail tables (layers,
+// with their extension columns, dbz histograms, runs, projected-area
+// runs).
 //
 // Scans and gprops are held for the whole day. The detail tables are
 // large (runs dominate), and tracking needs them only for the current
@@ -41,6 +43,12 @@
 // Identification fills a scan with beginScan(), addStorm() per storm,
 // endScan(). Readers (and retracking) add whole scans the same way, and
 // may load the details of a past scan with setScanDetails().
+//
+// Layer extension columns follow the layers through the window: each
+// scan's details hold their own ExtColumnSet, with one row per layer
+// row, and the Dataset keeps the list of columns (the schema), so
+// every scan held has the same columns in the same order. A column
+// added to the schema is added, missing, to the scans held.
 //
 // Navigation is by index, replacing the v5 file seeks and cursors:
 // scan(i), storms(i), stormIndex(scan, storm), layers(stormIndex), ...
@@ -65,8 +73,10 @@
 
 #include <cstdint>
 #include <deque>
+#include <string>
 #include <vector>
 #include <titan/dp/Constants.hh>
+#include <titan/dp/DpParams.hh>
 #include <titan/dp/ExtColumns.hh>
 #include <titan/dp/Rows.hh>
 #include <titan/dp/Span.hh>
@@ -86,6 +96,10 @@ struct ScanDetails {
   std::vector<HistRow> hist;
   std::vector<RunRow> runs;
   std::vector<RunRow> projRuns;
+  // layer extension columns, one row per row of layers, with the
+  // columns of the Dataset's schema (Dataset::setScanDetails() makes
+  // it so)
+  ExtColumnSet layersExt;
 };
 
 class Dataset {
@@ -94,8 +108,9 @@ public:
 
   explicit Dataset(int detailWindowScans = kDetailWindowScansDefault);
 
-  // Remove all data, keeping the params, the file time and the
-  // window size.
+  // Remove all data, keeping the params, the DP settings, the
+  // extension columns (with no rows), the file time and the window
+  // size.
 
   void clear();
 
@@ -115,6 +130,13 @@ public:
 
   StormParams &params() { return _params; }
   const StormParams &params() const { return _params; }
+
+  /////////////////////////////////////////////////////////
+  // settings of the derived (DP) properties, stored with the day's
+  // storms data (titan/dp/DpParams.hh)
+
+  DpParams &dpParams() { return _dpParams; }
+  const DpParams &dpParams() const { return _dpParams; }
 
   /////////////////////////////////////////////////////////
   // building a scan
@@ -213,6 +235,32 @@ public:
   const ExtColumnSet &gpropsExt() const { return _gpropsExt; }
 
   /////////////////////////////////////////////////////////
+  // extension columns of the layers table
+
+  // Add a column to the schema, and to the details of every scan held
+  // (missing values), or return the existing one. Returns the column
+  // index, which is the same in the schema and every scan's set.
+  // Shapes are checked as in ExtColumnSet.
+
+  size_t addLayersExtColumn(const std::string &name,
+                            const std::string &units = "",
+                            const std::string &longName = "");
+  size_t addLayersExtColumn2D(const std::string &name, size_t width,
+                              const std::string &dimName,
+                              const std::string &units = "",
+                              const std::string &longName = "");
+
+  // the columns, with no rows
+
+  const ExtColumnSet &layersExtSchema() const { return _layersExtSchema; }
+
+  // A value of layer ilayer (0 is the storm's base layer) of a storm,
+  // whose scan must have its details held.
+
+  float &layerExtValue(size_t icol, int64_t stormIndex, int ilayer, size_t k = 0);
+  float layerExtValue(size_t icol, int64_t stormIndex, int ilayer, size_t k = 0) const;
+
+  /////////////////////////////////////////////////////////
   // commit state and the detail window
 
   // Number of scans written to the storms file, set by the writer.
@@ -239,6 +287,7 @@ public:
 private:
 
   StormParams _params;
+  DpParams _dpParams;
   int _window;
   int64_t _fileTime = 0;
 
@@ -246,6 +295,7 @@ private:
   std::vector<GpropsRow> _gprops;
   std::vector<int32_t> _stormScan;   // scan index of each storm
   ExtColumnSet _gpropsExt;
+  ExtColumnSet _layersExtSchema;   // columns only, no rows
 
   std::deque<ScanDetails> _details;  // ordered by scanNum
 
@@ -260,6 +310,9 @@ private:
   ScanDetails *_findDetails(int iscan);
   const ScanDetails *_findDetails(int iscan) const;
   void _dropOldDetails();
+  size_t _addLayersExt(const ExtColumn &col);
+  void _conformLayersExt(ScanDetails &det);
+  size_t _layerExtRow(int64_t stormIndex, int ilayer, const ScanDetails *&det) const;
   void _checkScan(int iscan) const;
   void _checkStorm(int64_t stormIndex) const;
 

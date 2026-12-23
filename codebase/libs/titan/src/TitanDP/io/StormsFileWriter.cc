@@ -54,6 +54,7 @@ namespace {
 
 struct StormsTables {
   nc::Table params, scans, gprops, layers, hist, runs, projRuns;
+  int stormsGrp = -1;
 };
 
 // Define the groups, dimensions and variables of the storms file, or
@@ -83,16 +84,19 @@ StormsTables defineLayout(int ncid, const Grid &grid, int deflateLevel, bool new
   nc::defineColumns<ScanRow>(t.scans);
 
   int stormsGrp = nc::defGroup(ncid, kStormsGrp);
+  t.stormsGrp = stormsGrp;
   t.params = table(stormsGrp, -1, 0, false);
   nc::defineColumns<StormParams>(t.params);
 
   int gpropsGrp = nc::defGroup(stormsGrp, kGpropsGrp);
   t.gprops = table(gpropsGrp, nc::defDim(gpropsGrp, kStormsDim, 0), kChunkStorms, false);
   t.gprops.polyDim = nc::defDim(gpropsGrp, kPolyDim, kNPolySides);
+  t.gprops.extDimGrp = stormsGrp;
   nc::defineColumns<GpropsRow>(t.gprops);
 
   int layersGrp = nc::defGroup(stormsGrp, kLayersGrp);
   t.layers = table(layersGrp, nc::defDim(layersGrp, kLayersDim, 0), kChunkLayers, false);
+  t.layers.extDimGrp = stormsGrp;
   nc::defineColumns<LayerRow>(t.layers);
 
   int histGrp = nc::defGroup(stormsGrp, kHistGrp);
@@ -127,6 +131,22 @@ StormsTables defineLayout(int ncid, const Grid &grid, int deflateLevel, bool new
   }
 
   return t;
+}
+
+// The DP settings stored in a storms file; empty if it has none (a
+// file begun before they were stored, or with none set).
+
+DpParams readFileDpParams(int ncid)
+{
+  DpParams dp;
+  int stormsGrp = nc::findGroup(ncid, layout::kStormsGrp);
+  if (stormsGrp >= 0) {
+    int grp = nc::findGroup(stormsGrp, layout::kDpParamsGrp);
+    if (grp >= 0) {
+      nc::readDpParams(grp, dp);
+    }
+  }
+  return dp;
 }
 
 } // namespace
@@ -202,6 +222,34 @@ int StormsFileWriter::append(Dataset &ds)
       }
     }
 
+    // The DP settings fix the file's class and bin dimensions and say
+    // what its columns mean (DpParams.hh), so they must not change
+    // within a day file. If they differ from the file's, the write is
+    // refused, unless it rewrites the file from its first scan: then
+    // nothing in the file is kept, and the file is made again. The
+    // modify code carries on, so readers still see a change.
+    if (!newFile) {
+      DpParams fileDp = readFileDpParams(file.id());
+      if (fileDp != ds.dpParams()) {
+        if (from > 0) {
+          _errStr = "titan_dp::StormsFileWriter::append: the DP settings differ from "
+            "those stored in " + _path + " (" + ds.dpParams().firstDifference(fileDp) +
+            "); they must not change within a day: rerun the day from its first "
+            "scan, or restore the settings";
+          return -1;
+        }
+        int64_t modifyCode = prev.modifyCode;
+        file.close();
+        file.create(_path);
+        newFile = true;
+        layout::putFileAtts(file.id(), "storms", dayTime);
+        layout::defCommitScalars(file.id());
+        prev = CommitInfo();
+        prev.modifyCode = modifyCode;
+        layout::putCommitScalars(file.id(), prev);
+      }
+    }
+
     if (from == nScans && prev.nScansCommitted == nScans) {
       // nothing new: leave the file as it is
       file.close();
@@ -212,6 +260,10 @@ int StormsFileWriter::append(Dataset &ds)
 
     StormsTables t = defineLayout(file.id(), ds.scan(0).grid,
                                   _options.deflateLevel, newFile);
+    if (newFile && !ds.dpParams().empty()) {
+      int dpGrp = nc::defGroup(t.stormsGrp, layout::kDpParamsGrp);
+      nc::writeDpParams(dpGrp, t.stormsGrp, ds.dpParams());
+    }
 
     // 1. mark the write, so a reader of an interrupted file can tell
     CommitInfo commit = prev;
@@ -240,6 +292,8 @@ int StormsFileWriter::append(Dataset &ds)
       const ScanDetails *det = ds.details(iscan);
       nc::writeColumns<LayerRow>(t.layers, det->layersBase,
                                  det->layers.data(), det->layers.size());
+      nc::writeExtColumns(t.layers, det->layersExt, det->layersBase, 0,
+                          det->layers.size());
       nc::writeColumns<HistRow>(t.hist, det->histBase,
                                 det->hist.data(), det->hist.size());
       nc::writeColumns<RunRow>(t.runs, det->runsBase,

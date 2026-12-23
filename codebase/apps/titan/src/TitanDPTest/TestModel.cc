@@ -24,7 +24,8 @@
 ////////////////////////////////////////////////////////////////
 // TestModel.cc
 //
-// TitanDPTest T0 (in-memory model) and T3 (field coverage).
+// TitanDPTest T0 (in-memory model), T3 (field coverage) and T9
+// (extension columns and DP settings).
 //
 // This file includes v5 headers on purpose: they define macros
 // (N_POLY_SIDES, MAX_PARENTS, FORECAST_BY_TREND, ...) that once broke
@@ -56,7 +57,8 @@ namespace tdtest {
 // the size here.
 static_assert(sizeof(StormParams) == 132, "StormParams size changed");
 static_assert(sizeof(ScanRow) == 208, "ScanRow size changed");
-static_assert(sizeof(GpropsRow) == 568, "GpropsRow size changed");
+static_assert(sizeof(DpProps) == 172, "DpProps size changed");
+static_assert(sizeof(GpropsRow) == 736, "GpropsRow size changed");
 static_assert(sizeof(LayerRow) == 48, "LayerRow size changed");
 static_assert(sizeof(HistRow) == 8, "HistRow size changed");
 static_assert(sizeof(RunRow) == 16, "RunRow size changed");
@@ -321,6 +323,148 @@ void testModel(const Options &)
   TDPT_CHECK(syn.nScans() == 6 && syn.nStorms() == 13 && synTs.nSimple() == 6);
   TDPT_CHECK(synTs.nComplex() == 2 && synTs.simplesForComplex(0).size() == 5);
   TDPT_CHECK(syn.storms(5).empty() && syn.runs(syn.stormIndex(4, 0)).empty());
+}
+
+/////////////////////////////////////////////////////////////
+// T9. Extension columns (2-D, and on the layers table) and the DP
+// settings, in memory (storm properties plan §4.2).
+
+namespace {
+
+// true if f() throws an exception of type E
+template <class E, class F>
+bool throwsT(F &&f)
+{
+  try {
+    f();
+  } catch (const E &) {
+    return true;
+  }
+  return false;
+}
+
+} // namespace
+
+void testExtAndDpParams(const Options &)
+{
+  // 2-D columns in an ExtColumnSet
+
+  ExtColumnSet ext;
+  size_t a = ext.addColumn("zdr_mean", "dB");
+  size_t b = ext.addColumn2D("pid_vol_frac", 3, "n_pid_classes");
+  ext.resize(2);
+  TDPT_CHECK(ext.column(b).data.size() == 6 && ext.value(b, 1, 2) == kMissingFloat);
+  ext.value(b, 1, 2) = 0.5f;
+  TDPT_CHECK(ext.column(b).data[5] == 0.5f);
+  TDPT_CHECK(ext.addColumn2D("pid_vol_frac", 3, "n_pid_classes") == b);
+  TDPT_CHECK(ext.addColumn("zdr_mean") == a);
+  TDPT_CHECK(throwsT<std::out_of_range>([&] { ext.value(b, 0, 3); }));
+  TDPT_CHECK(throwsT<std::out_of_range>([&] { ext.value(a, 0, 1); }));
+  TDPT_CHECK(throwsT<std::logic_error>([&] { ext.addColumn("pid_vol_frac"); }));
+  TDPT_CHECK(throwsT<std::logic_error>([&] { ext.addColumn2D("zdr_mean", 3, "n_pid_classes"); }));
+  TDPT_CHECK(throwsT<std::logic_error>([&] { ext.addColumn2D("other", 4, "n_pid_classes"); }));
+  TDPT_CHECK(throwsT<std::logic_error>([&] { ext.addColumn2D("bad", 0, "n_x"); }));
+  TDPT_CHECK(throwsT<std::logic_error>([&] { ext.addColumn2D("bad", 2, ""); }));
+  ext.resize(3);
+  TDPT_CHECK(ext.column(b).data.size() == 9 && ext.value(b, 1, 2) == 0.5f &&
+             ext.value(b, 2, 0) == kMissingFloat);
+
+  // layer extension columns follow the layers through the window
+
+  Dataset ds(2);
+  size_t lz = ds.addLayersExtColumn("zdr_mean", "dB", "layer mean ZDR");
+  auto addScan = [&](int nLayers) {
+    ScanRow hdr;
+    ds.beginScan(hdr);
+    int64_t idx = ds.addStorm(GpropsRow(), std::vector<LayerRow>(nLayers),
+                              {}, {}, {});
+    for (int il = 0; il < nLayers; il++) {
+      ds.layerExtValue(lz, idx, il) = (float) (10 * idx + il);
+    }
+    ds.endScan();
+    return idx;
+  };
+  int64_t s0 = addScan(2);
+  int64_t s1 = addScan(3);
+  // a column added part way through goes, missing, to the scans held
+  size_t lp = ds.addLayersExtColumn2D("pid_vol_frac", 4, "n_pid_classes");
+  TDPT_CHECK(ds.layerExtValue(lp, s1, 2, 3) == kMissingFloat);
+  TDPT_CHECK(ds.layerExtValue(lz, s0, 1) == 1.0f && ds.layerExtValue(lz, s1, 2) == 12.0f);
+  ds.layerExtValue(lp, s1, 0, 3) = 0.25f;
+  TDPT_CHECK(ds.details(1)->layersExt.nRows() == 3 &&
+             ds.details(1)->layersExt.nColumns() == 2);
+  TDPT_CHECK(throwsT<std::out_of_range>([&] { ds.layerExtValue(lz, s0, 2); }));
+  TDPT_CHECK(throwsT<std::out_of_range>([&] { ds.layerExtValue(lp, s1, 0, 4); }));
+  int64_t s2 = addScan(1);
+  TDPT_CHECK(ds.details(2)->layersExt.nColumns() == 2 &&
+             ds.layerExtValue(lp, s2, 0, 0) == kMissingFloat);
+  // committed scans leave the window with their layer columns
+  ds.setScansCommitted(3);
+  TDPT_CHECK(!ds.hasDetails(0) &&
+             throwsT<std::logic_error>([&] { ds.layerExtValue(lz, s0, 0); }));
+
+  // setScanDetails puts a reader's columns into the schema's order,
+  // and adds the ones the schema lacks
+  ScanDetails det;
+  det.scanNum = 0;
+  det.layers.resize(2);
+  det.layersExt.addColumn("kdp_mean", "deg/km");
+  det.layersExt.addColumn("zdr_mean", "dB");
+  det.layersExt.resize(2);
+  det.layersExt.value(1, 1) = 7.0f;
+  det.layersExt.value(0, 0) = 3.0f;
+  ds.setScanDetails(std::move(det));
+  int lk = ds.layersExtSchema().findColumn("kdp_mean");
+  TDPT_CHECK(lk == 2 && ds.layersExtSchema().nColumns() == 3);
+  TDPT_CHECK(ds.layerExtValue(lz, s0, 1) == 7.0f &&
+             ds.layerExtValue((size_t) lk, s0, 0) == 3.0f &&
+             ds.layerExtValue(lp, s0, 0, 0) == kMissingFloat);
+  TDPT_CHECK(ds.details(2)->layersExt.nColumns() == 3);
+  ScanDetails bad;
+  bad.scanNum = 1;
+  bad.layersBase = ds.storm(s1).layer_props_offset;
+  bad.layers.resize(3);
+  bad.layersExt.addColumn("zdr_mean");
+  bad.layersExt.resize(2);
+  TDPT_CHECK(throwsT<std::logic_error>([&] { ds.setScanDetails(std::move(bad)); }));
+
+  // truncation keeps the schema; clear keeps it too
+  ds.truncateToScans(1);
+  TDPT_CHECK(ds.layersExtSchema().nColumns() == 3);
+  ds.clear();
+  TDPT_CHECK(ds.layersExtSchema().nColumns() == 3 && ds.nScans() == 0);
+
+  // DP settings
+
+  DpParams p1, p2;
+  p1.setDouble("divergence_level_temp", -25.0, "C");
+  p1.setInts("pid_class_code", "n_pid_classes", {3, 6});
+  p1.setStrings("pid_class_label", "n_pid_classes", {"light_rain", "hail"});
+  p2.setStrings("pid_class_label", "n_pid_classes", {"light_rain", "hail"});
+  p2.setInts("pid_class_code", "n_pid_classes", {3, 6});
+  p2.setDouble("divergence_level_temp", -25.0, "C");
+  TDPT_CHECK(p1 == p2 && p1.firstDifference(p2).empty());
+  TDPT_CHECK(p1.dimLen("n_pid_classes") == 2 && p1.find("pid_class_code")->size() == 2);
+  p2.setDouble("divergence_level_temp", -12.0, "C");
+  TDPT_CHECK(p1 != p2 &&
+             p1.firstDifference(p2) == "divergence_level_temp: values differ");
+  p2.setDouble("divergence_level_temp", -25.0);
+  TDPT_CHECK(p1.firstDifference(p2) == "divergence_level_temp: units or long name differ");
+  p2.setDouble("divergence_level_temp", -25.0, "C");
+  p2.setString("extra", "x");
+  TDPT_CHECK(p1.firstDifference(p2) == "extra is set in one only");
+  TDPT_CHECK(throwsT<std::logic_error>([&] {
+    p1.setInts("pid_class_is_hail", "n_pid_classes", {0, 1, 0}); }));
+  TDPT_CHECK(throwsT<std::logic_error>([&] { p1.setInts("empty", "n_e", {}); }));
+  TDPT_CHECK(throwsT<std::logic_error>([&] { p1.setInt("", 1); }));
+  // setting an entry again replaces it
+  p1.setInts("pid_class_code", "n_pid_classes", {4, 6});
+  TDPT_CHECK(p1.size() == 3 && p1.find("pid_class_code")->ints[0] == 4);
+
+  // DpProps start missing, so a property not computed is not zero
+  GpropsRow gp;
+  TDPT_CHECK(gp.dp.ltg_count == kMissingInt32 && gp.dp.freezing_level_ht == kMissingFloat &&
+             gp.dp.zdr_col_exists == kMissingInt32 && gp.vol_centroid_x == 0.0f);
 }
 
 } // namespace tdtest

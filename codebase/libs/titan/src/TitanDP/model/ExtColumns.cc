@@ -31,6 +31,7 @@
 //
 ////////////////////////////////////////////////////////////////
 
+#include <stdexcept>
 #include <titan/dp/ExtColumns.hh>
 
 namespace titan_dp {
@@ -39,15 +40,66 @@ size_t ExtColumnSet::addColumn(const std::string &name,
                                const std::string &units,
                                const std::string &longName)
 {
-  int existing = findColumn(name);
-  if (existing >= 0) {
-    return (size_t) existing;
+  ExtColumn col;
+  col.name = name;
+  col.units = units;
+  col.longName = longName;
+  return _add(std::move(col));
+}
+
+size_t ExtColumnSet::addColumn2D(const std::string &name, size_t width,
+                                 const std::string &dimName,
+                                 const std::string &units,
+                                 const std::string &longName)
+{
+  if (width == 0 || dimName.empty()) {
+    throw std::logic_error("titan_dp::ExtColumnSet: 2-D column " + name +
+                           " needs a width and a dimension name");
   }
   ExtColumn col;
   col.name = name;
   col.units = units;
   col.longName = longName;
-  col.data.assign(_nRows, kMissingFloat);
+  col.width = width;
+  col.dimName = dimName;
+  return _add(std::move(col));
+}
+
+size_t ExtColumnSet::addColumnLike(const ExtColumn &like)
+{
+  ExtColumn col;
+  col.name = like.name;
+  col.units = like.units;
+  col.longName = like.longName;
+  col.width = like.width;
+  col.dimName = like.dimName;
+  return _add(std::move(col));
+}
+
+// Add col (its data is replaced), or return the existing column of
+// the same name, after checking that the shapes agree.
+
+size_t ExtColumnSet::_add(ExtColumn &&col)
+{
+  int existing = findColumn(col.name);
+  if (existing >= 0) {
+    const ExtColumn &old = _columns[existing];
+    if (old.width != col.width || old.dimName != col.dimName) {
+      throw std::logic_error("titan_dp::ExtColumnSet: column " + col.name +
+                             " exists with another shape");
+    }
+    return (size_t) existing;
+  }
+  if (!col.dimName.empty()) {
+    for (const ExtColumn &other : _columns) {
+      if (other.dimName == col.dimName && other.width != col.width) {
+        throw std::logic_error("titan_dp::ExtColumnSet: dimension " + col.dimName +
+                               " used with widths " + std::to_string(other.width) +
+                               " and " + std::to_string(col.width));
+      }
+    }
+  }
+  col.data.assign(_nRows * col.width, kMissingFloat);
   _columns.push_back(std::move(col));
   return _columns.size() - 1;
 }
@@ -65,7 +117,7 @@ int ExtColumnSet::findColumn(const std::string &name) const
 void ExtColumnSet::resize(size_t nRows)
 {
   for (ExtColumn &col : _columns) {
-    col.data.resize(nRows, kMissingFloat);
+    col.data.resize(nRows * col.width, kMissingFloat);
   }
   _nRows = nRows;
 }
@@ -74,6 +126,15 @@ void ExtColumnSet::clear()
 {
   _columns.clear();
   _nRows = 0;
+}
+
+size_t ExtColumnSet::_checkK(const ExtColumn &col, size_t k)
+{
+  if (k >= col.width) {
+    throw std::out_of_range("titan_dp::ExtColumnSet: index " + std::to_string(k) +
+                            " past the width of column " + col.name);
+  }
+  return k;
 }
 
 } // namespace titan_dp

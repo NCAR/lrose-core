@@ -123,6 +123,10 @@ int compareStorms(const Dataset &a, const Dataset &b, bool details)
     printf("    differs: detail sums\n");
     nd++;
   }
+  if (a.dpParams() != b.dpParams()) {
+    printf("    differs: DP params: %s\n", a.dpParams().firstDifference(b.dpParams()).c_str());
+    nd++;
+  }
   const ExtColumnSet &ea = a.gpropsExt();
   const ExtColumnSet &eb = b.gpropsExt();
   if (ea.nColumns() != eb.nColumns()) {
@@ -138,9 +142,44 @@ int compareStorms(const Dataset &a, const Dataset &b, bool details)
       continue;
     }
     const ExtColumn &colb = eb.column(cb);
-    if (ca.data != colb.data || ca.units != colb.units || ca.longName != colb.longName) {
+    if (ca.data != colb.data || ca.units != colb.units || ca.longName != colb.longName ||
+        ca.width != colb.width || ca.dimName != colb.dimName) {
       printf("    differs: extension column %s\n", ca.name.c_str());
       nd++;
+    }
+  }
+  const ExtColumnSet &la = a.layersExtSchema();
+  const ExtColumnSet &lb = b.layersExtSchema();
+  if (la.nColumns() != lb.nColumns()) {
+    printf("    differs: %zu vs %zu layer extension columns\n",
+           la.nColumns(), lb.nColumns());
+    nd++;
+  }
+  for (size_t c = 0; c < la.nColumns(); c++) {
+    const ExtColumn &ca = la.column(c);
+    int cb = lb.findColumn(ca.name);
+    if (cb < 0 || lb.column(cb).width != ca.width ||
+        lb.column(cb).dimName != ca.dimName || lb.column(cb).units != ca.units ||
+        lb.column(cb).longName != ca.longName) {
+      printf("    differs: layer extension column %s\n", ca.name.c_str());
+      nd++;
+      continue;
+    }
+    if (!details) {
+      continue;
+    }
+    for (int64_t i = 0; i < a.nStorms(); i++) {
+      for (int il = 0; il < a.storm(i).n_layers; il++) {
+        for (size_t k = 0; k < ca.width; k++) {
+          if (a.layerExtValue(c, i, il, k) != b.layerExtValue(cb, i, il, k)) {
+            printf("    differs: layer extension column %s, storm %ld layer %d\n",
+                   ca.name.c_str(), (long) i, il);
+            nd++;
+            il = a.storm(i).n_layers;
+            break;
+          }
+        }
+      }
     }
   }
   if (details) {
@@ -191,9 +230,21 @@ int compareTracks(const TrackSet &a, const TrackSet &b)
   return nd;
 }
 
+// Add to dst's layer schema a column shaped like col; returns its index.
+static size_t addLayersExtLike(Dataset &dst, const ExtColumn &col)
+{
+  if (col.dimName.empty()) {
+    return dst.addLayersExtColumn(col.name, col.units, col.longName);
+  }
+  return dst.addLayersExtColumn2D(col.name, col.width, col.dimName,
+                                  col.units, col.longName);
+}
+
 void replay(const Dataset &src, Dataset &dst, int from, int to)
 {
+  dst.dpParams() = src.dpParams();
   const ExtColumnSet &se = src.gpropsExt();
+  const ExtColumnSet &sl = src.layersExtSchema();
   for (int iscan = from; iscan < to; iscan++) {
     dst.beginScan(src.scan(iscan));
     for (const GpropsRow &gp : src.storms(iscan)) {
@@ -204,14 +255,39 @@ void replay(const Dataset &src, Dataset &dst, int from, int to)
       Span<const RunRow> proj = src.projRuns(is);
       int64_t id = dst.addStorm(gp, {lay.begin(), lay.end()}, {hist.begin(), hist.end()},
                                 {runs.begin(), runs.end()}, {proj.begin(), proj.end()});
+      // a column reaches dst with the first storm that has a value in
+      // it, as a column added part way through a day would
       for (size_t c = 0; c < se.nColumns(); c++) {
-        float val = se.value(c, is);
-        if (val == kMissingFloat) {
+        const ExtColumn &col = se.column(c);
+        bool any = false;
+        for (size_t k = 0; k < col.width; k++) {
+          any = any || se.value(c, is, k) != kMissingFloat;
+        }
+        if (!any) {
           continue;
         }
-        const ExtColumn &col = se.column(c);
-        size_t dc = dst.gpropsExt().addColumn(col.name, col.units, col.longName);
-        dst.gpropsExt().value(dc, id) = val;
+        size_t dc = dst.gpropsExt().addColumnLike(col);
+        for (size_t k = 0; k < col.width; k++) {
+          dst.gpropsExt().value(dc, id, k) = se.value(c, is, k);
+        }
+      }
+      for (size_t c = 0; c < sl.nColumns(); c++) {
+        const ExtColumn &col = sl.column(c);
+        bool any = false;
+        for (int il = 0; il < gp.n_layers; il++) {
+          for (size_t k = 0; k < col.width; k++) {
+            any = any || src.layerExtValue(c, is, il, k) != kMissingFloat;
+          }
+        }
+        if (!any) {
+          continue;
+        }
+        size_t dc = addLayersExtLike(dst, col);
+        for (int il = 0; il < gp.n_layers; il++) {
+          for (size_t k = 0; k < col.width; k++) {
+            dst.layerExtValue(dc, id, il, k) = src.layerExtValue(c, is, il, k);
+          }
+        }
       }
     }
     dst.endScan();
@@ -275,6 +351,20 @@ void buildSynthetic(Dataset &ds, TrackSet &ts)
 
   size_t zdr = ds.gpropsExt().addColumn("zdr_mean", "dB", "mean ZDR");
   size_t kdp = ds.gpropsExt().addColumn("kdp_max", "deg/km", "max KDP");
+  size_t pid = ds.gpropsExt().addColumn2D("pid_vol_frac", 4, "n_pid_classes", "",
+                                          "PID class volume fraction");
+  size_t lzdr = ds.addLayersExtColumn("zdr_mean", "dB", "layer mean ZDR");
+  size_t lpid = ds.addLayersExtColumn2D("pid_vol_frac", 4, "n_pid_classes", "",
+                                        "layer PID class volume fraction");
+  ds.dpParams().setInts("pid_class_code", "n_pid_classes", {3, 4, 6, 10}, "",
+                        "PID class codes");
+  ds.dpParams().setStrings("pid_class_label", "n_pid_classes",
+                           {"light_rain", "moderate_rain", "hail", "dry_snow"});
+  ds.dpParams().setInts("pid_class_is_hail", "n_pid_classes", {0, 0, 1, 0});
+  ds.dpParams().setDouble("divergence_level_temp", -25.0, "C",
+                          "divergence level temperature");
+  ds.dpParams().setInt("zdr_col_threshold_set", 1);
+  ds.dpParams().setString("zdr_field_name", "ZDR", "ZDR field in the input");
 
   const std::vector<std::vector<int>> tracksInScan = {
     {0, 3}, {1, 2, 3}, {1, 2, 3}, {2, 4}, {2, 4, 5}, {}
@@ -299,6 +389,18 @@ void buildSynthetic(Dataset &ds, TrackSet &ts)
       ds.gpropsExt().value(zdr, idx) = 0.5f * (float) idx;
       if (iscan >= 3) {
         ds.gpropsExt().value(kdp, idx) = 1.5f * (float) idx;
+      }
+      // the 2-D columns: none in scan 1, to leave some rows missing
+      if (iscan != 1) {
+        for (size_t k = 0; k < 4; k++) {
+          ds.gpropsExt().value(pid, idx, k) = 0.01f * (float) idx + 0.1f * (float) k;
+        }
+        for (int il = 0; il < ds.storm(idx).n_layers; il++) {
+          ds.layerExtValue(lzdr, idx, il) = 0.25f * (float) idx + (float) il;
+          for (size_t k = 0; k < 4; k++) {
+            ds.layerExtValue(lpid, idx, il, k) = 0.5f * (float) il + 0.01f * (float) k;
+          }
+        }
       }
       EntryRow entry;
       fillRow(entry, 500 + (uint32_t) idx);

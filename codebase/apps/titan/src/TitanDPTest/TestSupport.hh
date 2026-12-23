@@ -143,9 +143,10 @@ int compareStorms(const Dataset &a, const Dataset &b, bool details);
 int compareTracks(const TrackSet &a, const TrackSet &b);
 
 // Add scans [from, to) of src to dst as identification would
-// (beginScan, addStorm with the details, endScan), copying extension
-// values. A column is added to dst only at its first non-missing
-// value, so a column that starts mid-day in src does so in dst.
+// (beginScan, addStorm with the details, endScan), copying the DP
+// settings and the gprops and layer extension values. A column is
+// added to dst only at its first non-missing value, so a column that
+// starts mid-day in src does so in dst.
 void replay(const Dataset &src, Dataset &dst, int from, int to);
 
 /////////////////////////////////////////////////////////////
@@ -161,8 +162,11 @@ void replay(const Dataset &src, Dataset &dst, int from, int to);
 //   scan 5: no storms
 // Complex track 0 holds 0, 1, 2, 3, 4 (3 was a complex track until the
 // merge); complex track 5 holds 5. Every field of every row is filled
-// with distinct values. Extension columns: zdr_mean from the start,
-// kdp_max from scan 3.
+// with distinct values. Gprops extension columns: zdr_mean from the
+// start, kdp_max from scan 3, and the 2-D pid_vol_frac (n_pid_classes
+// 4) in every scan but scan 1. Layer extension columns: zdr_mean and
+// the 2-D pid_vol_frac, in every scan but scan 1. DP settings: a PID
+// class table on n_pid_classes, and int, double and string scalars.
 
 inline constexpr int64_t kDayStart = 1435276800;   // 2015-06-26 00:00 UTC
 

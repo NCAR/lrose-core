@@ -36,8 +36,8 @@
 // Two kinds of table:
 //
 //  - LeafField<S>: members of scalar or fixed-array type. Used for
-//    the small structs embedded in rows (Grid, FcastProps,
-//    Contingency).
+//    the structs embedded in rows (Grid, FcastProps, Contingency,
+//    DpProps).
 //  - Field<Row>: as LeafField, plus Embed<Row, Sub> entries, which
 //    include a whole embedded struct through its own leaf table, with
 //    a name prefix. Embedding is one level deep only: leaf tables
@@ -124,7 +124,8 @@ using RowMember = std::variant<float Row::*,
                                WeightsArray Row::*,
                                Embed<Row, Grid>,
                                Embed<Row, FcastProps>,
-                               Embed<Row, Contingency>>;
+                               Embed<Row, Contingency>,
+                               Embed<Row, DpProps>>;
 
 // For an Embed entry, name is the prefix put in front of the names of
 // the embedded fields, and longName the prefix of their long names;
@@ -144,6 +145,7 @@ struct Field {
 const std::vector<LeafField<Grid>> &gridFields();
 const std::vector<LeafField<FcastProps>> &fcastPropsFields();
 const std::vector<LeafField<Contingency>> &contingencyFields();
+const std::vector<LeafField<DpProps>> &dpPropsFields();
 
 const std::vector<Field<StormParams>> &stormParamsFields();
 const std::vector<Field<ScanRow>> &scanFields();

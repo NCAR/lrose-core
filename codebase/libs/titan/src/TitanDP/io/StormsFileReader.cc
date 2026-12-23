@@ -50,6 +50,7 @@ namespace {
 
 struct StormsTables {
   nc::Table params, scans, gprops, layers, hist, runs, projRuns;
+  int dpParamsGrp = -1;   // -1 if the file has none
 };
 
 nc::Table findTable(int grp, const char *dimName)
@@ -76,6 +77,7 @@ StormsTables findLayout(int ncid)
   t.hist = findTable(nc::getSubGroup(ncid, stormsGrp, kHistGrp), kHistDim);
   t.runs = findTable(nc::getSubGroup(ncid, stormsGrp, kRunsGrp), kRunsDim);
   t.projRuns = findTable(nc::getSubGroup(ncid, stormsGrp, kProjRunsGrp), kProjRunsDim);
+  t.dpParamsGrp = nc::findGroup(stormsGrp, kDpParamsGrp);
   return t;
 }
 
@@ -116,6 +118,21 @@ void checkRows(const nc::Table &t, int64_t end, const char *what)
   }
 }
 
+// names of the layer fields, so the other layer variables are known
+// as extension columns
+
+const std::vector<std::string> &layerFieldNames()
+{
+  static const std::vector<std::string> names = [] {
+    std::vector<std::string> n;
+    forEachField<LayerRow>([&](const FieldInfo &info, auto) {
+      n.push_back(info.name);
+    });
+    return n;
+  }();
+  return names;
+}
+
 // Read the detail rows of scan iscan, whose storms' file rows are
 // fileStorms (with the file's offsets), and give them to ds.
 
@@ -145,6 +162,19 @@ void loadDetails(const StormsTables &t, Dataset &ds, int iscan,
     det.projRunsBase = first.proj_runs_offset;
   }
   readRanges(t.layers, layers, det.layers);
+
+  // layer variables no field claims are layer extension columns, read
+  // through the same ranges as the layer rows
+  const std::vector<std::string> &layerNames = layerFieldNames();
+  det.layersExt = ds.layersExtSchema();
+  det.layersExt.resize(det.layers.size());
+  size_t extStart = 0;
+  for (const auto &r : layers) {
+    nc::readExtColumns(t.layers, layerNames, r.first, (size_t) r.second,
+                       det.layersExt, extStart);
+    extStart += (size_t) r.second;
+  }
+
   readRanges(t.hist, hist, det.hist);
   readRanges(t.runs, runs, det.runs);
   readRanges(t.projRuns, projRuns, det.projRuns);
@@ -180,6 +210,11 @@ int StormsFileReader::read(const std::string &path, Dataset &ds,
     // scan (a restart overlap); none in a TitanFile layout file
     ds.setFileTime(dayStartTime(nc::getAttText(ncid, NC_GLOBAL, "day")));
     nc::readColumns<StormParams>(t.params, 0, 1, &ds.params());
+    if (t.dpParamsGrp >= 0) {
+      nc::readDpParams(t.dpParamsGrp, ds.dpParams());
+    } else {
+      ds.dpParams().clear();
+    }
 
     checkRows(t.scans, nScans, "scan");
     std::vector<ScanRow> scans(nScans);
@@ -222,6 +257,20 @@ int StormsFileReader::read(const std::string &path, Dataset &ds,
       nc::readExtColumns(t.gprops, fieldNames, r.first, (size_t) r.second,
                          ds.gpropsExt(), extStart);
       extStart += (size_t) r.second;
+    }
+
+    // the layer extension columns, known before any details are read,
+    // so a reader sees them all whichever scans it loads
+    ExtColumnSet layerCols;
+    nc::readExtColumns(t.layers, layerFieldNames(), 0, 0, layerCols, 0);
+    for (size_t c = 0; c < layerCols.nColumns(); c++) {
+      const ExtColumn &col = layerCols.column(c);
+      if (col.dimName.empty()) {
+        ds.addLayersExtColumn(col.name, col.units, col.longName);
+      } else {
+        ds.addLayersExtColumn2D(col.name, col.width, col.dimName,
+                                col.units, col.longName);
+      }
     }
 
     ds.setScansCommitted(nScans);

@@ -21,6 +21,35 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-23: storm properties S1, data model (before the S1 commit)
+
+Storm properties plan, step S1: `DpProps`, 2-D and layer extension
+columns, `DpParams` and the settings check in `libs/titan`. Master
+(`origin/master`, 50 commits) merged into `titandp-devel` first, with
+no conflicts.
+
+- **Debug build**, everything: 0 errors, no new warnings. No tracked
+  files changed by the build.
+- **`TitanDPTest`**: 12 tests (T0-T10, R1 with
+  `titan_20150626.nc`), 0 failed, 327 checks. T9 and T10 are new; the
+  synthetic day now carries a 2-D gprops column, 1-D and 2-D layer
+  columns and DP settings, so T1, T5 and T8 cover them. `check_includes.sh`
+  (T7) OK.
+- **PrintTitanDP** on the T1 file: prints the DP settings, the 2-D
+  columns and the layer columns.
+- **Parity run** (debug build): exact on both days, 0 values differing
+  even within tolerance; print diffs OK. The new `dp_` columns are
+  only in TitanDP, so not compared. The app does not compute them yet;
+  they hold missing values.
+- **`compare_tserver.sh`** on that run: OK, all requests.
+
+Note: with `~/lrose/lib` in `LD_LIBRARY_PATH`, the build's test
+programs load the installed `libtitan.so`, which is older, ahead of
+their RUNPATH; `TitanDPTest` then crashes. Run them with the build's
+library first in `LD_LIBRARY_PATH` (the parity scripts do this).
+
+---
+
 ## 2026-12-21: stage 1 merge checks (at `54013edde`, master merged in)
 
 Next-stage plan, stage 1, steps 1 to 4, before the pull request into
