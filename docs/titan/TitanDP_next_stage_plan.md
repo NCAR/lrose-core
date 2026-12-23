@@ -3,6 +3,9 @@
 Plan, 2026-12-21. Status: agreed 2026-12-21 (decisions in §6); stage 1
 done 2026-12-21 (pull request #155, merged into master); stages 2 and
 3 next, at the user's prompt.
+Stage 2 planned in detail 2026-12-23
+([TitanDP_storm_properties_plan.md](TitanDP_storm_properties_plan.md)),
+for review.
 
 Phase 1 (plan M0 to M10) is done: TitanDP gives the same storms and
 tracks as Titan v5 on the test days, and Rview and TimeHist show them
@@ -125,7 +128,19 @@ From the NetCDF design §6, Phase 2, with what M10 learned:
    (optional), so retracking needs no input or model data (design
    §3.6).
 
-The user starts the stage 2 discussion once stage 1 is done.
+The user started the stage 2 discussion on 2026-12-23, with a list of
+properties and data paths (`TitanDP_prompt.txt`). The detailed plan
+is [TitanDP_storm_properties_plan.md](TitanDP_storm_properties_plan.md):
+inputs and the field registry, temperature on the radar grid, the
+external (MRMS) and merged (`MdvMergeDP`) paths, the library changes
+(2-D and layer extension columns, a `dp_params` group), each property's
+definition (precip flux from a rate field, freezing level, temperature
+and PID volume fractions, ECCO echo types, generic field statistics,
+lightning, rotation and supercell motion, layers and histograms,
+terrain and data quality), the PID class params, steps S1 to S10 and
+the decisions needed (D1 to D11). It widens the items above beyond
+the dual-pol fields to model, terrain, convectivity and lightning
+data.
 
 Testing:
 
@@ -200,6 +215,8 @@ after stages 2 and 3:
 - **Release:** TitanDP goes into the release with the stage 1 merge.
 - **Stage 2:** the user starts that discussion after stage 1,
   including which statistics and DP fields come first.
+  Started 2026-12-23; its own decisions are in the storm properties
+  plan, §10.
 - **Lucid:** soon, partly in parallel with stage 2; Claude reviews the
   recent Lucid work (done with Codex) and plans the next Lucid stage
   (§4).

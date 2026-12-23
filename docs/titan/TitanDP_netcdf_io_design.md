@@ -1236,6 +1236,13 @@ The file format is decided: the TitanData model with the changes in §5.
    (§3.6). Evaluate the model-wind early motion against Titan's
    behaviour without it.
 
+Planned in detail 2026-12-23, widened to model, terrain, ECCO and
+lightning properties:
+[TitanDP_storm_properties_plan.md](TitanDP_storm_properties_plan.md).
+That plan extends the extension columns of §3.3 to 2-D columns (a
+class or bin dimension) and to the layers table, and stores the
+settings that define them in a `dp_params` group.
+
 ### Phase 3: consumers
 
 Decide which displays and servers need TitanDP support (§7) and build

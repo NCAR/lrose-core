@@ -1,0 +1,722 @@
+# TitanDP: enhanced storm properties (stage 2)
+
+Plan, 2026-12-23. Status: draft for review; the decisions in §10 come
+first, then step S1.
+
+This expands stage 2 of
+[TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md) (§3), from the
+user's notes of 2026-12-23 (`TitanDP_prompt.txt`), the design's
+Phase 2 ([TitanDP_netcdf_io_design.md](TitanDP_netcdf_io_design.md)
+§3.3, §3.6, §6) and a survey of the code (§2).
+
+## 1. Goal and scope
+
+TitanDP builds on Titan with dual-polarization radar data and
+independent data: terrain, numerical models, convectivity (ECCO) and
+lightning. Stage 2 adds the storm properties derived from them.
+
+In scope:
+
+- The properties in the user's list (§5), with the inputs they need
+  (§3) and the file layout to store them (§4).
+- Data paths (a) `RadxCartDP -> TitanDP` and (c) external sources
+  (MRMS) as far as TitanDP's side goes (§3.3). Path (b), through
+  `MdvMergeDP`, adds requirements on TitanDP that are listed in §3.4;
+  `MdvMergeDP` itself gets its own plan.
+
+Not in scope:
+
+- Changes to tracking. Tracking stays as in Phase 1. DP-based
+  identification (design Phase 2 item 4) stays a later option.
+- The day boundary (stage 4).
+- Displays (stage 3, Lucid), apart from keeping the new columns easy
+  to read.
+
+Constraints carried over from stage 1:
+
+- **Parity holds throughout.** Every new property is off by default,
+  or stored in new columns only. The v5 columns do not change, so
+  `run_titandp_parity.sh` and `compare_tserver.sh` stay the regression
+  suite after every step.
+- **Read a field only if something uses it.** Reading every field
+  doubled the run time (M10).
+- **App code stays in the app** until a second real user needs it.
+  The library (`libs/titan`, `titan_dp`) changes only for the file
+  model (§4).
+
+## 2. What exists
+
+### 2.1 Input volumes
+
+The KFTG test volumes (`~/data/TitanDP/mdv/radarCart/kftg`, written by
+`RadxCartDP`) already hold every field stage 2 needs to start, on an
+800 x 800 x 34 grid, 2 to 18.5 km MSL every 0.5 km:
+
+| Field | Dims | Notes |
+|---|---|---|
+| `DBZ`, `VEL`, `WIDTH` | 3-D | |
+| `ZDR`, `PHIDP`, `RHOHV`, `KDP` | 3-D | |
+| `PID` | 3-D | NCAR PID codes 0-20, mode-filtered (§2.3) |
+| `RATE_ZR`, `RATE_HYBRID` | 3-D | precip rate, mm/hr |
+| `QPE_ZR`, `QPE_HYBRID` | 2-D | surface precip rate, mm/hr (long name "precip_rate_from_reflectivity") |
+| `EchoType3D`, `EchoType2D` | 3-D, 2-D | ECCO categories (§2.2) |
+| `Convectivity3D` | 3-D | 0 to 1 |
+| `TEMP`, `RH` | 3-D | model, on the radar grid |
+| `UVEL`, `VVEL` | 3-D | model, m/s |
+| `WVEL` | 3-D | model **pressure** vertical velocity ("Vertical velocity (pressure)"): Pa/s, not m/s |
+| `terrain_ht` | 2-D | DEM |
+| `extinction`, `Coverage`, `BeamHt`, `SlantRange` | 3-D | beam blockage and geometry |
+
+Some default field names in `paramdef.TitanDP` differ from these
+(`QPE` against `QPE_HYBRID`, `U`/`V` against `UVEL`/`VVEL`); the test
+params set them.
+
+`InputMdv` reads only `DBZ`, `VEL` (if `vel_available`), the
+convectivity (if thresholding on it) and the model fields (if used).
+The vertical remap to constant dz (`InputMdv::_setDzConstant`)
+applies to every field read; `MdvxField::remapVlevels` takes the
+closest plane, so categorical fields (PID, echo type) stay valid.
+
+### 2.2 ECCO (`libs/radar/src/convstrat`, `apps/radar/src/Ecco`)
+
+- `ConvStratFinder` runs in-process on an `fl32` volume
+  (`setGrid`, `setTempBasedHts`, `setTerrainHtField`,
+  `computeEchoType`), as v5 Titan's `ConvectionFinder` did. RadxCartDP
+  runs it and writes `EchoType3D`, `EchoType2D` and `Convectivity3D`.
+- 3-D categories (`ConvStratFinder.hh:57-69`): `STRATIFORM_LOW` 14,
+  `STRATIFORM_MID` 16, `STRATIFORM_HIGH` 18, `MIXED` 25,
+  `CONVECTIVE_ELEVATED` 32, `CONVECTIVE_SHALLOW` 34,
+  `CONVECTIVE_MID` 36, `CONVECTIVE_DEEP` 38; the 2-D type is the
+  column maximum.
+- The three layers are bounded by the freezing level (shallow) and
+  the **divergence level** (deep), each a 2-D height grid from the
+  model temperature, floored at 2 km and 4 km above the terrain.
+- **Divergence level temperature:** the paper uses -25 C; the code
+  default (`paramdef.ConvStrat`, `deep_threshold_temp`) is -12 C.
+  TitanDP needs its own param (§5.3), and the value used upstream
+  should be recorded with the storms.
+- **Bug found** in `ConvStratFinder::_setHts`
+  (`ConvStratFinder.cc:1711`), and the same in `Ecco::_computeHts`:
+  the interpolated height starts from `_zKm[iz]` instead of
+  `_zKm[iz-1]`, so the freezing and divergence heights come out one
+  level spacing (0.5 km here) too high. That shifts the ECCO
+  categories in RadxCartDP output. Fix separately from TitanDP (a
+  shared library change), and decide whether the test volumes need to
+  be regenerated (§10, D8).
+- Also noted: RadxCartDP's `_computeConvStrat` dereferences the
+  terrain field when beam blockage is not read
+  (`RadxCartDP.cc:2329`).
+
+### 2.3 PID (`libs/radar/src/pid`, `NcarParticleId.hh`)
+
+Codes (`NcarParticleId.hh:61-80`), 0 for none (low SNR or interest):
+
+| Code | Type | Code | Type |
+|---|---|---|---|
+| 1 | CLOUD | 11 | WET_SNOW |
+| 2 | DRIZZLE | 12 | ICE_CRYSTALS |
+| 3 | LIGHT_RAIN | 13 | IRREG_ICE_CRYSTALS |
+| 4 | MODERATE_RAIN | 14 | SUPERCOOLED_DROPS |
+| 5 | HEAVY_RAIN | 15 | FLYING_INSECTS |
+| 6 | HAIL | 16 | SECOND_TRIP |
+| 7 | RAIN_HAIL_MIXTURE | 17 | GROUND_CLUTTER |
+| 8 | GRAUPEL_SMALL_HAIL | 18 | SATURATED_SNR |
+| 9 | GRAUPEL_RAIN | 19 | CHAFF |
+| 10 | DRY_SNOW | 20 | MISC |
+
+The library's own grouping (`category_t`: ICE, HAIL, MIXED, RAIN) is
+set only in `computePidBeam` and puts clutter and insects in RAIN, so
+TitanDP defines its own groups in its params (§6).
+
+### 2.4 Titan's existing properties
+
+- **Precip flux** (`Area.cc`): Z-R over the precip area, from the
+  plane chosen by `precip_computation_mode`.
+- **Vorticity** (`Props::_computeSecondPass`): the mean of
+  (Vr - mean Vr) / (distance across the beam from the centroid), per
+  layer, times a model factor. It assumes a circular storm centred on
+  the centroid and a single radar.
+- **Freezing level and -20 C height per storm:** already computed
+  for the hail metrics from the model column closest to the volume
+  centroid (`ModelProfile`), but not stored.
+- **Lightning:** v5 has `ltg_count`, `ltg_count_time` and
+  `ltg_count_margin_km`, but no current app computes them; only
+  `TitanSelect` reads them. TitanDP dropped them; `TitanDPToV5`
+  already serves a `ltg_count` extension column if a file has one.
+  Lightning reaches LROSE as SPDB strikes (`rapformats/ltg.h`,
+  `LTG_strike_t` and the extended form with altitude and type), and
+  `LtgSpdb2Mdv` grids strikes into MDV.
+- **Mesocyclone:** `apps/Radx/src/RadxMesoCyclone` detects
+  mesocyclones on polar sweeps (template matching) and writes shapes
+  to SPDB and fields.
+
+### 2.5 The file model
+
+- Extension columns (`titan_dp::ExtColumnSet`) exist for the gprops
+  table only, as 1-D float columns. The reader loads unknown
+  variables as extension columns.
+- The dBZ histogram is a ragged table (`n_dbz_intervals` per storm).
+
+## 3. Inputs
+
+### 3.1 A field registry
+
+Replace the four reserved field-name params with one table of input
+fields by role:
+
+```
+input_fields = {
+  { role = ZDR,            name = "ZDR",            required = FALSE },
+  { role = KDP,            name = "KDP",            required = FALSE },
+  { role = RHOHV,          name = "RHOHV",          required = FALSE },
+  { role = PID,            name = "PID",            required = FALSE },
+  { role = PRECIP_RATE_3D, name = "RATE_HYBRID",    required = FALSE },
+  { role = PRECIP_RATE_2D, name = "QPE_HYBRID",     required = FALSE },
+  { role = ECHO_TYPE_3D,   name = "EchoType3D",     required = FALSE },
+  { role = ECHO_TYPE_2D,   name = "EchoType2D",     required = FALSE },
+  { role = CONVECTIVITY,   name = "Convectivity3D", required = FALSE },
+  { role = AZ_SHEAR,       name = "AzShear",        required = FALSE },
+  { role = TERRAIN_HT,     name = "terrain_ht",     required = FALSE },
+  { role = COVERAGE,       name = "Coverage",       required = FALSE },
+  { role = BEAM_HT,        name = "BeamHt",         required = FALSE },
+  ...
+}
+```
+
+`DBZ` and `VEL` keep their own params (parity), and the model fields
+keep theirs (`model_*_field_name`, with RH and W added).
+
+- A new app class, `DpFields`, works out from the enabled properties
+  which roles are needed, adds only those to the read, checks each
+  field's grid against `DBZ` (same projection and nx, ny; 3-D fields
+  on the DBZ levels after the remap; 2-D fields with nz = 1), and
+  hands `Props` plain `fl32` pointers, with missing values set to
+  `kMissingFloat`.
+- **Missing fields.** Mdvx fails the whole read if a requested field
+  is missing, so `InputMdv` already reads again without the model
+  fields. Generalize that: read the required fields, then the optional
+  ones, and mark the absent roles for the scan. A property whose
+  field is absent writes missing values for that scan, with one
+  warning per field per run, not per scan.
+- **Run time.** Measure each added field (§8). If decoding dominates
+  again, options are reading only the storm's bounding box of each
+  extra field (no: storms are known only after identification), or
+  asking RadxCartDP to write the categorical fields as bytes
+  (`PID` is INT16 now).
+
+### 3.2 Temperature on the radar grid
+
+The volume-fraction properties (§5.3) need a temperature in every
+storm grid cell. One accessor, `TempGrid`, gives it, from the first of:
+
+1. the 3-D model temperature in the input volume (path a; the test
+   volumes have `TEMP`);
+2. the model data at `model_data_url`, remapped to the radar grid:
+   horizontally with `MdvxRemapInterp` (as RadxCartDP's
+   `_interpModelToOutputGrid` does), vertically by linear
+   interpolation to the radar levels; computed once per model file and
+   cached, since model files change hourly and scans every few
+   minutes (path c);
+3. the storm's column profile from `ModelProfile` (what the hail
+   metrics use now), as a function of height only;
+4. the ICAO standard atmosphere.
+
+Which source was used is stored per scan (`temp_source`), so a
+fraction computed from the standard atmosphere is not mistaken for a
+model one.
+
+The freezing level and divergence level per column follow from the
+same grid: the height of the **highest** crossing of the threshold
+temperature, so that a low-level inversion does not give a freezing
+level near the ground. (ConvStratFinder uses the lowest crossing;
+§10, D5.)
+
+### 3.3 Path (c): external sources
+
+For MRMS-type input the main volume has reflectivity only (MRMS
+3-D mosaic, via `MrmsGribIngest`), on a lat-lon grid, and the other
+data come from separate URLs:
+
+- **Model data:** `model_data_url`, as now, remapped as in §3.2.
+- **QPE / precip rate:** a new `precip_rate_url` with its field name,
+  read for the closest time within a margin, remapped to the radar
+  grid only if the grids differ. No MRMS QPE ingest exists in LROSE
+  yet (only `MrmsGribIngest` for 3-D reflectivity); writing one is
+  outside this plan.
+- **ECCO and PID:** for MRMS, ECCO can be run in-process with
+  `ConvStratFinder` (an option, `compute_echo_type_in_app`). PID needs
+  polarimetric fields and is not available on the MRMS path; its
+  properties are then missing.
+- **Lightning:** always a separate source (§5.7).
+
+Every property must therefore handle "field not available" (§3.1),
+and the registry needs a source per role (input volume or a URL), not
+only a name. That generalization can wait until the first external
+source is added (S9).
+
+### 3.4 Path (b): requirements on MdvMergeDP
+
+`MdvMergeDP` (new, replacing `MdvMerge2`, which merges each field by
+MIN, MAX, MEAN, SUM, LATEST or CLOSEST) gets its own plan. What
+TitanDP needs from it:
+
+- **Categorical fields** (`PID`, `EchoType3D/2D`) must not be averaged:
+  take them from the same radar as the merged reflectivity (CLOSEST,
+  or the radar with the highest DBZ or best coverage), so a cell's
+  PID matches its DBZ.
+- **Echo type after the merge:** better to run ECCO on the merged
+  reflectivity than to merge per-radar categories, since texture and
+  clumps cross radar boundaries.
+- **Radial velocity has no meaning after a merge.** Velocity-based
+  properties (vorticity, azimuthal shear) must come from fields
+  computed per radar upstream and merged as scalars (MAX of
+  |AzShear|), never from a merged `VEL`. TitanDP should refuse
+  `vel_available` when the input has no single radar location.
+- **Model fields** pass through once, not merged.
+- **Provenance:** a per-cell field saying which radar each value came
+  from, or a coverage count, so properties can be flagged where the
+  coverage changes within a storm.
+
+## 4. Storing the new properties
+
+### 4.1 Compiled or extension columns
+
+The design's rule is extension columns first (§3.3), compiled once a
+property proves useful. Proposed (§10, D1):
+
+- **Compiled from the start:** properties with a fixed definition that
+  do not depend on a class table in the params: freezing level and
+  -20 C height, temperature volume fractions, precip flux from a rate
+  field, terrain and coverage properties, lightning counts, model wind
+  summaries. They go in a new struct embedded in `GpropsRow`
+  (`DpProps`, prefix `dp_` or none; §10, D2), with their own field
+  table, as `FcastProps` is embedded now. Compiled members are always
+  written; with their option off they hold the missing value.
+- **Extension columns:** everything driven by params: the generic
+  (field x statistic) columns, PID class and group fractions, echo
+  type fractions, per-field histograms. These are the research
+  columns; the ones that prove useful are compiled later, as planned.
+
+### 4.2 Library changes (`titan_dp`)
+
+1. **2-D extension columns.** PID class fractions and fixed-bin
+   histograms are a vector per storm. Add a width and a dimension
+   name to `ExtColumn` (`width = 1` as now). The serializer defines
+   the dimension (`n_pid_classes`, `n_zdr_bins`) and writes
+   `name(n_storms, width)`; the tolerant reader loads any 2-D float
+   variable on the row dimension as a 2-D extension column. Readers
+   such as xarray see an ordinary 2-D variable.
+2. **Extension columns on the layers table**, for expanded layer
+   properties (§5.9). They follow the layers table's detail window
+   (design §3.1): rows leave memory with the layers they belong to.
+3. **Coordinate and class variables.** A column with a class or bin
+   dimension needs its labels in the file: the PID class codes and
+   labels and their group flags, the histogram bin edges, the echo
+   type codes. Store them in a `dp_params` group in the storms file,
+   beside the stored `StormParams`, with the other settings that
+   define the columns (field names used, divergence temperature,
+   lightning window and margin, Z-R or rate source).
+4. **Settings fixed per day file.** The class list and bin edges fix
+   the dimensions of the day file. If they change between runs on the
+   same day (a restart with edited params), the writer refuses to
+   append and logs why; the day is rerun or the params put back. The
+   same check covers the set of extension columns, so a column does
+   not silently stop part way through a day.
+5. `PrintTitanDP` prints 2-D columns and layer extension columns;
+   `TitanServer` leaves them out, as now (except `ltg_count`, §5.7).
+6. Unit tests in `TitanDPTest`: 2-D column round trip, reading a file
+   with columns the code does not know, the per-file settings check.
+
+### 4.3 Names
+
+- Compiled: plain names, e.g. `freezing_level_ht`, `ht_minus20`,
+  `vol_frac_temp_above_0c`, `precip_flux_from_rate`, `ltg_count`.
+- Generic statistics: `<field>_<stat>[_<region>]`, e.g. `zdr_mean`,
+  `kdp_p90`, `zdr_max_above_frz`.
+- Class fractions: one 2-D column per (field, weighting), e.g.
+  `pid_vol_frac(n_storms, n_pid_classes)`, plus 1-D group fractions
+  `pid_vol_frac_liquid`, `pid_vol_frac_ice`, `pid_vol_frac_mixed`.
+
+## 5. Properties
+
+Each property below gives its definition, input and storage. All are
+computed in `Props::compute`, from the storm's intervals, alongside
+the v5 passes: a new class `DpProps` (app) holds the accumulators and
+is called once per interval cell in the first pass, then finishes
+after the freezing level is known. The v5 code paths are unchanged.
+
+**Volume weighting.** Fractions are of storm volume: each cell
+counts by its volume (equal on a flat grid; on a lat-lon grid by
+latitude, as v5 computes volume). An option adds mass-weighted
+fractions (weight by the cell's precip mass factor from Z-M), which
+say where the water is rather than where the echo is (§10, D4).
+
+### 5.1 Precip flux
+
+- `precip_flux` (v5, m3/s) stays Z-R, unchanged.
+- New `precip_flux_from_rate` (m3/s): the sum over the same cells as
+  the v5 precip area of rate x cell area. Source, by param
+  `precip_rate_source`: the 2-D rate field (`QPE_HYBRID`), or the 3-D
+  rate field (`RATE_HYBRID`) on the plane chosen by
+  `precip_computation_mode`, as Z-R uses for DBZ. Both options, as the
+  user asked; both flux columns are kept, so they can be compared.
+- Also `precip_rate_max` and `precip_rate_mean` (mm/hr) from the same
+  cells.
+- Units: the field must be a rate (mm/hr); an accumulation field is
+  rejected by its units.
+
+### 5.2 Freezing level and environment
+
+Per storm, from `TempGrid` (§3.2):
+
+- `freezing_level_ht` (km MSL): the mean over the storm's projected
+  area columns of the column freezing level ("storm-averaged"). The
+  value the hail metrics use (centroid column) is kept as
+  `freezing_level_ht_centroid`, so the two can be compared; whether
+  the hail metrics switch to the area mean is a later decision.
+- `ht_minus20` (km): the same for -20 C.
+- `divergence_level_ht` (km): the same for the divergence level
+  temperature (§5.3).
+- Heights relative to these: `top_above_frz` (km), `base_below_frz`,
+  `ht_of_dbz_max_above_frz`.
+- Model wind summaries at the storm (design Phase 2 item 6, so
+  retracking needs only the storms file): `model_u_mean`,
+  `model_v_mean` (the steering wind tracking uses), and the 0-6 km
+  bulk shear `shear_0_6km_u`, `shear_0_6km_v` (m/s) for §5.8.
+- `rh_mean_mid` (%): model RH mean over the storm column in a layer
+  (default 0 C to -20 C), as a measure of dry-air entrainment. Low
+  priority.
+- Model vertical velocity: the test data has pressure vertical
+  velocity (Pa/s). Converted to m/s with the hydrostatic approximation
+  (w = -omega / (rho g), rho from the model temperature and the
+  height); stored only if asked for. Low priority.
+
+### 5.3 Temperature volume fractions
+
+- `vol_frac_temp_above_0c`: fraction of the storm volume with T > 0 C.
+- `vol_frac_temp_below_0c`: T < 0 C. (Cells at exactly 0 C go to the
+  first; cells with no temperature are excluded from both, and
+  counted in `vol_frac_temp_missing`.)
+- `vol_frac_mixed_phase_layer`: 0 C > T > the divergence level
+  temperature, ECCO's mid region.
+- `vol_frac_above_div_level`: T below the divergence level
+  temperature, ECCO's upper region, so the three regions add to 1.
+- Param `divergence_level_temp_c`, default -25 C (the paper; §10, D3).
+- Also as volumes (km3), since a fraction hides size: `vol_above_frz`,
+  `vol_mixed_phase_layer`. Cheap, and useful for the lightning
+  relationships (§5.7).
+
+### 5.4 PID fractions
+
+- Class table in the params (§6), one entry per PID code used.
+- `pid_vol_frac(n_storms, n_pid_classes)`: fraction of the storm's
+  **weather** volume (cells whose code has `is_weather`) in each class.
+  Non-weather codes (clutter, insects, second trip, chaff, saturated)
+  and code 0 do not enter the denominator; `pid_nonweather_frac` and
+  `pid_missing_frac` give their share of the whole storm volume, as a
+  quality check.
+- Group fractions, 1-D: `pid_vol_frac_liquid`, `pid_vol_frac_ice`,
+  `pid_vol_frac_mixed`, from the class flags. A class may be in more
+  than one group; the groups need not add to 1.
+- Derived, physically motivated (proposed additions):
+  - `graupel_hail_vol_mixed_phase` (km3): volume of graupel and hail
+    classes (a group, `is_graupel_hail`) in the 0 C to divergence
+    level layer, the charging region; a known lightning predictor.
+  - `hail_top_ht` (km): highest cell with a hail class.
+  - Optionally, fractions above and below the freezing level
+    (a second 2-D column with the same class dimension).
+
+### 5.5 ECCO echo type and convectivity
+
+- `echo_type_vol_frac(n_storms, n_echo_types)` over the 3-D categories,
+  and `echo_type_area_frac` over the projected area from the 2-D type.
+- `convectivity_mean`, `convectivity_max`; `convectivity_median`
+  exists (set only when thresholding on convectivity) and becomes
+  always computed when the field is read.
+- Echo type is available from the input (path a) or computed in the
+  app (path c, §3.3).
+
+### 5.6 Generic (field x statistic) columns
+
+As in the design (§3.3): a params array of (field role, statistics,
+region), producing extension columns:
+
+```
+dp_storm_stats = {
+  { field = ZDR,   stats = "MEAN,MAX,P90", region = ALL },
+  { field = ZDR,   stats = "MEAN,MAX",     region = ABOVE_FREEZING },
+  { field = KDP,   stats = "MEAN,MAX,P90", region = BELOW_FREEZING },
+  { field = RHOHV, stats = "MIN,MEAN",     region = ALL }
+}
+```
+
+- Statistics: `MEAN`, `SD`, `MIN`, `MAX`, `P10`, `P50`, `P90`
+  (percentiles need the storm's values in memory: fine per storm).
+- Regions: `ALL`, `BELOW_FREEZING`, `ABOVE_FREEZING`,
+  `MIXED_PHASE_LAYER`, `CONVECTIVE` (echo type convective).
+- ZDR and KDP columns (proposed): height and volume of ZDR > 1 dB
+  above the freezing level, and of KDP > 1 deg/km, as updraft and
+  heavy-rain proxies. Supercell signatures (§5.8) build on these.
+
+### 5.7 Lightning
+
+- **Source:** SPDB strikes (`LTG_strike_t`, extended form with type
+  and altitude), read once per scan for the window. Optionally a
+  gridded lightning field (from `LtgSpdb2Mdv`) in the input volume,
+  summed over the storm area, for path (b) and (c) where strikes are
+  not at hand.
+- **Window:** the `ltg_count_time` seconds up to the scan time
+  (default: the scan interval, 300 s), so successive scans do not
+  count a strike twice. In real time, wait up to
+  `ltg_realtime_wait_secs` for the window to fill (network latency).
+- **Assignment:** a strike counts for a storm if it is in the storm's
+  projected area grown by `ltg_count_margin_km`. A strike near two
+  storms goes to the one whose area contains it, else the nearest, so
+  each strike counts once. Implementation: a 2-D label grid of the
+  scan's projected areas (from the proj runs), dilated by the margin,
+  built once per scan after all storms are identified; then each
+  strike is a lookup. This runs after the per-storm passes, in
+  `Identify`, before the scan is committed.
+- **Columns:** `ltg_count` (the v5 name, so `TitanDPToV5` and
+  `TitanSelect` see it), `ltg_count_cg`, `ltg_count_ic`,
+  `ltg_rate` (per min), `ltg_cg_pos_frac`; the window and margin in
+  `dp_params`.
+- Total lightning with 3-D sources (LMA flashes) is later.
+
+### 5.8 Rotation, mesocyclones and supercells
+
+**Rotation.** v5's `vorticity` stays as it is (parity). Improve on it
+with azimuthal shear:
+
+- **Upstream (preferred):** azimuthal shear by linear least squares
+  derivatives (LLSD, as in MRMS rotation tracks) computed on the
+  dealiased polar velocity, then gridded by RadxCartDP as `AzShear`.
+  Polar space is where the shear is defined and the noise is known.
+  This is a RadxCartDP change (or a step before it); it also suits
+  path (b), since a scalar shear can be merged (§3.4).
+- **In TitanDP (fallback):** the derivative of Vr across the beam on
+  the Cartesian grid, using the radar location, for single-radar input
+  only.
+- **Columns:** `az_shear_max_low` (0-2 km AGL), `az_shear_max_mid`
+  (3-6 km AGL), and per layer `az_shear_max` (layer extension column),
+  so rotation depth can be measured. AGL needs `terrain_ht`.
+
+**Mesocyclone.** Flag from the per-layer shear: `meso_depth_km`, the
+depth of contiguous layers with shear above `meso_shear_threshold`,
+and `meso_present` if the depth reaches `meso_min_depth_km` (e.g.
+3 km). Persistence over scans is a track property and comes later
+(it needs the tracks file, §5.10). An alternative is to use
+RadxMesoCyclone's output upstream, as a field; decide after trying
+the shear (§10, D6).
+
+**Supercell motion.** Deviant motion needs the storm's motion, so it
+is a **track entry** property, computed when the tracks file is
+written (it is derived from the storms file and so can be recomputed
+on retrack), from the stored model winds (§5.2):
+
+- `motion_dev_speed`, `motion_dev_dirn`: the storm motion relative to
+  the 0-6 km mean wind; `motion_dev_cross` (m/s), the component across
+  the shear vector, positive to the right: right movers positive,
+  left movers negative.
+- Bunkers right- and left-mover motions from the mean wind and shear,
+  and the distance of the observed motion from each.
+- Storm-relative helicity 0-3 km from the model column and the
+  observed motion (needs the model wind profile, not only the layer
+  mean: store u, v at a few levels, or compute at track time from the
+  model data; §10, D7).
+- **Supercell indicator:** a research composite of persistent
+  rotation, deviant motion, shear above a threshold, and DP signatures
+  (ZDR column, hail aloft, KDP foot). Not attempted until the parts
+  have been looked at on real cases.
+
+### 5.9 Expanded layer properties
+
+Per layer (layer extension columns, optional): temperature mean,
+PID group fractions, echo type convective fraction, ZDR and KDP means,
+azimuthal shear max, from the same accumulators as the storm values.
+
+### 5.10 Expanded histograms
+
+Fixed-bin histograms per field, as 2-D extension columns:
+`zdr_hist_vol(n_storms, n_zdr_bins)` (fraction of volume per bin),
+with bin edges from the params in `dp_params`. Fixed bins are simpler
+for readers than v5's ragged dBZ histogram, which stays as it is. A
+dBZ histogram on fixed bins can be added the same way if wanted.
+Candidates: ZDR, KDP, convectivity, temperature (the vertical
+distribution of the storm in temperature space).
+
+### 5.11 Terrain and data quality
+
+- `terrain_ht_mean` under the projected area; `base_agl`, `top_agl`.
+- `coverage_frac`: fraction of the storm volume with radar coverage
+  (`Coverage`), and `lowest_beam_ht_mean` (`BeamHt`) under the storm:
+  flags precip and lower-level properties that the radar cannot see.
+- `blocked_frac` from `extinction`.
+
+## 6. Parameters
+
+### 6.1 PID classes
+
+```
+typedef struct {
+  int pid_code;          // NcarParticleId code
+  string label;          // e.g. "hail"
+  boolean is_weather;
+  boolean is_liquid;
+  boolean is_ice;
+  boolean is_mixed;
+  boolean is_graupel_hail;
+} pid_class_t;
+
+paramdef struct pid_class_t {
+  p_default = {
+    {  1, "cloud",              TRUE,  TRUE,  FALSE, FALSE, FALSE },
+    {  2, "drizzle",            TRUE,  TRUE,  FALSE, FALSE, FALSE },
+    {  3, "light_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE },
+    {  4, "moderate_rain",      TRUE,  TRUE,  FALSE, FALSE, FALSE },
+    {  5, "heavy_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE },
+    {  6, "hail",               TRUE,  FALSE, TRUE,  FALSE, TRUE  },
+    {  7, "rain_hail_mixture",  TRUE,  FALSE, FALSE, TRUE,  TRUE  },
+    {  8, "graupel_small_hail", TRUE,  FALSE, TRUE,  FALSE, TRUE  },
+    {  9, "graupel_rain",       TRUE,  FALSE, FALSE, TRUE,  TRUE  },
+    { 10, "dry_snow",           TRUE,  FALSE, TRUE,  FALSE, FALSE },
+    { 11, "wet_snow",           TRUE,  FALSE, FALSE, TRUE,  FALSE },
+    { 12, "ice_crystals",       TRUE,  FALSE, TRUE,  FALSE, FALSE },
+    { 13, "irreg_ice_crystals", TRUE,  FALSE, TRUE,  FALSE, FALSE },
+    { 14, "supercooled_drops",  TRUE,  TRUE,  FALSE, FALSE, FALSE },
+    { 15, "flying_insects",     FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 16, "second_trip",        FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 17, "ground_clutter",     FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 18, "saturated_snr",      FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 19, "chaff",              FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 20, "misc",               FALSE, FALSE, FALSE, FALSE, FALSE }
+  };
+} pid_classes[];
+```
+
+The group assignments above are a starting point for the user to
+correct (e.g. whether hail counts as ice, or rain-hail mixture as
+liquid too). Only listed codes get a class column; unlisted codes
+count as non-weather. The table is stored in `dp_params` (§4.2), so a
+file carries the meaning of its columns.
+
+### 6.2 Other categorical tables
+
+The same pattern for the ECCO echo types (code, label, and
+`is_convective`, `is_stratiform`), so new ECCO categories need no code
+change.
+
+### 6.3 Option switches
+
+One boolean per property group (`compute_temp_fractions`,
+`compute_pid_fractions`, `compute_echo_type_fractions`,
+`compute_precip_from_rate`, `compute_lightning`, `compute_rotation`,
+`compute_terrain_props`, `store_model_winds`), plus the
+`dp_storm_stats`, `dp_layer_stats` and `dp_histograms` arrays. The
+switches drive which fields are read (§3.1). All default to off, so a
+v5-style params file runs as now.
+
+## 7. Code structure
+
+App (`apps/titan/src/TitanDP`), new classes:
+
+| Class | Job |
+|---|---|
+| `DpFields` | registry, read list, grid checks, pointers (§3.1) |
+| `TempGrid` | temperature per cell, column freezing and divergence levels (§3.2) |
+| `DpProps` | per-storm and per-layer accumulators, fractions, statistics, histograms; fills `DpProps` members and extension columns (§5) |
+| `LtgCounter` | reads strikes per scan, label grid, counts per storm (§5.7) |
+| `TrackDpProps` (S8) | motion-dependent entry properties (§5.8) |
+
+`Props::compute` calls `DpProps` per cell in the first pass and at
+the end; `Identify` calls `LtgCounter` after all storms of a scan;
+`NcStormsOutput` adds the extension columns. `ModelProfile` gains the
+remap to the radar grid (§3.2) or hands that to `TempGrid`.
+
+Library (`libs/titan`): §4.2 only.
+
+## 8. Testing
+
+As planned for stage 2 (next-stage plan §3), made concrete:
+
+- **Parity** after every step: `run_titandp_parity.sh` (all options
+  off) and `compare_tserver.sh`. Also a parity run with all options
+  **on**, comparing only the v5 columns: the new code must not change
+  them.
+- **Independent check** (`apps/titan/src/TitanDP/dpcheck/`): a Python
+  script that reads the input volumes (the `.mdv.cf.nc` files read
+  directly with xarray) and the storm runs (`store_storm_runs = TRUE`),
+  recomputes each new property for a sample of storms, and compares.
+  For lightning, a synthetic SPDB strike file with strikes placed in,
+  near and between known storms.
+- **Unit tests** in `TitanDPTest`: 2-D extension columns, the settings
+  check (§4.2), `TempGrid` crossings (inversion, no crossing, missing
+  levels), the PID class table, the lightning assignment rules.
+- **Run time** on the two test days, options off against on, per
+  property group; recorded in the test log. The target is to stay
+  within about 1.3 x the v5 run time with all groups on; the field
+  reads are the expected cost.
+- **Plausibility** on the test days: plots (Python) of the new
+  properties against time for some long tracks, for the user to judge
+  before anything is promoted.
+
+**Data still needed:** lightning (NLDN or GLM) for 2015-06-25/26
+around KFTG; a supercell case with rotation (KFTG data with dealiased
+velocity, or another radar); an MRMS case for path (c).
+
+## 9. Steps
+
+Each step ends with a build, the tests above passing, a commit, and a
+test log entry. Parity is run after each.
+
+| Step | Content | Depends on |
+|---|---|---|
+| S1 | Library: 2-D and layer extension columns, `dp_params` group, per-file settings check, PrintTitanDP; unit tests (§4.2) | D1, D2 |
+| S2 | App: `DpFields` registry and read on demand; `DpProps` skeleton in `Props`; option switches; run-time baseline | S1 |
+| S3 | `TempGrid` (input volume source); freezing level, -20 C and divergence heights; temperature fractions and volumes; stored model winds and shear (§5.2, §5.3) | S2, D3, D5 |
+| S4 | Precip flux from rate fields (§5.1); terrain and data-quality props (§5.11) | S2 |
+| S5 | PID class table, PID class and group fractions, derived PID props; echo type fractions and convectivity stats (§5.4, §5.5) | S1, S3 |
+| S6 | Generic (field x statistic) columns with regions; ZDR/KDP columns; layer stats; fixed-bin histograms (§5.6, §5.9, §5.10) | S3 |
+| S7 | Lightning (§5.7) | S2, lightning data |
+| S8 | Rotation: TitanDP fallback, then `AzShear` upstream in RadxCartDP; meso depth; deviant motion and Bunkers in the tracks (§5.8) | S3, D6, D7 |
+| S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3) | S3-S5 |
+| S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5-S7 |
+
+Separately, not blocking: the ECCO height fix in `ConvStratFinder`
+and `Ecco` (§2.2), the RadxCartDP terrain crash, and the
+`MdvMergeDP` plan (§3.4).
+
+## 10. Decisions needed
+
+- **D1. Compiled or extension columns** for the fixed-definition
+  properties (§4.1). Recommended: compiled from the start, in an
+  embedded `DpProps` struct; extension columns for the param-driven
+  ones.
+- **D2. Prefix** for the compiled DP columns in the file: none (plain
+  names) or `dp_`. Recommended: none; they live in the gprops table
+  with the v5 columns, and readers key on names.
+- **D3. Divergence level temperature** default: -25 C (paper) or
+  -12 C (code). Recommended: -25 C, stored in `dp_params`, and the
+  ConvStrat default changed to match, or the difference recorded.
+- **D4. Weighting:** volume fractions only, or volume and mass
+  weighted. Recommended: volume now, mass as an option later if
+  wanted.
+- **D5. Freezing level with inversions:** highest crossing (proposed)
+  or lowest (ConvStratFinder). And storm-averaged over the projected
+  area (proposed) or the centroid column (what the hail metrics use).
+- **D6. Rotation source:** compute LLSD `AzShear` in RadxCartDP
+  (recommended), the Cartesian fallback in TitanDP, RadxMesoCyclone
+  output, or several.
+- **D7. Wind profile per storm:** store u, v at fixed heights (for
+  example every 1 km to 10 km) in the storms file, so SRH and Bunkers
+  can be computed on retrack, or only the layer mean and the 0-6 km
+  shear. Recommended: the fixed heights, as a 2-D column, if the size
+  is acceptable (about 80 bytes per storm).
+- **D8. ECCO height bug:** fix it in `libs/radar` now, and regenerate
+  the KFTG test volumes (their `EchoType3D` is shifted), or fix and
+  keep the existing volumes for stage 2.
+- **D9. PID groups:** confirm the class table in §6.1, especially
+  `is_mixed` and whether hail is ice.
+- **D10. Lightning data:** which source (NLDN, GLM, ENTLN) and where
+  the data for the test days are.
+- **D11. Order:** the steps in §9, or lightning or precip earlier.
