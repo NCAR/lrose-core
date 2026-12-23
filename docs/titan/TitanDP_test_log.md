@@ -43,10 +43,16 @@ no conflicts.
   they hold missing values.
 - **`compare_tserver.sh`** on that run: OK, all requests.
 
-Note: with `~/lrose/lib` in `LD_LIBRARY_PATH`, the build's test
-programs load the installed `libtitan.so`, which is older, ahead of
-their RUNPATH; `TitanDPTest` then crashes. Run them with the build's
-library first in `LD_LIBRARY_PATH` (the parity scripts do this).
+Note: do not set `LD_LIBRARY_PATH`. Programs in the build directory
+find the build's libraries through their RUNPATH, and
+`LD_LIBRARY_PATH` takes precedence over RUNPATH. In this session it
+was still set to `~/lrose/lib`, inherited from the desktop login
+session (the user's `.cshrc` now unsets it), so `TitanDPTest` loaded
+the older installed `libtitan.so` and crashed; it passed with the
+build's library. If it is set in a running desktop session, clear it
+with `systemctl --user unset-environment LD_LIBRARY_PATH`, then start
+a new terminal. The parity scripts put the build's libraries first in
+`LD_LIBRARY_PATH` themselves, so they are not affected.
 
 ---
 
