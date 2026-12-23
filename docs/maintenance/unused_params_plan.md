@@ -1,6 +1,31 @@
 # Plan: finding unused TDRP parameters across the apps
 
-Status: planned, not started (2026-12-22).
+Status: script written and calibrated on Lucid (2026-12-22):
+`tools/findUnusedParams.py`. Steps 1–3 and 5 of the method are done;
+the build check (step 4) and the first group (step 6) are next.
+
+Calibration, Lucid at `9467a1667`: 285 parameters (`paramdef.Lucid`
+and the `paramdef.Cidd_*` files), 27 reported. All 23 removed in
+`de80b69be` are among them, none missed. The other four are also
+unread: `dexport_info` (`paramdef.Cidd_draw`, deleted with `Cdraw_P`
+in `de80b69be`), `height_scaler` and `land_use_render_method`
+(`paramdef.Cidd_terrain`, read by no code and not translated by
+`LegacyParams`), and `product_adjustments` (`paramdef.Lucid`, font-size
+adjustments that were never implemented). The last three are still in
+Lucid. None of the parameters with no effect was reported, as
+expected.
+
+A first run over all groups (no report written yet): 489 app dirs,
+13,956 parameters, 479 with no reference. Two things found on the
+way, now handled by the script:
+
+- A class derived from a TDRP class (`class Parms : public Params`,
+  in Colide and RadxBeamBlock) reads the parameters as plain names.
+  For such apps the script also counts bare names, and marks the app.
+- Some apps only write params files for another app, e.g.
+  `refractt/src/RefractParams2Tdrp`, whose `paramdef.Refract` is a
+  copy used to write Refract's params. All their parameters are
+  reported; the report flags apps where none is read.
 
 ## Goal
 
