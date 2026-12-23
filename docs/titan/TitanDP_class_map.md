@@ -7,6 +7,24 @@ The reusable `titan_dp` types live under
 [`include/titan/dp`](../../codebase/libs/titan/src/include/titan/dp).
 A filled diamond marks ownership. A dashed arrow marks a call or dependency.
 
+## How TitanDP stores storms
+
+TitanDP keeps a day's storm information in a `Dataset`. Each scan row
+records the scan time and grid and points to a contiguous range of storm
+rows. Each storm row holds summary properties such as volume, centroid,
+and fields for dual-pol measurements. Larger details, including vertical
+layers, histograms, and storm footprints, live in separate tables and are
+kept in memory for a limited window. Configurable properties use
+extension columns.
+
+For each scan, TitanDP appends the new rows to the day's
+`YYYYMMDD.storms.nc` file. A shared schema maps C++ fields to NetCDF
+variables, so each property is written as a column. Once the scan is
+written, the writer updates the committed scan count so readers know
+which scans they can use. Tracking results go into a separate
+`YYYYMMDD.tracks.nc` file, which is replaced as a complete snapshot and
+records which storm-file commit it came from.
+
 ## From radar volume to storm rows
 
 ```mermaid
