@@ -21,6 +21,38 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-23: storm properties S2, field registry and skeleton (before the S2 commit)
+
+Storm properties plan, step S2 (plan §9.2): `DpFields`,
+`DpAccumulator` skeleton, the option switches, the DP settings in the
+storms file, a refused append made fatal.
+
+- **Debug build**: 0 errors, no warnings in the changed files. Adding
+  the sources reconfigured CMake; no tracked files were deleted.
+- **`TitanDPTest`**: 11 tests (T0-T10, R1 skipped), 0 failed. T6 and
+  T10 now also check `lastFailureWasSettings()`.
+- **Parity run, options off** (debug build): exact on both days (228
+  and 326 scans, 595 and 967 storms, all tracks numbered as in v5), 0
+  values differing even within tolerance; print diffs OK. TitanDP
+  took 616 s for the two days. (The first run's comparisons failed
+  with a bash syntax error, because `run_titandp_parity.sh` was edited
+  while it ran; the comparisons were rerun with `-c` on the same files.)
+- **`compare_tserver.sh`** on that run: OK, all requests.
+- **Parity run, all options on** (`TITANDP_PARITY_EXTRA` =
+  `TitanDP.dp_all_on`, output `~/data/TitanDP/titandp/parity_dp_on`):
+  **stopped, not finished.** It did 111 scans of 554 in about 1060 s,
+  about 9.6 s per scan against 1.1 s with the options off (about 8.5
+  times). The missing `AzShear` gave one warning for the run, as
+  designed. No parity result yet.
+
+Open: find why the options-on run is so slow before going on. The
+suspect is the header read added per scan (`InputMdv::_findDpFields`):
+for CF NetCDF volumes, `readAllHeaders()` may decode the whole file.
+Time one scan with the header read only, the extra field reads only,
+and the accumulator only; then rerun the options-on parity.
+
+---
+
 ## 2026-12-23: storm properties S1, data model (before the S1 commit)
 
 Storm properties plan, step S1: `DpProps`, 2-D and layer extension

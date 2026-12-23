@@ -59,7 +59,8 @@ Props::Props(const string &prog_name, const Params &params,
         _inputMdv(input_mdv),
         _verify(verify),
         _modelProfile(model_profile),
-        _area(_progName, _params, _inputMdv)
+        _area(_progName, _params, _inputMdv),
+        _dpAccum(_progName, _params, _inputMdv)
 
 {
   
@@ -251,6 +252,7 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   memset (_dbzHist, 0,
 	  _nDbzHistIntervals * sizeof(dbz_hist_entry_t));
   memset (&_sum, 0, sizeof(sum_stats_t));
+  _dpAccum.initStorm();
 
   for (int ii = 0; ii < _nzValid; ii++) {
     _layer[ii].htKm = _minValidZ + ii * _inputMdv.grid.dz;
@@ -262,6 +264,13 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   
   if (_computeFirstPass(cprops)) {
     return (-1);
+  }
+
+  // the enhanced properties, from their first-pass sums (they do not
+  // change the v5 properties)
+
+  if (_dpAccum.active()) {
+    _dpAccum.finish(storm_num, _gprops.dp);
   }
 
   // heights of the freezing level and -20C at this storm: from the
@@ -418,6 +427,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
   double highDbzThreshold = _params.high_dbz_threshold;
   double lowDbzThreshold = _params.low_dbz_threshold;
   double histInterval = _params.dbz_hist_interval;
+  bool dpActive = _dpAccum.active();
 
   for (size_t intv = 0; intv < cprops.nIntervals(); intv++) {
 
@@ -430,6 +440,10 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
 	
     int index = ((iy + cprops.minIy()) * grid.nx +
 		 intvl.begin + cprops.minIx());
+
+    if (dpActive) {
+      _dpAccum.addInterval(jz, index, intvl.len);
+    }
     
     fl32 *dbz_ptr = _inputMdv.dbzVol + jz * nptsPlane + index;
     fl32 *vel_ptr = nullptr;

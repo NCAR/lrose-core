@@ -126,29 +126,52 @@ paramdef string {
   p_help = "If velocity is not available, set this to an empty string.";
 } vel_field_name;
 
-paramdef string {
-  p_default = "ZDR";
-  p_descr = "ZDR field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If ZDR is not available, set this to an empty string.";
-} zdr_field_name;
+commentdef {
+  p_header = "FIELDS FOR THE ENHANCED STORM PROPERTIES.";
+  p_text = "The fields used by the enhanced storm properties, by role. A field is read only if an enabled property needs it (see ENHANCED STORM PROPERTIES), so the fields listed here cost nothing otherwise. The convectivity, model temperature and model winds keep their own field name params.";
+}
 
-paramdef string {
-  p_default = "KDP";
-  p_descr = "KDP field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If KDP is not available, set this to an empty string.";
-} kdp_field_name;
+typedef enum {
+  FIELD_ZDR,
+  FIELD_KDP,
+  FIELD_RHOHV,
+  FIELD_PID,
+  FIELD_PRECIP_RATE_3D,
+  FIELD_PRECIP_RATE_2D,
+  FIELD_ECHO_TYPE_3D,
+  FIELD_ECHO_TYPE_2D,
+  FIELD_AZ_SHEAR,
+  FIELD_TERRAIN_HT,
+  FIELD_COVERAGE,
+  FIELD_BEAM_HT,
+  FIELD_EXTINCTION
+} field_role_t;
 
-paramdef string {
-  p_default = "PID";
-  p_descr = "PID field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If PID is not available, set this to an empty string.";
-} pid_field_name;
+typedef struct {
+  field_role_t role;
+  string name;
+  boolean required;
+} input_field_t;
 
-paramdef string {
-  p_default = "QPE";
-  p_descr = "QPE field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If QPE is not available, set this to an empty string.";
-} qpe_field_name;
+paramdef struct input_field_t {
+  p_default = {
+    { FIELD_ZDR, "ZDR", FALSE },
+    { FIELD_KDP, "KDP", FALSE },
+    { FIELD_RHOHV, "RHOHV", FALSE },
+    { FIELD_PID, "PID", FALSE },
+    { FIELD_PRECIP_RATE_3D, "RATE_HYBRID", FALSE },
+    { FIELD_PRECIP_RATE_2D, "QPE_HYBRID", FALSE },
+    { FIELD_ECHO_TYPE_3D, "EchoType3D", FALSE },
+    { FIELD_ECHO_TYPE_2D, "EchoType2D", FALSE },
+    { FIELD_AZ_SHEAR, "AzShear", FALSE },
+    { FIELD_TERRAIN_HT, "terrain_ht", FALSE },
+    { FIELD_COVERAGE, "Coverage", FALSE },
+    { FIELD_BEAM_HT, "BeamHt", FALSE },
+    { FIELD_EXTINCTION, "extinction", FALSE }
+  };
+  p_descr = "Input fields by role.";
+  p_help = "role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_PRECIP_RATE_2D, FIELD_ECHO_TYPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan. FIELD_PRECIP_RATE_3D and FIELD_PRECIP_RATE_2D are precip rates in mm/hr. FIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D and FIELD_ECHO_TYPE_2D hold the ECCO categories. FIELD_TERRAIN_HT is in km MSL.";
+} input_fields[];
 
 commentdef {
   p_header = "REMAPPING THE VERTICAL LEVELS TO CONSTANT SPACING.";
@@ -460,6 +483,70 @@ paramdef string {
   p_descr = "Name of the V wind field (m/s).";
   p_help = "V is positive for flow from south to north. This is the field name in the input volume or in the model data, depending on use_model_data_from_input_volume.";
 } model_v_field_name;
+
+commentdef {
+  p_header = "ENHANCED STORM PROPERTIES.";
+  p_text = "IN DEVELOPMENT: the properties are not computed yet. Turning a group on reads the fields it needs, and records the setting in the storms file, but the properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.";
+}
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the temperature properties.";
+  p_help = "Freezing level, -20C and divergence level heights at the storm, and the fractions and volumes of the storm in the temperature regions. Needs the model temperature (model_temp_field_name) in the input volume (use_model_data_from_input_volume).";
+} compute_temp_props;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute precip from a precip rate field.";
+  p_help = "The precip flux and the mean and max precip rate over the storm's projected area, from the field chosen by precip_rate_source. The v5 precip_flux, from Z-R, is unchanged.";
+} compute_precip_from_rate;
+
+typedef enum {
+  PRECIP_RATE_FROM_2D_FIELD,
+  PRECIP_RATE_FROM_3D_FIELD
+} precip_rate_source_t;
+
+paramdef enum precip_rate_source_t {
+  p_default = PRECIP_RATE_FROM_2D_FIELD;
+  p_descr = "Source of the precip rate for compute_precip_from_rate.";
+  p_help = "PRECIP_RATE_FROM_2D_FIELD: the FIELD_PRECIP_RATE_2D field. PRECIP_RATE_FROM_3D_FIELD: the FIELD_PRECIP_RATE_3D field, on the plane chosen by precip_computation_mode.";
+} precip_rate_source;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the PID properties.";
+  p_help = "Fractions of the storm volume in each PID class and group. Needs FIELD_PID, and the temperature for the properties by temperature region.";
+} compute_pid_props;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the echo type properties.";
+  p_help = "Fractions of the storm volume and projected area in each ECCO echo type, and the convectivity statistics. Needs FIELD_ECHO_TYPE_3D, FIELD_ECHO_TYPE_2D and the convectivity (convectivity_field_name).";
+} compute_echo_type_props;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the ZDR and KDP columns.";
+  p_help = "The ZDR and KDP columns above the freezing level. Needs FIELD_ZDR, FIELD_KDP and the temperature.";
+} compute_zdr_kdp_columns;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the rotation properties.";
+  p_help = "Azimuthal shear maxima and mesocyclone depth. Needs FIELD_AZ_SHEAR, and FIELD_TERRAIN_HT for the layers above ground level.";
+} compute_rotation;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the terrain and data quality properties.";
+  p_help = "Terrain height under the storm, base and top above ground level, radar coverage, lowest beam height and beam blockage. Needs FIELD_TERRAIN_HT, FIELD_COVERAGE, FIELD_BEAM_HT and FIELD_EXTINCTION.";
+} compute_terrain_props;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to store the model winds at each storm.";
+  p_help = "The mean wind in the steering layer, the 0-6 km shear and the wind profile, so that the storms can be retracked from the storms file alone. Needs the model winds (model_u_field_name, model_v_field_name) in the input volume (use_model_data_from_input_volume).";
+} store_model_winds;
 
 commentdef {
   p_header = "OPTION FOR CALCULATING HAIL METRICS.";

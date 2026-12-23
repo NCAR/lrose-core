@@ -19,6 +19,8 @@ set (SRCS
       Area.cc
       Boundary.cc
       DataTimes.cc
+      DpAccumulator.cc
+      DpFields.cc
       FileLock.cc
       Identify.cc
       InputMdv.cc

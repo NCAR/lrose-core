@@ -115,6 +115,10 @@ public:
 
   // true if the last failure was a locked file
   bool lastFailureWasLock() const { return _lockFailure; }
+
+  // true if the last failure was a refused append because the DP
+  // settings differ from the file's: retrying cannot succeed
+  bool lastFailureWasSettings() const { return _settingsFailure; }
   const std::string &errStr() const { return _errStr; }
 
 private:
@@ -124,6 +128,7 @@ private:
   std::string _path;
   CommitInfo _commit;
   bool _lockFailure = false;
+  bool _settingsFailure = false;
   std::string _errStr;
 
 };

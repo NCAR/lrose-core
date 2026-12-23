@@ -19,7 +19,6 @@ input_url = "$(TITANDP_PARITY_DATA)/mdv/radarCart/kftg";
 dbz_field_name = "DBZ";
 vel_available = TRUE;
 vel_field_name = "VEL";
-qpe_field_name = "QPE_HYBRID";
 
 use_dual_threshold = TRUE;
 

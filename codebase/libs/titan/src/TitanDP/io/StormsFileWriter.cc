@@ -169,6 +169,7 @@ int StormsFileWriter::append(Dataset &ds)
 {
   _errStr.clear();
   _lockFailure = false;
+  _settingsFailure = false;
 
   if (ds.scanInProgress()) {
     _errStr = "titan_dp::StormsFileWriter::append: a scan is in progress";
@@ -232,6 +233,7 @@ int StormsFileWriter::append(Dataset &ds)
       DpParams fileDp = readFileDpParams(file.id());
       if (fileDp != ds.dpParams()) {
         if (from > 0) {
+          _settingsFailure = true;
           _errStr = "titan_dp::StormsFileWriter::append: the DP settings differ from "
             "those stored in " + _path + " (" + ds.dpParams().firstDifference(fileDp) +
             "); they must not change within a day: rerun the day from its first "

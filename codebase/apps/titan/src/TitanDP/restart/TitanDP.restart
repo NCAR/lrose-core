@@ -27,7 +27,6 @@ restart_overlap_period = 3600;
 
 input_url = "$(TITANDP_RESTART_INPUT)";
 vel_available = TRUE;
-qpe_field_name = "QPE_HYBRID";
 
 // The test data are from 2015, fed with their original times, so the
 // data age check must accept any age.

@@ -1,0 +1,174 @@
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+// ** Copyright UCAR (c) 1990 - 2016                                         
+// ** University Corporation for Atmospheric Research (UCAR)                 
+// ** National Center for Atmospheric Research (NCAR)                        
+// ** Boulder, Colorado, USA                                                 
+// ** BSD licence applies - redistribution and use in source and binary      
+// ** forms, with or without modification, are permitted provided that       
+// ** the following conditions are met:                                      
+// ** 1) If the software is modified to produce derivative works,            
+// ** such modified software should be clearly marked, so as not             
+// ** to confuse it with the version available from UCAR.                    
+// ** 2) Redistributions of source code must retain the above copyright      
+// ** notice, this list of conditions and the following disclaimer.          
+// ** 3) Redistributions in binary form must reproduce the above copyright   
+// ** notice, this list of conditions and the following disclaimer in the    
+// ** documentation and/or other materials provided with the distribution.   
+// ** 4) Neither the name of UCAR nor the names of its contributors,         
+// ** if any, may be used to endorse or promote products derived from        
+// ** this software without specific prior written permission.               
+// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS  
+// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
+// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+/////////////////////////////////////////////////////////////
+// DpFields.hh
+//
+// The input fields of the enhanced storm properties, by role
+// (storm properties plan §3.1).
+//
+// EOL, NCAR, Boulder CO
+//
+// Dec 2026
+//
+// Mike Dixon
+//
+// From the property groups enabled in the params, DpFields works out
+// which roles are needed. Per scan, InputMdv asks it which of those
+// fields the volume holds (from a header read), adds them to the
+// volume read, and after the read and the vertical remap hands it the
+// volume, so it can check each field's grid against the reflectivity
+// and record where its data is.
+//
+// Lifetime: the data pointers point into the fields of InputMdv's
+// DsMdvx, so they are valid only until that object is read again or
+// cleared. InputMdv calls clearScan() before every read.
+//
+// A needed role whose field is missing, or on another grid, is absent
+// for the scan: its data pointer is null and the properties that use
+// it stay missing. Each such field is warned about once per run, not
+// per scan. A missing field whose table entry is 'required' fails the
+// read instead.
+//
+// The convectivity, model temperature and model winds are roles too,
+// but their names come from their own params, which InputMdv and
+// ModelProfile also use; DpFields only adds them to the read if
+// nothing else does.
+//
+/////////////////////////////////////////////////////////////
+
+#ifndef DpFields_HH
+#define DpFields_HH
+
+#include <Mdv/DsMdvx.hh>
+#include <set>
+#include <string>
+#include <vector>
+#include "Params.hh"
+
+namespace titan_dp {
+class DpParams;
+}
+
+class DpFields {
+
+public:
+
+  enum Role {
+    kZdr = 0,
+    kKdp,
+    kRhohv,
+    kPid,
+    kPrecipRate3D,
+    kPrecipRate2D,
+    kEchoType3D,
+    kEchoType2D,
+    kAzShear,
+    kTerrainHt,
+    kCoverage,
+    kBeamHt,
+    kExtinction,
+    // roles named by their own params
+    kConvectivity,
+    kModelTemp,
+    kModelU,
+    kModelV,
+    kNRoles
+  };
+
+  // A field's data for the scan. A value is valid unless it equals
+  // the field's missing or bad value. For a 3-D field the data is
+  // indexed as the reflectivity volume; for a 2-D field by the
+  // position in the plane.
+
+  struct Data {
+    const fl32 *vol = nullptr;
+    fl32 missing = 0;
+    fl32 bad = 0;
+    bool is2D = false;
+    bool valid(fl32 val) const { return val != missing && val != bad; }
+  };
+
+  DpFields(const std::string &progName, const Params &params);
+
+  // true if any enabled property needs a field
+  bool anyNeeded() const { return _anyNeeded; }
+
+  // true if an enabled property needs this role
+  bool needed(Role role) const { return _needed[role]; }
+
+  // field name of a role, empty if the role is not configured
+  const std::string &fieldName(Role role) const { return _names[role]; }
+
+  static const char *roleLabel(Role role);
+  static bool is2DRole(Role role);
+
+  // Per scan, before the read. From the headers of the volume to be
+  // read (mdvx after readAllHeaders()), find which needed fields it
+  // holds. Returns -1 if a required field is missing.
+  int findPresent(const DsMdvx &headers);
+
+  // Add the needed fields that are present to the read, except the
+  // names in alreadyRead (requested by InputMdv for its own use).
+  void addReadFields(DsMdvx &mdvx,
+                     const std::set<std::string> &alreadyRead) const;
+
+  // After the read and the vertical remap: check each needed field's
+  // grid against the reflectivity field, and set its data. Missing or
+  // mismatched fields are left absent.
+  void setFields(const DsMdvx &mdvx, const MdvxField &dbzField);
+
+  // a role's data for the scan; data(role).vol is null if absent
+  const Data &data(Role role) const { return _data[role]; }
+
+  // forget the scan's data, before the volume is read again
+  void clearScan();
+
+  // Store the settings that define the enhanced properties in the
+  // storms file's DP settings: the property groups enabled and the
+  // fields they read. Left empty if no group is enabled, so files
+  // written without the enhanced properties are as before.
+  void loadSettings(titan_dp::DpParams &dpParams) const;
+
+private:
+
+  std::string _progName;
+  const Params &_params;
+
+  bool _anyNeeded;
+  bool _needed[kNRoles];
+  bool _required[kNRoles];
+  std::string _names[kNRoles];
+
+  bool _present[kNRoles];
+  Data _data[kNRoles];
+
+  // fields already warned about, so each is reported once per run
+  std::set<std::string> _warned;
+
+  void _setNeeded();
+  void _warnOnce(Role role, const std::string &why);
+
+};
+
+#endif

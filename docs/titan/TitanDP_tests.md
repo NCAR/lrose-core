@@ -158,11 +158,11 @@ to a table is covered without changing the tests.
 | T3 | field coverage | For every row type: `static_assert` sizes; every byte of the row covered by exactly one field-table entry (no gaps, nothing claimed twice, only tail padding); unique variable names; units on embedded fields. Also compiles the v5 headers in the same file, to catch name clashes. |
 | T4 | interrupted write | The file left by a crash in the middle of an append (`write_in_progress` set, rows past the committed counts): readers see only the committed scans, and a restarted writer appends over the stale rows. |
 | T5 | non-compact files | Files whose rows are not packed: a scan's gprops, one storm's layers and runs, a track's parents and a complex track's simple-track list moved past gaps, and stale rows past the counts. The readers return the right rows; a bad offset is reported as an error. |
-| T6 | file locking | HDF5 file locking with two processes. A reader holding the storms file makes two appends fail and keep their scan details, and the next append writes both scans. A writer holding the file makes a reader with a short wait fail, and one with a long wait succeed. |
+| T6 | file locking | HDF5 file locking with two processes. A reader holding the storms file makes two appends fail, as lock failures, and keep their scan details, and the next append writes both scans. A writer holding the file makes a reader with a short wait fail, and one with a long wait succeed. |
 | T7 | include check | Runs `check_includes.sh` (section 3) from the source checkout. |
 | T8 | storms/tracks pair reader | `PairReader`, which reads a storms file and a tracks file consistently: a tracks file behind the storms file (the storms data is cut to the tracks file's scans); a consistent pair; a restart in progress, of both kinds (storms truncated below what the tracks were built from, and re-appended to the same count with a new `modify_code`), which fails after the retries and reads again once the tracks file is rewritten, also when another process rewrites it during the retries; a tracks file with no storms commit state (a TitanFile file), which is not checked; and missing files. |
 | T9 | extension columns and DP settings | In memory (storm properties plan §4.2): 2-D extension columns (shape, width checks, the dimension shared by name, index range); layer extension columns through the detail window (a column added part way through goes to the scans held; a reader's columns are put in the schema's order and added to it; rows that do not match the layers are refused; truncation and `clear()` keep the columns); `DpParams` (equality whatever the order, `firstDifference()`, dimension length conflicts, empty arrays and names refused); `DpProps` members start missing. |
-| T10 | DP settings in the storms file | The settings stored in `storms/dp_params`, with `n_pid_classes` defined once in the storms group and used by the gprops and layers 2-D columns and the settings; the `dp_` columns present; an append with other settings refused (the error names the difference, nothing written, the scans stay uncommitted), then accepted with the settings put back; a rerun from the first scan with other settings makes the file again, with the modify code carried on; a file with no settings has no group and reads as empty settings. The synthetic day used by T1, T5 and T8 also carries a 2-D gprops column, 1-D and 2-D layer columns and DP settings, so those round trips cover them. |
+| T10 | DP settings in the storms file | The settings stored in `storms/dp_params`, with `n_pid_classes` defined once in the storms group and used by the gprops and layers 2-D columns and the settings; the `dp_` columns present; an append with other settings refused (the error names the difference, `lastFailureWasSettings()` is set, nothing written, the scans stay uncommitted), then accepted with the settings put back; a rerun from the first scan with other settings makes the file again, with the modify code carried on; a file with no settings has no group and reads as empty settings. The synthetic day used by T1, T5 and T8 also carries a 2-D gprops column, 1-D and 2-D layer columns and DP settings, so those round trips cover them. |
 | R1 | real data | Needs `-titan_nc`. Reads a Tstorms2NetCDF file, writes it as TitanDP files one scan at a time as in real time, reads them back and compares exactly, and checks the derived entry links against the file's v5 offsets. |
 
 Two behaviours found by these tests are worth knowing when changing
@@ -637,6 +637,7 @@ in `codebase/apps/titan/src/TitanDP/parity/`:
 | `TitanDP.parity` | the same settings for TitanDP, in its param names |
 | `run_v5_baseline.sh` | the v5 run and its NetCDF conversion (section 4) |
 | `run_titandp_parity.sh` | the TitanDP run over the same range, then both checks below on each day |
+| `TitanDP.dp_all_on` | extra params: every group of enhanced storm properties on |
 | `compare_titan_titandp.py` | compares a Tstorms2NetCDF file with a TitanDP storms/tracks pair, value by value |
 
 ```
@@ -650,6 +651,17 @@ Both run scripts take `PARITY_START`, `PARITY_END` and
 `PARITY_AUTO_RESTART` (1: daily restart at 00 UTC with a 1 h overlap,
 as in the restart tests); they must be the same for both. The default
 is case 1, one hour on 26 Jun, with no restart.
+
+`run_titandp_parity.sh` also takes `TITANDP_PARITY_EXTRA`, a partial
+params file appended to `TitanDP.parity`. `TitanDP.dp_all_on` turns on
+every group of enhanced storm properties (storm properties plan §8):
+the v5 values must stay the same. The new columns are only in the
+TitanDP files, so they are not compared.
+
+```
+TITANDP_PARITY_EXTRA=$PWD/TitanDP.dp_all_on \
+TITANDP_PARITY_RUN=<scratch dir> run_titandp_parity.sh
+```
 
 The checks on each day:
 

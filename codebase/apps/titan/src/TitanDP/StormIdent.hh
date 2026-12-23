@@ -103,6 +103,7 @@ private:
   bool _fatalError;
 
   void _loadStormParams(titan_dp::StormParams &sparams);
+  titan_dp::DpParams _loadDpParams() const;
   int _processScan(int scan_num, time_t scan_time,
 		   StormTrack &tracking);
 

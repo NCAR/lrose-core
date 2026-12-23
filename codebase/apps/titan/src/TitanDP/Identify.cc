@@ -108,6 +108,7 @@ int Identify::run(int scan_num)
   // initialize
 
   _nStorms = 0;
+  _fatalError = false;
   const titan_grid_t &tgrid = _inputMdv.grid;
   int nBytesPlane = tgrid.nx * tgrid.ny;
 
@@ -293,7 +294,18 @@ int Identify::_processClumps(int scan_num,
   // dataset, and the next append writes it; tracking goes ahead from
   // the dataset.
 
-  if (_stormsWriter.append(_dataset)) {
+  int appendStatus = _stormsWriter.append(_dataset);
+  if (appendStatus && _stormsWriter.lastFailureWasSettings()) {
+    // The file was written with other settings of the enhanced
+    // properties. Retrying every scan would only keep more scans in
+    // memory, so this is fatal: the realtime loop starts again, and
+    // the restart check (StormIdent::_openAndCheck) starts the day's
+    // files again with the current settings.
+    cerr << "ERROR - " << _progName << "Identify::_processClumps" << endl;
+    cerr << "  " << _stormsWriter.errStr() << endl;
+    _fatalError = true;
+    return -1;
+  } else if (appendStatus) {
     cerr << "WARNING - " << _progName << "Identify::_processClumps" << endl;
     cerr << "  Cannot append to storms file: " << _stormsWriter.path() << endl;
     cerr << "  " << _stormsWriter.errStr() << endl;

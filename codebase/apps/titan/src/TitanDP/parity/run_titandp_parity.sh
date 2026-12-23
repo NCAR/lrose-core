@@ -32,6 +32,10 @@
 #   TITANDP_PARITY_RUN    TitanDP output    [$TITANDP_PARITY_DATA/titandp/parity]
 #   PARITY_START, PARITY_END, PARITY_AUTO_RESTART  as for
 #                         run_v5_baseline.sh; must match the baseline
+#   TITANDP_PARITY_EXTRA  a partial params file appended to
+#                         TitanDP.parity, e.g. TitanDP.dp_all_on to
+#                         check that the enhanced storm properties
+#                         leave the v5 values unchanged   [none]
 #   TITANDP_BUILD         build tree        [build/debug of this checkout]
 #
 # Exits 0 if every day agrees, 1 otherwise.
@@ -86,14 +90,20 @@ else
   touch "$out/$marker"
 
   # The params: TitanDP.parity, plus the daily restart if asked for,
-  # as run_v5_baseline.sh does for Titan.
+  # as run_v5_baseline.sh does for Titan, plus any extra params.
   params=$here/TitanDP.parity
-  if [ "${PARITY_AUTO_RESTART:-0}" = 1 ]; then
+  extra=${TITANDP_PARITY_EXTRA:-}
+  if [ "${PARITY_AUTO_RESTART:-0}" = 1 ] || [ -n "$extra" ]; then
     params=$out/TitanDP.params
     { cat "$here/TitanDP.parity"
-      echo "auto_restart = TRUE;"
-      echo "restart_time = { 0, 0 };"
-      echo "restart_overlap_period = 3600;"
+      if [ "${PARITY_AUTO_RESTART:-0}" = 1 ]; then
+        echo "auto_restart = TRUE;"
+        echo "restart_time = { 0, 0 };"
+        echo "restart_overlap_period = 3600;"
+      fi
+      if [ -n "$extra" ]; then
+        cat "$extra"
+      fi
     } > "$params"
   fi
 

@@ -1,0 +1,375 @@
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+// ** Copyright UCAR (c) 1990 - 2016                                         
+// ** University Corporation for Atmospheric Research (UCAR)                 
+// ** National Center for Atmospheric Research (NCAR)                        
+// ** Boulder, Colorado, USA                                                 
+// ** BSD licence applies - redistribution and use in source and binary      
+// ** forms, with or without modification, are permitted provided that       
+// ** the following conditions are met:                                      
+// ** 1) If the software is modified to produce derivative works,            
+// ** such modified software should be clearly marked, so as not             
+// ** to confuse it with the version available from UCAR.                    
+// ** 2) Redistributions of source code must retain the above copyright      
+// ** notice, this list of conditions and the following disclaimer.          
+// ** 3) Redistributions in binary form must reproduce the above copyright   
+// ** notice, this list of conditions and the following disclaimer in the    
+// ** documentation and/or other materials provided with the distribution.   
+// ** 4) Neither the name of UCAR nor the names of its contributors,         
+// ** if any, may be used to endorse or promote products derived from        
+// ** this software without specific prior written permission.               
+// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS  
+// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
+// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+/////////////////////////////////////////////////////////////
+// DpFields.cc
+//
+// The input fields of the enhanced storm properties, by role
+// (storm properties plan §3.1). See DpFields.hh.
+//
+// EOL, NCAR, Boulder CO
+//
+// Dec 2026
+//
+// Mike Dixon
+//
+/////////////////////////////////////////////////////////////
+
+#include "DpFields.hh"
+#include <Mdv/MdvxField.hh>
+#include <titan/dp/DpParams.hh>
+#include <cmath>
+#include <iostream>
+using namespace std;
+
+DpFields::DpFields(const string &progName, const Params &params) :
+        _progName(progName),
+        _params(params)
+{
+  for (int ii = 0; ii < kNRoles; ii++) {
+    _needed[ii] = false;
+    _required[ii] = false;
+    _present[ii] = false;
+  }
+  _setNeeded();
+}
+
+const char *DpFields::roleLabel(Role role)
+{
+  switch (role) {
+    case kZdr: return "zdr";
+    case kKdp: return "kdp";
+    case kRhohv: return "rhohv";
+    case kPid: return "pid";
+    case kPrecipRate3D: return "precip_rate_3d";
+    case kPrecipRate2D: return "precip_rate_2d";
+    case kEchoType3D: return "echo_type_3d";
+    case kEchoType2D: return "echo_type_2d";
+    case kAzShear: return "az_shear";
+    case kTerrainHt: return "terrain_ht";
+    case kCoverage: return "coverage";
+    case kBeamHt: return "beam_ht";
+    case kExtinction: return "extinction";
+    case kConvectivity: return "convectivity";
+    case kModelTemp: return "model_temp";
+    case kModelU: return "model_u";
+    case kModelV: return "model_v";
+    default: return "unknown";
+  }
+}
+
+bool DpFields::is2DRole(Role role)
+{
+  return role == kPrecipRate2D || role == kEchoType2D || role == kTerrainHt;
+}
+
+/////////////////////////////////////////////////////////////
+// Work out the needed roles and their field names from the params.
+// Called once: the params do not change during a run.
+
+void DpFields::_setNeeded()
+
+{
+
+  // field names: from the table, and the roles with their own params
+
+  for (int ii = 0; ii < _params.input_fields_n; ii++) {
+    const Params::input_field_t &entry = _params._input_fields[ii];
+    Role role = kNRoles;
+    switch (entry.role) {
+      case Params::FIELD_ZDR: role = kZdr; break;
+      case Params::FIELD_KDP: role = kKdp; break;
+      case Params::FIELD_RHOHV: role = kRhohv; break;
+      case Params::FIELD_PID: role = kPid; break;
+      case Params::FIELD_PRECIP_RATE_3D: role = kPrecipRate3D; break;
+      case Params::FIELD_PRECIP_RATE_2D: role = kPrecipRate2D; break;
+      case Params::FIELD_ECHO_TYPE_3D: role = kEchoType3D; break;
+      case Params::FIELD_ECHO_TYPE_2D: role = kEchoType2D; break;
+      case Params::FIELD_AZ_SHEAR: role = kAzShear; break;
+      case Params::FIELD_TERRAIN_HT: role = kTerrainHt; break;
+      case Params::FIELD_COVERAGE: role = kCoverage; break;
+      case Params::FIELD_BEAM_HT: role = kBeamHt; break;
+      case Params::FIELD_EXTINCTION: role = kExtinction; break;
+    }
+    if (role == kNRoles) {
+      continue;
+    }
+    if (!_names[role].empty()) {
+      cerr << "WARNING - " << _progName << ": DpFields" << endl;
+      cerr << "  input_fields lists role " << roleLabel(role)
+           << " more than once; using the last entry" << endl;
+    }
+    _names[role] = entry.name;
+    _required[role] = entry.required;
+  }
+  _names[kConvectivity] = _params.convectivity_field_name;
+
+  // The model fields are roles only when they come from the input
+  // volume; from model_data_url they are remapped to the radar grid
+  // later (plan §3.2, step S9).
+
+  if (_params.use_model_data_from_input_volume) {
+    _names[kModelTemp] = _params.model_temp_field_name;
+    _names[kModelU] = _params.model_u_field_name;
+    _names[kModelV] = _params.model_v_field_name;
+  }
+
+  // roles needed by the enabled property groups (plan §6.3)
+
+  vector<Role> roles;
+  if (_params.compute_temp_props) {
+    roles.push_back(kModelTemp);
+  }
+  if (_params.compute_precip_from_rate) {
+    if (_params.precip_rate_source == Params::PRECIP_RATE_FROM_3D_FIELD) {
+      roles.push_back(kPrecipRate3D);
+    } else {
+      roles.push_back(kPrecipRate2D);
+    }
+  }
+  if (_params.compute_pid_props) {
+    roles.push_back(kPid);
+    roles.push_back(kModelTemp);
+  }
+  if (_params.compute_echo_type_props) {
+    roles.push_back(kEchoType3D);
+    roles.push_back(kEchoType2D);
+    roles.push_back(kConvectivity);
+  }
+  if (_params.compute_zdr_kdp_columns) {
+    roles.push_back(kZdr);
+    roles.push_back(kKdp);
+    roles.push_back(kModelTemp);
+  }
+  if (_params.compute_rotation) {
+    roles.push_back(kAzShear);
+    roles.push_back(kTerrainHt);
+  }
+  if (_params.compute_terrain_props) {
+    roles.push_back(kTerrainHt);
+    roles.push_back(kCoverage);
+    roles.push_back(kBeamHt);
+    roles.push_back(kExtinction);
+  }
+  if (_params.store_model_winds) {
+    roles.push_back(kModelU);
+    roles.push_back(kModelV);
+  }
+
+  _anyNeeded = false;
+  for (Role role : roles) {
+    if (_names[role].empty()) {
+      _warnOnce(role, "no field name is set for it (input_fields, or the"
+                " model fields with use_model_data_from_input_volume FALSE)");
+      continue;
+    }
+    _needed[role] = true;
+    _anyNeeded = true;
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
+// Find which needed fields the volume to be read holds.
+
+int DpFields::findPresent(const DsMdvx &headers)
+
+{
+
+  set<string> inFile;
+  for (size_t ii = 0; ii < headers.getNFieldsFile(); ii++) {
+    inFile.insert(headers.getFieldHeaderFile(ii).field_name);
+  }
+
+  int iret = 0;
+  for (int ii = 0; ii < kNRoles; ii++) {
+    Role role = (Role) ii;
+    _present[role] = false;
+    if (!_needed[role]) {
+      continue;
+    }
+    if (inFile.count(_names[role])) {
+      _present[role] = true;
+    } else if (_required[role]) {
+      cerr << "ERROR - " << _progName << ": DpFields" << endl;
+      cerr << "  Required field " << _names[role] << " (role "
+           << roleLabel(role) << ") is not in the input volume" << endl;
+      iret = -1;
+    } else {
+      _warnOnce(role, "it is not in the input volume");
+    }
+  }
+
+  return iret;
+
+}
+
+/////////////////////////////////////////////////////////////
+// Add the present fields to the read.
+
+void DpFields::addReadFields(DsMdvx &mdvx,
+                             const set<string> &alreadyRead) const
+
+{
+  set<string> added(alreadyRead);
+  for (int ii = 0; ii < kNRoles; ii++) {
+    if (_present[ii] && added.count(_names[ii]) == 0) {
+      mdvx.addReadField(_names[ii]);
+      added.insert(_names[ii]);
+    }
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// Check the grids and set the data pointers.
+
+void DpFields::setFields(const DsMdvx &mdvx, const MdvxField &dbzField)
+
+{
+
+  const Mdvx::field_header_t &dfh = dbzField.getFieldHeader();
+  const Mdvx::vlevel_header_t &dvh = dbzField.getVlevelHeader();
+
+  // Tolerances for comparing grid geometry written as floats.
+  auto close = [](double aa, double bb) {
+    return fabs(aa - bb) <= 1.0e-4 * max(1.0, max(fabs(aa), fabs(bb)));
+  };
+
+  for (int ii = 0; ii < kNRoles; ii++) {
+
+    Role role = (Role) ii;
+    _data[role] = Data();
+    if (!_present[role]) {
+      continue;
+    }
+
+    MdvxField *field = mdvx.getField(_names[role].c_str());
+    if (field == nullptr) {
+      _warnOnce(role, "it was not read from the input volume");
+      continue;
+    }
+    const Mdvx::field_header_t &fh = field->getFieldHeader();
+    const Mdvx::vlevel_header_t &vh = field->getVlevelHeader();
+
+    bool sameGrid = (fh.nx == dfh.nx && fh.ny == dfh.ny &&
+                     fh.proj_type == dfh.proj_type &&
+                     close(fh.grid_minx, dfh.grid_minx) &&
+                     close(fh.grid_miny, dfh.grid_miny) &&
+                     close(fh.grid_dx, dfh.grid_dx) &&
+                     close(fh.grid_dy, dfh.grid_dy));
+    if (!sameGrid) {
+      _warnOnce(role, "its horizontal grid differs from the reflectivity's");
+      continue;
+    }
+
+    bool is2D = is2DRole(role);
+    if (is2D) {
+      if (fh.nz != 1) {
+        _warnOnce(role, "it is a 2-D role, but the field has more than one level");
+        continue;
+      }
+    } else {
+      bool sameLevels = (fh.nz == dfh.nz);
+      for (int iz = 0; sameLevels && iz < fh.nz; iz++) {
+        sameLevels = close(vh.level[iz], dvh.level[iz]);
+      }
+      if (!sameLevels) {
+        _warnOnce(role, "its vertical levels differ from the reflectivity's");
+        continue;
+      }
+    }
+
+    // InputMdv reads every field as uncompressed fl32
+    Data &data = _data[role];
+    data.vol = (const fl32 *) field->getVol();
+    data.missing = fh.missing_data_value;
+    data.bad = fh.bad_data_value;
+    data.is2D = is2D;
+
+  } // ii
+
+}
+
+void DpFields::clearScan()
+{
+  for (int ii = 0; ii < kNRoles; ii++) {
+    _present[ii] = false;
+    _data[ii] = Data();
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// Settings for the storms file (plan §4.2).
+
+void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
+
+{
+
+  bool anyGroup = (_params.compute_temp_props ||
+                   _params.compute_precip_from_rate ||
+                   _params.compute_pid_props ||
+                   _params.compute_echo_type_props ||
+                   _params.compute_zdr_kdp_columns ||
+                   _params.compute_rotation ||
+                   _params.compute_terrain_props ||
+                   _params.store_model_winds);
+  if (!anyGroup) {
+    return;
+  }
+
+  dpParams.setInt("compute_temp_props", _params.compute_temp_props);
+  dpParams.setInt("compute_precip_from_rate", _params.compute_precip_from_rate);
+  dpParams.setInt("compute_pid_props", _params.compute_pid_props);
+  dpParams.setInt("compute_echo_type_props", _params.compute_echo_type_props);
+  dpParams.setInt("compute_zdr_kdp_columns", _params.compute_zdr_kdp_columns);
+  dpParams.setInt("compute_rotation", _params.compute_rotation);
+  dpParams.setInt("compute_terrain_props", _params.compute_terrain_props);
+  dpParams.setInt("store_model_winds", _params.store_model_winds);
+  if (_params.compute_precip_from_rate) {
+    dpParams.setString("precip_rate_source",
+                       _params.precip_rate_source == Params::PRECIP_RATE_FROM_3D_FIELD ?
+                       "3D_FIELD" : "2D_FIELD");
+  }
+
+  // the field read for each needed role, so a file says what its
+  // properties were computed from
+  for (int ii = 0; ii < kNRoles; ii++) {
+    if (_needed[ii]) {
+      dpParams.setString(string("field_") + roleLabel((Role) ii), _names[ii],
+                         "input field name");
+    }
+  }
+
+}
+
+void DpFields::_warnOnce(Role role, const string &why)
+{
+  string key = string(roleLabel(role)) + ":" + _names[role] + ":" + why;
+  if (_warned.insert(key).second) {
+    cerr << "WARNING - " << _progName << ": DpFields" << endl;
+    cerr << "  Field " << (_names[role].empty() ? "(none)" : _names[role])
+         << " for role " << roleLabel(role) << " is not used: " << why << endl;
+    cerr << "  The properties that need it are missing while this lasts;"
+         << " reported once per run" << endl;
+  }
+}

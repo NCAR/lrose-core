@@ -76,6 +76,9 @@ public:
 
   int run(int scan_num);
 
+  // true if the last run() failed in a way that retrying cannot fix
+  bool fatalError() const { return _fatalError; }
+
 protected:
   
 private:
@@ -89,6 +92,7 @@ private:
 
   int _nClumps;
   int _nStorms;
+  bool _fatalError = false;
 
   Props *_props;
   Verify *_verify;

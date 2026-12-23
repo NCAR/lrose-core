@@ -565,9 +565,11 @@ void testLocking(const Options &opts)
   // a reader holds the file through two scans
   pid_t pid = holdFile(path, false, 3);
   replay(src, rt, 4, 5);
-  TDPT_CHECK(sw.append(rt) == -1 && sw.lastFailureWasLock());
+  TDPT_CHECK(sw.append(rt) == -1 && sw.lastFailureWasLock() &&
+             !sw.lastFailureWasSettings());
   replay(src, rt, 5, 6);
-  TDPT_CHECK(sw.append(rt) == -1 && sw.lastFailureWasLock());
+  TDPT_CHECK(sw.append(rt) == -1 && sw.lastFailureWasLock() &&
+             !sw.lastFailureWasSettings());
   TDPT_CHECK(rt.nScansCommitted() == 4 && rt.hasDetails(4) && rt.hasDetails(5));
   waitpid(pid, nullptr, 0);
   // the next append writes both
@@ -936,7 +938,8 @@ void testDpSettingsFile(const Options &opts)
   changed.dpParams().setDouble("divergence_level_temp", -12.0, "C",
                                "divergence level temperature");
   StormsFileWriter sw2(dir);
-  TDPT_CHECK(sw2.append(changed) == -1 && !sw2.lastFailureWasLock());
+  TDPT_CHECK(sw2.append(changed) == -1 && !sw2.lastFailureWasLock() &&
+             sw2.lastFailureWasSettings());
   TDPT_CHECK_MSG(sw2.errStr().find("divergence_level_temp: values differ") !=
                  std::string::npos, sw2.errStr());
   CommitInfo ci;
@@ -948,6 +951,7 @@ void testDpSettingsFile(const Options &opts)
   // the settings put back: the append goes ahead
   changed.dpParams() = src.dpParams();
   TDPT_CHECK_MSG(sw2.append(changed) == 0, sw2.errStr());
+  TDPT_CHECK(!sw2.lastFailureWasSettings());
   TDPT_CHECK(sw2.commitInfo().nScansCommitted == 4);
 
   // a rerun of the day from its first scan with other settings makes

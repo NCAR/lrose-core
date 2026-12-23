@@ -42,6 +42,7 @@
 #include "Worker.hh"
 #include "Area.hh"
 #include "ModelProfile.hh"
+#include "DpAccumulator.hh"
 using namespace std;
 
 class InputMdv;
@@ -144,6 +145,9 @@ private:
   Verify *_verify;
   ModelProfile &_modelProfile;
   Area _area;
+
+  // the enhanced storm properties, computed alongside the v5 ones
+  DpAccumulator _dpAccum;
 
   int _rangeLimited;
   int _topMissing;

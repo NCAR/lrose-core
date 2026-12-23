@@ -1,0 +1,30 @@
+/**********************************************************************
+ * Extra TitanDP params for a parity run with every group of enhanced
+ * storm properties on (storm properties plan §8).
+ *
+ * Appended to TitanDP.parity by run_titandp_parity.sh:
+ *
+ *   TITANDP_PARITY_EXTRA=<this file> run_titandp_parity.sh
+ *
+ * The v5 values must not change. The model fields are named as in the
+ * KFTG volumes; the model temperature and winds are read for the
+ * enhanced properties only, since use_model_temperature and
+ * override_early_storm_motion_using_model_winds stay FALSE. The KFTG
+ * volumes have no AzShear field, so the rotation group also checks
+ * the path for a missing field.
+ **********************************************************************/
+
+use_model_data_from_input_volume = TRUE;
+model_temp_field_name = "TEMP";
+model_u_field_name = "UVEL";
+model_v_field_name = "VVEL";
+
+compute_temp_props = TRUE;
+compute_precip_from_rate = TRUE;
+precip_rate_source = PRECIP_RATE_FROM_2D_FIELD;
+compute_pid_props = TRUE;
+compute_echo_type_props = TRUE;
+compute_zdr_kdp_columns = TRUE;
+compute_rotation = TRUE;
+compute_terrain_props = TRUE;
+store_model_winds = TRUE;

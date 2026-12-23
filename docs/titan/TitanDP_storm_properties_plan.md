@@ -2,7 +2,7 @@
 
 Plan, 2026-12-23. Status: decisions D1 to D14 made by the user,
 2026-12-23 (§10); the order of the steps is decided as we go. S1 is
-done (§9.1); the next step is chosen from S2 on. The ECCO changes of
+done (§9.1); S2's code is in, with its run time open (§9.2). The ECCO changes of
 D3 and D8 are done (§2.2). Open items are marked **TBD**.
 
 This expands stage 2 of
@@ -170,38 +170,46 @@ fields by role:
 
 ```
 input_fields = {
-  { role = ZDR,            name = "ZDR",            required = FALSE },
-  { role = KDP,            name = "KDP",            required = FALSE },
-  { role = RHOHV,          name = "RHOHV",          required = FALSE },
-  { role = PID,            name = "PID",            required = FALSE },
-  { role = PRECIP_RATE_3D, name = "RATE_HYBRID",    required = FALSE },
-  { role = PRECIP_RATE_2D, name = "QPE_HYBRID",     required = FALSE },
-  { role = ECHO_TYPE_3D,   name = "EchoType3D",     required = FALSE },
-  { role = ECHO_TYPE_2D,   name = "EchoType2D",     required = FALSE },
-  { role = CONVECTIVITY,   name = "Convectivity3D", required = FALSE },
-  { role = AZ_SHEAR,       name = "AzShear",        required = FALSE },
-  { role = TERRAIN_HT,     name = "terrain_ht",     required = FALSE },
-  { role = COVERAGE,       name = "Coverage",       required = FALSE },
-  { role = BEAM_HT,        name = "BeamHt",         required = FALSE },
-  ...
-}
+  { FIELD_ZDR,            "ZDR",         FALSE },
+  { FIELD_KDP,            "KDP",         FALSE },
+  { FIELD_RHOHV,          "RHOHV",       FALSE },
+  { FIELD_PID,            "PID",         FALSE },
+  { FIELD_PRECIP_RATE_3D, "RATE_HYBRID", FALSE },
+  { FIELD_PRECIP_RATE_2D, "QPE_HYBRID",  FALSE },
+  { FIELD_ECHO_TYPE_3D,   "EchoType3D",  FALSE },
+  { FIELD_ECHO_TYPE_2D,   "EchoType2D",  FALSE },
+  { FIELD_AZ_SHEAR,       "AzShear",     FALSE },
+  { FIELD_TERRAIN_HT,     "terrain_ht",  FALSE },
+  { FIELD_COVERAGE,       "Coverage",    FALSE },
+  { FIELD_BEAM_HT,        "BeamHt",      FALSE },
+  { FIELD_EXTINCTION,     "extinction",  FALSE }
+};
 ```
 
-`DBZ` and `VEL` keep their own params (parity), and the model fields
-keep theirs (`model_*_field_name`, with RH and W added).
+(role, name, required). `DBZ` and `VEL` keep their own params
+(parity). The convectivity and the model fields are roles too, but
+keep their own params (`convectivity_field_name`, which the
+thresholding also uses, and `model_*_field_name`, with RH and W to be
+added), so each field has one name; the model fields are roles only
+with `use_model_data_from_input_volume`.
 
-- A new app class, `DpFields`, works out from the enabled properties
-  which roles are needed, adds only those to the read, checks each
-  field's grid against `DBZ` (same projection and nx, ny; 3-D fields
-  on the DBZ levels after the remap; 2-D fields with nz = 1), and
-  hands `Props` plain `fl32` pointers, with missing values set to
-  `kMissingFloat`.
+- A new app class, `DpFields` (owned by `InputMdv`), works out from
+  the enabled property groups which roles are needed, adds only
+  those to the read, checks each field's grid against `DBZ` (same
+  projection, nx, ny and horizontal geometry; 3-D fields on the DBZ
+  levels after the remap; 2-D fields with nz = 1), and gives
+  `DpAccumulator` each field's data with its missing and bad values.
+  The values are not rewritten to `kMissingFloat`: the convectivity
+  and model fields are shared with `InputMdv` and `ModelProfile`,
+  which use the field's own missing value.
 - **Missing fields.** Mdvx fails the whole read if a requested field
-  is missing, so `InputMdv` already reads again without the model
-  fields. Generalize that: read the required fields, then the optional
-  ones, and mark the absent roles for the scan. A property whose
-  field is absent writes missing values for that scan, with one
-  warning per field per run, not per scan.
+  is missing. When any property group is on, `InputMdv` first reads
+  the volume's headers, and requests only the needed fields the
+  volume holds; the model-field fallback stays as it was. A missing
+  field marked `required` fails the scan; otherwise its role is absent
+  for the scan, the properties that use it stay missing, and it is
+  warned about once per run, not per scan. The same holds for a field
+  on another grid.
 - **Run time.** Measure each added field (§8). If decoding dominates
   again, options are reading only the storm's bounding box of each
   extra field (no: storms are known only after identification), or
@@ -683,13 +691,21 @@ change.
 
 ### 6.3 Option switches
 
-One boolean per property group (`compute_temp_fractions`,
-`compute_pid_fractions`, `compute_echo_type_fractions`,
-`compute_precip_from_rate`, `compute_lightning`, `compute_rotation`,
-`compute_terrain_props`, `store_model_winds`), plus the
-`dp_storm_stats`, `dp_layer_stats` and `dp_histograms` arrays. The
-switches drive which fields are read (§3.1). All default to off, so a
-v5-style params file runs as now.
+One boolean per property group: `compute_temp_props` (§5.2, §5.3),
+`compute_precip_from_rate` with `precip_rate_source` (§5.1),
+`compute_pid_props` (§5.4), `compute_echo_type_props` (§5.5),
+`compute_zdr_kdp_columns` (§5.6), `compute_rotation` (§5.8),
+`compute_terrain_props` (§5.11) and `store_model_winds` (§5.2), all
+added in S2; `compute_lightning` comes with S7, and the
+`dp_storm_stats`, `dp_layer_stats` and `dp_histograms` arrays with S6.
+The switches drive which fields are read (§3.1). All default to off,
+so a v5-style params file runs as now.
+
+The switches and the fields they read are stored in `dp_params`, and
+left out when all are off, so the file is then as before. On
+restart, settings that differ from the day file's start the day's
+files again (`StormIdent::_openAndCheck`), as a change in the storm
+params does.
 
 ## 7. Code structure
 
@@ -697,7 +713,7 @@ App (`apps/titan/src/TitanDP`), new classes:
 
 | Class | Job |
 |---|---|
-| `DpFields` | registry, read list, grid checks, pointers (§3.1) |
+| `DpFields` | registry, read list, grid checks, field data; owned by `InputMdv` (§3.1) |
 | `TempGrid` | temperature per cell, column freezing and divergence levels (§3.2) |
 | `DpAccumulator` | per-storm and per-layer accumulators, fractions, statistics, histograms; fills the library's `titan_dp::DpProps` members and the extension columns (§5) |
 | `LtgCounter` | reads strikes per scan, label grid, counts per storm (§5.7) |
@@ -749,7 +765,7 @@ go (D11); S1 comes first, since the rest store into it.
 | Step | Content | Depends on |
 |---|---|---|
 | S1 | Library: 2-D and layer extension columns, `dp_params` group, per-file settings check, PrintTitanDP; unit tests (§4.2). **Done** 2026-12-23 (§9.1) | D1, D2 |
-| S2 | App: `DpFields` registry and read on demand; `DpAccumulator` skeleton in `Props`; option switches; run-time baseline | S1 |
+| S2 | App: `DpFields` registry and read on demand; `DpAccumulator` skeleton in `Props`; option switches; run-time baseline. **Code in** 2026-12-23; the run time with options on is open (§9.2) | S1 |
 | S3 | `TempGrid` (input volume source); freezing level, -20 C and divergence heights; temperature fractions and volumes; stored model winds and shear (§5.2, §5.3) | S2, D3, D5 |
 | S4 | Precip flux from rate fields (§5.1); terrain and data-quality props (§5.11) | S2 |
 | S5 | PID class table, PID class and group fractions, derived PID props; echo type fractions and convectivity stats (§5.4, §5.5) | S2, S3 |
@@ -794,8 +810,50 @@ every scan with growing memory; treat it as an unreadable day file is
 treated now (NetCDF output off for the day, with an error), and say
 how to recover.
 
+Done in S2: a refused append is fatal (§9.2).
+
 Separately, not blocking: the RadxCartDP terrain crash (§2.2) and
 the `MdvMergeDP` plan (§3.4). The ECCO height fix is done (D8).
+
+### 9.2 S2, code in 2026-12-23; run time open
+
+In the app (`apps/titan/src/TitanDP`):
+
+- **Params:** `input_fields` (role, name, required) replaces the four
+  reserved field-name params (§3.1); the switches of §6.3 in a new
+  section, ENHANCED STORM PROPERTIES, all off by default. Each
+  switch's help says the properties are not computed yet.
+- **`DpFields`** (owned by `InputMdv`): the needed roles from the
+  switches; per scan, a header read to find which needed fields the
+  volume holds, only those added to the read, then a grid check
+  against `DBZ` after the vertical remap; field data with its own
+  missing and bad values; one warning per field per run.
+- **`DpAccumulator`** (in `Props`): `initStorm`, `addInterval` per
+  run of cells in the first pass, `finish` into `GpropsRow::dp`. The
+  skeleton visits every needed field at every storm cell and counts
+  the valid values (printed per storm at `DEBUG_EXTRA`); the `dp_`
+  members stay missing.
+- **Settings:** the switches and fields read go in `dp_params`, empty
+  when all are off. On restart, settings that differ from the file's
+  start the day again (`StormIdent::_openAndCheck`).
+- **Refused append:** the library's writer now says when an append was
+  refused for its settings (`lastFailureWasSettings()`). `Identify`
+  makes that fatal, so the app does not keep retrying with growing
+  memory; the realtime loop starts again, and the restart check above
+  starts the day's files again with the current settings.
+- **Tests:** `parity/TitanDP.dp_all_on` and `TITANDP_PARITY_EXTRA` in
+  `run_titandp_parity.sh`, for the parity run with every group on.
+
+Results (test log, 2026-12-23): options off, parity exact on both
+days and `compare_tserver.sh` OK; 616 s for the two days. With every
+group on, the run was stopped at about 9.6 s per scan against 1.1 s,
+so about 8.5 times, far over the 1.3 target (§8).
+
+**Next:** find the cost before S3. Suspect first the per-scan header
+read (`readAllHeaders()` on CF NetCDF may decode the whole file); if
+so, read the field list another way, or try the read and fall back
+only when it fails. Then measure each field group's read cost, and
+rerun the options-on parity, which has no result yet.
 
 ## 10. Decisions (user, 2026-12-23)
 
