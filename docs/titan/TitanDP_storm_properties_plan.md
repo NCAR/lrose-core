@@ -1,7 +1,8 @@
 # TitanDP: enhanced storm properties (stage 2)
 
-Plan, 2026-12-23. Status: draft for review; the decisions in §10 come
-first, then step S1.
+Plan, 2026-12-23. Status: decisions D1 to D11 made by the user,
+2026-12-23 (§10); the order of the steps is decided as we go, starting
+with S1. The ECCO changes of D3 and D8 are done (§2.2).
 
 This expands stage 2 of
 [TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md) (§3), from the
@@ -92,17 +93,19 @@ closest plane, so categorical fields (PID, echo type) stay valid.
   the **divergence level** (deep), each a 2-D height grid from the
   model temperature, floored at 2 km and 4 km above the terrain.
 - **Divergence level temperature:** the paper uses -25 C; the code
-  default (`paramdef.ConvStrat`, `deep_threshold_temp`) is -12 C.
-  TitanDP needs its own param (§5.3), and the value used upstream
-  should be recorded with the storms.
-- **Bug found** in `ConvStratFinder::_setHts`
-  (`ConvStratFinder.cc:1711`), and the same in `Ecco::_computeHts`:
-  the interpolated height starts from `_zKm[iz]` instead of
-  `_zKm[iz-1]`, so the freezing and divergence heights come out one
-  level spacing (0.5 km here) too high. That shifts the ECCO
-  categories in RadxCartDP output. Fix separately from TitanDP (a
-  shared library change), and decide whether the test volumes need to
-  be regenerated (§10, D8).
+  default (`deep_threshold_temp` in `paramdef.ConvStrat` and
+  `paramdef.Ecco`) was -12 C. **Changed to -25 C** (D3, 2026-12-23).
+  Params files that set it keep their value (`Ecco.thills` sets -12).
+  TitanDP has its own param with the same default (§5.3), and the
+  value is recorded with the storms.
+- **Bug fixed** (D8, 2026-12-23) in `ConvStratFinder::_setHts` and
+  the same code in `Ecco::_computeHts`: the interpolated height
+  started from `_zKm[iz]` instead of `_zKm[iz-1]`, so the freezing and
+  divergence heights came out one level spacing (0.5 km on the KFTG
+  grid) too high, shifting the ECCO categories in RadxCartDP output.
+  Also guarded against two levels both at the threshold temperature
+  (a division by zero). The user regenerates the KFTG test volumes
+  with the fixed RadxCartDP.
 - Also noted: RadxCartDP's `_computeConvStrat` dereferences the
   terrain field when beam blockage is not read
   (`RadxCartDP.cc:2329`).
@@ -226,10 +229,10 @@ fraction computed from the standard atmosphere is not mistaken for a
 model one.
 
 The freezing level and divergence level per column follow from the
-same grid: the height of the **highest** crossing of the threshold
-temperature, so that a low-level inversion does not give a freezing
-level near the ground. (ConvStratFinder uses the lowest crossing;
-§10, D5.)
+same grid: the height of the **lowest** crossing of the threshold
+temperature, as ConvStratFinder does (D5: the melting layer tends to
+droop below the environmental 0 C level anyway). Revisit if
+low-level inversions cause trouble.
 
 ### 3.3 Path (c): external sources
 
@@ -282,16 +285,17 @@ TitanDP needs from it:
 ### 4.1 Compiled or extension columns
 
 The design's rule is extension columns first (§3.3), compiled once a
-property proves useful. Proposed (§10, D1):
+property proves useful. Decided (§10, D1):
 
-- **Compiled from the start:** properties with a fixed definition that
-  do not depend on a class table in the params: freezing level and
-  -20 C height, temperature volume fractions, precip flux from a rate
-  field, terrain and coverage properties, lightning counts, model wind
-  summaries. They go in a new struct embedded in `GpropsRow`
-  (`DpProps`, prefix `dp_` or none; §10, D2), with their own field
-  table, as `FcastProps` is embedded now. Compiled members are always
-  written; with their option off they hold the missing value.
+- **Compiled from the start** (D1): properties with a fixed
+  definition that do not depend on a class table in the params:
+  freezing level and -20 C height, temperature volume fractions,
+  precip flux from a rate field, terrain and coverage properties,
+  lightning counts, model wind summaries. They go in a new struct
+  embedded in `GpropsRow` (`DpProps`, name prefix `dp_`, D2), with
+  their own field table, as `FcastProps` is embedded now. Compiled
+  members are always written; with their option off they hold the
+  missing value.
 - **Extension columns:** everything driven by params: the generic
   (field x statistic) columns, PID class and group fractions, echo
   type fractions, per-field histograms. These are the research
@@ -323,14 +327,18 @@ property proves useful. Proposed (§10, D1):
    same check covers the set of extension columns, so a column does
    not silently stop part way through a day.
 5. `PrintTitanDP` prints 2-D columns and layer extension columns;
-   `TitanServer` leaves them out, as now (except `ltg_count`, §5.7).
+   `TitanServer` leaves them out, as now (except the lightning count,
+   §5.7).
 6. Unit tests in `TitanDPTest`: 2-D column round trip, reading a file
    with columns the code does not know, the per-file settings check.
 
 ### 4.3 Names
 
-- Compiled: plain names, e.g. `freezing_level_ht`, `ht_minus20`,
-  `vol_frac_temp_above_0c`, `precip_flux_from_rate`, `ltg_count`.
+- Compiled: prefixed `dp_` (D2, for now; it can be dropped later),
+  e.g. `dp_freezing_level_ht`, `dp_ht_minus20`,
+  `dp_vol_frac_temp_above_0c`, `dp_precip_flux_from_rate`,
+  `dp_ltg_count`. Below, compiled properties are named without the
+  prefix for brevity.
 - Generic statistics: `<field>_<stat>[_<region>]`, e.g. `zdr_mean`,
   `kdp_p90`, `zdr_max_above_frz`.
 - Class fractions: one 2-D column per (field, weighting), e.g.
@@ -347,9 +355,9 @@ after the freezing level is known. The v5 code paths are unchanged.
 
 **Volume weighting.** Fractions are of storm volume: each cell
 counts by its volume (equal on a flat grid; on a lat-lon grid by
-latitude, as v5 computes volume). An option adds mass-weighted
-fractions (weight by the cell's precip mass factor from Z-M), which
-say where the water is rather than where the echo is (§10, D4).
+latitude, as v5 computes volume). Mass weighting is not planned (D4):
+it needs a mass estimate, which is not well understood, while volume
+is.
 
 ### 5.1 Precip flux
 
@@ -383,6 +391,13 @@ Per storm, from `TempGrid` (§3.2):
   retracking needs only the storms file): `model_u_mean`,
   `model_v_mean` (the steering wind tracking uses), and the 0-6 km
   bulk shear `shear_0_6km_u`, `shear_0_6km_v` (m/s) for §5.8.
+- The model wind profile at the storm, U and V at **every grid level**
+  (D7), as 2-D columns `dp_model_u_profile(n_storms, n_levels)` and
+  `dp_model_v_profile`, from the column the steering wind uses. With
+  it, SRH, Bunkers motion and other steering definitions can be
+  computed on retrack, from the storms file alone. File size is not a
+  concern for now (34 levels x 2 x 4 bytes per storm on KFTG); revisit
+  if it becomes one.
 - `rh_mean_mid` (%): model RH mean over the storm column in a layer
   (default 0 C to -20 C), as a measure of dry-air entrainment. Low
   priority.
@@ -401,7 +416,8 @@ Per storm, from `TempGrid` (§3.2):
   temperature, ECCO's mid region.
 - `vol_frac_above_div_level`: T below the divergence level
   temperature, ECCO's upper region, so the three regions add to 1.
-- Param `divergence_level_temp_c`, default -25 C (the paper; §10, D3).
+- Param `divergence_level_temp_c`, default -25 C (the paper, and now
+  the ConvStrat default; D3).
 - Also as volumes (km3), since a fraction hides size: `vol_above_frz`,
   `vol_mixed_phase_layer`. Cheap, and useful for the lightning
   relationships (§5.7).
@@ -416,12 +432,14 @@ Per storm, from `TempGrid` (§3.2):
   `pid_missing_frac` give their share of the whole storm volume, as a
   quality check.
 - Group fractions, 1-D: `pid_vol_frac_liquid`, `pid_vol_frac_ice`,
-  `pid_vol_frac_mixed`, from the class flags. A class may be in more
-  than one group; the groups need not add to 1.
+  `pid_vol_frac_mixed`, `pid_vol_frac_hail`, from the class flags. A
+  class may be in more than one group; the groups need not add to 1.
+  Hail has its own flag (D9), so it is not hidden in ice or mixed.
 - Derived, physically motivated (proposed additions):
-  - `graupel_hail_vol_mixed_phase` (km3): volume of graupel and hail
-    classes (a group, `is_graupel_hail`) in the 0 C to divergence
-    level layer, the charging region; a known lightning predictor.
+  - `graupel_hail_vol_mixed_phase` (km3): volume of the hail classes
+    (`is_hail`, which includes graupel and small hail) in the 0 C to
+    divergence level layer, the charging region; a known lightning
+    predictor.
   - `hail_top_ht` (km): highest cell with a hail class.
   - Optionally, fractions above and below the freezing level
     (a second 2-D column with the same class dimension).
@@ -477,8 +495,8 @@ dp_storm_stats = {
   built once per scan after all storms are identified; then each
   strike is a lookup. This runs after the per-storm passes, in
   `Identify`, before the scan is committed.
-- **Columns:** `ltg_count` (the v5 name, so `TitanDPToV5` and
-  `TitanSelect` see it), `ltg_count_cg`, `ltg_count_ic`,
+- **Columns:** `ltg_count` (stored as `dp_ltg_count`; `TitanDPToV5`
+  maps it to the v5 `ltg_count`, so `TitanSelect` sees it), `ltg_count_cg`, `ltg_count_ic`,
   `ltg_rate` (per min), `ltg_cg_pos_frac`; the window and margin in
   `dp_params`.
 - Total lightning with 3-D sources (LMA flashes) is later.
@@ -488,12 +506,13 @@ dp_storm_stats = {
 **Rotation.** v5's `vorticity` stays as it is (parity). Improve on it
 with azimuthal shear:
 
-- **Upstream (preferred):** azimuthal shear by linear least squares
+- **Upstream (primary, D6):** azimuthal shear by linear least squares
   derivatives (LLSD, as in MRMS rotation tracks) computed on the
   dealiased polar velocity, then gridded by RadxCartDP as `AzShear`.
   Polar space is where the shear is defined and the noise is known.
-  This is a RadxCartDP change (or a step before it); it also suits
-  path (b), since a scalar shear can be merged (§3.4).
+  It has to be added to RadxCartDP (a new `AzShear` output field,
+  with its params). It also suits path (b), since a scalar shear can
+  be merged (§3.4).
 - **In TitanDP (fallback):** the derivative of Vr across the beam on
   the Cartesian grid, using the radar location, for single-radar input
   only.
@@ -506,8 +525,8 @@ depth of contiguous layers with shear above `meso_shear_threshold`,
 and `meso_present` if the depth reaches `meso_min_depth_km` (e.g.
 3 km). Persistence over scans is a track property and comes later
 (it needs the tracks file, §5.10). An alternative is to use
-RadxMesoCyclone's output upstream, as a field; decide after trying
-the shear (§10, D6).
+RadxMesoCyclone's output upstream, as a field; considered only if
+the shear-based flag falls short.
 
 **Supercell motion.** Deviant motion needs the storm's motion, so it
 is a **track entry** property, computed when the tracks file is
@@ -520,10 +539,8 @@ on retrack), from the stored model winds (§5.2):
   left movers negative.
 - Bunkers right- and left-mover motions from the mean wind and shear,
   and the distance of the observed motion from each.
-- Storm-relative helicity 0-3 km from the model column and the
-  observed motion (needs the model wind profile, not only the layer
-  mean: store u, v at a few levels, or compute at track time from the
-  model data; §10, D7).
+- Storm-relative helicity 0-3 km from the stored model wind profile
+  (§5.2) and the observed motion.
 - **Supercell indicator:** a research composite of persistent
   rotation, deviant motion, shear above a threshold, and DP signatures
   (ZDR column, hail aloft, KDP foot). Not attempted until the parts
@@ -565,7 +582,7 @@ typedef struct {
   boolean is_liquid;
   boolean is_ice;
   boolean is_mixed;
-  boolean is_graupel_hail;
+  boolean is_hail;
 } pid_class_t;
 
 paramdef struct pid_class_t {
@@ -575,10 +592,10 @@ paramdef struct pid_class_t {
     {  3, "light_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE },
     {  4, "moderate_rain",      TRUE,  TRUE,  FALSE, FALSE, FALSE },
     {  5, "heavy_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE },
-    {  6, "hail",               TRUE,  FALSE, TRUE,  FALSE, TRUE  },
+    {  6, "hail",               TRUE,  FALSE, FALSE, FALSE, TRUE  },
     {  7, "rain_hail_mixture",  TRUE,  FALSE, FALSE, TRUE,  TRUE  },
-    {  8, "graupel_small_hail", TRUE,  FALSE, TRUE,  FALSE, TRUE  },
-    {  9, "graupel_rain",       TRUE,  FALSE, FALSE, TRUE,  TRUE  },
+    {  8, "graupel_small_hail", TRUE,  FALSE, FALSE, FALSE, TRUE  },
+    {  9, "graupel_rain",       TRUE,  FALSE, FALSE, TRUE,  FALSE },
     { 10, "dry_snow",           TRUE,  FALSE, TRUE,  FALSE, FALSE },
     { 11, "wet_snow",           TRUE,  FALSE, FALSE, TRUE,  FALSE },
     { 12, "ice_crystals",       TRUE,  FALSE, TRUE,  FALSE, FALSE },
@@ -594,9 +611,10 @@ paramdef struct pid_class_t {
 } pid_classes[];
 ```
 
-The group assignments above are a starting point for the user to
-correct (e.g. whether hail counts as ice, or rain-hail mixture as
-liquid too). Only listed codes get a class column; unlisted codes
+`is_hail` (D9) marks the classes the library groups as HAIL (codes
+6, 7, 8), and they are not counted as ice; graupel-rain stays mixed.
+The group assignments are a starting point, to be tuned in the
+params. Only listed codes get a class column; unlisted codes
 count as non-weather. The table is stored in `dp_params` (§4.2), so a
 file carries the meaning of its columns.
 
@@ -660,14 +678,16 @@ As planned for stage 2 (next-stage plan §3), made concrete:
   properties against time for some long tracks, for the user to judge
   before anything is promoted.
 
-**Data still needed:** lightning (NLDN or GLM) for 2015-06-25/26
-around KFTG; a supercell case with rotation (KFTG data with dealiased
+**Data still needed:** the KFTG volumes regenerated with the fixed
+ECCO heights (D8; the user, offline); lightning for 2015-06-25/26
+around KFTG (source deferred, D10); a supercell case with rotation (KFTG data with dealiased
 velocity, or another radar); an MRMS case for path (c).
 
 ## 9. Steps
 
 Each step ends with a build, the tests above passing, a commit, and a
-test log entry. Parity is run after each.
+test log entry. Parity is run after each. The order is decided as we
+go (D11); S1 comes first, since the rest store into it.
 
 | Step | Content | Depends on |
 |---|---|---|
@@ -678,45 +698,38 @@ test log entry. Parity is run after each.
 | S5 | PID class table, PID class and group fractions, derived PID props; echo type fractions and convectivity stats (§5.4, §5.5) | S1, S3 |
 | S6 | Generic (field x statistic) columns with regions; ZDR/KDP columns; layer stats; fixed-bin histograms (§5.6, §5.9, §5.10) | S3 |
 | S7 | Lightning (§5.7) | S2, lightning data |
-| S8 | Rotation: TitanDP fallback, then `AzShear` upstream in RadxCartDP; meso depth; deviant motion and Bunkers in the tracks (§5.8) | S3, D6, D7 |
+| S8 | Rotation: LLSD `AzShear` added to RadxCartDP, then its storm and layer stats in TitanDP; meso depth; deviant motion, Bunkers and SRH in the tracks (§5.8); the Cartesian fallback only if needed | S3 |
 | S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3) | S3-S5 |
 | S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5-S7 |
 
-Separately, not blocking: the ECCO height fix in `ConvStratFinder`
-and `Ecco` (§2.2), the RadxCartDP terrain crash, and the
-`MdvMergeDP` plan (§3.4).
+Separately, not blocking: the RadxCartDP terrain crash (§2.2) and
+the `MdvMergeDP` plan (§3.4). The ECCO height fix is done (D8).
 
-## 10. Decisions needed
+## 10. Decisions (user, 2026-12-23)
 
-- **D1. Compiled or extension columns** for the fixed-definition
-  properties (§4.1). Recommended: compiled from the start, in an
-  embedded `DpProps` struct; extension columns for the param-driven
-  ones.
-- **D2. Prefix** for the compiled DP columns in the file: none (plain
-  names) or `dp_`. Recommended: none; they live in the gprops table
-  with the v5 columns, and readers key on names.
-- **D3. Divergence level temperature** default: -25 C (paper) or
-  -12 C (code). Recommended: -25 C, stored in `dp_params`, and the
-  ConvStrat default changed to match, or the difference recorded.
-- **D4. Weighting:** volume fractions only, or volume and mass
-  weighted. Recommended: volume now, mass as an option later if
-  wanted.
-- **D5. Freezing level with inversions:** highest crossing (proposed)
-  or lowest (ConvStratFinder). And storm-averaged over the projected
-  area (proposed) or the centroid column (what the hail metrics use).
-- **D6. Rotation source:** compute LLSD `AzShear` in RadxCartDP
-  (recommended), the Cartesian fallback in TitanDP, RadxMesoCyclone
-  output, or several.
-- **D7. Wind profile per storm:** store u, v at fixed heights (for
-  example every 1 km to 10 km) in the storms file, so SRH and Bunkers
-  can be computed on retrack, or only the layer mean and the 0-6 km
-  shear. Recommended: the fixed heights, as a 2-D column, if the size
-  is acceptable (about 80 bytes per storm).
-- **D8. ECCO height bug:** fix it in `libs/radar` now, and regenerate
-  the KFTG test volumes (their `EchoType3D` is shifted), or fix and
-  keep the existing volumes for stage 2.
-- **D9. PID groups:** confirm the class table in §6.1, especially
-  `is_mixed` and whether hail is ice.
-- **D10. Lightning data:** which source (NLDN, GLM, ENTLN) and where
-  the data for the test days are.
-- **D11. Order:** the steps in §9, or lightning or precip earlier.
+- **D1. Compiled or extension columns:** as recommended. The
+  fixed-definition properties are compiled from the start, in an
+  embedded `DpProps` struct; the param-driven ones are extension
+  columns (§4.1).
+- **D2. Prefix:** `dp_` on the compiled DP columns, for now, to see
+  how it looks; it can be dropped later (§4.3). `TitanDPToV5` maps
+  `dp_ltg_count` to v5's `ltg_count`.
+- **D3. Divergence level temperature:** -25 C, and the ConvStrat and
+  Ecco code default set to -25 C (done, §2.2).
+- **D4. Weighting:** volume only. Mass weighting needs a mass
+  estimate, which is not well understood; volume is.
+- **D5. Freezing level with inversions:** the lowest crossing, for
+  now, since the melting layer tends to droop anyway (§3.2). Still
+  open: storm-averaged over the projected area (proposed) or the
+  centroid column, for the stored value and for the hail metrics
+  (§5.2); both are stored to compare.
+- **D6. Rotation:** azimuthal shear computed in RadxCartDP, as the
+  primary source; it has to be added there (§5.8).
+- **D7. Wind profile per storm:** U and V at every grid level; decide
+  later if that takes too much space (§5.2). File size is not a worry:
+  Titan output is a compact summary of the gridded data.
+- **D8. ECCO height bug:** fixed (§2.2). The user regenerates the KFTG
+  volumes offline.
+- **D9. PID groups:** an `is_hail` flag added, for clarity (§6.1).
+- **D10. Lightning data:** deferred.
+- **D11. Order:** decided step by step as we go.
