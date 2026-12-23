@@ -1,23 +1,45 @@
 # Plan: finding unused TDRP parameters across the apps
 
-Status: script written and calibrated on Lucid (2026-12-22):
-`tools/findUnusedParams.py`. Steps 1–3 and 5 of the method are done;
-the build check (step 4) and the first group (step 6) are next.
+Status (2026-12-22): `tools/findUnusedParams.py` is written,
+calibrated on Lucid, and has the build check (`--buildCheck`). The
+radar group has been run with the build check:
+[unused_params.md](./unused_params.md) and `unused_params.tsv`. Next:
+check the radar candidates by hand (verdicts), then the other groups.
+
+Radar (lrose-core `cfb0aa4b3`): 87 built apps, 3,768 parameters, 134
+with no reference in 47 apps. The build check confirmed all 134: each
+app builds without them. 3 more are in an unbuilt dir
+(`HawkEye/legacy/HawkEyeGl`). The check itself was tested on
+CalCompute by also removing two parameters that are read (`debug`,
+`wavelength_cm`): it reported both as read.
+
+Some radar candidates look like options that are documented but do
+nothing, which may be bugs rather than leftovers. Check these before
+removing anything:
+
+- MdvRadarShear `censor_min_value`, `censor_max_value`: with
+  `censor_using_thresholds` set, the censor field is read, but the
+  thresholds are not.
+- Iq2Dsr, Ts2Moments, IpsTs2Moments: the attenuation-correction
+  coefficients (`specify_coefficients_for_attenuation_correction` and
+  the four `*_attenuation_*` values), and `cal_recheck_period`.
+- Hsrl2Radx `apply_speckle_filter`, `speckle_filter_len`.
+- NoiseMon `min_elevation`, `min_elevation_deg`.
+- CedricPrint `save_to_file`, `save_no_print`, `save_dir`.
+- TsSim `clut_power_dbm`, `clut_velocity`, `clut_width`.
 
 Calibration, Lucid at `9467a1667`: 285 parameters (`paramdef.Lucid`
-and the `paramdef.Cidd_*` files), 27 reported. All 23 removed in
-`de80b69be` are among them, none missed. The other four are also
+and the `paramdef.Cidd_*` files), 26 reported. All 23 removed in
+`de80b69be` are among them, none missed. The other three are also
 unread: `dexport_info` (`paramdef.Cidd_draw`, deleted with `Cdraw_P`
-in `de80b69be`), `height_scaler` and `land_use_render_method`
+in `de80b69be`), and `height_scaler` and `land_use_render_method`
 (`paramdef.Cidd_terrain`, read by no code and not translated by
-`LegacyParams`), and `product_adjustments` (`paramdef.Lucid`, font-size
-adjustments that were never implemented). The last three are still in
-Lucid. None of the parameters with no effect was reported, as
-expected.
+`LegacyParams`). The last two are still in Lucid. None of the
+parameters with no effect was reported, as expected.
 
 A first run over all groups (no report written yet): 489 app dirs,
-13,956 parameters, 479 with no reference. Two things found on the
-way, now handled by the script:
+13,956 parameters. Three things found on the way, now handled by the
+script:
 
 - A class derived from a TDRP class (`class Parms : public Params`,
   in Colide and RadxBeamBlock) reads the parameters as plain names.
@@ -26,6 +48,10 @@ way, now handled by the script:
   `refractt/src/RefractParams2Tdrp`, whose `paramdef.Refract` is a
   copy used to write Refract's params. All their parameters are
   reported; the report flags apps where none is read.
+- A fixed-size array (`name[N]`) gets the same members as `name[]`
+  (`_name`, `name_n`), not a plain `name`. The first version assumed
+  otherwise and reported every fixed-size array as unread (in Lucid,
+  `product_adjustments`). The build check found it.
 
 ## Goal
 
@@ -98,8 +124,8 @@ what is left.
    name. Matching the member, not the object, also works whatever the
    Params object is called (`_params`, `params`, `_p`, `pp`). Search for
    every name TDRP generates:
-   - scalars and fixed-size arrays (`name[N]`): `name`;
-   - variable-length arrays: `_name` and `name_n`;
+   - scalars: `name`;
+   - arrays, fixed-size (`name[N]`) or not: `_name` and `name_n`;
    - 2D arrays: `_name`, `__name`, `name_n1` and `name_n2`.
    Record the matching lines with each hit, so the person checking can
    see what matched.
