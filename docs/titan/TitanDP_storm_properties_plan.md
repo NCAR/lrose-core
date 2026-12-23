@@ -362,12 +362,16 @@ is.
 ### 5.1 Precip flux
 
 - `precip_flux` (v5, m3/s) stays Z-R, unchanged.
-- New `precip_flux_from_rate` (m3/s): the sum over the same cells as
-  the v5 precip area of rate x cell area. Source, by param
-  `precip_rate_source`: the 2-D rate field (`QPE_HYBRID`), or the 3-D
-  rate field (`RATE_HYBRID`) on the plane chosen by
-  `precip_computation_mode`, as Z-R uses for DBZ. Both options, as the
-  user asked; both flux columns are kept, so they can be compared.
+- New `precip_flux_from_rate` (m3/s): the sum over the storm's
+  **projected area** cells of rate x cell area (user, 2026-12-23).
+  The projected area, not v5's precip area, since the precip area
+  comes from one reflectivity plane and the rate field has its own
+  coverage. Source, by param `precip_rate_source`: the 2-D rate field
+  (`QPE_HYBRID`), or the 3-D rate field (`RATE_HYBRID`) on the plane
+  chosen by `precip_computation_mode`, within the projected area
+  columns. Both options, as the user asked; both flux columns are
+  kept, so they can be compared (they differ in area as well as in
+  method).
 - Also `precip_rate_max` and `precip_rate_mean` (mm/hr) from the same
   cells.
 - Units: the field must be a rate (mm/hr); an accumulation field is
@@ -378,10 +382,10 @@ is.
 Per storm, from `TempGrid` (§3.2):
 
 - `freezing_level_ht` (km MSL): the mean over the storm's projected
-  area columns of the column freezing level ("storm-averaged"). The
-  value the hail metrics use (centroid column) is kept as
-  `freezing_level_ht_centroid`, so the two can be compared; whether
-  the hail metrics switch to the area mean is a later decision.
+  area columns of the column freezing level ("storm-averaged", D5).
+  The hail metrics keep using the centroid column for now; moving
+  them to the area mean is a separate change, to make once the two
+  have been compared on the test days.
 - `ht_minus20` (km): the same for -20 C.
 - `divergence_level_ht` (km): the same for the divergence level
   temperature (§5.3).
@@ -718,11 +722,11 @@ the `MdvMergeDP` plan (§3.4). The ECCO height fix is done (D8).
   Ecco code default set to -25 C (done, §2.2).
 - **D4. Weighting:** volume only. Mass weighting needs a mass
   estimate, which is not well understood; volume is.
-- **D5. Freezing level with inversions:** the lowest crossing, for
-  now, since the melting layer tends to droop anyway (§3.2). Still
-  open: storm-averaged over the projected area (proposed) or the
-  centroid column, for the stored value and for the hail metrics
-  (§5.2); both are stored to compare.
+- **D5. Freezing level:** the lowest crossing, for now, since the
+  melting layer tends to droop anyway (§3.2); averaged over the
+  storm's projected area (§5.2).
+- **Precip flux from a rate field** (QPE): over the projected area
+  (§5.1).
 - **D6. Rotation:** azimuthal shear computed in RadxCartDP, as the
   primary source; it has to be added there (§5.8).
 - **D7. Wind profile per storm:** U and V at every grid level; decide
