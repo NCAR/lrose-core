@@ -695,6 +695,11 @@ Master, after go-live:
   955, each identical to its stored copy, and `make -n` in
   `codebase/libs/toolsa/src` finds its includes; `--clean` removed
   them all.
+- **`release` and `debug_release` presets** (2026-12-24). `release`
+  has the same settings as `default` (Release, `-O3 -DNDEBUG`), but
+  its name says what it builds. `debug_release` is RelWithDebInfo (`-O2 -g
+  -DNDEBUG`), with `compile_commands.json`, and installs into
+  `~/lrose-debug-release`. Both build into `build/<preset>`.
 
 How the Linux tests were run before go-live: a git worktree of bootstrap's
 `cmake-legacy-makefiles` branch, so the main checkout stays on `main`;

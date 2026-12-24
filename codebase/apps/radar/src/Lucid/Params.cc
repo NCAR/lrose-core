@@ -2356,30 +2356,6 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.i = 6;
     tt++;
     
-    // Parameter 'horiz_legend_text_margin'
-    // ctype is 'int'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("horiz_legend_text_margin");
-    tt->descr = tdrpStrDup("Width of legend text margin (pixels).");
-    tt->help = tdrpStrDup("Size of legend test margin for horiz window.");
-    tt->val_offset = (char *) &horiz_legend_text_margin - &_start_;
-    tt->single_val.i = 5;
-    tt++;
-    
-    // Parameter 'horiz_legend_color'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("horiz_legend_color");
-    tt->descr = tdrpStrDup("Color for legends in horizontal plot.");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &horiz_legend_color - &_start_;
-    tt->single_val.s = tdrpStrDup("white");
-    tt++;
-    
     // Parameter 'horiz_axis_text_margin'
     // ctype is 'int'
     
@@ -2534,7 +2510,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("This include time, field name and elevation angle.");
     tt->val_offset = (char *) &horiz_main_legend_pos - &_start_;
     tt->enum_def.name = tdrpStrDup("legend_pos_t");
-    tt->enum_def.nfields = 4;
+    tt->enum_def.nfields = 5;
     tt->enum_def.fields = (enum_field_t *)
         tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
       tt->enum_def.fields[0].name = tdrpStrDup("LEGEND_TOP_LEFT");
@@ -2545,7 +2521,33 @@ Params *Params::_instance = (Params *) NULL;
       tt->enum_def.fields[2].val = LEGEND_BOTTOM_LEFT;
       tt->enum_def.fields[3].name = tdrpStrDup("LEGEND_BOTTOM_RIGHT");
       tt->enum_def.fields[3].val = LEGEND_BOTTOM_RIGHT;
+      tt->enum_def.fields[4].name = tdrpStrDup("LEGEND_NONE");
+      tt->enum_def.fields[4].val = LEGEND_NONE;
     tt->single_val.e = LEGEND_TOP_LEFT;
+    tt++;
+    
+    // Parameter 'horiz_legend_text_margin'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("horiz_legend_text_margin");
+    tt->descr = tdrpStrDup("Width of legend text margin (pixels).");
+    tt->help = tdrpStrDup("Size of legend test margin for horiz window.");
+    tt->val_offset = (char *) &horiz_legend_text_margin - &_start_;
+    tt->single_val.i = 5;
+    tt++;
+    
+    // Parameter 'horiz_legend_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("horiz_legend_color");
+    tt->descr = tdrpStrDup("Color for legends in horizontal plot.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &horiz_legend_color - &_start_;
+    tt->single_val.s = tdrpStrDup("white");
     tt++;
     
     // Parameter 'Comment 24'
@@ -2969,7 +2971,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("This include time, field name and elevation angle.");
     tt->val_offset = (char *) &vsection_main_legend_pos - &_start_;
     tt->enum_def.name = tdrpStrDup("legend_pos_t");
-    tt->enum_def.nfields = 4;
+    tt->enum_def.nfields = 5;
     tt->enum_def.fields = (enum_field_t *)
         tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
       tt->enum_def.fields[0].name = tdrpStrDup("LEGEND_TOP_LEFT");
@@ -2980,6 +2982,8 @@ Params *Params::_instance = (Params *) NULL;
       tt->enum_def.fields[2].val = LEGEND_BOTTOM_LEFT;
       tt->enum_def.fields[3].name = tdrpStrDup("LEGEND_BOTTOM_RIGHT");
       tt->enum_def.fields[3].val = LEGEND_BOTTOM_RIGHT;
+      tt->enum_def.fields[4].name = tdrpStrDup("LEGEND_NONE");
+      tt->enum_def.fields[4].val = LEGEND_NONE;
     tt->single_val.e = LEGEND_TOP_LEFT;
     tt++;
     

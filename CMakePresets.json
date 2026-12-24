@@ -28,6 +28,23 @@
       }
     },
     {
+      "name": "release",
+      "inherits": "base",
+      "displayName": "Release build",
+      "description": "Full build, fully optimized (-O3 -DNDEBUG), no debug symbols. The same settings as default, named for the build type."
+    },
+    {
+      "name": "debug_release",
+      "inherits": "base",
+      "displayName": "Optimized build with debug symbols",
+      "description": "Full build with -O2 -g -DNDEBUG (RelWithDebInfo): near-release speed, with symbols for gdb and profilers. Installs into ~/lrose-debug-release, apart from a Release install.",
+      "installDir": "$env{HOME}/lrose-debug-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
       "name": "samurai",
       "inherits": "base",
       "displayName": "samurai",

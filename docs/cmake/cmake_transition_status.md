@@ -31,8 +31,9 @@ Makefiles will be deleted when the legacy build is retired (see
   `cmake-legacy-makefiles` branches are deleted.
 - **CMake build.** 31 libraries (`codebase/libs/CMakeLists.txt`) and
   532 apps (22 category manifests, plus `scripts`), all added with
-  `lrose_add_lib()` / `lrose_add_app()`. Presets `default`, `debug`,
-  `samurai` and `mamba-macos`, each building into `build/<preset>`;
+  `lrose_add_lib()` / `lrose_add_app()`. Presets `default`,
+  `release`, `debug`, `debug_release`, `samurai` and `mamba-macos`,
+  each building into `build/<preset>`;
   Qt and X11 are optional (see "Build selection").
   C++17. Shared libraries record their LROSE and external
   dependencies, with an `$ORIGIN` RPATH. `run_cmake_build` is the quick
@@ -365,6 +366,8 @@ lines and does not change any manifest:
 | `samurai` | `LROSE_LIBS` = the 9 libraries above; `LROSE_APPS` = `tdrp_gen;TdrpTest`; `LROSE_ENABLE_QT` and `LROSE_ENABLE_X11` off. |
 | `mamba-macos` | `MAMBA_BUILD=1`, `LROSE_ENABLE_X11` off. |
 | `debug` | Like `default`, with `CMAKE_BUILD_TYPE=Debug` and `CMAKE_EXPORT_COMPILE_COMMANDS=ON`; install directory `~/lrose-debug`, apart from a Release install. |
+| `release` | The same settings as `default` (`CMAKE_BUILD_TYPE=Release`, `-O3 -DNDEBUG`), named for the build type. |
+| `debug_release` | Like `default`, with `CMAKE_BUILD_TYPE=RelWithDebInfo` (`-O2 -g -DNDEBUG`) and `CMAKE_EXPORT_COMPILE_COMMANDS=ON`; install directory `~/lrose-debug-release`. |
 
 Bootstrap's `--package` chooses the preset (`lrose-core` → `default`,
 `samurai` → `samurai`). The lrose-radx, apar and lrose-cidd packages

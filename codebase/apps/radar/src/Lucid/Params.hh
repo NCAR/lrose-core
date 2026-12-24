@@ -123,7 +123,8 @@ public:
     LEGEND_TOP_LEFT = 0,
     LEGEND_TOP_RIGHT = 1,
     LEGEND_BOTTOM_LEFT = 2,
-    LEGEND_BOTTOM_RIGHT = 3
+    LEGEND_BOTTOM_RIGHT = 3,
+    LEGEND_NONE = 4
   } legend_pos_t;
 
   typedef enum {
@@ -771,10 +772,6 @@ public:
 
   int horiz_title_text_margin;
 
-  int horiz_legend_text_margin;
-
-  char* horiz_legend_color;
-
   int horiz_axis_text_margin;
 
   int horiz_axis_tick_len;
@@ -800,6 +797,10 @@ public:
   tdrp_bool_t horiz_grids_on_at_startup;
 
   legend_pos_t horiz_main_legend_pos;
+
+  int horiz_legend_text_margin;
+
+  char* horiz_legend_color;
 
   tdrp_bool_t single_segment_vsection;
 

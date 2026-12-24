@@ -932,17 +932,22 @@ void WorldPlot::drawLegendsBottomRight(QPainter &painter,
     
 void WorldPlot::drawLegends(QPainter &painter,
                             const vector<string> &legends,
-                            Params::legend_pos_t pos)
-
+                            Params::legend_pos_t pos,
+                            string color)
+  
 {
 
+  if (pos == Params::LEGEND_NONE) {
+    return;
+  }
+  
   if (legends.size() < 1) {
     return;
   }
   
   painter.save();
   QPen pen;
-  pen.setColor(_params.horiz_legend_color);
+  pen.setColor(color.c_str());
   painter.setPen(pen);
   
   switch (pos) {
@@ -956,9 +961,11 @@ void WorldPlot::drawLegends(QPainter &painter,
       drawLegendsBottomRight(painter, legends);
       break;
     case Params::LEGEND_TOP_LEFT:
-    default:
       drawLegendsTopLeft(painter, legends);
       break;
+    case Params::LEGEND_NONE:
+      break;
+    default: {}
   }
 
   painter.restore();

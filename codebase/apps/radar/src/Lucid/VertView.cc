@@ -609,6 +609,8 @@ void VertView::_drawLegends(QPainter &painter)
     case Params::LEGEND_BOTTOM_RIGHT:
       _zoomWorld.drawLegendsBottomRight(painter, legends);
       break;
+    case Params::LEGEND_NONE:
+      break;
     default: {}
   }
 
