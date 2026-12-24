@@ -144,6 +144,8 @@ command is enough.
 |---|---|
 | `default` | Every library and app whose dependencies are found. |
 | `debug` | The same, as a Debug build (`-g -O0`), for development and gdb. Also writes `compile_commands.json` for editors. Its install directory is `~/lrose-debug`, so it cannot overwrite a Release install. |
+| `release` | The same as `default`, fully optimized (`-O3 -DNDEBUG`), with no debug symbols. Named for the build type, to sit beside `debug` and `debug_release`. |
+| `debug_release` | The same, optimized with debug symbols (`RelWithDebInfo`: `-O2 -g -DNDEBUG`). Runs almost as fast as Release, and gdb and profilers can still show function names and source lines, though variables may be optimized away. Also writes `compile_commands.json`. Its install directory is `~/lrose-debug-release`. |
 | `samurai` | Only the libraries samurai links, plus `tdrp_gen` and `TdrpTest`. Needs only netCDF, HDF5, zlib and bzip2. |
 | `mamba-macos` | A build against a miniforge (mamba) environment on macOS, without X11. |
 
