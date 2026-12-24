@@ -484,8 +484,8 @@ void HorizView::paintEvent(QPaintEvent *event)
       _gd.mread[fieldNum] != nullptr) {
     vector<string> legendText;
     legendText.push_back(_gd.mread[fieldNum]->fieldLabelHoriz());
-    _zoom->drawLegends(
-      painter, legendText, _params.horiz_main_legend_pos);
+    _zoom->drawLegends(painter, legendText,
+                       _params.horiz_main_legend_pos, _params.horiz_legend_color);
   }
 
   _sizeChanged = false;

@@ -972,17 +972,6 @@ paramdef int {
 
 paramdef int {
   p_default = 5;
-  p_descr = "Width of legend text margin (pixels).";
-  p_help = "Size of legend test margin for horiz window.";
-} horiz_legend_text_margin;
-
-paramdef string {
-  p_default = "white";
-  p_descr = "Color for legends in horizontal plot.";
-} horiz_legend_color;
-
-paramdef int {
-  p_default = 5;
   p_descr = "Width of axis text margin (pixels).";
   p_help = "Size of axis test margin for horiz window.";
 } horiz_axis_text_margin;
@@ -1044,7 +1033,7 @@ paramdef boolean {
 } horiz_grids_on_at_startup;
 
 typedef enum {
-  LEGEND_TOP_LEFT, LEGEND_TOP_RIGHT, LEGEND_BOTTOM_LEFT, LEGEND_BOTTOM_RIGHT
+  LEGEND_TOP_LEFT, LEGEND_TOP_RIGHT, LEGEND_BOTTOM_LEFT, LEGEND_BOTTOM_RIGHT, LEGEND_NONE
 } legend_pos_t;
 
 paramdef enum legend_pos_t {
@@ -1052,6 +1041,17 @@ paramdef enum legend_pos_t {
   p_descr = "Position of main legend in the HORIZ plot window";
   p_help = "This include time, field name and elevation angle.";
 } horiz_main_legend_pos;
+
+paramdef int {
+  p_default = 5;
+  p_descr = "Width of legend text margin (pixels).";
+  p_help = "Size of legend test margin for horiz window.";
+} horiz_legend_text_margin;
+
+paramdef string {
+  p_default = "white";
+  p_descr = "Color for legends in horizontal plot.";
+} horiz_legend_color;
 
 commentdef {
   p_header = "</HORIZ_VIEW>";

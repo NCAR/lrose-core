@@ -344,7 +344,8 @@ public:
   
   void drawLegends(QPainter &painter,
                    const vector<string> &legends,
-                   Params::legend_pos_t pos);
+                   Params::legend_pos_t pos,
+                   string color);
 
   // Legends at top left
     
