@@ -5,9 +5,10 @@
 # gives for the v5 files of the same days, through the same v5 API
 # that Rview, TimeHist and the other DsTitan clients use.
 #
-# Uses the two test days of a finished parity run (run_titandp_parity.sh
-# over 2015-06-25 and 2015-06-26) and its v5 baseline. For each request
-# in the list below, PrintTitanServer runs on:
+# Uses a finished parity run (run_titandp_parity.sh, by default
+# 2015-06-25 22:00 to 2015-06-26 02:00 without the daily restart, one
+# day file pair) and its v5 baseline. The requests are chosen for that
+# window. For each request in the list below, PrintTitanServer runs on:
 #
 #   1. the v5 baseline storms dir, and the TitanDP storms dir, locally.
 #      The outputs must agree apart from the expected differences:
@@ -25,7 +26,9 @@
 # Then:
 #
 #   3. mixed formats: a scratch dir of symlinks with v5 files for one
-#      day and TitanDP files for the next, then both formats for one
+#      day and TitanDP files for the next (the TitanDP pair of the first
+#      day, linked under the next day's name: the check fails on the
+#      file names, before any data is read), then both formats for one
 #      day. Each read must fail and say why.
 #   4. optional, v5 serving unchanged: with TITANDP_TSERVER_REF_BIN set,
 #      that PrintTitanServer (an older build, run with the libraries in
@@ -42,7 +45,7 @@
 #
 # Environment (defaults in brackets):
 #   TITANDP_PARITY_DATA   input data root   [$HOME/data/TitanDP]
-#   TITANDP_PARITY_OUT    the v5 baseline   [$TITANDP_PARITY_DATA/titan/v5]
+#   TITANDP_PARITY_OUT    the v5 baseline   [$TITANDP_PARITY_DATA/titan/v5_window]
 #   TITANDP_PARITY_RUN    TitanDP output    [$TITANDP_PARITY_DATA/titandp/parity]
 #   TITANDP_BUILD         build tree        [build/debug of this checkout]
 #   TITANDP_TSERVER_PORT  DsTitanServer port [15446]
@@ -62,7 +65,7 @@ build_libs=$(find "$build/codebase/libs" -name 'lib*.so' -printf '%h\n' | sort -
 export LD_LIBRARY_PATH=$build_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
 data=${TITANDP_PARITY_DATA:-$HOME/data/TitanDP}
-v5dir=${TITANDP_PARITY_OUT:-$data/titan/v5}/storms
+v5dir=${TITANDP_PARITY_OUT:-$data/titan/v5_window}/storms
 run=${TITANDP_PARITY_RUN:-$data/titandp/parity}
 dpdir=$run/storms
 port=${TITANDP_TSERVER_PORT:-15446}
@@ -76,11 +79,11 @@ elif [ $# -gt 0 ]; then
   exit 1
 fi
 
-for day in 20150625 20150626; do
+for day in 20150625; do
   for f in "$v5dir/$day.sh5" "$dpdir/$day.storms.nc" "$dpdir/$day.tracks.nc"; do
     if [ ! -e "$f" ]; then
-      echo "compare_tserver: missing $f; needs a parity run over both" \
-           "test days (tests doc section 8)" >&2
+      echo "compare_tserver: missing $f; needs a parity run over the" \
+           "default window (tests doc section 8)" >&2
       exit 1
     fi
   done
@@ -91,29 +94,32 @@ done
 mkdir -p "$out"
 
 # The requests: name, then PrintTitanServer arguments. Times are chosen
-# from the test days: the busiest time (25th 21:00, 8 tracks), the day
-# boundary and the restart overlap, the data gap on the 26th, and times
-# with no data within the margin. Names starting "fail_" must fail.
+# from the parity window (25th 22:00 to 26th 02:00, one day file pair,
+# no restart): the busiest scan (25th 23:00:46, 12 storms), midnight
+# inside one file, times after the end of the data, and times with no
+# data within the margin. Track 12 is complex (5 simple tracks); track
+# 5 is a simple track in complex track 0, so not a complex track
+# number. Names starting "fail_" must fail.
 
 requests=(
   "latest|-mode latest -track_set all_at_time -runs"
   "ltime|-mode ltime"
-  "busy_runs|-mode first_before -time 2015_06_25_21_00_00 -track_set all_at_time -runs"
-  "busy_layers_hist|-mode first_before -time 2015_06_25_21_00_00 -track_set all_at_time -lprops -hist"
-  "busy_no_details|-mode first_before -time 2015_06_25_21_00_00 -track_set all_at_time"
-  "busy_current|-mode first_before -time 2015_06_25_21_00_00 -track_set current_entries -lprops -hist -runs -proj_runs"
-  "busy_in_file|-mode first_before -time 2015_06_25_21_00_00 -track_set all_in_file -lprops -hist -runs -proj_runs"
-  "day26_in_file|-mode closest -time 2015_06_26_20_00_00 -track_set all_in_file -lprops -hist -runs -proj_runs"
-  "single_track|-mode first_before -time 2015_06_25_21_00_00 -track_set single_track -track_num 5 -lprops -hist -runs -proj_runs"
+  "busy_runs|-mode first_before -time 2015_06_25_23_01_00 -track_set all_at_time -runs"
+  "busy_layers_hist|-mode first_before -time 2015_06_25_23_01_00 -track_set all_at_time -lprops -hist"
+  "busy_no_details|-mode first_before -time 2015_06_25_23_01_00 -track_set all_at_time"
+  "busy_current|-mode first_before -time 2015_06_25_23_01_00 -track_set current_entries -lprops -hist -runs -proj_runs"
+  "busy_in_file|-mode first_before -time 2015_06_25_23_01_00 -track_set all_in_file -lprops -hist -runs -proj_runs"
+  "after_midnight_in_file|-mode closest -time 2015_06_26_01_30_00 -track_set all_in_file -lprops -hist -runs -proj_runs"
+  "single_track|-mode first_before -time 2015_06_25_23_01_00 -track_set single_track -track_num 12 -lprops -hist -runs -proj_runs"
   "next_over_midnight|-mode next_scan -time 2015_06_25_23_59_00 -track_set all_at_time -runs"
   "prev_over_midnight|-mode prev_scan -time 2015_06_26_00_10_00 -track_set all_at_time -runs"
   "closest_midnight|-mode closest -time 2015_06_26_00_00_30 -track_set all_at_time -runs"
-  "overlap_hour|-mode first_before -time 2015_06_25_23_30_00 -track_set all_at_time -runs -proj_runs"
-  "interval|-mode interval -start 2015_06_25_20_00_00 -end 2015_06_25_21_00_00 -track_set all_at_time -runs"
-  "in_gap|-mode first_before -time 2015_06_26_23_30_00 -track_set all_at_time"
+  "last_hour_25th|-mode first_before -time 2015_06_25_23_30_00 -track_set all_at_time -runs -proj_runs"
+  "interval|-mode interval -start 2015_06_25_22_30_00 -end 2015_06_25_23_30_00 -track_set all_at_time -runs"
+  "after_end|-mode first_before -time 2015_06_26_02_30_00 -track_set all_at_time"
   "fail_no_data|-mode closest -time 2015_06_20_12_00_00 -margin 600 -track_set all_at_time"
-  "fail_bad_track|-mode first_before -time 2015_06_25_21_00_00 -track_set single_track -track_num 99999"
-  "fail_not_complex|-mode first_before -time 2015_06_25_21_00_00 -track_set single_track -track_num 8"
+  "fail_bad_track|-mode first_before -time 2015_06_25_23_01_00 -track_set single_track -track_num 99999"
+  "fail_not_complex|-mode first_before -time 2015_06_25_23_01_00 -track_set single_track -track_num 5"
 )
 
 # split a request's arguments; times are written with _ for spaces
@@ -227,7 +233,8 @@ mixed=$out/mixed
 mkdir -p "$mixed"
 find "$mixed" -maxdepth 1 -type l -delete
 ln -s "$v5dir"/20150625.* "$mixed"/
-ln -s "$dpdir"/20150626.storms.nc "$dpdir"/20150626.tracks.nc "$mixed"/
+ln -s "$dpdir"/20150625.storms.nc "$mixed"/20150626.storms.nc
+ln -s "$dpdir"/20150625.tracks.nc "$mixed"/20150626.tracks.nc
 check_mixed() {
   local name=$1 expect=$2
   shift 2
@@ -245,9 +252,9 @@ check_mixed() {
 check_mixed mixed_across_days "Both v5 and TitanDP storm files among the days read" \
   -mode closest -time "2015 06 26 01 00 00"
 check_mixed mixed_latest "Both v5 and TitanDP storm files in dir" -mode latest
-ln -s "$v5dir"/20150626.* "$mixed"/
+ln -s "$dpdir"/20150625.storms.nc "$dpdir"/20150625.tracks.nc "$mixed"/
 check_mixed mixed_one_day "Both v5 and TitanDP storm files for one day" \
-  -mode closest -time "2015 06 26 12 00 00"
+  -mode closest -time "2015 06 25 23 00 00"
 
 # 4: optional, v5 serving against a reference build. The single-track
 # error requests are skipped: builds before 2026-12-21 crash on an

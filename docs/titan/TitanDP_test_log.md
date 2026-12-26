@@ -13,11 +13,35 @@ commit holds), what was run, and the result. The log starts at M10;
 earlier results are in the plan (M0 to M9) and the tests doc.
 
 Conventions: "debug build" is `build/debug`. "Test days" are the KFTG
-days 2015-06-25 and 2015-06-26 (plan D6). "Parity run" is
-`run_titandp_parity.sh` over the test days with
+days 2015-06-25 and 2015-06-26 (plan D6). Until 2026-12-26, "parity
+run" was `run_titandp_parity.sh` over the test days with
 `PARITY_AUTO_RESTART=1`, against the v5 baseline in
-`~/data/TitanDP/titan/v5_days`. Scratch output was in the session
+`~/data/TitanDP/titan/v5_days`; that is now the "two-day parity run".
+From 2026-12-26, "parity run" is the script's default: 2015-06-25
+22:00 to 2015-06-26 02:00 with no restart, against
+`~/data/TitanDP/titan/v5_window` (tests doc section 8). Scratch output was in the session
 scratchpad and is not kept.
+
+---
+
+## 2026-12-26: shorter default parity run (before the commit)
+
+The parity scripts' default is now 2015-06-25 22:00 to 2015-06-26
+02:00 with no daily restart (user), to keep runs short during stage 2.
+With the daily restart, ARCHIVE mode runs whole days from the restart
+before the start, so a short window needs the restart off.
+
+- **v5 baseline** (`run_v5_baseline.sh`, defaults, debug build) into
+  `~/data/TitanDP/titan/v5_window`: one file pair, `20150625`, 45
+  scans from 22:02 to 01:55. 70 s.
+- **Parity run** (defaults, at `5c3199b70`): exact, 45 scans, 315
+  storms, 98 simple and 36 complex tracks, all numbered as in v5; 0
+  values differing even within tolerance; print diff OK. TitanDP took
+  114 s.
+- **`compare_tserver.sh`**, requests moved into the window: OK, all
+  requests. A first choice of 03:00 for `after_end` was past the 1 h
+  search margin from the last scan, so both readers rightly failed;
+  moved to 02:30.
 
 ---
 

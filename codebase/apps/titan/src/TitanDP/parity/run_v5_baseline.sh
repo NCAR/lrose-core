@@ -15,8 +15,13 @@
 #
 # Environment (defaults in brackets):
 #   TITANDP_PARITY_DATA  input data root  [$HOME/data/TitanDP]
-#   TITANDP_PARITY_OUT   output root      [$TITANDP_PARITY_DATA/titan/v5]
-#   PARITY_START, PARITY_END  time range  [2015 06 26 00 00 00 .. 01 00 00]
+#   TITANDP_PARITY_OUT   output root      [$TITANDP_PARITY_DATA/titan/v5_window]
+#   PARITY_START, PARITY_END  time range  [2015 06 25 22 00 00 .. 2015 06 26 02 00 00]
+#                        The default window crosses midnight in one
+#                        run, giving one day file pair. With
+#                        PARITY_AUTO_RESTART=1 the run covers whole days
+#                        from the restart before the start (as Titan's
+#                        archive mode does), so use the full test days.
 #   PARITY_AUTO_RESTART  1: daily restart at 00 UTC with a 1 h overlap,
 #                        as in TitanDP's restart tests, so each day's
 #                        files can be compared with that reference [0]
@@ -44,9 +49,9 @@ if [ -z "$bin_dir" ]; then
 fi
 
 export TITANDP_PARITY_DATA=${TITANDP_PARITY_DATA:-$HOME/data/TitanDP}
-export TITANDP_PARITY_OUT=${TITANDP_PARITY_OUT:-$TITANDP_PARITY_DATA/titan/v5}
-start=${PARITY_START:-2015 06 26 00 00 00}
-end=${PARITY_END:-2015 06 26 01 00 00}
+export TITANDP_PARITY_OUT=${TITANDP_PARITY_OUT:-$TITANDP_PARITY_DATA/titan/v5_window}
+start=${PARITY_START:-2015 06 25 22 00 00}
+end=${PARITY_END:-2015 06 26 02 00 00}
 
 # Start clean, so old scans never mix with a new baseline. Only a
 # directory this script made (it holds the marker file) is deleted, so

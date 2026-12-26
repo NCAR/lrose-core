@@ -70,10 +70,15 @@ The real-data checks use one hour of KFTG data, 2015-06-26
 ```
 ~/data/TitanDP/
   mdv/radarCart/kftg/        input volumes (MDV), read by Titan.parity
-  titan/v5/                  written by run_v5_baseline.sh (section 4)
+  titan/v5_window/           written by run_v5_baseline.sh with its
+                             defaults (section 4): 25 Jun 22:00 to
+                             26 Jun 02:00, no restart (since 2026-12-26)
     storms/                  v5 .sh5/.th5 files
-    netcdf/titan_20150626.nc Tstorms2NetCDF conversion of those files
+    netcdf/titan_20150625.nc Tstorms2NetCDF conversion of those files
     print/                   PrintTitanFiles dumps
+  titan/v5_days/             the two test days, daily restart (section 8)
+  titan/v5/                  the earlier default: 26 Jun 00-01, no
+                             restart (case 1 of section 8)
 ```
 
 The unit tests T0-T10 need no data: they build a synthetic day in
@@ -250,8 +255,9 @@ them. With `bin_dir` it uses the `Titan`, `PrintTitanFiles` and
 | Variable | Default | Meaning |
 |---|---|---|
 | `TITANDP_PARITY_DATA` | `~/data/TitanDP` | input data root |
-| `TITANDP_PARITY_OUT` | `$TITANDP_PARITY_DATA/titan/v5` | output root |
-| `PARITY_START`, `PARITY_END` | `2015 06 26 00 00 00`, `2015 06 26 01 00 00` | time range |
+| `TITANDP_PARITY_OUT` | `$TITANDP_PARITY_DATA/titan/v5_window` | output root |
+| `PARITY_START`, `PARITY_END` | `2015 06 25 22 00 00`, `2015 06 26 02 00 00` | time range |
+| `PARITY_AUTO_RESTART` | `0` | 1: daily restart at 00 UTC, 1 h overlap |
 | `TITANDP_BUILD` | `build/debug` | build tree |
 
 The params are `Titan.parity` and `Tstorms2NetCDF.parity`, next to the
@@ -650,7 +656,16 @@ compare_titan_titandp.py titan_YYYYMMDD.nc YYYYMMDD.storms.nc
 Both run scripts take `PARITY_START`, `PARITY_END` and
 `PARITY_AUTO_RESTART` (1: daily restart at 00 UTC with a 1 h overlap,
 as in the restart tests); they must be the same for both. The default
-is case 1, one hour on 26 Jun, with no restart.
+(since 2026-12-26, to keep the runs short during stage 2) is the
+window 25 Jun 22:00 to 26 Jun 02:00 with no restart: one run that
+crosses midnight, writing one day file pair (`20150625`), about 2
+minutes for TitanDP. It does not exercise the daily restart; the
+restart tests (section 9) do, and the two-day run below does too.
+
+With `PARITY_AUTO_RESTART=1`, Titan and TitanDP in ARCHIVE mode start
+at the restart time on or before `PARITY_START` and run whole days
+until they pass `PARITY_END` (`DataTimes::computeRestartTime`), so a
+window shorter than a day gives whole days: use the two test days.
 
 `run_titandp_parity.sh` also takes `TITANDP_PARITY_EXTRA`, a partial
 params file appended to `TitanDP.parity`. `TitanDP.dp_all_on` turns on
@@ -703,6 +718,7 @@ Tstorms2NetCDF fix below:
 | Case | Scans | Storms | Simple / complex tracks | Values compared | Result |
 |---|---|---|---|---|---|
 | 1: 26 Jun 00-01, no restart | 11 | 62 | 27 / 10 | 0.4 M | equal |
+| window: 25 Jun 22:00 to 26 Jun 02:00, no restart (2026-12-26) | 45 | 315 | 98 / 36 | | equal |
 | 25 Jun, daily restart | 228 | 595 | 167 / 99 | 1.3 M | equal |
 | 26 Jun, daily restart (12 overlap scans) | 326 | 967 | 341 / 131 | 3.1 M | equal |
 
@@ -815,14 +831,16 @@ with no change: point `titan_server_url` at TitanDP's
 `DsTitanServer`. Rebuild the clients with the library: `TitanServer`'s
 layout changed, and an old binary with the new `libtitan.so` crashes.
 
-`compare_tserver.sh` checks this on the two test days of a finished
-parity run (section 8), with its v5 baseline. It runs
-`PrintTitanServer` on both storms dirs for 18 requests: every read
-mode (latest, latest time, closest, first before, next, previous,
-interval), every track set (all at time, all in file, single track,
-current entries), with and without layers, histograms, runs and
-projected runs, at the busiest time, across midnight and in the
-restart overlap, in the data gap, and three that must fail. Then:
+`compare_tserver.sh` checks this on a finished parity run over the
+default window (section 8), with its v5 baseline (`v5_window`); its
+requests were chosen for that window on 2026-12-26 (before, for the
+two test days). It runs `PrintTitanServer` on both storms dirs for 18
+requests: every read mode (latest, latest time, closest, first
+before, next, previous, interval), every track set (all at time, all
+in file, single track, current entries), with and without layers,
+histograms, runs and projected runs, at the busiest scan, across
+midnight inside the one day file, after the end of the data, and
+three that must fail. Then:
 
 1. **v5 against TitanDP:** the outputs must agree, apart from the
    paths and the entry offsets (TitanDP gives row indexes); a failing
@@ -832,8 +850,9 @@ restart overlap, in the data gap, and three that must fail. Then:
    15446) and stops; the output must be the same as the local read,
    compressed or not.
 3. **Mixed formats:** a scratch dir with v5 files for one day and
-   TitanDP files for the next, then both for one day; each read must
-   fail, naming the files.
+   TitanDP files for the next (the window's TitanDP pair linked under
+   the next day's name), then both for one day; each read must fail,
+   naming the files.
 4. **v5 unchanged** (optional): with `TITANDP_TSERVER_REF_BIN` (and
    `TITANDP_TSERVER_REF_LIB`, its libraries) set to an older
    `PrintTitanServer`, the v5 outputs must be byte for byte the same.
@@ -841,7 +860,6 @@ restart overlap, in the data gap, and three that must fail. Then:
    changed with the fix of 2026-12-21.
 
 ```
-TITANDP_PARITY_OUT=$HOME/data/TitanDP/titan/v5_days \
 TITANDP_PARITY_RUN=<parity run dir> \
   codebase/apps/titan/src/TitanDP/parity/compare_tserver.sh     # -l: local only
 ```

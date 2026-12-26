@@ -28,7 +28,7 @@
 #
 # Environment (defaults in brackets):
 #   TITANDP_PARITY_DATA   input data root   [$HOME/data/TitanDP]
-#   TITANDP_PARITY_OUT    the v5 baseline   [$TITANDP_PARITY_DATA/titan/v5]
+#   TITANDP_PARITY_OUT    the v5 baseline   [$TITANDP_PARITY_DATA/titan/v5_window]
 #   TITANDP_PARITY_RUN    TitanDP output    [$TITANDP_PARITY_DATA/titandp/parity]
 #   PARITY_START, PARITY_END, PARITY_AUTO_RESTART  as for
 #                         run_v5_baseline.sh; must match the baseline
@@ -53,11 +53,11 @@ build_libs=$(find "$build/codebase/libs" -name 'lib*.so' -printf '%h\n' | sort -
 export LD_LIBRARY_PATH=$build_libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
 
 export TITANDP_PARITY_DATA=${TITANDP_PARITY_DATA:-$HOME/data/TitanDP}
-base=${TITANDP_PARITY_OUT:-$TITANDP_PARITY_DATA/titan/v5}
+base=${TITANDP_PARITY_OUT:-$TITANDP_PARITY_DATA/titan/v5_window}
 export TITANDP_PARITY_RUN=${TITANDP_PARITY_RUN:-$TITANDP_PARITY_DATA/titandp/parity}
 out=$TITANDP_PARITY_RUN
-start=${PARITY_START:-2015 06 26 00 00 00}
-end=${PARITY_END:-2015 06 26 01 00 00}
+start=${PARITY_START:-2015 06 25 22 00 00}
+end=${PARITY_END:-2015 06 26 02 00 00}
 
 compare_only=0
 if [ "${1:-}" = "-c" ]; then
