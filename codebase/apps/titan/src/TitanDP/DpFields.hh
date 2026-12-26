@@ -37,11 +37,14 @@
 // reflectivity. From the params it works out which roles are needed:
 // the velocity, used for the v5 vorticity, and the source of the DP
 // precip flux whenever they are listed, and the other roles when an
-// enabled property group uses them. Per scan, InputMdv asks it which of those
-// fields the volume holds (from a header read), adds them to the
-// volume read, and after the read and the vertical remap hands it the
-// volume, so it can check each field's grid against the reflectivity
-// and record where its data is.
+// enabled property group uses them. Per scan, InputMdv first asks for
+// the needed fields that the last header check found (all of them,
+// before the first check, and again once an hour of data time, so a
+// field that appears later is picked up); only if that read fails
+// does it ask DpFields, from a header read, which of them the volume
+// holds, and read again with those. After the read and the vertical remap it hands DpFields
+// the volume, so it can check each field's grid against the
+// reflectivity and record where its data is.
 //
 // Lifetime: the data pointers point into the fields of InputMdv's
 // DsMdvx, so they are valid only until that object is read again or
@@ -126,10 +129,15 @@ public:
   static const char *roleLabel(Role role);
   static bool is2DRole(Role role);
 
-  // Per scan, before the read. From the headers of the volume to be
-  // read (mdvx after readAllHeaders()), find which needed fields it
-  // holds. Returns -1 if a required field is missing.
-  int findPresent(const DsMdvx &headers);
+  // Per scan, before the first read: choose the fields the first read
+  // asks for, from the last header check (see above).
+  void choosePresent(time_t dataTime);
+
+  // Per scan, if that read failed. From the headers of the volume to
+  // be read (mdvx after readAllHeaders()), find which needed fields it
+  // holds, and remember it for the next scans. Returns -1 if a
+  // required field is missing.
+  int findPresent(const DsMdvx &headers, time_t dataTime);
 
   // Add the needed fields that are present to the read, except the
   // names in alreadyRead (requested by InputMdv for its own use).
@@ -167,6 +175,13 @@ private:
 
   bool _present[kNRoles];
   Data _data[kNRoles];
+
+  // what the last header check found, and the data time it was made
+  // for; a check older than kRecheckSecs is not trusted
+  static const int kRecheckSecs = 3600;
+  bool _checked = false;
+  time_t _checkTime = 0;
+  bool _foundPresent[kNRoles];
 
   // fields already warned about, so each is reported once per run
   std::set<std::string> _warned;

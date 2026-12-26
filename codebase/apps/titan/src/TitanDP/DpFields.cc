@@ -50,6 +50,7 @@ DpFields::DpFields(const string &progName, const Params &params) :
     _needed[ii] = false;
     _required[ii] = false;
     _present[ii] = false;
+    _foundPresent[ii] = false;
   }
   _setNeeded();
 }
@@ -194,10 +195,29 @@ void DpFields::_setNeeded()
 
 }
 
+void DpFields::choosePresent(time_t dataTime)
+{
+  bool trustCheck = (_checked && dataTime >= _checkTime &&
+                     dataTime - _checkTime < kRecheckSecs);
+
+  // A required field the last check did not find must still be asked
+  // for, so that a volume without it fails the read and the scan,
+  // rather than being processed without it.
+  for (int ii = 0; ii < kNRoles; ii++) {
+    if (_needed[ii] && _required[ii] && !_foundPresent[ii]) {
+      trustCheck = false;
+    }
+  }
+
+  for (int ii = 0; ii < kNRoles; ii++) {
+    _present[ii] = trustCheck ? _foundPresent[ii] : _needed[ii];
+  }
+}
+
 /////////////////////////////////////////////////////////////
 // Find which needed fields the volume to be read holds.
 
-int DpFields::findPresent(const DsMdvx &headers)
+int DpFields::findPresent(const DsMdvx &headers, time_t dataTime)
 
 {
 
@@ -224,6 +244,12 @@ int DpFields::findPresent(const DsMdvx &headers)
       _warnOnce(role, "it is not in the input volume");
     }
   }
+
+  for (int ii = 0; ii < kNRoles; ii++) {
+    _foundPresent[ii] = _present[ii];
+  }
+  _checked = true;
+  _checkTime = dataTime;
 
   return iret;
 

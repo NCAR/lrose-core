@@ -887,6 +887,14 @@ so, read the field list another way, or try the read and fall back
 only when it fails. Then measure each field group's read cost, and
 rerun the options-on parity, which has no result yet.
 
+**S2b, 2026-12-26** (test log): the header read cost about 1.3 s per
+scan; it is now done only after a failed read, with the last check's
+result reused for an hour of data time. The parity run is back to
+about 1.2 s per scan. The options-on parity is exact. Open: each
+extra field costs about 0.7 to 1.1 s per scan to decode, so all groups
+on is about 7.7 times the parity run; options for the field reads are
+in §3.1 (Run time).
+
 ### 9.3 S11, the DP regression check (planned)
 
 The v5 parity check covers only the v5 columns. Once the DP properties

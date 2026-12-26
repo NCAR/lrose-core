@@ -153,13 +153,15 @@ int InputMdv::read(time_t data_time)
     (_params.override_early_storm_motion_using_model_winds ||
      _params.use_model_temperature);
 
-  // Which ancillary fields the volume holds, so a missing one does not
-  // fail the read.
+  // First ask for the ancillary fields the volume is expected to hold
+  // (DpFields::choosePresent), so a scan usually costs one read. Only
+  // if that read fails are the headers read, to find which fields the
+  // volume holds, and the volume read again without the missing ones.
+  // A header read on every scan cost about as much as the read itself
+  // on CF NetCDF volumes (storm properties plan §9.2).
 
   dpFields.clearScan();
-  if (dpFields.anyNeeded() && _findDpFields(data_time)) {
-    return -1;
-  }
+  dpFields.choosePresent(data_time);
 
   _setUpRead(data_time, withModelData);
 
@@ -169,7 +171,16 @@ int InputMdv::read(time_t data_time)
   
   // perform the read
   
-  if (mdvx.readVolume()) {
+  int readFailed = mdvx.readVolume();
+  if (readFailed && dpFields.anyNeeded()) {
+    if (_findDpFields(data_time)) {
+      return -1;
+    }
+    _setUpRead(data_time, withModelData);
+    readFailed = mdvx.readVolume();
+  }
+
+  if (readFailed) {
     bool failed = true;
     if (withModelData) {
       string errStr = mdvx.getErrStr();
@@ -350,8 +361,8 @@ int InputMdv::read(time_t data_time)
 // _findDpFields()
 //
 // Read the headers of the volume for data_time, and find which of the
-// enhanced properties' fields it holds. Costs a header read per scan,
-// done only when an enhanced property is enabled.
+// ancillary fields it holds. Called only after a read that asked for
+// every needed field has failed.
 //
 // Returns 0 on success, -1 if the headers cannot be read or a
 // required field is missing.
@@ -371,7 +382,7 @@ int InputMdv::_findDpFields(time_t data_time)
     return -1;
   }
 
-  return dpFields.findPresent(mdvx);
+  return dpFields.findPresent(mdvx, data_time);
 
 }
 

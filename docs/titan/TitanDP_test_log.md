@@ -24,6 +24,37 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S2b, header read only when a read fails (before the commit)
+
+`InputMdv` no longer reads the headers on every scan: the first read
+asks for the ancillary fields the last header check found (all needed
+fields before the first check, and again once an hour of data time);
+only a failed read leads to a header read and a second read. A
+required field missing at the last check is always asked for, so a
+volume without it still fails the scan.
+
+All runs over the default parity window (45 scans), debug build:
+
+| Params | TitanDP time | Per scan | Parity |
+|---|---|---|---|
+| parity, before (2026-12-26, header read per scan) | 114 s | 2.5 s | exact |
+| parity (velocity only) | 52 s | 1.2 s | exact |
+| parity + `compute_temp_props` (adds `TEMP`) | 100 s | 2.2 s | exact |
+| parity + `TitanDP.dp_all_on` (11 more 3-D fields, 2 more 2-D) | 400 s | 8.9 s | exact |
+
+- The header read cost about 1.3 s per scan: fixed.
+- **First options-on parity result:** with every group on, the v5
+  values are unchanged (0 values differing even within tolerance).
+- The volumes give no read failure for a missing field (`AzShear`):
+  Mdvx leaves it out, and `DpFields` reports it once as not read. So
+  the options-on run does no header reads either.
+- **Still open:** decoding each extra field costs about 0.7 to 1.1 s
+  per scan on these CF NetCDF volumes, so all groups on is about 7.7
+  times the parity run, against the 1.3 target (storm properties plan
+  §8). The skeleton accumulator's share is not separated yet.
+
+---
+
 ## 2026-12-26: shorter default parity run (before the commit)
 
 The parity scripts' default is now 2015-06-25 22:00 to 2015-06-26
