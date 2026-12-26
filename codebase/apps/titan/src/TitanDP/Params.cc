@@ -565,7 +565,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
-    tt->comment_hdr = tdrpStrDup("TitanDP it the dual-polarization version of the Thunderstorm Identification, Tracking, Analysis and Nowcasting appliction. It identifies storms in 3-D radar dual-pol data stored in MDV format, tracks the storms and forecasts their position using extrapolation.");
+    tt->comment_hdr = tdrpStrDup("TitanDP is the dual-polarization version of the Thunderstorm Identification, Tracking, Analysis and Nowcasting application. It identifies storms in 3-D radar dual-pol data stored in MDV format, tracks the storms and forecasts their position using extrapolation.");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
@@ -630,7 +630,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("mode");
     tt->descr = tdrpStrDup("Operating mode");
-    tt->help = tdrpStrDup("\nREALTIME mode: Titan waits for a new input MDV file.\n\nARCHIVE mode: Titan iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.storms.nc), for the days from -start to -end or the files given with -f.");
+    tt->help = tdrpStrDup("\nREALTIME mode: TitanDP waits for a new input MDV file.\n\nARCHIVE mode: TitanDP iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.storms.nc), for the days from -start to -end or the files given with -f.");
     tt->val_offset = (char *) &mode - &_start_;
     tt->enum_def.name = tdrpStrDup("mode_t");
     tt->enum_def.nfields = 3;
@@ -651,7 +651,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 3");
     tt->comment_hdr = tdrpStrDup("AUTO-RESTART OPTION.");
-    tt->comment_text = tdrpStrDup("This allows you to automatically restart the program at a given time of day (GMT). This keeps the output files simple - there is one series of files per day. If storm tracking is running it is also restarted.");
+    tt->comment_text = tdrpStrDup("This allows you to automatically restart the program at a given time of day (UTC). This keeps the output files simple - there is one series of files per day. If storm tracking is running it is also restarted.");
     tt++;
     
     // Parameter 'auto_restart'
@@ -661,7 +661,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("auto_restart");
     tt->descr = tdrpStrDup("Auto-restart option. Always forced TRUE for REALTIME mode.");
-    tt->help = tdrpStrDup("If set, the program restarts at restart_time (GMT). The data from the previous 'restart_overlap_period' is copied into the new file, so that tracks at restart time will have some history. Use of this option ensures that the storm and track files will not grow forever.");
+    tt->help = tdrpStrDup("If set, the program restarts at restart_time (UTC). The data from the previous 'restart_overlap_period' is copied into the new file, so that tracks at restart time will have some history. Use of this option ensures that the storm and track files will not grow forever.");
     tt->val_offset = (char *) &auto_restart - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -672,7 +672,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("restart_time");
-    tt->descr = tdrpStrDup("The time in the day (UCT/GMT) at which restart occurs.");
+    tt->descr = tdrpStrDup("The time in the day (UTC) at which restart occurs.");
     tt->help = tdrpStrDup("The program will check for the passing of this time. Once data beyond this time is found, restart will occur.\n");
     tt->val_offset = (char *) &restart_time - &_start_;
     tt->struct_def.name = tdrpStrDup("restart_time_t");
@@ -703,7 +703,7 @@
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("restart_overlap_period");
     tt->descr = tdrpStrDup("The period copied to the new file on restart (secs).");
-    tt->help = tdrpStrDup("On restart, the program copies some of the previous file, to provide history for storm_track. This is the duration of the copied data.");
+    tt->help = tdrpStrDup("On restart, the program copies some of the previous file, to provide history for the tracking. This is the duration of the copied data.");
     tt->val_offset = (char *) &restart_overlap_period - &_start_;
     tt->has_min = TRUE;
     tt->min_val.i = 0;
@@ -737,8 +737,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("max_realtime_valid_age");
-    tt->descr = tdrpStrDup("Max valid age of rdata input files in realtime mode (secs)");
-    tt->help = tdrpStrDup("This the max valid age for an incoming file. The program will wait for a data file more recent than this age.");
+    tt->descr = tdrpStrDup("Max valid age of input files in realtime mode (secs).");
+    tt->help = tdrpStrDup("This is the max valid age for an incoming file. The program will wait for a data file more recent than this age.");
     tt->val_offset = (char *) &max_realtime_valid_age - &_start_;
     tt->has_min = TRUE;
     tt->min_val.i = 1;
@@ -751,7 +751,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("input_search_sleep_msecs");
-    tt->descr = tdrpStrDup("Sleep interval which searching for new data - (millisecs).");
+    tt->descr = tdrpStrDup("Sleep interval while searching for new data (millisecs).");
     tt->help = tdrpStrDup("This is the period of sleep time between successive checks for new data. If you are searching on a remote URL, and the DataMapper is not active, this should be set to 5000 or greater to avoid over-frequent server requests.");
     tt->val_offset = (char *) &input_search_sleep_msecs - &_start_;
     tt->has_min = TRUE;
@@ -775,7 +775,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("dbz_field_name");
     tt->descr = tdrpStrDup("Reflectivity field name in input file.");
-    tt->help = tdrpStrDup("This is a required field.");
+    tt->help = tdrpStrDup("This is the primary required field.");
     tt->val_offset = (char *) &dbz_field_name - &_start_;
     tt->single_val.s = tdrpStrDup("DBZ");
     tt++;
@@ -787,7 +787,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("negate_dbz_field");
     tt->descr = tdrpStrDup("Option to negate the data values in the dBZ field.");
-    tt->help = tdrpStrDup("If true, the data values in the dbz field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negaive instead of high positive values.");
+    tt->help = tdrpStrDup("If true, the data values in the dbz field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negative instead of high positive values.");
     tt->val_offset = (char *) &negate_dbz_field - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -1100,7 +1100,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("low_convectivity_threshold");
     tt->descr = tdrpStrDup("Lower convectivity threshold for storm identification.");
-    tt->help = tdrpStrDup("This threshold will be applied in addion to low_dbz_threshold.");
+    tt->help = tdrpStrDup("This threshold will be applied in addition to low_dbz_threshold.");
     tt->val_offset = (char *) &low_convectivity_threshold - &_start_;
     tt->single_val.d = 0.5;
     tt++;
@@ -1112,7 +1112,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("high_convectivity_threshold");
     tt->descr = tdrpStrDup("Upper convectivity threshold for storm identification.");
-    tt->help = tdrpStrDup("This threshold will be applied in addion to high_dbz_threshold.");
+    tt->help = tdrpStrDup("This threshold will be applied in addition to high_dbz_threshold.");
     tt->val_offset = (char *) &high_convectivity_threshold - &_start_;
     tt->single_val.d = 1;
     tt++;
@@ -1133,7 +1133,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("use_dual_threshold");
     tt->descr = tdrpStrDup("Option to perform identification using dual thresholds.");
-    tt->help = tdrpStrDup("If set, the identification is performed in multiple stages. First, an outer storm envelope is computed, using the low_dbz_threshold. This is the default method which has always been used in TITAN. Then, using the dual_threshold parameters, a search is performed for storms within the envelope exceeding the dbz_threshold. If there is only one region at the higher reflectivity, the entire outer envelope is used. If there are two or more regions which meet or exceed the required characteristics, these regions are grown back out to the original envelop, but stop growing where they meet between the higher-reflectivity areas. The final storms are computed by breaking the original storm into regions based upon these secondary areas.\n\nNOTE: work done in South Africa by the SAWS found the following parameter settings to be optimal for strong convection and squall lines:\n\tlow_dbz_threshold: 33 dBZ\n\tmin_storm_size: 100 km3\n\tdual dbz_threshold: 45 dBZ\n\tmin_fraction_all_parts: 0.10\n\tmin_fration_each_part: 0.005\n\tmin_area_each_part: 10 km2\n\n");
+    tt->help = tdrpStrDup("If set, the identification is performed in multiple stages. First, an outer storm envelope is computed, using the low_dbz_threshold. This is the default method which has always been used in TITAN. Then, using the dual_threshold parameters, a search is performed for storms within the envelope exceeding the dbz_threshold. If there is only one region at the higher reflectivity, the entire outer envelope is used. If there are two or more regions which meet or exceed the required characteristics, these regions are grown back out to the original envelope, but stop growing where they meet between the higher-reflectivity areas. The final storms are computed by breaking the original storm into regions based upon these secondary areas.\n\nNOTE: work done in South Africa by the SAWS found the following parameter settings to be optimal for strong convection and squall lines:\n\tlow_dbz_threshold: 33 dBZ\n\tmin_storm_size: 100 km3\n\tdual dbz_threshold: 45 dBZ\n\tmin_fraction_all_parts: 0.10\n\tmin_fraction_each_part: 0.005\n\tmin_area_each_part: 10 km2\n\n");
     tt->val_offset = (char *) &use_dual_threshold - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -1219,8 +1219,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("base_threshold");
-    tt->descr = tdrpStrDup("Storm base threshold (km).");
-    tt->help = tdrpStrDup("Storms identification is only performed using CAPPIs at or above this threshold. Reflectivity values in CAPPIs below the base are ignored.");
+    tt->descr = tdrpStrDup("Storm base threshold (km MSL).");
+    tt->help = tdrpStrDup("Storm identification is only performed using CAPPIs at or above this threshold. Reflectivity values in CAPPIs below the base are ignored.");
     tt->val_offset = (char *) &base_threshold - &_start_;
     tt->single_val.d = 0;
     tt++;
@@ -1231,8 +1231,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("top_threshold");
-    tt->descr = tdrpStrDup("Storm top threshold (km).");
-    tt->help = tdrpStrDup("Storms identification is only performed using CAPPIs at or below this threshold. Reflectivity values in CAPPIs above the top are ignored.");
+    tt->descr = tdrpStrDup("Storm top threshold (km MSL).");
+    tt->help = tdrpStrDup("Storm identification is only performed using CAPPIs at or below this threshold. Reflectivity values in CAPPIs above the top are ignored.");
     tt->val_offset = (char *) &top_threshold - &_start_;
     tt->single_val.d = 30;
     tt++;
@@ -1244,7 +1244,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("min_storm_size");
     tt->descr = tdrpStrDup("Minimum storm size (km2 or km3 depending on input grid type).");
-    tt->help = tdrpStrDup("Storms must exceed this size to be considered valie.  If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, units are km3.");
+    tt->help = tdrpStrDup("Storms must exceed this size to be considered valid. If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, units are km3.");
     tt->val_offset = (char *) &min_storm_size - &_start_;
     tt->single_val.d = 30;
     tt++;
@@ -1256,7 +1256,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("max_storm_size");
     tt->descr = tdrpStrDup("Maximum storm size (km2 or km3 depending on input grid type).");
-    tt->help = tdrpStrDup("Storms must not exceed this size to be considered valid.  If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, the units are km3.");
+    tt->help = tdrpStrDup("Storms must not exceed this size to be considered valid. If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, the units are km3.");
     tt->val_offset = (char *) &max_storm_size - &_start_;
     tt->single_val.d = 1e+09;
     tt++;
@@ -1289,7 +1289,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("check_second_trip");
     tt->descr = tdrpStrDup("Option to check for second trip characteristics.");
-    tt->help = tdrpStrDup("If set, the storm orientation and shape are checked for second trip characteristics. An elongated, low storm with a major axis lined up with the radar indicates a likely second-trip echo. For a storm to be considered second-trip, all 3 of the following tests must be passwd: (a) the horizontal aspect ratio exceeds the given parameter; (b) the vertical aspect ratio exceeds the given parameter; (c) the horizontal orientation lies close to the line from the radra. If the storm is thought to be second-trip, the second-trip flag is set.");
+    tt->help = tdrpStrDup("If set, the storm orientation and shape are checked for second trip characteristics. An elongated, low storm with a major axis lined up with the radar indicates a likely second-trip echo. For a storm to be considered second-trip, all 3 of the following tests must be passed: (a) the horizontal aspect ratio exceeds the given parameter; (b) the vertical aspect ratio exceeds the given parameter; (c) the horizontal orientation lies close to the line from the radar. If the storm is thought to be second-trip, the second-trip flag is set.");
     tt->val_offset = (char *) &check_second_trip - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -1357,8 +1357,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("hail_dbz_threshold");
-    tt->descr = tdrpStrDup("Hail reflectivity threshold");
-    tt->help = tdrpStrDup("The threshold between rain and hail (dBZ)");
+    tt->descr = tdrpStrDup("Hail reflectivity threshold (dBZ).");
+    tt->help = tdrpStrDup("The threshold between rain and hail.");
     tt->val_offset = (char *) &hail_dbz_threshold - &_start_;
     tt->single_val.d = 55;
     tt++;
@@ -1430,7 +1430,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("precip_computation_mode");
     tt->descr = tdrpStrDup("Mode for computing precipitation.");
-    tt->help = tdrpStrDup("PRECIP_FROM_COLUMN_MAX: compute precip from the column-max reflectivity.\n\nPRECIP_AT_SPECIFIED_HT: specify the height of the plane from which precip is to be computed. See 'precip_plane_ht'.\n\nPRECIP_FROM_LOWEST_VALID_HT: compute precip from the lowest valid plane in the storm, i.e. the CAPPI corresponding to 'base_threshold'.\n\nPRECIP_FROM_LOWEST_AVAILABLE_REFL: compute precip from lowest available reflectivity in a column, i.e. from the lowest point at which non-missing reflectivity appears.");
+    tt->help = tdrpStrDup("PRECIP_FROM_COLUMN_MAX: compute precip from the column-max reflectivity.\n\nPRECIP_AT_SPECIFIED_HT: specify the height of the plane from which precip is to be computed. See 'precip_plane_ht'.\n\nPRECIP_AT_LOWEST_VALID_HT: compute precip from the lowest valid plane in the storm, i.e. the CAPPI corresponding to 'base_threshold'.\n\nPRECIP_FROM_LOWEST_AVAILABLE_REFL: compute precip from lowest available reflectivity in a column, i.e. from the lowest point at which non-missing reflectivity appears.");
     tt->val_offset = (char *) &precip_computation_mode - &_start_;
     tt->enum_def.name = tdrpStrDup("precip_mode_t");
     tt->enum_def.nfields = 4;
@@ -1454,7 +1454,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("precip_min_ht");
     tt->descr = tdrpStrDup("Minimum height for computing precip (km).");
-    tt->help = tdrpStrDup("See 'precip_mode'. This is the minimum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
+    tt->help = tdrpStrDup("See 'precip_computation_mode'. This is the minimum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
     tt->val_offset = (char *) &precip_min_ht - &_start_;
     tt->single_val.d = 0;
     tt++;
@@ -1466,7 +1466,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("precip_max_ht");
     tt->descr = tdrpStrDup("Maximum height for computing precip (km).");
-    tt->help = tdrpStrDup("See 'precip_mode'. This is the maximum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
+    tt->help = tdrpStrDup("See 'precip_computation_mode'. This is the maximum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
     tt->val_offset = (char *) &precip_max_ht - &_start_;
     tt->single_val.d = 6;
     tt++;
@@ -1478,7 +1478,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("precip_plane_ht");
     tt->descr = tdrpStrDup("Height of precip plane (km).");
-    tt->help = tdrpStrDup("See 'precip_mode'. This is the height, in km MSL, of the plane from which precip will be computed if precip_mode is PRECIP_AT_SPECIFIED_HT.");
+    tt->help = tdrpStrDup("See 'precip_computation_mode'. This is the height, in km MSL, of the plane from which precip will be computed if precip_computation_mode is PRECIP_AT_SPECIFIED_HT.");
     tt->val_offset = (char *) &precip_plane_ht - &_start_;
     tt->single_val.d = 2;
     tt++;
@@ -1489,7 +1489,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 14");
     tt->comment_hdr = tdrpStrDup("REFLECTIVITY DISTRIBUTION.");
-    tt->comment_text = tdrpStrDup("NOTE: the 2D reflectivity histogram will be computed for a plane in the same manner as precipitation. See 'precip_mode' parameter for more details.");
+    tt->comment_text = tdrpStrDup("NOTE: the 2D reflectivity histogram will be computed for a plane in the same manner as precipitation. See the 'precip_computation_mode' parameter for more details.");
     tt++;
     
     // Parameter 'dbz_hist_interval'
@@ -1498,7 +1498,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("dbz_hist_interval");
-    tt->descr = tdrpStrDup("Dbz histogram interval.");
+    tt->descr = tdrpStrDup("dBZ histogram interval (dBZ).");
     tt->help = tdrpStrDup("Reflectivity interval for the 2-D and 3-D reflectivity distributions.");
     tt->val_offset = (char *) &dbz_hist_interval - &_start_;
     tt->single_val.d = 3;
@@ -1750,7 +1750,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("hail_detection_mode");
     tt->descr = tdrpStrDup("Mode for detecting hail.");
-    tt->help = tdrpStrDup("\n\nHAIL_METRICS: compute the hail metrics: Foot-Krauss category (FOKR), Waldvogel-probability-of-hail, hail-mass-aloft and vertically-integrated-hail-mass (VIHM). This is the legacy mode in Titan. \n\nNEXRAD_HDA: run the NEXRAD Hail Detection Algorithm. This computes POH - the probability of hail (Waldvogel), SHI - the Severe Hail Index, POSH - the Probability Of Severe Hail, and MESM - the Maximum Estimated Hail Size (mm).\n\nThe NEXRAD HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumph, J. T. Johnson, E DeWayne Mitchell and Kevin W Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.");
+    tt->help = tdrpStrDup("\n\nHAIL_METRICS: compute the hail metrics: Foote-Krauss category (FOKR), Waldvogel-probability-of-hail, hail-mass-aloft and vertically-integrated-hail-mass (VIHM). This is the legacy mode in Titan. \n\nNEXRAD_HDA: run the NEXRAD Hail Detection Algorithm. This computes POH - the probability of hail (Waldvogel), SHI - the Severe Hail Index, POSH - the Probability Of Severe Hail, and MESM - the Maximum Estimated Hail Size (mm).\n\nThe NEXRAD HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumpf, J. T. Johnson, E. DeWayne Mitchell and Kevin W. Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.");
     tt->val_offset = (char *) &hail_detection_mode - &_start_;
     tt->enum_def.name = tdrpStrDup("hail_detection_mode_t");
     tt->enum_def.nfields = 2;
@@ -1844,7 +1844,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("FOKR_cat1_zmax_thresh");
-    tt->descr = tdrpStrDup("For S-band use 40, for C-band use use 40");
+    tt->descr = tdrpStrDup("For S-band use 40, for C-band use 40.");
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &FOKR_cat1_zmax_thresh - &_start_;
     tt->single_val.d = 40;
@@ -1902,7 +1902,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("storm_data_dir");
     tt->descr = tdrpStrDup("Storms data directory. The storm files are written to this directory.");
-    tt->help = tdrpStrDup("It is strongly recommended that you use an absolute path for this directory - i.e. start either with '/' or '.'. It is also common to start with an environment variable, e.g. $(DATA_DIR).");
+    tt->help = tdrpStrDup("It is strongly recommended that you use an absolute path for this directory, i.e. start with '/'. It is also common to start with an environment variable, e.g. $(DATA_DIR).");
     tt->val_offset = (char *) &storm_data_dir - &_start_;
     tt->single_val.s = tdrpStrDup("$(DATA_DIR)/titan/storms");
     tt++;
@@ -2001,7 +2001,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("perform_tracking");
     tt->descr = tdrpStrDup("Option to run tracking automatically.");
-    tt->help = tdrpStrDup("If this is set, StormIdent will communicate with the storm tracking program, so that the tracking is performed after each scan.");
+    tt->help = tdrpStrDup("If this is set, the storms are tracked after each scan is identified. If not, only the storms file is written.");
     tt->val_offset = (char *) &perform_tracking - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -2012,7 +2012,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_max_speed");
-    tt->descr = tdrpStrDup("Maximum allowable speed for tracks");
+    tt->descr = tdrpStrDup("Maximum allowable speed for tracks (km/hr).");
     tt->help = tdrpStrDup("This value is used to limit the search for a match in the tracking algorithm.");
     tt->val_offset = (char *) &tracking_max_speed - &_start_;
     tt->single_val.d = 100;
@@ -2077,7 +2077,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_min_sum_fraction_overlap");
     tt->descr = tdrpStrDup("Min sum overlap fraction.");
-    tt->help = tdrpStrDup("To characterize the overap of storm shapes at successive scan times, two overlap fractions can be computed: (1) the overlap area divided by the area of the storm at time 1, and (2) the overlap area divided by the area of the storm at time 2. These two fractions are summed and tested against this parameter. If the sum is less than the parameter value, the overlap is not considered valid. For a perfect overlap the sum will be 2.0. For no overlap at all the sum will be 0.0.");
+    tt->help = tdrpStrDup("To characterize the overlap of storm shapes at successive scan times, two overlap fractions can be computed: (1) the overlap area divided by the area of the storm at time 1, and (2) the overlap area divided by the area of the storm at time 2. These two fractions are summed and tested against this parameter. If the sum is less than the parameter value, the overlap is not considered valid. For a perfect overlap the sum will be 2.0. For no overlap at all the sum will be 0.0.");
     tt->val_offset = (char *) &tracking_min_sum_fraction_overlap - &_start_;
     tt->has_max = TRUE;
     tt->max_val.d = 2;
@@ -2100,7 +2100,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("tracking_forecast_type");
     tt->descr = tdrpStrDup("Forecast mode");
-    tt->help = tdrpStrDup("TREND - linear trend. PARABOLIC - parabolic trend on growth, linear trend on decay. The parabola peaks at time parabolic_growth_period from present. REGRESSION - uses regression equations for forecast (experimental).");
+    tt->help = tdrpStrDup("TREND - linear trend. PARABOLIC - parabolic trend on growth, linear trend on decay. The parabola peaks at time tracking_parabolic_growth_period from present. REGRESSION - uses regression equations for forecast (experimental).");
     tt->val_offset = (char *) &tracking_forecast_type - &_start_;
     tt->enum_def.name = tdrpStrDup("forecast_type_t");
     tt->enum_def.nfields = 3;
@@ -2213,7 +2213,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_scale_forecasts_by_history");
     tt->descr = tdrpStrDup("Option to scale forecasts by history");
-    tt->help = tdrpStrDup("If this is set, forecasts are scaled by the ratio of history over min_history_for_scaling.");
+    tt->help = tdrpStrDup("If this is set, forecasts are scaled by the ratio of history over tracking_history_for_scaling.");
     tt->val_offset = (char *) &tracking_scale_forecasts_by_history - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -2225,7 +2225,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_history_for_scaling");
     tt->descr = tdrpStrDup("History value for scaling forecasts (secs).");
-    tt->help = tdrpStrDup("If a storm has a history less than this value, the forecast values are scaled by the ratio of history over history_for_scaling. If the storm history exceeds this value, the scale factor is 1.0");
+    tt->help = tdrpStrDup("If a storm has a history less than this value, the forecast values are scaled by the ratio of history over tracking_history_for_scaling. If the storm history exceeds this value, the scale factor is 1.0");
     tt->val_offset = (char *) &tracking_history_for_scaling - &_start_;
     tt->single_val.d = 1200;
     tt++;
@@ -2237,7 +2237,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_limit_rel_speed_change");
     tt->descr = tdrpStrDup("Option to limit relative changes in track speed.");
-    tt->help = tdrpStrDup("If this is TRUE, a check is made for significant speed changes in the track. First, the movements of the centroid from scan to scan for the recent history are put into a list. The median of this list is computed. If any value in the list exceeds the median by a given factor, the value is replaced by the median. After this is done, the history is updated. See 'tracking_max_rel_speed_change.'");
+    tt->help = tdrpStrDup("If this is TRUE, a check is made for significant speed changes in the track. First, the movements of the centroid from scan to scan for the recent history are put into a list. The median of this list is computed. If any value in the list exceeds the median by a given factor, the value is replaced by the median. After this is done, the history is updated. See 'tracking_rel_speed_max_change'.");
     tt->val_offset = (char *) &tracking_limit_rel_speed_change - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -2261,7 +2261,7 @@
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("tracking_rel_speed_min_nscans");
     tt->descr = tdrpStrDup("Min number of scans for relative speed check.");
-    tt->help = tdrpStrDup("See 'tracking_limit_rel_speed_change'. The track must have this number of scans before the check can be applied. For the speed check to work this number must be less than on equal to the size of the tracking_forecast_weights array.");
+    tt->help = tdrpStrDup("See 'tracking_limit_rel_speed_change'. The track must have this number of scans before the check can be applied. For the speed check to work this number must be less than or equal to the size of the tracking_forecast_weights array.");
     tt->val_offset = (char *) &tracking_rel_speed_min_nscans - &_start_;
     tt->has_min = TRUE;
     tt->min_val.i = 3;
@@ -2305,7 +2305,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_spatial_smoothing");
     tt->descr = tdrpStrDup("Option to perform motion smoothing on valid forecasts.");
-    tt->help = tdrpStrDup("If this is TRUE, spatial smoothing is performed on storms with a valid forecast. The smoothed motion INCLUDES the motion of the storm being smoothed. See also tracking_smooth_erratic_motion.");
+    tt->help = tdrpStrDup("If this is TRUE, spatial smoothing is performed on storms with a valid forecast. The smoothed motion INCLUDES the motion of the storm being smoothed. See also tracking_smooth_erratic_only.");
     tt->val_offset = (char *) &tracking_spatial_smoothing - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -2340,7 +2340,7 @@
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("tracking_smoothing_min_nstorms");
     tt->descr = tdrpStrDup("Min number of other storms for smoothing.");
-    tt->help = tdrpStrDup("This is the minumum number of storms to be used for smoothing. If this criteria is not met, smoothing will not be performed.");
+    tt->help = tdrpStrDup("This is the minimum number of storms to be used for smoothing. If this criterion is not met, smoothing will not be performed.");
     tt->val_offset = (char *) &tracking_smoothing_min_nstorms - &_start_;
     tt->single_val.i = 5;
     tt++;
@@ -2360,7 +2360,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("smoothing_weight_uses_inverse_distance");
-    tt->descr = tdrpStrDup("Option to weight motion based on the inverse of the distacne apart.");
+    tt->descr = tdrpStrDup("Option to weight motion based on the inverse of the distance apart.");
     tt->help = tdrpStrDup("If true, the motion of each storm is weighted by the inverse of the distance away from the storm to be smoothed.");
     tt->val_offset = (char *) &smoothing_weight_uses_inverse_distance - &_start_;
     tt->single_val.b = pTRUE;
@@ -2418,7 +2418,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_smoothing_growth_threshold");
     tt->descr = tdrpStrDup("Area growth ratio threshold for smoothing motion.");
-    tt->help = tdrpStrDup("See tracking_smooth_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio exceeds the specified value. The normal checks on smoothing will apply - search radius, min and max number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
+    tt->help = tdrpStrDup("See tracking_smooth_fast_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio exceeds the specified value. The normal checks on smoothing will apply - search radius and min number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
     tt->val_offset = (char *) &tracking_smoothing_growth_threshold - &_start_;
     tt->single_val.d = 2;
     tt++;
@@ -2430,7 +2430,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_smoothing_decay_threshold");
     tt->descr = tdrpStrDup("Area decay ratio threshold for smoothing motion.");
-    tt->help = tdrpStrDup("See tracking_smooth_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio is less than the specified value. The normal checks on smoothing will apply - search radius, min and max number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
+    tt->help = tdrpStrDup("See tracking_smooth_fast_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio is less than the specified value. The normal checks on smoothing will apply - search radius and min number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
     tt->val_offset = (char *) &tracking_smoothing_decay_threshold - &_start_;
     tt->single_val.d = -0.5;
     tt++;
@@ -2441,7 +2441,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 29");
     tt->comment_hdr = tdrpStrDup("SMOOTHING - DETECTING ERRATIC FORECASTS");
-    tt->comment_text = tdrpStrDup("To determine whether a forecast is eratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.");
+    tt->comment_text = tdrpStrDup("To determine whether a forecast is erratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.");
     tt++;
     
     // Parameter 'tracking_smooth_erratic_only'
@@ -2451,7 +2451,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_smooth_erratic_only");
     tt->descr = tdrpStrDup("Option to only perform smoothing on storms which have an erratic forecast.");
-    tt->help = tdrpStrDup("This is a qualifier to tracking_spatial_smoothing. If TRUE, smoothing is only performed on storms with an erratic motion forecast. The smoothed motion DOES NOT INCLUDE the motion of the storm being smoothed. A forecast is considered erratic if the speed or direction of the forecast differs significantly from the mean motion of surrounding storms. See also max_speed_error and max_dirn_error.");
+    tt->help = tdrpStrDup("This is a qualifier to tracking_spatial_smoothing. If TRUE, smoothing is only performed on storms with an erratic motion forecast. The smoothed motion DOES NOT INCLUDE the motion of the storm being smoothed. A forecast is considered erratic if the speed or direction of the forecast differs significantly from the mean motion of surrounding storms. See also erratic_forecast_speed_error and erratic_forecast_direction_error.");
     tt->val_offset = (char *) &tracking_smooth_erratic_only - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -2463,7 +2463,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("erratic_forecast_speed_error");
     tt->descr = tdrpStrDup("Speed error for erratic forecasts - percent.");
-    tt->help = tdrpStrDup("The speed error is computed as:\n\t(100 * abs(speed - mean_speed)) / max(speed, mean_speed)\nIf the speed error exceeds this this value, the forecast is considered erratic.");
+    tt->help = tdrpStrDup("The speed error is computed as:\n\t(100 * abs(speed - mean_speed)) / max(speed, mean_speed)\nIf the speed error exceeds this value, the forecast is considered erratic.");
     tt->val_offset = (char *) &erratic_forecast_speed_error - &_start_;
     tt->single_val.d = 55;
     tt++;
@@ -2475,7 +2475,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("erratic_forecast_direction_error");
     tt->descr = tdrpStrDup("Direction error for erratic forecasts - degrees.");
-    tt->help = tdrpStrDup("If the forecast direction speed for a storm differes from the mean direction by more than this value, the forecast is considered erratic.");
+    tt->help = tdrpStrDup("If the forecast direction for a storm differs from the mean direction by more than this value, the forecast is considered erratic.");
     tt->val_offset = (char *) &erratic_forecast_direction_error - &_start_;
     tt->single_val.d = 50;
     tt++;
