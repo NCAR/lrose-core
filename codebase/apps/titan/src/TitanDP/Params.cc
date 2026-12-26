@@ -1620,7 +1620,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 17");
     tt->comment_hdr = tdrpStrDup("ENHANCED STORM PROPERTIES.");
-    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: the properties are not computed yet. Turning a group on reads the fields it needs, and records the setting in the storms file, but the properties stay missing. The same holds for dp_precip_flux (see PRECIP FLUX), which has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
+    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: only the temperature properties (compute_temp_props) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. The same holds for dp_precip_flux (see PRECIP FLUX), which has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
     tt++;
     
     // Parameter 'compute_temp_props'
@@ -1630,9 +1630,21 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("compute_temp_props");
     tt->descr = tdrpStrDup("Option to compute the temperature properties.");
-    tt->help = tdrpStrDup("Freezing level, -20C and divergence level heights at the storm, and the fractions and volumes of the storm in the temperature regions. Needs the model temperature (model_temp_field_name) in the input volume (use_model_data_from_input_volume).");
+    tt->help = tdrpStrDup("Freezing level, -20C and divergence level heights at the storm, the storm's top, base and height of max dBZ relative to the freezing level, and the fractions and volumes of the storm in the temperature regions. Each level is the HIGHEST crossing of its temperature in a grid column, so the column is colder than it everywhere above; the storm's level is the mean over its projected-area columns. The regions are: below the freezing level (above 0C); at or above it (below 0C); from the freezing level to the divergence level (the mixed-phase layer); at or above the divergence level; and, for columns with no temperature, missing. Needs the model temperature (model_temp_field_name) in the input volume (use_model_data_from_input_volume), on the reflectivity grid.");
     tt->val_offset = (char *) &compute_temp_props - &_start_;
     tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'divergence_level_temp_c'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("divergence_level_temp_c");
+    tt->descr = tdrpStrDup("Temperature of the divergence level (C).");
+    tt->help = tdrpStrDup("The divergence level is the top of the mixed-phase layer, as in ECCO (Dixon and Romatschke, 2022, use -25C; the ConvStrat and Ecco default is -25C too). Used by compute_temp_props, and stored in the storms file.");
+    tt->val_offset = (char *) &divergence_level_temp_c - &_start_;
+    tt->single_val.d = -25;
     tt++;
     
     // Parameter 'compute_pid_props'

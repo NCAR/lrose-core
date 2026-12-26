@@ -44,14 +44,26 @@
 //   addInterval()   for each run of cells in the first pass
 //   finish()        after the first pass, to fill the storm's DpProps
 //
-// Step S2 of the plan: the skeleton. It visits every needed field at
-// every storm cell, counting the valid values, so the run time of the
-// reads and the cell loop can be measured before any property is
-// computed; the DpProps members stay missing. The properties are
-// added group by group from step S3.
+// Properties so far (plan §9):
 //
-// It reads the fields through InputMdv's DpFields, valid for the scan
-// being processed.
+//   S3a  compute_temp_props: the freezing level, -20 C and divergence
+//        level heights, as means over the storm's projected-area
+//        columns (plan §5.2, D5); the storm's top, base and height of
+//        max dBZ relative to the freezing level; and the fractions
+//        and volumes of the storm in the temperature regions (§5.3),
+//        from InputMdv's TempGrid.
+//
+// Volumes are weighted as v5 weights them: each cell counts by the
+// cell volume at the storm centroid for its layer
+// (ClumpProps::dVolAtCentroid), so the fractions are of the same
+// volume as gprops volume.
+//
+// The S2 skeleton, which visits every needed field at every cell and
+// counts the valid values, now runs only at DEBUG_EXTRA, for its
+// debug print.
+//
+// It reads the fields through InputMdv's DpFields and TempGrid, valid
+// for the scan being processed.
 //
 /////////////////////////////////////////////////////////////
 
@@ -60,10 +72,12 @@
 
 #include <titan/dp/Rows.hh>
 #include <cstdint>
+#include <vector>
 #include "Params.hh"
 #include "DpFields.hh"
 
 class InputMdv;
+class ClumpProps;
 
 class DpAccumulator {
 
@@ -76,26 +90,51 @@ public:
   // call the other methods
   bool active() const;
 
-  void initStorm();
+  // Start a storm. cprops must stay valid until finish().
+  void initStorm(const ClumpProps &cprops);
 
   // A run of len cells along x in grid plane iz (counted from the
   // bottom of the grid, not of the valid layers), starting at
   // planeOffset = iy * nx + ix in the plane.
   void addInterval(int iz, int64_t planeOffset, int len);
 
-  // Fill the storm's enhanced properties. stormNum is for debug
-  // printing only.
-  void finish(int stormNum, titan_dp::DpProps &dp) const;
+  // Fill the storm's enhanced properties, in gprops.dp. Reads the v5
+  // members of gprops that the first pass has set (top, base,
+  // ht_of_dbz_max). stormNum is for debug printing only.
+  void finish(int stormNum, titan_dp::GpropsRow &gprops) const;
 
 private:
 
   std::string _progName;
   const Params &_params;
   const InputMdv &_inputMdv;
+  const ClumpProps *_cprops;
 
-  // per storm: cells visited, and valid values per role
+  // The storm's projected-area columns: a flag per grid column, and
+  // the list of those set, so that the flags can be cleared at the
+  // next storm without clearing the whole plane. Sized per scan.
+  std::vector<uint8_t> _colFlag;
+  std::vector<int64_t> _cols;
+
+  // temperature regions (S3a): storm volume, and the volume in each
+  // region (km3); cells in columns with no temperature are counted in
+  // _volTempMissing and in no region
+  double _vol;
+  double _volWarm;          // below the freezing level
+  double _volCold;          // at or above the freezing level
+  double _volMixedPhase;    // freezing level to divergence level
+  double _volAboveDiv;      // at or above the divergence level
+  double _volTempMissing;
+
+  // S2 skeleton, at DEBUG_EXTRA only: cells visited, and valid values
+  // per role
   int64_t _nCells;
   int64_t _nValid[DpFields::kNRoles];
+
+  void _addColumns(int64_t planeOffset, int len);
+  void _addTemp(int iz, int64_t planeOffset, int len, double dVol);
+  void _countValid(int iz, int64_t planeOffset, int len);
+  void _finishTemp(titan_dp::GpropsRow &gprops) const;
 
 };
 

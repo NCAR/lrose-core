@@ -41,6 +41,7 @@
 #include <rapformats/titan_grid.h>
 #include "Worker.hh"
 #include "DpFields.hh"
+#include "TempGrid.hh"
 using namespace std;
 
 #define N_BYTE_DATA_VALS 256
@@ -97,6 +98,12 @@ public:
   // last read (DpFields.hh)
 
   DpFields dpFields;
+
+  // temperature levels per grid column, for the enhanced storm
+  // properties; valid for the scan last read if tempGrid.valid()
+  // (TempGrid.hh)
+
+  TempGrid tempGrid;
   
   // read file for given time
   int read(time_t data_time);

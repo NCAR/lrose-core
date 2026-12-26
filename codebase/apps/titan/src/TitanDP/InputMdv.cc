@@ -161,6 +161,7 @@ int InputMdv::read(time_t data_time)
   // on CF NetCDF volumes (storm properties plan §9.2).
 
   dpFields.clearScan();
+  tempGrid.clear();
   dpFields.choosePresent(data_time);
 
   _setUpRead(data_time, withModelData);
@@ -351,6 +352,22 @@ int InputMdv::read(time_t data_time)
   if (dpFields.data(DpFields::kVelocity).vol != nullptr) {
     velField = mdvx.getField(dpFields.fieldName(DpFields::kVelocity).c_str());
     _setFieldPointers();
+  }
+
+  // The temperature levels per column, once per scan, for the
+  // temperature properties. Without a temperature field on the
+  // reflectivity grid the TempGrid stays invalid for the scan, and
+  // those properties are missing.
+
+  const DpFields::Data &temp = dpFields.data(DpFields::kModelTemp);
+  if (_params.compute_temp_props && temp.vol != nullptr) {
+    const MdvxField *tempField =
+      mdvx.getField(dpFields.fieldName(DpFields::kModelTemp).c_str());
+    if (tempField != nullptr) {
+      tempGrid.setDivergenceTempC(_params.divergence_level_temp_c);
+      tempGrid.compute(temp, *tempField, grid.nx, grid.ny, grid.nz,
+                       grid.minz, grid.dz);
+    }
   }
 
   return 0;

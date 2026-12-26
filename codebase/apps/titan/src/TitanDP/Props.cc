@@ -253,7 +253,7 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   memset (_dbzHist, 0,
 	  _nDbzHistIntervals * sizeof(dbz_hist_entry_t));
   memset (&_sum, 0, sizeof(sum_stats_t));
-  _dpAccum.initStorm();
+  _dpAccum.initStorm(cprops);
 
   for (int ii = 0; ii < _nzValid; ii++) {
     _layer[ii].htKm = _minValidZ + ii * _inputMdv.grid.dz;
@@ -271,7 +271,7 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   // change the v5 properties)
 
   if (_dpAccum.active()) {
-    _dpAccum.finish(storm_num, _gprops.dp);
+    _dpAccum.finish(storm_num, _gprops);
   }
 
   // heights of the freezing level and -20C at this storm: from the

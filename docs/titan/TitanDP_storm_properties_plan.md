@@ -1,9 +1,11 @@
 # TitanDP: enhanced storm properties (stage 2)
 
 Plan, 2026-12-23. Status: decisions D1 to D14 made by the user,
-2026-12-23 (§10); the order of the steps is decided as we go. S1 is
-done (§9.1); S2's code is in, with its run time open (§9.2). The ECCO changes of
-D3 and D8 are done (§2.2). Open items are marked **TBD**.
+2026-12-23 (§10); the order of the steps is decided as we go (§9). S1
+is done (§9.1); S2 is in, and S2b fixed the header-read cost, with the
+field-decode cost still open (§9.2); S3a, the temperature properties,
+is done (§9.4). The ECCO changes of D3 and D8 are done (§2.2). Open
+items are marked **TBD**.
 
 This expands stage 2 of
 [TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md) (§3), from the
@@ -264,6 +266,15 @@ from ConvStratFinder, which uses the lowest crossing: with a low-level
 inversion, the ECCO categories in the input volume may use a lower
 freezing level than TitanDP's.
 
+Each column level has a state (S3a, `TempGrid`): found (a crossing
+between two grid levels, interpolated in height); below the grid (the
+column is colder than the threshold at every valid level); above the
+grid (warmer at the top valid level); or no data. Only a found level
+is averaged into the stored heights. For the regions, a level below
+the grid counts as below every cell and one above the grid as above
+every cell, so every cell of a column with temperature data is in a
+region; only columns with no temperature are missing (§5.3).
+
 ### 3.3 Path (c): external sources
 
 For MRMS-type input the main volume has reflectivity only (MRMS
@@ -477,8 +488,10 @@ threshold), the same as the other fractions.
   divergence level, the mid region, as in ECCO.
 - `vol_frac_above_div_level`: at or above the divergence level, the
   upper region, as in ECCO.
-- `vol_frac_temp_missing`: cells in columns with no temperature (or
-  no crossing found). They are in no region, so
+- `vol_frac_temp_missing`: cells in columns with no temperature. A
+  level off the grid is not missing: it counts as below or above every
+  cell (§3.2; first planned as missing, changed in S3a, 2026-12-26).
+  The missing cells are in no region, so
   `above_0c + mixed_phase_layer + above_div_level` and
   `above_0c + below_0c` each add to `1 - vol_frac_temp_missing`.
 - Param `divergence_level_temp_c`, default -25 C (the paper, and now
@@ -764,10 +777,13 @@ As planned for stage 2 (next-stage plan §3), made concrete:
   only check that the v5 columns still agree with Titan. Once the DP
   properties are judged solid, a DP regression check is added beside
   it, not in its place (S11).
-- **Independent check** (`apps/titan/src/TitanDP/dpcheck/`): a Python
-  script that reads the input volumes (the `.mdv.cf.nc` files read
-  directly with xarray) and the storm runs (`store_storm_runs = TRUE`),
-  recomputes each new property for a sample of storms, and compares.
+- **Independent check** (`apps/titan/src/TitanDP/dpcheck/dpcheck.py`,
+  from S3a): a Python script that reads the input volumes (the
+  `.mdv.cf.nc` files, through the system libnetcdf with ctypes, so it
+  needs only numpy; xarray is not installed) and the storm runs
+  (`store_storm_runs = TRUE`), recomputes each new property for every
+  storm of a storms file, or a scan range, with numpy written apart
+  from the C++, and compares.
   For lightning, a synthetic SPDB strike file with strikes placed in,
   near and between known storms.
 - **Unit tests** in `TitanDPTest`: 2-D extension columns, the settings
@@ -805,6 +821,15 @@ go (D11); S1 comes first, since the rest store into it.
 | S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3) | S3-S5 |
 | S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5-S7 |
 | S11 | DP regression baseline and check, beside the v5 parity check (§9.3) | S10, regenerated KFTG volumes |
+
+**Order** (D11; user, 2026-12-26): S2b (the header-read fix), then the
+properties that are not dual-pol: S3a (temperature levels, fractions
+and volumes), S4 (`dp_precip_flux` and the terrain and data-quality
+properties), S3b (stored model winds; the 0-6 km shear after the
+low-level wind TBD of §5.2), then S5b (echo type and convectivity,
+after the KFTG volumes are regenerated, D8). The dual-pol groups
+follow (PID in S5, S6); S7 waits for lightning data, S8 for `AzShear`
+in RadxCartDP.
 
 ### 9.1 S1, done 2026-12-23
 
@@ -894,6 +919,35 @@ about 1.2 s per scan. The options-on parity is exact. Open: each
 extra field costs about 0.7 to 1.1 s per scan to decode, so all groups
 on is about 7.7 times the parity run; options for the field reads are
 in §3.1 (Run time).
+
+### 9.4 S3a, done 2026-12-26
+
+The temperature properties (`compute_temp_props`, §5.2, §5.3), from
+the 3-D temperature in the input volume:
+
+- **`TempGrid`** (app, owned by `InputMdv`, computed once per scan
+  after the read): per grid column, the highest crossings of 0 C,
+  -20 C and `divergence_level_temp_c`, with their states (§3.2).
+  About 0.3 s per scan on the KFTG grid (debug build).
+- **`DpAccumulator`**: the storm's projected-area columns (a flag per
+  column, cleared through the list of those set) and the volume in
+  each region, weighted by `ClumpProps::dVolAtCentroid` as v5 weights
+  the storm volume. `finish()` takes the gprops row, for the heights
+  relative to `top`, `base` and `ht_of_dbz_max`. The S2 skeleton's
+  valid-value counts now run only at `DEBUG_EXTRA`.
+- **Param** `divergence_level_temp_c` (default -25 C), stored in
+  `dp_params`. `temp_source` is 1 (input volume) with temperature,
+  0 when the group is on and the scan has none.
+- **Checks** (test log): parity window exact with the group on;
+  `dpcheck.py` agrees for all 315 storms (max differences 5e-7 km,
+  3e-8 in the fractions); with `divergence_level_temp_c` -80 C and
+  +40 C, the above-grid and below-grid states, parity and `dpcheck`
+  agree too. Columns with missing temperature levels are not in the
+  test data, so that path is checked only by reading the code.
+
+Not in S3a: the other temperature sources (model data, column
+profile, standard atmosphere; S9), `rh_mean_mid`, and the model winds
+(S3b).
 
 ### 9.3 S11, the DP regression check (planned)
 

@@ -553,6 +553,8 @@ public:
 
   tdrp_bool_t compute_temp_props;
 
+  double divergence_level_temp_c;
+
   tdrp_bool_t compute_pid_props;
 
   tdrp_bool_t compute_echo_type_props;
@@ -675,7 +677,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[144];
+  mutable TDRPtable _table[145];
 
   const char *_className;
 

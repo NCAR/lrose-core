@@ -30,6 +30,7 @@ set (SRCS
       Props.cc
       StormIdent.cc
       StormTrack.cc
+      TempGrid.cc
       TitanDP.cc
       TrConsolidate.cc
       TrForecast.cc

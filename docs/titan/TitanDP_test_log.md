@@ -24,6 +24,32 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S3a, temperature properties (before the commit)
+
+`TempGrid` and the temperature properties in `DpAccumulator`
+(storm properties plan §9.4). Debug build, default parity window.
+
+- **Build**: 0 errors, no warnings in the changed files; the new
+  source reconfigured CMake, and no tracked files were deleted.
+- **Parity, `compute_temp_props` on** (with `TEMP` from the input
+  volume): exact. TitanDP took 115 s, against 100 s for the S2b run
+  reading `TEMP` without computing (`TempGrid` about 0.3 s per scan).
+- **`dpcheck.py`** (new) on that run: OK for all 45 scans and 315
+  storms: the runs give the gprops volume exactly; level heights and
+  heights relative to the freezing level within 7e-7 km; fractions
+  within 3e-8; volumes exact.
+- **Edge states**, `divergence_level_temp_c` -80 C (level above the
+  grid) and +40 C (below the grid): parity exact, `dpcheck` OK; the
+  divergence height is missing, and the cold part of the storm is all
+  mixed phase (-80) or all above the divergence level (+40), as
+  designed.
+- Example, scan 11 (23:00:46) storm 0: freezing level 4.91 km MSL,
+  -20 C 7.81 km, divergence level 8.50 km; 18.8 % of the volume below
+  the freezing level, 42.7 % mixed phase, 38.5 % above the divergence
+  level.
+
+---
+
 ## 2026-12-26: storm properties S2b, header read only when a read fails (before the commit)
 
 `InputMdv` no longer reads the headers on every scan: the first read

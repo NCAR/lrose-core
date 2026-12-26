@@ -673,6 +673,17 @@ every group of enhanced storm properties (storm properties plan §8):
 the v5 values must stay the same. The new columns are only in the
 TitanDP files, so they are not compared.
 
+The new columns are checked by `dpcheck/dpcheck.py` (storm properties
+plan §8), which recomputes them for every storm of a storms file from
+the input volumes and the stored runs, and compares. It checks the
+property groups that are on in the file (so far the temperature
+properties, `compute_temp_props`), and needs only numpy:
+
+```
+dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \
+  $TITANDP_PARITY_RUN/storms/20150625.storms.nc
+```
+
 ```
 TITANDP_PARITY_EXTRA=$PWD/TitanDP.dp_all_on \
 TITANDP_PARITY_RUN=<scratch dir> run_titandp_parity.sh

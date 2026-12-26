@@ -376,6 +376,11 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
   dpParams.setInt("compute_rotation", _params.compute_rotation);
   dpParams.setInt("compute_terrain_props", _params.compute_terrain_props);
   dpParams.setInt("store_model_winds", _params.store_model_winds);
+  if (_params.compute_temp_props) {
+    dpParams.setDouble("divergence_level_temp_c",
+                       _params.divergence_level_temp_c,
+                       "C", "divergence level temperature");
+  }
   if (_needed[fluxRole]) {
     dpParams.setString("dp_precip_flux_source",
                        fluxRole == kPrecipRate3D ? "3D_RATE" : "2D_QPE");
