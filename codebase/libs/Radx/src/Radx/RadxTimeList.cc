@@ -754,12 +754,11 @@ void RadxTimeList::_addValid(const string &dayDir,
     return;
   }
 
-  // check times are valid
+  // Do not filter on the search window here. Callers that search a
+  // time window apply an overlap test in _searchForValid(), after file
+  // end times are computed from neighbouring files; the first, last and
+  // all modes pass a zero window and want every file.
 
-  if (fileStartTime < searchStartTime || fileEndTime > searchEndTime) {
-    return;
-  }
-	
   // insert the file into the list
   
   string pathStr(fpath.getPath());
