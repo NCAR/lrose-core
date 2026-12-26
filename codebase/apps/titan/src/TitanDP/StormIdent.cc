@@ -517,7 +517,10 @@ void StormIdent::_loadStormParams(titan_dp::StormParams &sparams)
 
   sparams.poly_delta_az = 360.0 / (double) titan_dp::kNPolySides;
 
-  sparams.vel_available = _params.vel_available;
+  // velocity is listed as an ancillary field; a scan whose volume
+  // lacks it still has no vorticity
+  sparams.vel_available =
+    _inputMdv.dpFields.needed(DpFields::kVelocity) ? 1 : 0;
 
   sparams.hail_z_m_coeff = _params.hail_ZM.coeff;
   

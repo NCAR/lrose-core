@@ -184,9 +184,10 @@ struct DpProps {
     kTempStandardAtmos = 4      // ICAO standard atmosphere
   };
 
-  // precip from a rate field, over the projected area (§5.1)
+  // DP precip flux, from the QPE or a 3-D precip rate field, over the
+  // projected area (§5.1); the gprops precip_flux stays Z-R
 
-  float precip_flux_from_rate = kMissingFloat;   // m3/s
+  float precip_flux = kMissingFloat;             // m3/s
   float precip_rate_mean = kMissingFloat;        // mm/hr
   float precip_rate_max = kMissingFloat;         // mm/hr
 

@@ -86,9 +86,9 @@ public:
     FIELD_RHOHV = 2,
     FIELD_PID = 3,
     FIELD_PRECIP_RATE_3D = 4,
-    FIELD_PRECIP_RATE_2D = 5,
+    FIELD_QPE_2D = 5,
     FIELD_ECHO_TYPE_3D = 6,
-    FIELD_ECHO_TYPE_2D = 7,
+    FIELD_VELOCITY = 7,
     FIELD_AZ_SHEAR = 8,
     FIELD_TERRAIN_HT = 9,
     FIELD_COVERAGE = 10,
@@ -97,16 +97,16 @@ public:
   } field_role_t;
 
   typedef enum {
+    PRECIP_FLUX_FROM_2D_QPE = 0,
+    PRECIP_FLUX_FROM_3D_RATE = 1
+  } dp_precip_flux_source_t;
+
+  typedef enum {
     PRECIP_FROM_COLUMN_MAX = 0,
     PRECIP_AT_SPECIFIED_HT = 1,
     PRECIP_AT_LOWEST_VALID_HT = 2,
     PRECIP_FROM_LOWEST_AVAILABLE_REFL = 3
   } precip_mode_t;
-
-  typedef enum {
-    PRECIP_RATE_FROM_2D_FIELD = 0,
-    PRECIP_RATE_FROM_3D_FIELD = 1
-  } precip_rate_source_t;
 
   typedef enum {
     HAIL_METRICS = 0,
@@ -130,7 +130,7 @@ public:
     field_role_t role;
     char* name;
     tdrp_bool_t required;
-  } input_field_t;
+  } ancillary_input_field_t;
 
   typedef struct {
     int nz;
@@ -462,16 +462,12 @@ public:
 
   int input_search_sleep_msecs;
 
-  char* dbz_field_name;
+  char* reflectivity_field_name;
 
-  tdrp_bool_t negate_dbz_field;
+  tdrp_bool_t negate_reflectivity_field;
 
-  tdrp_bool_t vel_available;
-
-  char* vel_field_name;
-
-  input_field_t *_input_fields;
-  int input_fields_n;
+  ancillary_input_field_t *_ancillary_input_fields;
+  int ancillary_input_fields_n;
 
   tdrp_bool_t remap_z_to_constant_grid;
 
@@ -521,11 +517,9 @@ public:
 
   double sectrip_orientation_error;
 
-  double hail_dbz_threshold;
-
   zr_t ZR;
 
-  zr_t ZM;
+  dp_precip_flux_source_t dp_precip_flux_source;
 
   precip_mode_t precip_computation_mode;
 
@@ -534,6 +528,10 @@ public:
   double precip_max_ht;
 
   double precip_plane_ht;
+
+  zr_t ZM;
+
+  double hail_dbz_threshold;
 
   double dbz_hist_interval;
 
@@ -554,10 +552,6 @@ public:
   char* model_v_field_name;
 
   tdrp_bool_t compute_temp_props;
-
-  tdrp_bool_t compute_precip_from_rate;
-
-  precip_rate_source_t precip_rate_source;
 
   tdrp_bool_t compute_pid_props;
 
@@ -681,7 +675,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[146];
+  mutable TDRPtable _table[144];
 
   const char *_className;
 

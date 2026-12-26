@@ -16,9 +16,14 @@ mode = ARCHIVE;
 auto_restart = FALSE;
 
 input_url = "$(TITANDP_PARITY_DATA)/mdv/radarCart/kftg";
-dbz_field_name = "DBZ";
-vel_available = TRUE;
-vel_field_name = "VEL";
+reflectivity_field_name = "DBZ";
+
+// v5 reads only the velocity besides the reflectivity, so only the
+// velocity is listed: the other ancillary fields (the QPE for
+// dp_precip_flux among them) are not read in the parity run.
+ancillary_input_fields = {
+  { FIELD_VELOCITY, "VEL", TRUE }
+};
 
 use_dual_threshold = TRUE;
 

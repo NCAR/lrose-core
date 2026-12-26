@@ -97,11 +97,7 @@ void InputMdv::_setUpRead(time_t data_time, bool withModelData)
     names.insert(name);
   };
 
-  addField(_params.dbz_field_name);
-
-  if (strlen(_params.vel_field_name) > 0) {
-    addField(_params.vel_field_name);
-  }
+  addField(_params.reflectivity_field_name);
 
   if (_params.apply_convectivity_threshold) {
     addField(_params.convectivity_field_name);
@@ -117,9 +113,9 @@ void InputMdv::_setUpRead(time_t data_time, bool withModelData)
     }
   }
   
-  // The fields of the enhanced storm properties: only those that an
-  // enabled property needs and that the volume holds (plan §3.1;
-  // reading every field doubled the run time, plan M10).
+  // The ancillary fields, the velocity included: only those that are
+  // needed and that the volume holds (plan §3.1; reading every field
+  // doubled the run time, plan M10).
 
   dpFields.addReadFields(mdvx, names);
 
@@ -140,10 +136,10 @@ int InputMdv::read(time_t data_time)
 
 {
 
-  if (strlen(_params.dbz_field_name) == 0) {
+  if (strlen(_params.reflectivity_field_name) == 0) {
     cerr << "ERROR - " << _progName << ": InputMdv::read" << endl;
-    cerr << "  parameter dbz_field_name is empty" << endl;
-    cerr << "  You must specify a valid dbz_field_name" << endl;
+    cerr << "  parameter reflectivity_field_name is empty" << endl;
+    cerr << "  You must specify a valid reflectivity_field_name" << endl;
     return -1;
   }
 
@@ -157,8 +153,8 @@ int InputMdv::read(time_t data_time)
     (_params.override_early_storm_motion_using_model_winds ||
      _params.use_model_temperature);
 
-  // Which fields of the enhanced properties the volume holds, so a
-  // missing one does not fail the read.
+  // Which ancillary fields the volume holds, so a missing one does not
+  // fail the read.
 
   dpFields.clearScan();
   if (dpFields.anyNeeded() && _findDpFields(data_time)) {
@@ -206,25 +202,14 @@ int InputMdv::read(time_t data_time)
   velField = nullptr;
   convField = nullptr;
 
-  dbzField = mdvx.getField(_params.dbz_field_name);
-  velField = mdvx.getField(_params.vel_field_name);
+  dbzField = mdvx.getField(_params.reflectivity_field_name);
   
   // check for dbz field
   
   if (dbzField == nullptr) {
     cerr << "ERROR - InputMdv::read()" << endl;
-    cerr << "  Cannot find dbz field: " << _params.dbz_field_name << endl;
-    return -1;
-  }
-
-  // Props reads velVol for every storm when vel_available is set, so a
-  // missing velocity field is an error rather than a null or stale
-  // pointer from the previous volume.
-
-  if (_params.vel_available && velField == nullptr) {
-    cerr << "ERROR - InputMdv::read()" << endl;
-    cerr << "  vel_available is set, but cannot find vel field: "
-         << _params.vel_field_name << endl;
+    cerr << "  Cannot find reflectivity field: "
+         << _params.reflectivity_field_name << endl;
     return -1;
   }
 
@@ -237,7 +222,7 @@ int InputMdv::read(time_t data_time)
   // negate reflectivity field if requested
   // this applies to e.g. sat IR temps used as dbz
   
-  if (_params.negate_dbz_field) {
+  if (_params.negate_reflectivity_field) {
     dbzField->negate();
   }
 
@@ -341,11 +326,20 @@ int InputMdv::read(time_t data_time)
   
   _setFieldPointers();
 
-  // the enhanced properties' fields, after the vertical remap, checked
-  // against the reflectivity grid
+  // the ancillary fields, after the vertical remap, checked against the
+  // reflectivity grid
 
   if (dpFields.anyNeeded()) {
     dpFields.setFields(mdvx, *dbzField);
+  }
+
+  // The velocity is an ancillary field, so it is used only if it is
+  // listed, in this volume and on the reflectivity grid. Otherwise
+  // velVol stays null for the scan, and Props leaves out the vorticity.
+
+  if (dpFields.data(DpFields::kVelocity).vol != nullptr) {
+    velField = mdvx.getField(dpFields.fieldName(DpFields::kVelocity).c_str());
+    _setFieldPointers();
   }
 
   return 0;

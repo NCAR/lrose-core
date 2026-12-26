@@ -33,8 +33,11 @@
 //
 // Mike Dixon
 //
-// From the property groups enabled in the params, DpFields works out
-// which roles are needed. Per scan, InputMdv asks it which of those
+// DpFields handles the ancillary input fields: every field but the
+// reflectivity. From the params it works out which roles are needed:
+// the velocity, used for the v5 vorticity, and the source of the DP
+// precip flux whenever they are listed, and the other roles when an
+// enabled property group uses them. Per scan, InputMdv asks it which of those
 // fields the volume holds (from a header read), adds them to the
 // volume read, and after the read and the vertical remap hands it the
 // volume, so it can check each field's grid against the reflectivity
@@ -80,9 +83,9 @@ public:
     kRhohv,
     kPid,
     kPrecipRate3D,
-    kPrecipRate2D,
+    kQpe2D,
     kEchoType3D,
-    kEchoType2D,
+    kVelocity,
     kAzShear,
     kTerrainHt,
     kCoverage,
@@ -111,10 +114,10 @@ public:
 
   DpFields(const std::string &progName, const Params &params);
 
-  // true if any enabled property needs a field
+  // true if any role is needed
   bool anyNeeded() const { return _anyNeeded; }
 
-  // true if an enabled property needs this role
+  // true if this role is needed: listed, and used
   bool needed(Role role) const { return _needed[role]; }
 
   // field name of a role, empty if the role is not configured
@@ -145,9 +148,11 @@ public:
   void clearScan();
 
   // Store the settings that define the enhanced properties in the
-  // storms file's DP settings: the property groups enabled and the
-  // fields they read. Left empty if no group is enabled, so files
-  // written without the enhanced properties are as before.
+  // storms file's DP settings: the property groups enabled, the DP
+  // precip flux source and the fields they read. Left empty if no
+  // enhanced property is computed, so files written without them are
+  // as before. The velocity is not stored here: the storm params
+  // record it (vel_available).
   void loadSettings(titan_dp::DpParams &dpParams) const;
 
 private:
@@ -168,6 +173,9 @@ private:
 
   void _setNeeded();
   void _warnOnce(Role role, const std::string &why);
+
+  // the role dp_precip_flux_source selects
+  Role _dpPrecipFluxRole() const;
 
 };
 

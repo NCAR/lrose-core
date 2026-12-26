@@ -62,9 +62,9 @@ const char *DpFields::roleLabel(Role role)
     case kRhohv: return "rhohv";
     case kPid: return "pid";
     case kPrecipRate3D: return "precip_rate_3d";
-    case kPrecipRate2D: return "precip_rate_2d";
+    case kQpe2D: return "qpe_2d";
     case kEchoType3D: return "echo_type_3d";
-    case kEchoType2D: return "echo_type_2d";
+    case kVelocity: return "velocity";
     case kAzShear: return "az_shear";
     case kTerrainHt: return "terrain_ht";
     case kCoverage: return "coverage";
@@ -80,7 +80,7 @@ const char *DpFields::roleLabel(Role role)
 
 bool DpFields::is2DRole(Role role)
 {
-  return role == kPrecipRate2D || role == kEchoType2D || role == kTerrainHt;
+  return role == kQpe2D || role == kTerrainHt;
 }
 
 /////////////////////////////////////////////////////////////
@@ -93,8 +93,9 @@ void DpFields::_setNeeded()
 
   // field names: from the table, and the roles with their own params
 
-  for (int ii = 0; ii < _params.input_fields_n; ii++) {
-    const Params::input_field_t &entry = _params._input_fields[ii];
+  for (int ii = 0; ii < _params.ancillary_input_fields_n; ii++) {
+    const Params::ancillary_input_field_t &entry =
+      _params._ancillary_input_fields[ii];
     Role role = kNRoles;
     switch (entry.role) {
       case Params::FIELD_ZDR: role = kZdr; break;
@@ -102,9 +103,9 @@ void DpFields::_setNeeded()
       case Params::FIELD_RHOHV: role = kRhohv; break;
       case Params::FIELD_PID: role = kPid; break;
       case Params::FIELD_PRECIP_RATE_3D: role = kPrecipRate3D; break;
-      case Params::FIELD_PRECIP_RATE_2D: role = kPrecipRate2D; break;
+      case Params::FIELD_QPE_2D: role = kQpe2D; break;
       case Params::FIELD_ECHO_TYPE_3D: role = kEchoType3D; break;
-      case Params::FIELD_ECHO_TYPE_2D: role = kEchoType2D; break;
+      case Params::FIELD_VELOCITY: role = kVelocity; break;
       case Params::FIELD_AZ_SHEAR: role = kAzShear; break;
       case Params::FIELD_TERRAIN_HT: role = kTerrainHt; break;
       case Params::FIELD_COVERAGE: role = kCoverage; break;
@@ -116,7 +117,7 @@ void DpFields::_setNeeded()
     }
     if (!_names[role].empty()) {
       cerr << "WARNING - " << _progName << ": DpFields" << endl;
-      cerr << "  input_fields lists role " << roleLabel(role)
+      cerr << "  ancillary_input_fields lists role " << roleLabel(role)
            << " more than once; using the last entry" << endl;
     }
     _names[role] = entry.name;
@@ -134,18 +135,24 @@ void DpFields::_setNeeded()
     _names[kModelV] = _params.model_v_field_name;
   }
 
+  // The velocity (v5 vorticity) and the DP precip flux source have no
+  // switch: listing the field is what turns them on, so a role that is
+  // not listed is simply not used, without a warning.
+
+  _anyNeeded = false;
+  Role fluxRole = _dpPrecipFluxRole();
+  for (Role role : { kVelocity, fluxRole }) {
+    if (!_names[role].empty()) {
+      _needed[role] = true;
+      _anyNeeded = true;
+    }
+  }
+
   // roles needed by the enabled property groups (plan §6.3)
 
   vector<Role> roles;
   if (_params.compute_temp_props) {
     roles.push_back(kModelTemp);
-  }
-  if (_params.compute_precip_from_rate) {
-    if (_params.precip_rate_source == Params::PRECIP_RATE_FROM_3D_FIELD) {
-      roles.push_back(kPrecipRate3D);
-    } else {
-      roles.push_back(kPrecipRate2D);
-    }
   }
   if (_params.compute_pid_props) {
     roles.push_back(kPid);
@@ -153,7 +160,6 @@ void DpFields::_setNeeded()
   }
   if (_params.compute_echo_type_props) {
     roles.push_back(kEchoType3D);
-    roles.push_back(kEchoType2D);
     roles.push_back(kConvectivity);
   }
   if (_params.compute_zdr_kdp_columns) {
@@ -176,10 +182,9 @@ void DpFields::_setNeeded()
     roles.push_back(kModelV);
   }
 
-  _anyNeeded = false;
   for (Role role : roles) {
     if (_names[role].empty()) {
-      _warnOnce(role, "no field name is set for it (input_fields, or the"
+      _warnOnce(role, "no field name is set for it (ancillary_input_fields, or the"
                 " model fields with use_model_data_from_input_volume FALSE)");
       continue;
     }
@@ -325,8 +330,9 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
 
 {
 
-  bool anyGroup = (_params.compute_temp_props ||
-                   _params.compute_precip_from_rate ||
+  Role fluxRole = _dpPrecipFluxRole();
+  bool anyGroup = (_needed[fluxRole] ||
+                   _params.compute_temp_props ||
                    _params.compute_pid_props ||
                    _params.compute_echo_type_props ||
                    _params.compute_zdr_kdp_columns ||
@@ -338,28 +344,32 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
   }
 
   dpParams.setInt("compute_temp_props", _params.compute_temp_props);
-  dpParams.setInt("compute_precip_from_rate", _params.compute_precip_from_rate);
   dpParams.setInt("compute_pid_props", _params.compute_pid_props);
   dpParams.setInt("compute_echo_type_props", _params.compute_echo_type_props);
   dpParams.setInt("compute_zdr_kdp_columns", _params.compute_zdr_kdp_columns);
   dpParams.setInt("compute_rotation", _params.compute_rotation);
   dpParams.setInt("compute_terrain_props", _params.compute_terrain_props);
   dpParams.setInt("store_model_winds", _params.store_model_winds);
-  if (_params.compute_precip_from_rate) {
-    dpParams.setString("precip_rate_source",
-                       _params.precip_rate_source == Params::PRECIP_RATE_FROM_3D_FIELD ?
-                       "3D_FIELD" : "2D_FIELD");
+  if (_needed[fluxRole]) {
+    dpParams.setString("dp_precip_flux_source",
+                       fluxRole == kPrecipRate3D ? "3D_RATE" : "2D_QPE");
   }
 
   // the field read for each needed role, so a file says what its
   // properties were computed from
   for (int ii = 0; ii < kNRoles; ii++) {
-    if (_needed[ii]) {
+    if (_needed[ii] && ii != kVelocity) {
       dpParams.setString(string("field_") + roleLabel((Role) ii), _names[ii],
                          "input field name");
     }
   }
 
+}
+
+DpFields::Role DpFields::_dpPrecipFluxRole() const
+{
+  return (_params.dp_precip_flux_source == Params::PRECIP_FLUX_FROM_3D_RATE ?
+          kPrecipRate3D : kQpe2D);
 }
 
 void DpFields::_warnOnce(Role role, const string &why)

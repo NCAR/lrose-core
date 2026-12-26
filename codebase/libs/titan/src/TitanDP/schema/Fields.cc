@@ -178,8 +178,8 @@ const std::vector<LeafField<DpProps>> &dpPropsFields()
 {
   using D = DpProps;
   static const std::vector<LeafField<D>> table = {
-    { "precip_flux_from_rate", &D::precip_flux_from_rate, kM3PerSec,
-      "precip flux from the precip rate field, over the projected area" },
+    { "precip_flux", &D::precip_flux, kM3PerSec,
+      "precip flux from the QPE or precip rate field, over the projected area" },
     { "precip_rate_mean", &D::precip_rate_mean, kMmPerHr,
       "mean precip rate over the projected area" },
     { "precip_rate_max", &D::precip_rate_max, kMmPerHr,

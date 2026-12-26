@@ -26,7 +26,9 @@ restart_overlap_period = 3600;
 // Input: KFTG dual-pol Cartesian volumes
 
 input_url = "$(TITANDP_RESTART_INPUT)";
-vel_available = TRUE;
+ancillary_input_fields = {
+  { FIELD_VELOCITY, "VEL", TRUE }
+};
 
 // The test data are from 2015, fed with their original times, so the
 // data age check must accept any age.

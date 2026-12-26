@@ -142,7 +142,7 @@ the storm properties plan is the reference.
 How the design's Phase 2 items came out:
 
 1. **Read a field only if it is used.** Reading every field doubled
-   the run time (M10). Done in S2: an `input_fields` registry by role
+   the run time (M10). Done in S2: an `ancillary_input_fields` registry by role
    replaces the reserved field-name params, and `DpFields` reads only
    the fields the enabled property groups need.
 2. **Compiled and extension columns** (properties D1, D2). Properties

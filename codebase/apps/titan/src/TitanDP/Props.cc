@@ -246,6 +246,7 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   _topMissing = FALSE;
   _hailPresent = FALSE;
   _secondTrip = FALSE;
+  _velAvailable = (_inputMdv.velVol != nullptr);
   
   _gprops = titan_dp::GpropsRow();
   memset (_layer, 0, _nzValid * sizeof(layer_stats_t));
@@ -447,7 +448,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
     
     fl32 *dbz_ptr = _inputMdv.dbzVol + jz * nptsPlane + index;
     fl32 *vel_ptr = nullptr;
-    if (_params.vel_available) {
+    if (_velAvailable) {
       vel_ptr = _inputMdv.velVol + jz * nptsPlane + index;
     }
       
@@ -478,7 +479,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
       index = iy * grid.nx + ix;
 	
       double vel = 0.0;
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	vel = *vel_ptr;
       }
       
@@ -517,7 +518,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
       
       // velocity
       
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	_layer[iz].sum_vel += vel;
 	_layer[iz].sum_vel2 += vel * vel;
       }
@@ -557,7 +558,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
       if (iz < _baseLayer)
 	_baseLayer = iz;
 	
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	_sum.vel += _layer[iz].sum_vel;
 	_sum.vel2 += _layer[iz].sum_vel2;
       }
@@ -638,7 +639,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
 	 * pow(_ZMInverseCoeff, _ZMInverseExpon)); // ktons
       _gprops.mass += _layer[iz].mass;
       
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	_layer[iz].vel_mean = _layer[iz].sum_vel / dnperlayer;
 	_layer[iz].vel_sd = usdev(_layer[iz].sum_vel,
 				 _layer[iz].sum_vel2, dnperlayer);
@@ -737,7 +738,7 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
 		 intvl.begin + cprops.minIx());
 
     fl32 *vel_ptr = nullptr;
-    if (_params.vel_available) {
+    if (_velAvailable) {
       vel_ptr = _inputMdv.velVol + jz * nptsPlane + index;
     }
 
@@ -811,7 +812,7 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
 	
       } // if (_params.check_range_limits)
 
-      if (_params.vel_available) {
+      if (_velAvailable) {
 
 	// compute grid azimuth from radar,
 	// and delta azimuth from vol_centroid azimuth
@@ -842,13 +843,13 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
 	    (vel - _layer[iz].vel_mean) / (vorticity_dist * 1000.0);
 	} // if (fabs ....
 	
-      } // if ((_params.vel_available)
+      } // if ((_velAvailable)
       
     } // ix
     
   } // intv
   
-  if (_params.vel_available) {
+  if (_velAvailable) {
     
     // compute the vorticity at each layer and for the entire volume
     
@@ -883,7 +884,7 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
     
     _gprops.vorticity = 0.0;
     
-  } // if (_params.vel_available)
+  } // if (_velAvailable)
 
 }
 

@@ -768,52 +768,28 @@
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'dbz_field_name'
+    // Parameter 'reflectivity_field_name'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("dbz_field_name");
+    tt->param_name = tdrpStrDup("reflectivity_field_name");
     tt->descr = tdrpStrDup("Reflectivity field name in input file.");
-    tt->help = tdrpStrDup("This is the primary required field.");
-    tt->val_offset = (char *) &dbz_field_name - &_start_;
+    tt->help = tdrpStrDup("This is the primary input field, and the only one required. Storms are identified on it. All other fields are ancillary (see ancillary_input_fields).");
+    tt->val_offset = (char *) &reflectivity_field_name - &_start_;
     tt->single_val.s = tdrpStrDup("DBZ");
     tt++;
     
-    // Parameter 'negate_dbz_field'
+    // Parameter 'negate_reflectivity_field'
     // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("negate_dbz_field");
-    tt->descr = tdrpStrDup("Option to negate the data values in the dBZ field.");
-    tt->help = tdrpStrDup("If true, the data values in the dbz field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negative instead of high positive values.");
-    tt->val_offset = (char *) &negate_dbz_field - &_start_;
+    tt->param_name = tdrpStrDup("negate_reflectivity_field");
+    tt->descr = tdrpStrDup("Option to negate the data values in the reflectivity field.");
+    tt->help = tdrpStrDup("If true, the data values in the reflectivity field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negative instead of high positive values.");
+    tt->val_offset = (char *) &negate_reflectivity_field - &_start_;
     tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'vel_available'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("vel_available");
-    tt->descr = tdrpStrDup("Flag to indicate if velocity data is available");
-    tt->help = tdrpStrDup("If this is set, velocity data is available in the radar volumes. Velocity-based computations will be carried out. If not, velocity-based computations will be omitted.");
-    tt->val_offset = (char *) &vel_available - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'vel_field_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("vel_field_name");
-    tt->descr = tdrpStrDup("Radial velocity field name in input file.");
-    tt->help = tdrpStrDup("If velocity is not available, set this to an empty string.");
-    tt->val_offset = (char *) &vel_field_name - &_start_;
-    tt->single_val.s = tdrpStrDup("VEL");
     tt++;
     
     // Parameter 'Comment 6'
@@ -821,25 +797,25 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 6");
-    tt->comment_hdr = tdrpStrDup("FIELDS FOR THE ENHANCED STORM PROPERTIES.");
-    tt->comment_text = tdrpStrDup("The fields used by the enhanced storm properties, by role. A field is read only if an enabled property needs it (see ENHANCED STORM PROPERTIES), so the fields listed here cost nothing otherwise. The convectivity, model temperature and model winds keep their own field name params.");
+    tt->comment_hdr = tdrpStrDup("ANCILLARY INPUT FIELDS.");
+    tt->comment_text = tdrpStrDup("The input fields other than the reflectivity, by role. The velocity, and the precip field chosen by dp_precip_flux_source, are read whenever they are listed. The other fields are read only if an enabled property needs them (see ENHANCED STORM PROPERTIES), so listing them costs nothing otherwise. The convectivity, model temperature and model winds keep their own field name params.");
     tt++;
     
-    // Parameter 'input_fields'
-    // ctype is '_input_field_t'
+    // Parameter 'ancillary_input_fields'
+    // ctype is '_ancillary_input_field_t'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("input_fields");
-    tt->descr = tdrpStrDup("Input fields by role.");
-    tt->help = tdrpStrDup("role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_PRECIP_RATE_2D, FIELD_ECHO_TYPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan. FIELD_PRECIP_RATE_3D and FIELD_PRECIP_RATE_2D are precip rates in mm/hr. FIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D and FIELD_ECHO_TYPE_2D hold the ECCO categories. FIELD_TERRAIN_HT is in km MSL.");
-    tt->array_offset = (char *) &_input_fields - &_start_;
-    tt->array_n_offset = (char *) &input_fields_n - &_start_;
+    tt->param_name = tdrpStrDup("ancillary_input_fields");
+    tt->descr = tdrpStrDup("Ancillary input fields by role.");
+    tt->help = tdrpStrDup("role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT is in km MSL.");
+    tt->array_offset = (char *) &_ancillary_input_fields - &_start_;
+    tt->array_n_offset = (char *) &ancillary_input_fields_n - &_start_;
     tt->is_array = TRUE;
     tt->array_len_fixed = FALSE;
-    tt->array_elem_size = sizeof(input_field_t);
+    tt->array_elem_size = sizeof(ancillary_input_field_t);
     tt->array_n = 13;
-    tt->struct_def.name = tdrpStrDup("input_field_t");
+    tt->struct_def.name = tdrpStrDup("ancillary_input_field_t");
     tt->struct_def.nfields = 3;
     tt->struct_def.fields = (struct_field_t *)
         tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
@@ -847,7 +823,7 @@
       tt->struct_def.fields[0].fname = tdrpStrDup("role");
       tt->struct_def.fields[0].ptype = ENUM_TYPE;
       tt->struct_def.fields[0].rel_offset = 
-        (char *) &_input_fields->role - (char *) _input_fields;
+        (char *) &_ancillary_input_fields->role - (char *) _ancillary_input_fields;
         tt->struct_def.fields[0].enum_def.name = tdrpStrDup("field_role_t");
         tt->struct_def.fields[0].enum_def.nfields = 13;
         tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
@@ -862,12 +838,12 @@
         tt->struct_def.fields[0].enum_def.fields[3].val = FIELD_PID;
         tt->struct_def.fields[0].enum_def.fields[4].name = tdrpStrDup("FIELD_PRECIP_RATE_3D");
         tt->struct_def.fields[0].enum_def.fields[4].val = FIELD_PRECIP_RATE_3D;
-        tt->struct_def.fields[0].enum_def.fields[5].name = tdrpStrDup("FIELD_PRECIP_RATE_2D");
-        tt->struct_def.fields[0].enum_def.fields[5].val = FIELD_PRECIP_RATE_2D;
+        tt->struct_def.fields[0].enum_def.fields[5].name = tdrpStrDup("FIELD_QPE_2D");
+        tt->struct_def.fields[0].enum_def.fields[5].val = FIELD_QPE_2D;
         tt->struct_def.fields[0].enum_def.fields[6].name = tdrpStrDup("FIELD_ECHO_TYPE_3D");
         tt->struct_def.fields[0].enum_def.fields[6].val = FIELD_ECHO_TYPE_3D;
-        tt->struct_def.fields[0].enum_def.fields[7].name = tdrpStrDup("FIELD_ECHO_TYPE_2D");
-        tt->struct_def.fields[0].enum_def.fields[7].val = FIELD_ECHO_TYPE_2D;
+        tt->struct_def.fields[0].enum_def.fields[7].name = tdrpStrDup("FIELD_VELOCITY");
+        tt->struct_def.fields[0].enum_def.fields[7].val = FIELD_VELOCITY;
         tt->struct_def.fields[0].enum_def.fields[8].name = tdrpStrDup("FIELD_AZ_SHEAR");
         tt->struct_def.fields[0].enum_def.fields[8].val = FIELD_AZ_SHEAR;
         tt->struct_def.fields[0].enum_def.fields[9].name = tdrpStrDup("FIELD_TERRAIN_HT");
@@ -882,12 +858,12 @@
       tt->struct_def.fields[1].fname = tdrpStrDup("name");
       tt->struct_def.fields[1].ptype = STRING_TYPE;
       tt->struct_def.fields[1].rel_offset = 
-        (char *) &_input_fields->name - (char *) _input_fields;
+        (char *) &_ancillary_input_fields->name - (char *) _ancillary_input_fields;
       tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
       tt->struct_def.fields[2].fname = tdrpStrDup("required");
       tt->struct_def.fields[2].ptype = BOOL_TYPE;
       tt->struct_def.fields[2].rel_offset = 
-        (char *) &_input_fields->required - (char *) _input_fields;
+        (char *) &_ancillary_input_fields->required - (char *) _ancillary_input_fields;
     tt->n_struct_vals = 39;
     tt->struct_vals = (tdrpVal_t *)
         tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
@@ -906,14 +882,14 @@
       tt->struct_vals[12].e = FIELD_PRECIP_RATE_3D;
       tt->struct_vals[13].s = tdrpStrDup("RATE_HYBRID");
       tt->struct_vals[14].b = pFALSE;
-      tt->struct_vals[15].e = FIELD_PRECIP_RATE_2D;
+      tt->struct_vals[15].e = FIELD_QPE_2D;
       tt->struct_vals[16].s = tdrpStrDup("QPE_HYBRID");
       tt->struct_vals[17].b = pFALSE;
       tt->struct_vals[18].e = FIELD_ECHO_TYPE_3D;
       tt->struct_vals[19].s = tdrpStrDup("EchoType3D");
       tt->struct_vals[20].b = pFALSE;
-      tt->struct_vals[21].e = FIELD_ECHO_TYPE_2D;
-      tt->struct_vals[22].s = tdrpStrDup("EchoType2D");
+      tt->struct_vals[21].e = FIELD_VELOCITY;
+      tt->struct_vals[22].s = tdrpStrDup("VEL");
       tt->struct_vals[23].b = pFALSE;
       tt->struct_vals[24].e = FIELD_AZ_SHEAR;
       tt->struct_vals[25].s = tdrpStrDup("AzShear");
@@ -1347,20 +1323,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 13");
-    tt->comment_hdr = tdrpStrDup("PRECIP RATE AND MASS PARAMETERS.");
-    tt->comment_text = tdrpStrDup("");
-    tt++;
-    
-    // Parameter 'hail_dbz_threshold'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("hail_dbz_threshold");
-    tt->descr = tdrpStrDup("Hail reflectivity threshold (dBZ).");
-    tt->help = tdrpStrDup("The threshold between rain and hail.");
-    tt->val_offset = (char *) &hail_dbz_threshold - &_start_;
-    tt->single_val.d = 55;
+    tt->comment_hdr = tdrpStrDup("PRECIP FLUX.");
+    tt->comment_text = tdrpStrDup("The storm-total precip flux (m3/s) is computed at each scan, in two ways:\n\n(a) precip_flux, from the reflectivity with the Z-R relationship (ZR), over the storm's precip area on the plane chosen by precip_computation_mode. Always computed, as in Titan, so that a flux is available when only reflectivity is.\n\n(b) dp_precip_flux, from the precip field chosen by dp_precip_flux_source: by default the 2-D QPE field (FIELD_QPE_2D in ancillary_input_fields). Computed whenever that field is listed and present in the volume. If it is not available, dp_precip_flux is missing, and precip_flux, from Z-R, is the flux to use.");
     tt++;
     
     // Parameter 'ZR'
@@ -1370,7 +1334,7 @@
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("ZR");
     tt->descr = tdrpStrDup("Z-R parameters for rainfall");
-    tt->help = tdrpStrDup("Parameters in Z-R relationship for rainfall.");
+    tt->help = tdrpStrDup("Parameters in Z-R relationship for rainfall, Z = coeff * R^expon, for precip_flux.");
     tt->val_offset = (char *) &ZR - &_start_;
     tt->struct_def.name = tdrpStrDup("zr_t");
     tt->struct_def.nfields = 2;
@@ -1393,34 +1357,24 @@
       tt->struct_vals[1].d = 1.6;
     tt++;
     
-    // Parameter 'ZM'
-    // ctype is '_zr_t'
+    // Parameter 'dp_precip_flux_source'
+    // ctype is '_dp_precip_flux_source_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("ZM");
-    tt->descr = tdrpStrDup("Z-M parameters for rain");
-    tt->help = tdrpStrDup("Parameters in Z-M relationship for rain.");
-    tt->val_offset = (char *) &ZM - &_start_;
-    tt->struct_def.name = tdrpStrDup("zr_t");
-    tt->struct_def.nfields = 2;
-    tt->struct_def.fields = (struct_field_t *)
-        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
-      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[0].fname = tdrpStrDup("coeff");
-      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[0].rel_offset = 
-        (char *) &ZM.coeff - (char *) &ZM;
-      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[1].fname = tdrpStrDup("expon");
-      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[1].rel_offset = 
-        (char *) &ZM.expon - (char *) &ZM;
-    tt->n_struct_vals = 2;
-    tt->struct_vals = (tdrpVal_t *)
-        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
-      tt->struct_vals[0].d = 20465;
-      tt->struct_vals[1].d = 1.75;
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("dp_precip_flux_source");
+    tt->descr = tdrpStrDup("Source of the precip rate for dp_precip_flux.");
+    tt->help = tdrpStrDup("PRECIP_FLUX_FROM_2D_QPE: the surface precip rate estimate, FIELD_QPE_2D, over the storm's projected area. PRECIP_FLUX_FROM_3D_RATE: the 3-D precip rate, FIELD_PRECIP_RATE_3D, on the plane chosen by precip_computation_mode, within the storm's projected area. Either way, the mean and max precip rate over the same cells are also stored.");
+    tt->val_offset = (char *) &dp_precip_flux_source - &_start_;
+    tt->enum_def.name = tdrpStrDup("dp_precip_flux_source_t");
+    tt->enum_def.nfields = 2;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("PRECIP_FLUX_FROM_2D_QPE");
+      tt->enum_def.fields[0].val = PRECIP_FLUX_FROM_2D_QPE;
+      tt->enum_def.fields[1].name = tdrpStrDup("PRECIP_FLUX_FROM_3D_RATE");
+      tt->enum_def.fields[1].val = PRECIP_FLUX_FROM_3D_RATE;
+    tt->single_val.e = PRECIP_FLUX_FROM_2D_QPE;
     tt++;
     
     // Parameter 'precip_computation_mode'
@@ -1488,6 +1442,57 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 14");
+    tt->comment_hdr = tdrpStrDup("MASS ESTIMATION.");
+    tt->comment_text = tdrpStrDup("The storm mass (ktons), and the mass per layer, are computed from the reflectivity with the Z-M relationship (ZM), over the whole storm volume. The hail mass for the hail metrics has its own relationship (hail_ZM, in the hail metrics section).");
+    tt++;
+    
+    // Parameter 'ZM'
+    // ctype is '_zr_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("ZM");
+    tt->descr = tdrpStrDup("Z-M parameters for rain");
+    tt->help = tdrpStrDup("Parameters in Z-M relationship for rain, Z = coeff * M^expon.");
+    tt->val_offset = (char *) &ZM - &_start_;
+    tt->struct_def.name = tdrpStrDup("zr_t");
+    tt->struct_def.nfields = 2;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[0].fname = tdrpStrDup("coeff");
+      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &ZM.coeff - (char *) &ZM;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("expon");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &ZM.expon - (char *) &ZM;
+    tt->n_struct_vals = 2;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].d = 20465;
+      tt->struct_vals[1].d = 1.75;
+    tt++;
+    
+    // Parameter 'hail_dbz_threshold'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("hail_dbz_threshold");
+    tt->descr = tdrpStrDup("Hail reflectivity threshold (dBZ).");
+    tt->help = tdrpStrDup("The threshold between rain and hail. For the mass and the reflectivity-weighted properties, reflectivity above this value is set to it, so hail does not dominate them. A storm with reflectivity above it is flagged as having hail present. The Z-R precip_flux is not affected.");
+    tt->val_offset = (char *) &hail_dbz_threshold - &_start_;
+    tt->single_val.d = 55;
+    tt++;
+    
+    // Parameter 'Comment 15'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 15");
     tt->comment_hdr = tdrpStrDup("REFLECTIVITY DISTRIBUTION.");
     tt->comment_text = tdrpStrDup("NOTE: the 2D reflectivity histogram will be computed for a plane in the same manner as precipitation. See the 'precip_computation_mode' parameter for more details.");
     tt++;
@@ -1504,11 +1509,11 @@
     tt->single_val.d = 3;
     tt++;
     
-    // Parameter 'Comment 15'
+    // Parameter 'Comment 16'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 15");
+    tt->param_name = tdrpStrDup("Comment 16");
     tt->comment_hdr = tdrpStrDup("MODEL DATA");
     tt->comment_text = tdrpStrDup("Model fields used by TitanDP: the temperature, for the freezing level and the hail metrics, and the U and V winds, for the early motion of young storms (see 'override_early_storm_motion_using_model_winds'). They come either from the input volume, or from separate model data at model_data_url. The vertical levels must be heights in km MSL. If the model temperature is not used, or is not available, TitanDP uses the ICAO standard atmosphere, as Titan does by default.");
     tt++;
@@ -1609,13 +1614,13 @@
     tt->single_val.s = tdrpStrDup("V");
     tt++;
     
-    // Parameter 'Comment 16'
+    // Parameter 'Comment 17'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 16");
+    tt->param_name = tdrpStrDup("Comment 17");
     tt->comment_hdr = tdrpStrDup("ENHANCED STORM PROPERTIES.");
-    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: the properties are not computed yet. Turning a group on reads the fields it needs, and records the setting in the storms file, but the properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
+    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: the properties are not computed yet. Turning a group on reads the fields it needs, and records the setting in the storms file, but the properties stay missing. The same holds for dp_precip_flux (see PRECIP FLUX), which has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
     tt++;
     
     // Parameter 'compute_temp_props'
@@ -1628,38 +1633,6 @@
     tt->help = tdrpStrDup("Freezing level, -20C and divergence level heights at the storm, and the fractions and volumes of the storm in the temperature regions. Needs the model temperature (model_temp_field_name) in the input volume (use_model_data_from_input_volume).");
     tt->val_offset = (char *) &compute_temp_props - &_start_;
     tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'compute_precip_from_rate'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("compute_precip_from_rate");
-    tt->descr = tdrpStrDup("Option to compute precip from a precip rate field.");
-    tt->help = tdrpStrDup("The precip flux and the mean and max precip rate over the storm's projected area, from the field chosen by precip_rate_source. The v5 precip_flux, from Z-R, is unchanged.");
-    tt->val_offset = (char *) &compute_precip_from_rate - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'precip_rate_source'
-    // ctype is '_precip_rate_source_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = ENUM_TYPE;
-    tt->param_name = tdrpStrDup("precip_rate_source");
-    tt->descr = tdrpStrDup("Source of the precip rate for compute_precip_from_rate.");
-    tt->help = tdrpStrDup("PRECIP_RATE_FROM_2D_FIELD: the FIELD_PRECIP_RATE_2D field. PRECIP_RATE_FROM_3D_FIELD: the FIELD_PRECIP_RATE_3D field, on the plane chosen by precip_computation_mode.");
-    tt->val_offset = (char *) &precip_rate_source - &_start_;
-    tt->enum_def.name = tdrpStrDup("precip_rate_source_t");
-    tt->enum_def.nfields = 2;
-    tt->enum_def.fields = (enum_field_t *)
-        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
-      tt->enum_def.fields[0].name = tdrpStrDup("PRECIP_RATE_FROM_2D_FIELD");
-      tt->enum_def.fields[0].val = PRECIP_RATE_FROM_2D_FIELD;
-      tt->enum_def.fields[1].name = tdrpStrDup("PRECIP_RATE_FROM_3D_FIELD");
-      tt->enum_def.fields[1].val = PRECIP_RATE_FROM_3D_FIELD;
-    tt->single_val.e = PRECIP_RATE_FROM_2D_FIELD;
     tt++;
     
     // Parameter 'compute_pid_props'
@@ -1681,7 +1654,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("compute_echo_type_props");
     tt->descr = tdrpStrDup("Option to compute the echo type properties.");
-    tt->help = tdrpStrDup("Fractions of the storm volume and projected area in each ECCO echo type, and the convectivity statistics. Needs FIELD_ECHO_TYPE_3D, FIELD_ECHO_TYPE_2D and the convectivity (convectivity_field_name).");
+    tt->help = tdrpStrDup("Fractions of the storm volume in each ECCO echo type, fractions of the projected area by the column-maximum echo type, and the convectivity statistics. Needs FIELD_ECHO_TYPE_3D and the convectivity (convectivity_field_name).");
     tt->val_offset = (char *) &compute_echo_type_props - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -1734,11 +1707,11 @@
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'Comment 17'
+    // Parameter 'Comment 18'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 17");
+    tt->param_name = tdrpStrDup("Comment 18");
     tt->comment_hdr = tdrpStrDup("OPTION FOR CALCULATING HAIL METRICS.");
     tt->comment_text = tdrpStrDup("The freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.");
     tt++;
@@ -1829,11 +1802,11 @@
     tt->single_val.d = 45;
     tt++;
     
-    // Parameter 'Comment 18'
+    // Parameter 'Comment 19'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 18");
+    tt->param_name = tdrpStrDup("Comment 19");
     tt->comment_hdr = tdrpStrDup("The Foote-Krauss Category (FOKR)");
     tt->comment_text = tdrpStrDup("The FOKR Category is intended to separate non-hailstorms (Category 0 and 1) from potentially developing hailers (Cat. 2), likely hailstorms (Cat. 3) and severe hailstorms (Cat. 4)");
     tt++;
@@ -1886,11 +1859,11 @@
     tt->single_val.d = 65;
     tt++;
     
-    // Parameter 'Comment 19'
+    // Parameter 'Comment 20'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 19");
+    tt->param_name = tdrpStrDup("Comment 20");
     tt->comment_hdr = tdrpStrDup("DATA OUTPUT.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1919,11 +1892,11 @@
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'Comment 20'
+    // Parameter 'Comment 21'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 20");
+    tt->param_name = tdrpStrDup("Comment 21");
     tt->comment_hdr = tdrpStrDup("RETRACK MODE.");
     tt->comment_text = tdrpStrDup("In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.");
     tt++;
@@ -1952,11 +1925,11 @@
     tt->single_val.s = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 21'
+    // Parameter 'Comment 22'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 21");
+    tt->param_name = tdrpStrDup("Comment 22");
     tt->comment_hdr = tdrpStrDup("OPTION TO CREATE VERIFICATION FILES.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1985,11 +1958,11 @@
     tt->single_val.s = tdrpStrDup("mdv/verify");
     tt++;
     
-    // Parameter 'Comment 22'
+    // Parameter 'Comment 23'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 22");
+    tt->param_name = tdrpStrDup("Comment 23");
     tt->comment_hdr = tdrpStrDup("TRACKING PARAMETERS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2084,11 +2057,11 @@
     tt->single_val.d = 0.6;
     tt++;
     
-    // Parameter 'Comment 23'
+    // Parameter 'Comment 24'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 23");
+    tt->param_name = tdrpStrDup("Comment 24");
     tt->comment_hdr = tdrpStrDup("FORECAST PARAMETERS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2268,20 +2241,20 @@
     tt->single_val.i = 5;
     tt++;
     
-    // Parameter 'Comment 24'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 24");
-    tt->comment_hdr = tdrpStrDup("SMOOTHING THE MOTION FORECAST.");
-    tt->comment_text = tdrpStrDup("Options for smoothing motion forecasts. The smoothed motion is computed using the motion of surrounding storms. The storms included are out to a given radius from the storm undergoing smoothing. NOTE: smoothing is not done for a scan in which the model winds are used to override the early storm motion (override_early_storm_motion_using_model_winds).");
-    tt++;
-    
     // Parameter 'Comment 25'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 25");
+    tt->comment_hdr = tdrpStrDup("SMOOTHING THE MOTION FORECAST.");
+    tt->comment_text = tdrpStrDup("Options for smoothing motion forecasts. The smoothed motion is computed using the motion of surrounding storms. The storms included are out to a given radius from the storm undergoing smoothing. NOTE: smoothing is not done for a scan in which the model winds are used to override the early storm motion (override_early_storm_motion_using_model_winds).");
+    tt++;
+    
+    // Parameter 'Comment 26'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 26");
     tt->comment_hdr = tdrpStrDup("SMOOTHING CATEGORIES.");
     tt->comment_text = tdrpStrDup("For smoothing, you can turn on the following options separately or together: (a) tracking_smooth_invalid_forecasts: smooth motion for storms without a valid forecast; (b) tracking_spatial_smoothing: smooth motion for storms with a valid forecast; (c) tracking_smooth_fast_growth_decay: smooth the forecast for storms which have a rapid growth or decay. In addition to these main categories, you can set other parameters to control the way the smoothing is done.");
     tt++;
@@ -2310,11 +2283,11 @@
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'Comment 26'
+    // Parameter 'Comment 27'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 26");
+    tt->param_name = tdrpStrDup("Comment 27");
     tt->comment_hdr = tdrpStrDup("SMOOTHING RADIUS OF INFLUENCE");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2345,11 +2318,11 @@
     tt->single_val.i = 5;
     tt++;
     
-    // Parameter 'Comment 27'
+    // Parameter 'Comment 28'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 27");
+    tt->param_name = tdrpStrDup("Comment 28");
     tt->comment_hdr = tdrpStrDup("SMOOTHING WEIGHTS");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2390,11 +2363,11 @@
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'Comment 28'
+    // Parameter 'Comment 29'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 28");
+    tt->param_name = tdrpStrDup("Comment 29");
     tt->comment_hdr = tdrpStrDup("SMOOTHING THRESHOLDS FOR FAST GROWTH AND DECAY");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2435,11 +2408,11 @@
     tt->single_val.d = -0.5;
     tt++;
     
-    // Parameter 'Comment 29'
+    // Parameter 'Comment 30'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 29");
+    tt->param_name = tdrpStrDup("Comment 30");
     tt->comment_hdr = tdrpStrDup("SMOOTHING - DETECTING ERRATIC FORECASTS");
     tt->comment_text = tdrpStrDup("To determine whether a forecast is erratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.");
     tt++;
@@ -2480,11 +2453,11 @@
     tt->single_val.d = 50;
     tt++;
     
-    // Parameter 'Comment 30'
+    // Parameter 'Comment 31'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 30");
+    tt->param_name = tdrpStrDup("Comment 31");
     tt->comment_hdr = tdrpStrDup("OVERRIDE EARLY STORM MOTION USING MODEL WINDS");
     tt->comment_text = tdrpStrDup("The motion of a young storm is not well characterized by its track. This option sets the early motion from the model wind: the mean U and V over the layer from model_winds_min_altitude_km to model_winds_max_altitude_km, at the grid point closest to the storm's projected area centroid. The winds are the model_u_field_name and model_v_field_name fields, from the source set in the MODEL DATA section. If the winds cannot be found, or a storm is outside the model grid, the storm keeps its Titan motion, and is tracked as if this option were off. NOTE: for a scan in which the model winds are found, the spatial smoothing of the motion forecast is not done.");
     tt++;

@@ -152,6 +152,10 @@ private:
   int _rangeLimited;
   int _topMissing;
   int _hailPresent;
+
+  // true if this scan has a velocity field (an ancillary field, which
+  // may be missing from some volumes); set per storm in compute()
+  bool _velAvailable;
   int _secondTrip;
 
   int _nzValid;

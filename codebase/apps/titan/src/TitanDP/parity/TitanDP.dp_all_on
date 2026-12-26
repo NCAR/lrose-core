@@ -19,9 +19,26 @@ model_temp_field_name = "TEMP";
 model_u_field_name = "UVEL";
 model_v_field_name = "VVEL";
 
+// every ancillary field, replacing the velocity-only list in
+// TitanDP.parity; listing the QPE turns on dp_precip_flux
+ancillary_input_fields = {
+  { FIELD_ZDR, "ZDR", FALSE },
+  { FIELD_KDP, "KDP", FALSE },
+  { FIELD_RHOHV, "RHOHV", FALSE },
+  { FIELD_PID, "PID", FALSE },
+  { FIELD_PRECIP_RATE_3D, "RATE_HYBRID", FALSE },
+  { FIELD_QPE_2D, "QPE_HYBRID", FALSE },
+  { FIELD_ECHO_TYPE_3D, "EchoType3D", FALSE },
+  { FIELD_VELOCITY, "VEL", TRUE },
+  { FIELD_AZ_SHEAR, "AzShear", FALSE },
+  { FIELD_TERRAIN_HT, "terrain_ht", FALSE },
+  { FIELD_COVERAGE, "Coverage", FALSE },
+  { FIELD_BEAM_HT, "BeamHt", FALSE },
+  { FIELD_EXTINCTION, "extinction", FALSE }
+};
+dp_precip_flux_source = PRECIP_FLUX_FROM_2D_QPE;
+
 compute_temp_props = TRUE;
-compute_precip_from_rate = TRUE;
-precip_rate_source = PRECIP_RATE_FROM_2D_FIELD;
 compute_pid_props = TRUE;
 compute_echo_type_props = TRUE;
 compute_zdr_kdp_columns = TRUE;

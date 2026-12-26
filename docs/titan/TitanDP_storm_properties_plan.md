@@ -73,7 +73,7 @@ Some default field names in `paramdef.TitanDP` differ from these
 (`QPE` against `QPE_HYBRID`, `U`/`V` against `UVEL`/`VVEL`); the test
 params set them.
 
-`InputMdv` reads only `DBZ`, `VEL` (if `vel_available`), the
+Before S2, `InputMdv` read only `DBZ`, `VEL` (if `vel_available`), the
 convectivity (if thresholding on it) and the model fields (if used).
 The vertical remap to constant dz (`InputMdv::_setDzConstant`)
 applies to every field read; `MdvxField::remapVlevels` takes the
@@ -165,19 +165,20 @@ TitanDP defines its own groups in its params (§6).
 
 ### 3.1 A field registry
 
-Replace the four reserved field-name params with one table of input
-fields by role:
+The reflectivity is the only primary input field
+(`reflectivity_field_name`). Every other field is ancillary, in one
+table by role (renamed and extended 2026-12-26, user):
 
 ```
-input_fields = {
+ancillary_input_fields = {
   { FIELD_ZDR,            "ZDR",         FALSE },
   { FIELD_KDP,            "KDP",         FALSE },
   { FIELD_RHOHV,          "RHOHV",       FALSE },
   { FIELD_PID,            "PID",         FALSE },
   { FIELD_PRECIP_RATE_3D, "RATE_HYBRID", FALSE },
-  { FIELD_PRECIP_RATE_2D, "QPE_HYBRID",  FALSE },
+  { FIELD_QPE_2D,         "QPE_HYBRID",  FALSE },
   { FIELD_ECHO_TYPE_3D,   "EchoType3D",  FALSE },
-  { FIELD_ECHO_TYPE_2D,   "EchoType2D",  FALSE },
+  { FIELD_VELOCITY,       "VEL",         FALSE },
   { FIELD_AZ_SHEAR,       "AzShear",     FALSE },
   { FIELD_TERRAIN_HT,     "terrain_ht",  FALSE },
   { FIELD_COVERAGE,       "Coverage",    FALSE },
@@ -186,8 +187,25 @@ input_fields = {
 };
 ```
 
-(role, name, required). `DBZ` and `VEL` keep their own params
-(parity). The convectivity and the model fields are roles too, but
+(role, name, required).
+
+- **Velocity** is a role, placed before `FIELD_AZ_SHEAR`, which is to
+  replace it (§5.8). It replaces `vel_available` and
+  `vel_field_name`: the velocity is used, for the v5 vorticity,
+  whenever it is listed, and per scan only if the volume holds it on
+  the reflectivity grid. The stored storm params' `vel_available` is
+  set if it is listed. The parity params list it with `required`
+  TRUE, which keeps v5's behaviour of failing a scan without it.
+- **The DP precip flux source** (`FIELD_QPE_2D`, or
+  `FIELD_PRECIP_RATE_3D`, by `dp_precip_flux_source`, §5.1) is also
+  used whenever it is listed: it has no switch.
+- **No 2-D echo type.** `FIELD_ECHO_TYPE_2D` was dropped: the 2-D type
+  is the column maximum of the 3-D type, so it is computed from that
+  (§5.5).
+- The other roles are read only when an enabled property group uses
+  them (§6.3).
+
+The convectivity and the model fields are roles too, but
 keep their own params (`convectivity_field_name`, which the
 thresholding also uses, and `model_*_field_name`, with RH and W to be
 added), so each field has one name; the model fields are roles only
@@ -286,8 +304,9 @@ TitanDP needs from it:
   properties (vorticity, azimuthal shear) must come from fields
   computed per radar upstream and merged as scalars (MAX of
   |AzShear|), never from a merged `VEL`. When the input has no single
-  radar location, `vel_available` must be FALSE (D13): TitanDP refuses
-  to run with it TRUE, and rotation comes from `AzShear` (§5.8).
+  radar location, the params must not list `FIELD_VELOCITY` (D13;
+  formerly `vel_available` FALSE), and rotation comes from `AzShear`
+  (§5.8).
 - **Model fields** pass through once, not merged.
 - **Provenance:** a per-cell field saying which radar each value came
   from, or a coverage count, so properties can be flagged where the
@@ -351,7 +370,7 @@ property proves useful. Decided (§10, D1):
 
 - Compiled: prefixed `dp_` (D2, for now; it can be dropped later),
   e.g. `dp_freezing_level_ht`, `dp_ht_minus20`,
-  `dp_vol_frac_temp_above_0c`, `dp_precip_flux_from_rate`,
+  `dp_vol_frac_temp_above_0c`, `dp_precip_flux`,
   `dp_ltg_count`. Below, compiled properties are named without the
   prefix for brevity.
 - Generic statistics: `<field>_<stat>[_<region>]`, e.g. `zdr_mean`,
@@ -376,17 +395,23 @@ is.
 
 ### 5.1 Precip flux
 
-- `precip_flux` (v5, m3/s) stays Z-R, unchanged.
-- New `precip_flux_from_rate` (m3/s): the sum over the storm's
-  **projected area** cells of rate x cell area (user, 2026-12-23).
-  The projected area, not v5's precip area, since the precip area
-  comes from one reflectivity plane and the rate field has its own
-  coverage. Source, by param `precip_rate_source`: the 2-D rate field
-  (`QPE_HYBRID`), or the 3-D rate field (`RATE_HYBRID`) on the plane
+Both are storm-total fluxes at each scan (user, 2026-12-26):
+
+- `precip_flux` (v5, m3/s) stays Z-R, unchanged, and is always
+  computed, so a flux is available when only reflectivity is.
+- `dp_precip_flux` (m3/s; first named `precip_flux_from_rate`): the
+  sum over the storm's **projected area** cells of rate x cell area
+  (user, 2026-12-23). The projected area, not v5's precip area, since
+  the precip area comes from one reflectivity plane and the rate field
+  has its own coverage. Source, by param `dp_precip_flux_source`:
+  `PRECIP_FLUX_FROM_2D_QPE`, the surface QPE (`FIELD_QPE_2D`,
+  `QPE_HYBRID`), the default; or `PRECIP_FLUX_FROM_3D_RATE`, the 3-D
+  rate field (`FIELD_PRECIP_RATE_3D`, `RATE_HYBRID`) on the plane
   chosen by `precip_computation_mode`, within the projected area
-  columns. Both options, as the user asked; both flux columns are
-  kept, so they can be compared (they differ in area as well as in
-  method).
+  columns. No switch: computed whenever the source field is listed
+  and present; otherwise missing, and readers use `precip_flux`. Both
+  flux columns are kept, so they can be compared (they differ in area
+  as well as in method).
 - Also `precip_rate_max` and `precip_rate_mean` (mm/hr) from the same
   cells.
 - Units: the field must be a rate (mm/hr); an accumulation field is
@@ -493,7 +518,9 @@ threshold), the same as the other fractions.
 ### 5.5 ECCO echo type and convectivity
 
 - `echo_type_vol_frac(n_storms, n_echo_types)` over the 3-D categories,
-  and `echo_type_area_frac` over the projected area from the 2-D type.
+  and `echo_type_area_frac` over the projected area from the column
+  maximum of the 3-D type (computed in the app; the 2-D type field is
+  not read).
 - `convectivity_mean`, `convectivity_max`: extension columns for now,
   with the echo type fractions (not in the compiled `DpProps`).
   `convectivity_median` exists (v5 column, set only when thresholding
@@ -573,7 +600,7 @@ with azimuthal shear:
   be merged (§3.4).
 - **In TitanDP (fallback):** the derivative of Vr across the beam on
   the Cartesian grid, using the radar location, for single-radar input
-  only (`vel_available` TRUE). Merged and multi-radar input uses
+  only (`FIELD_VELOCITY` listed). Merged and multi-radar input uses
   `AzShear` only (D13).
 - **Columns:** `az_shear_max_low` (0-2 km AGL), `az_shear_max_mid`
   (3-6 km AGL), and per layer `az_shear_max` (layer extension column),
@@ -692,14 +719,14 @@ change.
 ### 6.3 Option switches
 
 One boolean per property group: `compute_temp_props` (§5.2, §5.3),
-`compute_precip_from_rate` with `precip_rate_source` (§5.1),
 `compute_pid_props` (§5.4), `compute_echo_type_props` (§5.5),
 `compute_zdr_kdp_columns` (§5.6), `compute_rotation` (§5.8),
 `compute_terrain_props` (§5.11) and `store_model_winds` (§5.2), all
 added in S2; `compute_lightning` comes with S7, and the
 `dp_storm_stats`, `dp_layer_stats` and `dp_histograms` arrays with S6.
 The switches drive which fields are read (§3.1). All default to off,
-so a v5-style params file runs as now.
+so a v5-style params file runs as now. The DP precip flux has no
+switch (§5.1); `compute_precip_from_rate` was dropped 2026-12-26.
 
 The switches and the fields they read are stored in `dp_params`, and
 left out when all are off, so the file is then as before. On
@@ -823,8 +850,9 @@ the `MdvMergeDP` plan (§3.4). The ECCO height fix is done (D8).
 
 In the app (`apps/titan/src/TitanDP`):
 
-- **Params:** `input_fields` (role, name, required) replaces the four
-  reserved field-name params (§3.1); the switches of §6.3 in a new
+- **Params:** `input_fields` (role, name, required; renamed
+  `ancillary_input_fields` 2026-12-26, with the velocity added, §3.1)
+  replaces the four reserved field-name params; the switches of §6.3 in a new
   section, ENHANCED STORM PROPERTIES, all off by default. Each
   switch's help says the properties are not computed yet.
 - **`DpFields`** (owned by `InputMdv`): the needed roles from the
@@ -921,7 +949,8 @@ From the review of the plan, 2026-12-23:
 - **D12. PID fractions:** class and group fractions are both of the
   whole storm volume, within the outer threshold (§5.4).
 - **D13. Velocity on multi-radar input:** with no single radar
-  location, `vel_available` is FALSE, and rotation comes from
+  location, `FIELD_VELOCITY` is not listed (formerly `vel_available`
+  FALSE), and rotation comes from
   `AzShear` (§3.4, §5.8).
 - **D14. Parity:** no stage 2 change alters a v5 column. The hail
   metrics keep the centroid column; anything better goes in new

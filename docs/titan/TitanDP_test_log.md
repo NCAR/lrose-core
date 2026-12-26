@@ -21,6 +21,33 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: param cleanup, ancillary input fields (before the commit)
+
+Params renamed and regrouped (user): `reflectivity_field_name`,
+`negate_reflectivity_field`; `ancillary_input_fields`, with
+`FIELD_VELOCITY` replacing `vel_available` and `vel_field_name`,
+`FIELD_QPE_2D` for `FIELD_PRECIP_RATE_2D`, and `FIELD_ECHO_TYPE_2D`
+dropped; `compute_precip_from_rate` dropped and `precip_rate_source`
+renamed `dp_precip_flux_source`; mass in its own section. Library:
+`DpProps::precip_flux_from_rate` renamed `precip_flux`
+(`dp_precip_flux` in the file).
+
+- **Debug build**: 0 errors, no warnings in the changed files.
+- **`TitanDPTest`**: 11 tests (T0-T10, R1 skipped), 0 failed, 306
+  checks. **`check_includes.sh`**: OK.
+- **Parity run** (debug build, test days, against `v5_days`; the
+  parity params now list only `FIELD_VELOCITY`, required): exact on
+  both days (228 and 326 scans, 595 and 967 storms, all tracks
+  numbered as in v5), 0 values differing even within tolerance; print
+  diffs OK. TitanDP took 1408 s, against 616 s on 2026-12-23. Part of
+  the run shared the machine with a v5 baseline run, but the velocity
+  now goes through `DpFields`, so every scan also does the header read
+  that is the suspect for the S2 slowdown (storm properties plan
+  §9.2); to be measured.
+- **`compare_tserver.sh`** on that run: OK, all requests.
+
+---
+
 ## 2026-12-23: storm properties S2, field registry and skeleton (before the S2 commit)
 
 Storm properties plan, step S2 (plan §9.2): `DpFields`,

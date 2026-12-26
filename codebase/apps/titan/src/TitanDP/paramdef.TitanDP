@@ -105,30 +105,18 @@ commentdef {
 paramdef string  {
   p_default = "DBZ";
   p_descr = "Reflectivity field name in input file.";
-  p_help = "This is the primary required field.";
-} dbz_field_name;
+  p_help = "This is the primary input field, and the only one required. Storms are identified on it. All other fields are ancillary (see ancillary_input_fields).";
+} reflectivity_field_name;
 
 paramdef boolean {
   p_default = FALSE;
-  p_descr = "Option to negate the data values in the dBZ field.";
-  p_help = "If true, the data values in the dbz field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negative instead of high positive values.";
-} negate_dbz_field;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Flag to indicate if velocity data is available";
-  p_help = "If this is set, velocity data is available in the radar volumes. Velocity-based computations will be carried out. If not, velocity-based computations will be omitted.";
-} vel_available;
-
-paramdef string {
-  p_default = "VEL";
-  p_descr = "Radial velocity field name in input file.";
-  p_help = "If velocity is not available, set this to an empty string.";
-} vel_field_name;
+  p_descr = "Option to negate the data values in the reflectivity field.";
+  p_help = "If true, the data values in the reflectivity field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negative instead of high positive values.";
+} negate_reflectivity_field;
 
 commentdef {
-  p_header = "FIELDS FOR THE ENHANCED STORM PROPERTIES.";
-  p_text = "The fields used by the enhanced storm properties, by role. A field is read only if an enabled property needs it (see ENHANCED STORM PROPERTIES), so the fields listed here cost nothing otherwise. The convectivity, model temperature and model winds keep their own field name params.";
+  p_header = "ANCILLARY INPUT FIELDS.";
+  p_text = "The input fields other than the reflectivity, by role. The velocity, and the precip field chosen by dp_precip_flux_source, are read whenever they are listed. The other fields are read only if an enabled property needs them (see ENHANCED STORM PROPERTIES), so listing them costs nothing otherwise. The convectivity, model temperature and model winds keep their own field name params.";
 }
 
 typedef enum {
@@ -137,9 +125,9 @@ typedef enum {
   FIELD_RHOHV,
   FIELD_PID,
   FIELD_PRECIP_RATE_3D,
-  FIELD_PRECIP_RATE_2D,
+  FIELD_QPE_2D,
   FIELD_ECHO_TYPE_3D,
-  FIELD_ECHO_TYPE_2D,
+  FIELD_VELOCITY,
   FIELD_AZ_SHEAR,
   FIELD_TERRAIN_HT,
   FIELD_COVERAGE,
@@ -151,27 +139,27 @@ typedef struct {
   field_role_t role;
   string name;
   boolean required;
-} input_field_t;
+} ancillary_input_field_t;
 
-paramdef struct input_field_t {
+paramdef struct ancillary_input_field_t {
   p_default = {
     { FIELD_ZDR, "ZDR", FALSE },
     { FIELD_KDP, "KDP", FALSE },
     { FIELD_RHOHV, "RHOHV", FALSE },
     { FIELD_PID, "PID", FALSE },
     { FIELD_PRECIP_RATE_3D, "RATE_HYBRID", FALSE },
-    { FIELD_PRECIP_RATE_2D, "QPE_HYBRID", FALSE },
+    { FIELD_QPE_2D, "QPE_HYBRID", FALSE },
     { FIELD_ECHO_TYPE_3D, "EchoType3D", FALSE },
-    { FIELD_ECHO_TYPE_2D, "EchoType2D", FALSE },
+    { FIELD_VELOCITY, "VEL", FALSE },
     { FIELD_AZ_SHEAR, "AzShear", FALSE },
     { FIELD_TERRAIN_HT, "terrain_ht", FALSE },
     { FIELD_COVERAGE, "Coverage", FALSE },
     { FIELD_BEAM_HT, "BeamHt", FALSE },
     { FIELD_EXTINCTION, "extinction", FALSE }
   };
-  p_descr = "Input fields by role.";
-  p_help = "role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_PRECIP_RATE_2D, FIELD_ECHO_TYPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan. FIELD_PRECIP_RATE_3D and FIELD_PRECIP_RATE_2D are precip rates in mm/hr. FIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D and FIELD_ECHO_TYPE_2D hold the ECCO categories. FIELD_TERRAIN_HT is in km MSL.";
-} input_fields[];
+  p_descr = "Ancillary input fields by role.";
+  p_help = "role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT is in km MSL.";
+} ancillary_input_fields[];
 
 commentdef {
   p_header = "REMAPPING THE VERTICAL LEVELS TO CONSTANT SPACING.";
@@ -363,14 +351,9 @@ paramdef double {
 } sectrip_orientation_error;
 
 commentdef {
-  p_header = "PRECIP RATE AND MASS PARAMETERS.";
+  p_header = "PRECIP FLUX.";
+  p_text = "The storm-total precip flux (m3/s) is computed at each scan, in two ways:\n\n(a) precip_flux, from the reflectivity with the Z-R relationship (ZR), over the storm's precip area on the plane chosen by precip_computation_mode. Always computed, as in Titan, so that a flux is available when only reflectivity is.\n\n(b) dp_precip_flux, from the precip field chosen by dp_precip_flux_source: by default the 2-D QPE field (FIELD_QPE_2D in ancillary_input_fields). Computed whenever that field is listed and present in the volume. If it is not available, dp_precip_flux is missing, and precip_flux, from Z-R, is the flux to use.";
 }
-
-paramdef double {
-  p_default = 55.0;
-  p_descr = "Hail reflectivity threshold (dBZ).";
-  p_help = "The threshold between rain and hail.";
-} hail_dbz_threshold;
 
 typedef struct {
   double coeff;
@@ -379,15 +362,20 @@ typedef struct {
 
 paramdef struct zr_t {
   p_descr = "Z-R parameters for rainfall";
-  p_help = "Parameters in Z-R relationship for rainfall.";
+  p_help = "Parameters in Z-R relationship for rainfall, Z = coeff * R^expon, for precip_flux.";
   p_default = { 200.0, 1.6 };
 } ZR;
 
-paramdef struct zr_t {
-  p_descr = "Z-M parameters for rain";
-  p_help = "Parameters in Z-M relationship for rain.";
-  p_default = { 20465.0, 1.75 };
-} ZM;
+typedef enum {
+  PRECIP_FLUX_FROM_2D_QPE,
+  PRECIP_FLUX_FROM_3D_RATE
+} dp_precip_flux_source_t;
+
+paramdef enum dp_precip_flux_source_t {
+  p_default = PRECIP_FLUX_FROM_2D_QPE;
+  p_descr = "Source of the precip rate for dp_precip_flux.";
+  p_help = "PRECIP_FLUX_FROM_2D_QPE: the surface precip rate estimate, FIELD_QPE_2D, over the storm's projected area. PRECIP_FLUX_FROM_3D_RATE: the 3-D precip rate, FIELD_PRECIP_RATE_3D, on the plane chosen by precip_computation_mode, within the storm's projected area. Either way, the mean and max precip rate over the same cells are also stored.";
+} dp_precip_flux_source;
 
 typedef enum {
   PRECIP_FROM_COLUMN_MAX,
@@ -419,6 +407,23 @@ paramdef double {
   p_descr = "Height of precip plane (km).";
   p_help = "See 'precip_computation_mode'. This is the height, in km MSL, of the plane from which precip will be computed if precip_computation_mode is PRECIP_AT_SPECIFIED_HT.";
 } precip_plane_ht;
+
+commentdef {
+  p_header = "MASS ESTIMATION.";
+  p_text = "The storm mass (ktons), and the mass per layer, are computed from the reflectivity with the Z-M relationship (ZM), over the whole storm volume. The hail mass for the hail metrics has its own relationship (hail_ZM, in the hail metrics section).";
+}
+
+paramdef struct zr_t {
+  p_descr = "Z-M parameters for rain";
+  p_help = "Parameters in Z-M relationship for rain, Z = coeff * M^expon.";
+  p_default = { 20465.0, 1.75 };
+} ZM;
+
+paramdef double {
+  p_default = 55.0;
+  p_descr = "Hail reflectivity threshold (dBZ).";
+  p_help = "The threshold between rain and hail. For the mass and the reflectivity-weighted properties, reflectivity above this value is set to it, so hail does not dominate them. A storm with reflectivity above it is flagged as having hail present. The Z-R precip_flux is not affected.";
+} hail_dbz_threshold;
 
 commentdef {
   p_header = "REFLECTIVITY DISTRIBUTION.";
@@ -486,7 +491,7 @@ paramdef string {
 
 commentdef {
   p_header = "ENHANCED STORM PROPERTIES.";
-  p_text = "IN DEVELOPMENT: the properties are not computed yet. Turning a group on reads the fields it needs, and records the setting in the storms file, but the properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.";
+  p_text = "IN DEVELOPMENT: the properties are not computed yet. Turning a group on reads the fields it needs, and records the setting in the storms file, but the properties stay missing. The same holds for dp_precip_flux (see PRECIP FLUX), which has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.";
 }
 
 paramdef boolean {
@@ -497,23 +502,6 @@ paramdef boolean {
 
 paramdef boolean {
   p_default = FALSE;
-  p_descr = "Option to compute precip from a precip rate field.";
-  p_help = "The precip flux and the mean and max precip rate over the storm's projected area, from the field chosen by precip_rate_source. The v5 precip_flux, from Z-R, is unchanged.";
-} compute_precip_from_rate;
-
-typedef enum {
-  PRECIP_RATE_FROM_2D_FIELD,
-  PRECIP_RATE_FROM_3D_FIELD
-} precip_rate_source_t;
-
-paramdef enum precip_rate_source_t {
-  p_default = PRECIP_RATE_FROM_2D_FIELD;
-  p_descr = "Source of the precip rate for compute_precip_from_rate.";
-  p_help = "PRECIP_RATE_FROM_2D_FIELD: the FIELD_PRECIP_RATE_2D field. PRECIP_RATE_FROM_3D_FIELD: the FIELD_PRECIP_RATE_3D field, on the plane chosen by precip_computation_mode.";
-} precip_rate_source;
-
-paramdef boolean {
-  p_default = FALSE;
   p_descr = "Option to compute the PID properties.";
   p_help = "Fractions of the storm volume in each PID class and group. Needs FIELD_PID, and the temperature for the properties by temperature region.";
 } compute_pid_props;
@@ -521,7 +509,7 @@ paramdef boolean {
 paramdef boolean {
   p_default = FALSE;
   p_descr = "Option to compute the echo type properties.";
-  p_help = "Fractions of the storm volume and projected area in each ECCO echo type, and the convectivity statistics. Needs FIELD_ECHO_TYPE_3D, FIELD_ECHO_TYPE_2D and the convectivity (convectivity_field_name).";
+  p_help = "Fractions of the storm volume in each ECCO echo type, fractions of the projected area by the column-maximum echo type, and the convectivity statistics. Needs FIELD_ECHO_TYPE_3D and the convectivity (convectivity_field_name).";
 } compute_echo_type_props;
 
 paramdef boolean {
