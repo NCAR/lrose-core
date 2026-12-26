@@ -105,7 +105,7 @@ commentdef {
 paramdef string  {
   p_default = "DBZ";
   p_descr = "Reflectivity field name in input file.";
-  p_help = "This is a required field.";
+  p_help = "This is the primary required field.";
 } dbz_field_name;
 
 paramdef boolean {
@@ -909,12 +909,6 @@ paramdef boolean {
   p_descr = "Option to override the early storm motion using model winds.";
   p_help = "If TRUE, the motion of a storm younger than model_winds_initial_period_secs + model_winds_transition_period_secs is set from the model wind: replaced by it during the initial period, and blended with the Titan motion during the transition period. When the next scan is matched, the forecast of a young storm whose motion was set this way is checked like that of an older storm. Without model winds, matches with storms younger than 5 scans are always feasible.";
 } override_early_storm_motion_using_model_winds;
-
-
-
-
-
-
 
 paramdef double {
   p_default = 4.0;
