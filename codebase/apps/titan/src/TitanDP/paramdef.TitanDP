@@ -509,8 +509,46 @@ paramdef double {
 paramdef boolean {
   p_default = FALSE;
   p_descr = "Option to compute the PID properties.";
-  p_help = "Fractions of the storm volume in each PID class and group. Needs FIELD_PID, and the temperature for the properties by temperature region.";
+  p_help = "From FIELD_PID, with the classes in pid_classes. Every fraction is of the whole storm volume, so fraction x volume gives the volume. pid_weather_frac, pid_nonweather_frac, pid_missing_frac: the storm volume with a weather class, with any other code (a non-weather class, or a code not in pid_classes), and with no PID (code 0, low SNR or interest, or no value); they add to 1. pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail: the storm volume in the classes with each group flag; a class may be in more than one group. pid_vol_frac: a 2-D column (n_pid_classes), the fraction in each weather class, in the order of pid_classes. graupel_hail_vol_mixed_phase (km3): the volume of the graupel and hail classes between the freezing level and the divergence level, the charging region; needs the temperature, as for compute_temp_props. hail_top_ht (km): the height of the highest cell with a hail class. The class table is stored in the storms file.";
 } compute_pid_props;
+
+typedef struct {
+  int pid_code;
+  string label;
+  boolean is_weather;
+  boolean is_liquid;
+  boolean is_ice;
+  boolean is_mixed;
+  boolean is_graupel;
+  boolean is_hail;
+} pid_class_t;
+
+paramdef struct pid_class_t {
+  p_default = {
+    {  1, "cloud",              TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  2, "drizzle",            TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  3, "light_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  4, "moderate_rain",      TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  5, "heavy_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  6, "hail",               TRUE,  FALSE, FALSE, FALSE, FALSE, TRUE  },
+    {  7, "rain_hail_mixture",  TRUE,  FALSE, FALSE, TRUE,  FALSE, TRUE  },
+    {  8, "graupel_small_hail", TRUE,  FALSE, FALSE, FALSE, TRUE,  FALSE },
+    {  9, "graupel_rain",       TRUE,  FALSE, FALSE, TRUE,  FALSE, FALSE },
+    { 10, "dry_snow",           TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 11, "wet_snow",           TRUE,  FALSE, FALSE, TRUE,  FALSE, FALSE },
+    { 12, "ice_crystals",       TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 13, "irreg_ice_crystals", TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 14, "supercooled_drops",  TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    { 15, "flying_insects",     FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 16, "second_trip",        FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 17, "ground_clutter",     FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 18, "saturated_snr",      FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 19, "chaff",              FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 20, "misc",               FALSE, FALSE, FALSE, FALSE, FALSE, FALSE }
+  };
+  p_descr = "PID classes, for compute_pid_props.";
+  p_help = "pid_code: the NCAR PID code (NcarParticleId). label: a name for the class, stored in the storms file. is_weather: the class gets a column in pid_vol_frac and counts in pid_weather_frac; other codes count as non-weather. is_liquid, is_ice, is_mixed, is_graupel, is_hail: the groups the class is in. Code 0 (no PID) always counts as missing; a code not in the table counts as non-weather. Graupel and small hail (code 8) is its own group, apart from hail (codes 6 and 7): on the KFTG test data it is most of the strong echo, and would swamp the hail fraction (user, 2026-12-26; to be checked with more results). The table must not change within a day file.";
+} pid_classes[];
 
 paramdef boolean {
   p_default = FALSE;

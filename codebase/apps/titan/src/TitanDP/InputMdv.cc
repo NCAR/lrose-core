@@ -360,7 +360,9 @@ int InputMdv::read(time_t data_time)
   // those properties are missing.
 
   const DpFields::Data &temp = dpFields.data(DpFields::kModelTemp);
-  if (_params.compute_temp_props && temp.vol != nullptr) {
+  // the PID group's charging-region volume needs the levels too
+  if ((_params.compute_temp_props || _params.compute_pid_props) &&
+      temp.vol != nullptr) {
     const MdvxField *tempField =
       mdvx.getField(dpFields.fieldName(DpFields::kModelTemp).c_str());
     if (tempField != nullptr) {

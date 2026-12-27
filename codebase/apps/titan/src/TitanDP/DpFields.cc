@@ -394,10 +394,13 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
   dpParams.setInt("compute_rotation", _params.compute_rotation);
   dpParams.setInt("compute_terrain_props", _params.compute_terrain_props);
   dpParams.setInt("store_model_winds", _params.store_model_winds);
-  if (_params.compute_temp_props) {
+  if (_params.compute_temp_props || _params.compute_pid_props) {
     dpParams.setDouble("divergence_level_temp_c",
                        _params.divergence_level_temp_c,
                        "C", "divergence level temperature");
+  }
+  if (_params.compute_pid_props) {
+    _loadPidClasses(dpParams);
   }
   if (_params.store_model_winds) {
     // the steering layer of model_u_mean and model_v_mean, and the
@@ -438,6 +441,43 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
     }
   }
 
+}
+
+/////////////////////////////////////////////////////////////
+// The PID weather classes, which label the pid_vol_frac column, with
+// their group flags, in the order of pid_classes (DpAccumulator uses
+// the same order). The non-weather codes need no entry: every code
+// that is not a weather class counts as non-weather.
+
+void DpFields::_loadPidClasses(titan_dp::DpParams &dpParams) const
+{
+  vector<int32_t> codes, liquid, ice, mixed, graupel, hail;
+  vector<string> labels;
+  for (int ii = 0; ii < _params.pid_classes_n; ii++) {
+    const Params::pid_class_t &pc = _params._pid_classes[ii];
+    if (!pc.is_weather) {
+      continue;
+    }
+    codes.push_back(pc.pid_code);
+    labels.push_back(pc.label);
+    liquid.push_back(pc.is_liquid);
+    ice.push_back(pc.is_ice);
+    mixed.push_back(pc.is_mixed);
+    graupel.push_back(pc.is_graupel);
+    hail.push_back(pc.is_hail);
+  }
+  if (codes.empty()) {
+    // a dimension of length 0 cannot be written
+    return;
+  }
+  const string dim = "n_pid_classes";
+  dpParams.setInts("pid_class_code", dim, codes, "", "PID code of each class");
+  dpParams.setStrings("pid_class_label", dim, labels, "PID class label");
+  dpParams.setInts("pid_class_is_liquid", dim, liquid, "", "class is liquid");
+  dpParams.setInts("pid_class_is_ice", dim, ice, "", "class is ice");
+  dpParams.setInts("pid_class_is_mixed", dim, mixed, "", "class is mixed phase");
+  dpParams.setInts("pid_class_is_graupel", dim, graupel, "", "class is graupel");
+  dpParams.setInts("pid_class_is_hail", dim, hail, "", "class is hail");
 }
 
 /////////////////////////////////////////////////////////////

@@ -198,6 +198,9 @@ private:
   void _setNeeded();
   void _warnOnce(Role role, const std::string &why);
 
+  // store the PID weather classes and their groups in dp_params
+  void _loadPidClasses(titan_dp::DpParams &dpParams) const;
+
   // the scale to the role's canonical units, from the field's units;
   // false if the units are not acceptable for the role
   static bool _unitsScale(Role role, const std::string &units,

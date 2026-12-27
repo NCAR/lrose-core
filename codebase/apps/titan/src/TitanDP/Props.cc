@@ -270,8 +270,9 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   // the enhanced properties, from their first-pass sums (they do not
   // change the v5 properties)
 
+  rows.gpropsExt.clear();
   if (_dpAccum.active()) {
-    _dpAccum.finish(storm_num, _gprops);
+    _dpAccum.finish(storm_num, _gprops, rows.gpropsExt);
   }
 
   // heights of the freezing level and -20C at this storm: from the
@@ -340,7 +341,6 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   // the model winds at the storm, from its projected-area centroid,
   // which the area computations set
 
-  rows.gpropsExt.clear();
   if (_dpAccum.active()) {
     _dpAccum.finishWinds(*gprops, rows.gpropsExt);
   }

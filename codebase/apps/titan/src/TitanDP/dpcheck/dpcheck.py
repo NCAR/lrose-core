@@ -23,6 +23,11 @@
 #   terrain  (S4, compute_terrain_props) the terrain height under the
 #            storm, base and top above it, the lowest beam height, and
 #            the coverage and blocked volume fractions.
+#   pid      (S5a, compute_pid_props) the weather, non-weather and
+#            missing fractions, the group fractions, the per-class
+#            fractions (pid_vol_frac), the graupel and hail volume
+#            between the freezing and divergence levels, and the hail
+#            top, from the class table in dp_params.
 #   winds    (S3b, store_model_winds) at the grid column nearest the
 #            projected-area centroid: the steering-layer mean wind, the
 #            shear (with the terrain: from the lowest valid level at or
@@ -707,6 +712,87 @@ class WindCheck:
                 f" {self.terrain_field or 'not used'}")
 
 
+class PidCheck:
+
+    GROUPS = ("liquid", "ice", "mixed", "graupel", "hail")
+
+    def __init__(self, args, storms):
+        self.args = args
+        self.field = dp_param(storms, "field_pid")
+        self.div_temp = float(dp_param(storms, "divergence_level_temp_c"))
+        codes = dp_param(storms, "pid_class_code")
+        self.codes = [] if codes is None else [int(c) for c in np.atleast_1d(codes)]
+        self.flags = {g: np.atleast_1d(dp_param(storms, "pid_class_is_" + g)).astype(bool)
+                      if self.codes else np.zeros(0, bool) for g in self.GROUPS}
+        self.gp = gprops(storms, (
+            "pid_vol_frac", "graupel_hail_vol_mixed_phase", "hail_top_ht",
+            "dp_pid_weather_frac", "dp_pid_nonweather_frac", "dp_pid_missing_frac") +
+            tuple("dp_pid_vol_frac_" + g for g in self.GROUPS))
+        self.nstorms = 0
+
+    def scan(self, sc, report):
+        gp = self.gp
+        pid = read_field(sc.vol, self.field)[0]
+        temp = read_field(sc.vol, self.args.temp_field)[0]
+        if sc.vol.att_text(self.args.temp_field, "units") in ("K", "degK", "deg_K", "Kelvin", "kelvin"):
+            temp = temp - 273.15
+        frz_h, frz_s = highest_crossing(temp, 0.0, sc.zlev)
+        div_h, div_s = highest_crossing(temp, self.div_temp, sc.zlev)
+        ncls = len(self.codes)
+        lookup = {c: i for i, c in enumerate(self.codes)}
+
+        for st in sc.storms:
+            ist, where = st.ist, st.where
+            vals = pid[st.iz, st.iy, st.ix]
+            missing = np.isnan(vals) | (np.rint(np.nan_to_num(vals)) == 0)
+            code = np.rint(np.nan_to_num(vals)).astype(int)
+            cls = np.array([lookup.get(c, -1) for c in code])
+            cls[missing] = -2
+            n = st.ncells
+            n_class = np.array([(cls == i).sum() for i in range(ncls)], float)
+            report.add("dp_pid_weather_frac", n_class.sum() / n,
+                       float(gp["dp_pid_weather_frac"][ist]), 1e-5, where)
+            report.add("dp_pid_nonweather_frac", float((cls == -1).sum()) / n,
+                       float(gp["dp_pid_nonweather_frac"][ist]), 1e-5, where)
+            report.add("dp_pid_missing_frac", float(missing.sum()) / n,
+                       float(gp["dp_pid_missing_frac"][ist]), 1e-5, where)
+            for g in self.GROUPS:
+                exp = float(n_class[self.flags[g]].sum()) / n if ncls else 0.0
+                report.add("dp_pid_vol_frac_" + g, exp,
+                           float(gp["dp_pid_vol_frac_" + g][ist]), 1e-5, where)
+            if ncls:
+                got = gp["pid_vol_frac"][ist]
+                for i in range(ncls):
+                    report.add("pid_vol_frac", n_class[i] / n, float(got[i]), 1e-5, where)
+
+            # graupel and hail between the freezing and divergence levels
+            gh_cls = np.zeros(ncls, bool) if not ncls else (self.flags["graupel"] | self.flags["hail"])
+            is_gh = np.array([c >= 0 and gh_cls[c] for c in cls], bool)
+            zc = sc.zlev[st.iz]
+
+            def at_or_above(h, s):
+                stt = s[st.iy, st.ix]
+                ht = np.where(stt == 1, h[st.iy, st.ix], 0.0)
+                return np.where(stt == 2, True, np.where(stt == 3, False, zc >= ht)), stt == 0
+
+            cold, nodata = at_or_above(frz_h, frz_s)
+            above_div, _ = at_or_above(div_h, div_s)
+            n_gh = int((is_gh & ~nodata & cold & ~above_div).sum())
+            report.add("graupel_hail_vol_mixed_phase", n_gh * sc.cell_vol,
+                       float(gp["graupel_hail_vol_mixed_phase"][ist]),
+                       1e-4 * max(1.0, n_gh * sc.cell_vol), where)
+
+            hail_cls = self.flags["hail"] if ncls else np.zeros(0, bool)
+            is_hail = np.array([c >= 0 and hail_cls[c] for c in cls], bool)
+            exp_top = float(zc[is_hail].max()) if is_hail.any() else None
+            report.add("hail_top_ht", exp_top, float(gp["hail_top_ht"][ist]), 1e-4, where)
+            self.nstorms += 1
+
+    def summary(self):
+        return (f"pid: {self.nstorms} storms, {len(self.codes)} weather classes"
+                f" ({self.field}), divergence level {self.div_temp} C")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check TitanDP enhanced storm properties against an"
@@ -735,6 +821,8 @@ def main():
         checks.append(PrecipCheck(args, storms))
     if dp_param(storms, "compute_terrain_props", 0) == 1:
         checks.append(TerrainCheck(args, storms))
+    if dp_param(storms, "compute_pid_props", 0) == 1:
+        checks.append(PidCheck(args, storms))
     if dp_param(storms, "store_model_winds", 0) == 1:
         checks.append(WindCheck(args, storms))
     if not checks:

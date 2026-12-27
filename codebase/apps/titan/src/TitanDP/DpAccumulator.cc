@@ -59,10 +59,54 @@ DpAccumulator::DpAccumulator(const string &progName, const Params &params,
         _volTempMissing(0.0),
         _volCovered(0.0),
         _volBlocked(0.0),
+        _volPidNonWeather(0.0),
+        _volPidMissing(0.0),
+        _volGraupelHailMixed(0.0),
+        _pidTempKnown(false),
+        _hailTopIz(-1),
         _nCells(0)
 {
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
     _nValid[ii] = 0;
+  }
+  _setPidClasses();
+}
+
+/////////////////////////////////////////////////////////////
+// The PID weather classes from pid_classes, in its order, which is
+// the order of the pid_vol_frac column and of the table in dp_params
+// (DpFields::_loadPidClasses). A code listed twice keeps its first
+// entry, with a warning; a code outside 1 to 255 is ignored.
+
+void DpAccumulator::_setPidClasses()
+{
+  _pidClassOfCode.assign(256, -1);
+  for (int ii = 0; ii < _params.pid_classes_n; ii++) {
+    const Params::pid_class_t &pc = _params._pid_classes[ii];
+    if (pc.pid_code < 1 || pc.pid_code > 255) {
+      cerr << "WARNING - " << _progName << ": DpAccumulator" << endl;
+      cerr << "  pid_classes: code " << pc.pid_code
+           << " is outside 1 to 255; ignored" << endl;
+      continue;
+    }
+    if (!pc.is_weather) {
+      continue;
+    }
+    if (_pidClassOfCode[pc.pid_code] >= 0) {
+      cerr << "WARNING - " << _progName << ": DpAccumulator" << endl;
+      cerr << "  pid_classes: code " << pc.pid_code
+           << " is listed more than once; using the first" << endl;
+      continue;
+    }
+    _pidClassOfCode[pc.pid_code] = (int) _pidClasses.size();
+    PidClass cls;
+    cls.code = pc.pid_code;
+    cls.liquid = pc.is_liquid;
+    cls.ice = pc.is_ice;
+    cls.mixed = pc.is_mixed;
+    cls.graupel = pc.is_graupel;
+    cls.hail = pc.is_hail;
+    _pidClasses.push_back(cls);
   }
 }
 
@@ -97,6 +141,13 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
   _volCovered = 0.0;
   _volBlocked = 0.0;
 
+  _volPidClass.assign(_pidClasses.size(), 0.0);
+  _volPidNonWeather = 0.0;
+  _volPidMissing = 0.0;
+  _volGraupelHailMixed = 0.0;
+  _pidTempKnown = _inputMdv.tempGrid.valid();
+  _hailTopIz = -1;
+
   _nCells = 0;
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
     _nValid[ii] = 0;
@@ -122,6 +173,9 @@ void DpAccumulator::addInterval(int iz, int64_t planeOffset, int len)
   }
   if (_params.compute_terrain_props) {
     _addQuality(iz, planeOffset, len, dVol);
+  }
+  if (_params.compute_pid_props) {
+    _addPid(iz, planeOffset, len, dVol);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -224,6 +278,62 @@ void DpAccumulator::_addQuality(int iz, int64_t planeOffset, int len,
 }
 
 /////////////////////////////////////////////////////////////
+// PID, cell by cell (plan §5.4). A cell with no value, or code 0 (no
+// PID: low SNR or interest), counts as missing; a weather class in
+// its class; any other code as non-weather. The charging-region
+// volume counts the graupel and hail cells from the freezing level up
+// to (not including) the divergence level, as the temperature regions
+// define them (§5.3); a cell in a column with no temperature is not
+// counted, and the volume is missing if the scan has no temperature.
+
+void DpAccumulator::_addPid(int iz, int64_t planeOffset, int len, double dVol)
+{
+
+  const DpFields::Data &pid = _inputMdv.dpFields.data(DpFields::kPid);
+  if (pid.vol == nullptr) {
+    return;
+  }
+  const TempGrid &tempGrid = _inputMdv.tempGrid;
+  double zKm = _inputMdv.grid.minz + iz * _inputMdv.grid.dz;
+  const fl32 *val = pid.vol +
+    iz * (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny + planeOffset;
+
+  for (int ix = 0; ix < len; ix++) {
+
+    if (!pid.valid(val[ix])) {
+      _volPidMissing += dVol;
+      continue;
+    }
+    int code = (int) lround(val[ix]);
+    if (code == 0) {
+      _volPidMissing += dVol;
+      continue;
+    }
+    int icls = (code > 0 && code < 256) ? _pidClassOfCode[code] : -1;
+    if (icls < 0) {
+      _volPidNonWeather += dVol;
+      continue;
+    }
+    _volPidClass[icls] += dVol;
+
+    const PidClass &cls = _pidClasses[icls];
+    if (cls.hail && iz > _hailTopIz) {
+      _hailTopIz = iz;
+    }
+    if ((cls.graupel || cls.hail) && _pidTempKnown) {
+      int64_t col = planeOffset + ix;
+      if (tempGrid.state(TempGrid::kFreezing, col) != TempGrid::kNoData &&
+          tempGrid.atOrAbove(TempGrid::kFreezing, col, zKm) &&
+          !tempGrid.atOrAbove(TempGrid::kDivergence, col, zKm)) {
+        _volGraupelHailMixed += dVol;
+      }
+    }
+
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
 // S2 skeleton: count each needed field's valid values (debug only).
 
 void DpAccumulator::_countValid(int iz, int64_t planeOffset, int len)
@@ -254,12 +364,16 @@ void DpAccumulator::_countValid(int iz, int64_t planeOffset, int len)
 
 }
 
-void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops) const
+void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops,
+                           std::vector<GpropsExtValues> &ext) const
 
 {
 
   if (_params.compute_temp_props) {
     _finishTemp(gprops);
+  }
+  if (_params.compute_pid_props) {
+    _finishPid(gprops, ext);
   }
   _finishPrecip(gprops);
   if (_params.compute_terrain_props) {
@@ -696,5 +810,87 @@ void DpAccumulator::finishWinds(titan_dp::GpropsRow &gprops,
   vExt.longName = "model V wind at each grid level, at the projected area centroid";
   vExt.values = vProf;
   ext.push_back(vExt);
+
+}
+
+/////////////////////////////////////////////////////////////
+// PID properties (plan §5.4). Every fraction is of the whole storm
+// volume; the weather, non-weather and missing fractions add to 1,
+// and a group is the sum of its classes. All are missing for a scan
+// without the PID field. The extension columns are added for every
+// storm, missing where not computed, so every storm has them:
+// pid_vol_frac (one value per weather class; not added if the table
+// has no weather class), graupel_hail_vol_mixed_phase and
+// hail_top_ht.
+
+void DpAccumulator::_finishPid(titan_dp::GpropsRow &gprops,
+                               std::vector<GpropsExtValues> &ext) const
+
+{
+
+  bool havePid = (_inputMdv.dpFields.data(DpFields::kPid).vol != nullptr &&
+                  _vol > 0.0);
+  size_t nClasses = _pidClasses.size();
+  vector<float> classFrac(nClasses, kMissingFloat);
+  float graupelHailMixed = kMissingFloat;
+  float hailTop = kMissingFloat;
+
+  if (havePid) {
+
+    titan_dp::DpProps &dp = gprops.dp;
+    double volWeather = 0.0;
+    double volLiquid = 0.0, volIce = 0.0, volMixed = 0.0;
+    double volGraupel = 0.0, volHail = 0.0;
+    for (size_t ii = 0; ii < nClasses; ii++) {
+      double vv = _volPidClass[ii];
+      const PidClass &cls = _pidClasses[ii];
+      classFrac[ii] = (float) (vv / _vol);
+      volWeather += vv;
+      if (cls.liquid) volLiquid += vv;
+      if (cls.ice) volIce += vv;
+      if (cls.mixed) volMixed += vv;
+      if (cls.graupel) volGraupel += vv;
+      if (cls.hail) volHail += vv;
+    }
+    dp.pid_weather_frac = (float) (volWeather / _vol);
+    dp.pid_nonweather_frac = (float) (_volPidNonWeather / _vol);
+    dp.pid_missing_frac = (float) (_volPidMissing / _vol);
+    dp.pid_vol_frac_liquid = (float) (volLiquid / _vol);
+    dp.pid_vol_frac_ice = (float) (volIce / _vol);
+    dp.pid_vol_frac_mixed = (float) (volMixed / _vol);
+    dp.pid_vol_frac_graupel = (float) (volGraupel / _vol);
+    dp.pid_vol_frac_hail = (float) (volHail / _vol);
+
+    if (_pidTempKnown) {
+      graupelHailMixed = (float) _volGraupelHailMixed;
+    }
+    if (_hailTopIz >= 0) {
+      hailTop = (float) (_inputMdv.grid.minz + _hailTopIz * _inputMdv.grid.dz);
+    }
+
+  }
+
+  if (nClasses > 0) {
+    GpropsExtValues frac;
+    frac.name = "pid_vol_frac";
+    frac.dimName = "n_pid_classes";
+    frac.longName = "volume fraction in each PID weather class";
+    frac.values = classFrac;
+    ext.push_back(frac);
+  }
+
+  GpropsExtValues ghm;
+  ghm.name = "graupel_hail_vol_mixed_phase";
+  ghm.units = "km3";
+  ghm.longName = "graupel and hail volume between the freezing and divergence levels";
+  ghm.values.assign(1, graupelHailMixed);
+  ext.push_back(ghm);
+
+  GpropsExtValues top;
+  top.name = "hail_top_ht";
+  top.units = "km";
+  top.longName = "height of the highest cell with a hail PID class";
+  top.values.assign(1, hailTop);
+  ext.push_back(top);
 
 }

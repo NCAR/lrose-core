@@ -68,6 +68,12 @@
 //        centroid (§5.2). Done in finishWinds(), after Area has set
 //        the centroid; the profiles go in gprops extension columns.
 //
+//   S5a  compute_pid_props: the fractions of the storm volume with a
+//        weather PID class, another code and no PID, in each group
+//        and in each weather class (pid_classes), the graupel and hail
+//        volume in the charging region (freezing to divergence level,
+//        from the TempGrid), and the top of the hail (§5.4).
+//
 // The per-column properties (the levels, precip, terrain and beam
 // height) are computed in finish(), from the list of projected-area
 // columns; the volume fractions are summed cell by cell as the
@@ -130,10 +136,12 @@ public:
   // planeOffset = iy * nx + ix in the plane.
   void addInterval(int iz, int64_t planeOffset, int len);
 
-  // Fill the storm's enhanced properties, in gprops.dp. Reads the v5
-  // members of gprops that the first pass has set (top, base,
-  // ht_of_dbz_max). stormNum is for debug printing only.
-  void finish(int stormNum, titan_dp::GpropsRow &gprops) const;
+  // Fill the storm's enhanced properties, in gprops.dp, and its
+  // extension column values, in ext. Reads the v5 members of gprops
+  // that the first pass has set (top, base, ht_of_dbz_max). stormNum
+  // is for debug printing only.
+  void finish(int stormNum, titan_dp::GpropsRow &gprops,
+              std::vector<GpropsExtValues> &ext) const;
 
   // The model winds (store_model_winds), into gprops.dp and, for the
   // profiles, ext. Called after the v5 properties are loaded into
@@ -174,6 +182,26 @@ private:
   double _volCovered;
   double _volBlocked;
 
+  // PID (S5a). The weather classes of pid_classes, in its order, with
+  // their group flags, and the class of each code (-1: not a weather
+  // class), set once from the params.
+  struct PidClass {
+    int code;
+    bool liquid, ice, mixed, graupel, hail;
+  };
+  std::vector<PidClass> _pidClasses;
+  std::vector<int> _pidClassOfCode;   // indexed by code, 0 to 255
+  // per storm: the volume in each weather class, with another code
+  // and with no PID; the graupel and hail volume in the charging
+  // region, with a flag for whether the levels were known; and the
+  // highest grid level with a hail class (-1 if none)
+  std::vector<double> _volPidClass;
+  double _volPidNonWeather;
+  double _volPidMissing;
+  double _volGraupelHailMixed;
+  bool _pidTempKnown;
+  int _hailTopIz;
+
   // S2 skeleton, at DEBUG_EXTRA only: cells visited, and valid values
   // per role
   int64_t _nCells;
@@ -185,10 +213,14 @@ private:
   void _addColumns(int64_t planeOffset, int len);
   void _addTemp(int iz, int64_t planeOffset, int len, double dVol);
   void _addQuality(int iz, int64_t planeOffset, int len, double dVol);
+  void _addPid(int iz, int64_t planeOffset, int len, double dVol);
+  void _setPidClasses();
   void _countValid(int iz, int64_t planeOffset, int len);
   void _finishTemp(titan_dp::GpropsRow &gprops) const;
   void _finishPrecip(titan_dp::GpropsRow &gprops) const;
   void _finishTerrain(titan_dp::GpropsRow &gprops) const;
+  void _finishPid(titan_dp::GpropsRow &gprops,
+                  std::vector<GpropsExtValues> &ext) const;
 
   // the precip rate (mm/hr) for a column, from the field
   // dp_precip_flux_source selects; false if missing

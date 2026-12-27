@@ -145,6 +145,17 @@ public:
     double expon;
   } zr_t;
 
+  typedef struct {
+    int pid_code;
+    char* label;
+    tdrp_bool_t is_weather;
+    tdrp_bool_t is_liquid;
+    tdrp_bool_t is_ice;
+    tdrp_bool_t is_mixed;
+    tdrp_bool_t is_graupel;
+    tdrp_bool_t is_hail;
+  } pid_class_t;
+
   ///////////////////////////
   // Member functions
   //
@@ -552,6 +563,9 @@ public:
 
   tdrp_bool_t compute_pid_props;
 
+  pid_class_t *_pid_classes;
+  int pid_classes_n;
+
   tdrp_bool_t compute_echo_type_props;
 
   tdrp_bool_t compute_zdr_kdp_columns;
@@ -672,7 +686,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[145];
+  mutable TDRPtable _table[146];
 
   const char *_className;
 

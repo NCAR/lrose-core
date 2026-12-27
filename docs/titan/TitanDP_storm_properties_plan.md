@@ -6,7 +6,7 @@ is done (§9.1); S2 is in, and S2b fixed the header-read cost, with the
 field-decode cost still open (§9.2); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
-(§9.6). The ECCO changes of D3 and D8 are done (§2.2). Open
+(§9.6); S5a, the PID properties, is in for review (§9.7). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
 
 This expands stage 2 of
@@ -569,20 +569,38 @@ threshold), the same as the other fractions.
   and `pid_missing_frac` add to 1, and each x `volume` gives its
   volume.
 - Group fractions, 1-D: `pid_vol_frac_liquid`, `pid_vol_frac_ice`,
-  `pid_vol_frac_mixed`, `pid_vol_frac_hail`, from the class flags,
+  `pid_vol_frac_mixed`, `pid_vol_frac_graupel`, `pid_vol_frac_hail`,
+  from the class flags,
   as fractions of the whole storm volume (within the outer threshold,
   D12). A class may be in more than one group; the groups need not
   add to 1. Hail has its own flag (D9), so it is not hidden in ice or
   mixed.
+- **Graupel group** (user, 2026-12-26, S5a): graupel and small hail
+  (code 8) has its own flag, `is_graupel`, and is no longer in the
+  hail group, which keeps codes 6 and 7. In one KFTG scan, code 8 is
+  69% of the cells of 35 dBZ or more; in the hail group it would make
+  `pid_vol_frac_hail` mostly graupel for nearly every storm.
+  **To check later**, once there are more results: whether this split
+  is the best one.
+- **Storage** (user, 2026-12-26): the weather, non-weather and
+  missing fractions and the group fractions are compiled `DpProps`
+  members, since their names do not depend on the class table; the
+  per-class fractions are the 2-D extension column `pid_vol_frac`
+  (n_pid_classes), with the weather classes' codes, labels and group
+  flags in `dp_params` (`pid_class_code`, `pid_class_label`,
+  `pid_class_is_<group>`).
 - Derived, physically motivated (proposed additions), stored as
   extension columns since they depend on the class table:
-  - `graupel_hail_vol_mixed_phase` (km3): volume of the hail classes
-    (`is_hail`, which includes graupel and small hail) in the 0 C to
-    divergence level layer, the charging region; a known lightning
-    predictor.
+  - `graupel_hail_vol_mixed_phase` (km3): volume of the graupel and
+    hail classes (`is_graupel` or `is_hail`) in the 0 C to divergence
+    level layer, the charging region; a known lightning predictor.
+    Needs the temperature, as `compute_temp_props` does.
   - `hail_top_ht` (km): highest cell with a hail class.
   - Optionally, fractions above and below the freezing level
-    (a second 2-D column with the same class dimension).
+    (a second 2-D column with the same class dimension); not in S5a
+    (user, 2026-12-26).
+- Per-layer PID group fractions are in S6, with the other layer
+  properties (§5.9).
 
 ### 5.5 ECCO echo type and convectivity
 
@@ -767,37 +785,37 @@ typedef struct {
   boolean is_liquid;
   boolean is_ice;
   boolean is_mixed;
+  boolean is_graupel;
   boolean is_hail;
 } pid_class_t;
 
 paramdef struct pid_class_t {
   p_default = {
-    {  1, "cloud",              TRUE,  TRUE,  FALSE, FALSE, FALSE },
-    {  2, "drizzle",            TRUE,  TRUE,  FALSE, FALSE, FALSE },
-    {  3, "light_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE },
-    {  4, "moderate_rain",      TRUE,  TRUE,  FALSE, FALSE, FALSE },
-    {  5, "heavy_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE },
-    {  6, "hail",               TRUE,  FALSE, FALSE, FALSE, TRUE  },
-    {  7, "rain_hail_mixture",  TRUE,  FALSE, FALSE, TRUE,  TRUE  },
-    {  8, "graupel_small_hail", TRUE,  FALSE, FALSE, FALSE, TRUE  },
-    {  9, "graupel_rain",       TRUE,  FALSE, FALSE, TRUE,  FALSE },
-    { 10, "dry_snow",           TRUE,  FALSE, TRUE,  FALSE, FALSE },
-    { 11, "wet_snow",           TRUE,  FALSE, FALSE, TRUE,  FALSE },
-    { 12, "ice_crystals",       TRUE,  FALSE, TRUE,  FALSE, FALSE },
-    { 13, "irreg_ice_crystals", TRUE,  FALSE, TRUE,  FALSE, FALSE },
-    { 14, "supercooled_drops",  TRUE,  TRUE,  FALSE, FALSE, FALSE },
-    { 15, "flying_insects",     FALSE, FALSE, FALSE, FALSE, FALSE },
-    { 16, "second_trip",        FALSE, FALSE, FALSE, FALSE, FALSE },
-    { 17, "ground_clutter",     FALSE, FALSE, FALSE, FALSE, FALSE },
-    { 18, "saturated_snr",      FALSE, FALSE, FALSE, FALSE, FALSE },
-    { 19, "chaff",              FALSE, FALSE, FALSE, FALSE, FALSE },
-    { 20, "misc",               FALSE, FALSE, FALSE, FALSE, FALSE }
+    {  1, "cloud",              TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  2, "drizzle",            TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  3, "light_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  4, "moderate_rain",      TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  5, "heavy_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  6, "hail",               TRUE,  FALSE, FALSE, FALSE, FALSE, TRUE  },
+    {  7, "rain_hail_mixture",  TRUE,  FALSE, FALSE, TRUE,  FALSE, TRUE  },
+    {  8, "graupel_small_hail", TRUE,  FALSE, FALSE, FALSE, TRUE,  FALSE },
+    {  9, "graupel_rain",       TRUE,  FALSE, FALSE, TRUE,  FALSE, FALSE },
+    { 10, "dry_snow",           TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 11, "wet_snow",           TRUE,  FALSE, FALSE, TRUE,  FALSE, FALSE },
+    { 12, "ice_crystals",       TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 13, "irreg_ice_crystals", TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 14, "supercooled_drops",  TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    { 15, "flying_insects",     FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    ...
+    { 20, "misc",               FALSE, FALSE, FALSE, FALSE, FALSE, FALSE }
   };
 } pid_classes[];
 ```
 
-`is_hail` (D9) marks the classes the library groups as HAIL (codes
-6, 7, 8), and they are not counted as ice; graupel-rain stays mixed.
+`is_hail` (D9) marked the classes the library groups as HAIL (codes
+6, 7, 8), not counted as ice; since S5a code 8 is in its own group,
+`is_graupel` (§5.4), and `is_hail` holds codes 6 and 7. Graupel-rain
+stays mixed.
 The group assignments are a starting point, to be tuned in the
 params. Only listed codes get a class column; unlisted codes
 count as non-weather. The table is stored in `dp_params` (§4.2), so a
@@ -1133,6 +1151,35 @@ Not in S3b: the true 0-6 km AGL shear (the low-level winds, §5.2),
 and winds from `model_data_url` (S9). The restart scenarios were not
 run with the winds on; the reading of 2-D extension columns on
 restart is covered by the library tests (T9, T10).
+
+### 9.7 S5a, in for review 2026-12-26
+
+The PID properties (`compute_pid_props`, §5.4), from `FIELD_PID`; S5b
+(echo type and convectivity) waits for the regenerated volumes.
+
+- **Params**: `pid_classes` (§6.1), with the new `is_graupel` flag;
+  graupel and small hail (code 8) is its own group (§5.4; to be
+  checked with more results). `divergence_level_temp_c` is stored
+  with the PID group too, for the charging region.
+- **Library**: `DpProps` gains `pid_weather_frac`,
+  `pid_nonweather_frac`, `pid_missing_frac` and the five group
+  fractions (`GpropsRow` 776 bytes).
+- **`DpFields`**: the weather classes' codes, labels and group flags
+  in `dp_params`. **`InputMdv`**: the `TempGrid` is computed for the
+  PID group too.
+- **`DpAccumulator`**: a code-to-class lookup from the params
+  (`_setPidClasses`); per cell, the volume in each weather class, with
+  another code and with no PID, the graupel and hail volume in the
+  charging region, and the highest hail level (`_addPid`);
+  `_finishPid` sets the fractions and adds the extension columns
+  `pid_vol_frac` (n_pid_classes), `graupel_hail_vol_mixed_phase` and
+  `hail_top_ht`. `finish()` now takes the extension values too.
+- **Checks** (test log): parity exact with the PID group only and
+  with every group on; `dpcheck` (PID check added) OK for all 315
+  storms; `PrintTitanDP` reads the columns and class table back.
+
+Not in S5a: the class fractions above and below the freezing level,
+and the per-layer PID fractions (S6).
 
 ## 10. Decisions (user, 2026-12-23)
 

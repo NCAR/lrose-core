@@ -24,6 +24,32 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S5a, PID properties (before the commit)
+
+`compute_pid_props` (storm properties plan §9.7): the PID class table
+with the graupel group, the compiled fractions, `pid_vol_frac` and the
+two derived columns. Debug build, default parity window.
+
+- **Build**: 0 errors, no warnings in the changed files.
+  `TitanDPTest` (size asserts updated, `GpropsRow` 776 bytes): 11
+  tests, 306 checks, OK. `check_includes.sh`: OK.
+- **Parity, PID only** (`PID` and `TEMP`, `compute_pid_props`): exact,
+  137 s.
+- **Parity, `TitanDP.dp_all_on`**: exact, 365 s.
+- **`dpcheck.py`** (PID check added) on both: OK for 315 storms;
+  fractions within 3e-8, `graupel_hail_vol_mixed_phase` and
+  `hail_top_ht` exact; the other groups as before.
+- **`PrintTitanDP -full`** shows `pid_vol_frac`, the derived columns
+  and the class table in `dp_params`.
+- **Results**: weather, non-weather and missing add to 1 for every
+  storm. Medians over the storms: weather 0.975, missing 0.024,
+  non-weather 0.000; graupel 0.63, liquid 0.20, ice 0.05, mixed 0.02,
+  hail 0.00 (95 of the 315 storms have a hail cell). With code 8 in
+  the hail group, the hail fraction would have been about 0.63 for
+  most storms.
+
+---
+
 ## 2026-12-26: all eight hail metrics stored (before the commit)
 
 TitanDP stores both hail metric sets for every storm, the Titan set

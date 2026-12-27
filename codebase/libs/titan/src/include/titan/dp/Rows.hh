@@ -210,6 +210,20 @@ struct DpProps {
   float vol_above_frz = kMissingFloat;           // km3
   float vol_mixed_phase_layer = kMissingFloat;   // km3
 
+  // PID (§5.4): fractions of the storm volume with a weather class,
+  // another code, and no PID (they add to 1), and in each group of the
+  // class table (in dp_params); the per-class fractions are a 2-D
+  // extension column
+
+  float pid_weather_frac = kMissingFloat;
+  float pid_nonweather_frac = kMissingFloat;
+  float pid_missing_frac = kMissingFloat;
+  float pid_vol_frac_liquid = kMissingFloat;
+  float pid_vol_frac_ice = kMissingFloat;
+  float pid_vol_frac_mixed = kMissingFloat;
+  float pid_vol_frac_graupel = kMissingFloat;
+  float pid_vol_frac_hail = kMissingFloat;
+
   // ZDR and KDP columns: the region above the freezing level where
   // the field exceeds a threshold (thresholds in dp_params; §5.6)
 
