@@ -188,6 +188,23 @@ public:
   };
   const std::vector<Hist> &histograms() const { return _hists; }
 
+  // The field statistics of dp_storm_stats (compute_storm_stats),
+  // checked once from the params. Each entry is one field and region,
+  // with its statistics and their column names
+  // (<prefix>_<stat>[<regionSuffix>]); an unknown statistic, or a
+  // column an earlier entry already gives, is left out with a warning,
+  // and an entry left with no statistic is dropped.
+  enum Stat { kMean = 0, kSd, kMin, kMax, kP10, kP50, kP90 };
+  struct StatEntry {
+    Role role;
+    std::string prefix;
+    std::string units;
+    Params::stats_region_t region;
+    std::vector<Stat> stats;
+    std::vector<std::string> columns;   // one per stat
+  };
+  const std::vector<StatEntry> &stormStats() const { return _stats; }
+
 private:
 
   std::string _progName;
@@ -212,9 +229,11 @@ private:
   std::set<std::string> _warned;
 
   std::vector<Hist> _hists;
+  std::vector<StatEntry> _stats;
 
   void _setNeeded();
   void _setHistograms();
+  void _setStormStats();
   void _warnOnce(Role role, const std::string &why);
 
   // store the PID weather classes and their groups in dp_params

@@ -8,7 +8,8 @@ is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
 (§9.6); S5a, the PID properties, is done (§9.7); S6a, the ZDR and
 KDP columns, is done (§9.8); S6b, the per-layer properties, is done
-(§9.9); S6c, the fixed-bin histograms, is done (§9.10). The ECCO changes of D3 and D8 are done (§2.2). Open
+(§9.9); S6c, the fixed-bin histograms, is done (§9.10); S6d, the field
+statistics, is done (§9.11). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
 
 How each step is implemented, with a reading order for its code, is
@@ -638,6 +639,19 @@ dp_storm_stats = {
   (percentiles need the storm's values in memory: fine per storm).
 - Regions: `ALL`, `BELOW_FREEZING`, `ABOVE_FREEZING`,
   `MIXED_PHASE_LAYER`, `CONVECTIVE` (echo type convective).
+- As built in S6d (§9.11): `compute_storm_stats` and the table
+  `dp_storm_stats` of (field, stats, region), the defaults as above.
+  Fields: ZDR, KDP, RHOHV, convectivity. Regions: `ALL`,
+  `BELOW_FREEZING` (suffix `_below_frz`), `ABOVE_FREEZING`
+  (`_above_frz`), `MIXED_PHASE_LAYER` (`_mixed_phase`), by the
+  temperature regions of §5.3; `CONVECTIVE` waits for S5b. Every
+  statistic is volume-weighted over the cells in the region with a
+  valid value; SD is the population SD; a percentile p is the first
+  value, in increasing order, at which the cumulative volume reaches p
+  (weighted nearest rank: always one of the storm's values, and
+  exactly reproducible). One 1-D gprops column per statistic; the
+  columns are listed in `dp_params` (`storm_stats_column`, `_field`,
+  `_stat`, `_region`).
 - ZDR and KDP columns (user, 2026-12-23), as updraft and heavy-rain
   proxies, compiled (`DpProps`). Supercell signatures (§5.8) build on
   these. As built in S6a (§9.8; user, 2026-12-26):
@@ -1315,6 +1329,23 @@ extension columns.
   float32, and sets a packed value within 0.05 of a packing step of 0
   to 0, as Mdvx unpacks it: without that, a packed code that decodes
   to -1e-5 fell in the bin below 0.
+
+### 9.11 S6d, done 2026-12-27
+
+The field statistics (`compute_storm_stats`, §5.6), the last part of
+S6, as 1-D gprops extension columns.
+
+- **Params**: `compute_storm_stats`, `dp_storm_stats`.
+- **`DpFields`**: the checked list (`stormStats()`): the statistics
+  parsed from each entry's string (any case, spaces ignored), an
+  unknown statistic or a repeated column left out with a warning; the
+  fields, and the temperature for a region other than `ALL`, added to
+  the needed roles; one `dp_params` entry per column.
+- **`InputMdv`**: the `TempGrid` is computed for the statistics too.
+- **`DpAccumulator`**: per storm and entry, each valid value in the
+  region with its cell volume (`_addStats`); `_finishStats` sorts
+  them and computes each statistic.
+- **Checks** (test log): see there.
 
 ## 10. Decisions (user, 2026-12-23)
 

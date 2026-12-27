@@ -24,6 +24,38 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S6d, field statistics (before the commit)
+
+`compute_storm_stats` (storm properties plan §5.6, §9.11). Debug
+build, default parity window.
+
+- **Build**: 0 errors. `TitanDPTest`: 11 tests, 306 checks, OK (no
+  library change).
+- **Parity, statistics only**, with a fuller table than the default
+  (ZDR all seven statistics over `ALL`; ZDR mean, max, P90 above the
+  freezing level; KDP all seven below it; RHOHV min, mean, P10 and a
+  bad name `FOO`; convectivity mean, SD, P50 in the mixed-phase layer;
+  a repeated `zdr_mean`): exact, 186 s. The bad statistic and the
+  repeated column were each warned about once and left out: 23
+  columns.
+- **Parity, `TitanDP.dp_all_on`** (now with `compute_storm_stats`, the
+  default table, 10 columns): exact, 382 s.
+- **`dpcheck.py`** (statistics check added; `NcFile.read_strings` for
+  the string arrays in `dp_params`) on both: OK. The first run failed
+  on the KDP min, max and percentiles by up to 6e-6 (5.6e-5 near 0):
+  numpy and Mdvx unpack a packed value a few parts in a million apart,
+  and Mdvx sets a value near 0 to 0. The check now applies the zero
+  snap and compares the value statistics to 1% of the packing step
+  (a different cell would differ by a whole step); means and SDs
+  within 4e-6.
+- **Results** (medians over the storms): `zdr_mean` 0.57 dB, `zdr_p90`
+  1.57, `zdr_max` 3.96; `zdr_mean_above_frz` 0.22, `zdr_p90_above_frz`
+  0.53; `kdp_p90_below_frz` 0.69 deg/km; `rhohv_mean` 0.988. The
+  above-freezing statistics are missing for 5 storms wholly below the
+  freezing level, the below-freezing ones for 6 wholly above it.
+
+---
+
 ## 2026-12-26: storm properties S6c, fixed-bin histograms (before the commit)
 
 `compute_histograms` (storm properties plan §5.10, §9.10), with the

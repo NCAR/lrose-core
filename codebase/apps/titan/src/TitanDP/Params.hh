@@ -117,6 +117,20 @@ public:
   } hist_field_t;
 
   typedef enum {
+    STATS_ZDR = 0,
+    STATS_KDP = 1,
+    STATS_RHOHV = 2,
+    STATS_CONVECTIVITY = 3
+  } stats_field_t;
+
+  typedef enum {
+    REGION_ALL = 0,
+    REGION_BELOW_FREEZING = 1,
+    REGION_ABOVE_FREEZING = 2,
+    REGION_MIXED_PHASE_LAYER = 3
+  } stats_region_t;
+
+  typedef enum {
     TREND = 0,
     PARABOLIC = 1,
     REGRESSION = 2
@@ -177,6 +191,12 @@ public:
     double bin_width;
     int n_bins;
   } dp_hist_t;
+
+  typedef struct {
+    stats_field_t field;
+    char* stats;
+    stats_region_t region;
+  } dp_storm_stat_t;
 
   ///////////////////////////
   // Member functions
@@ -603,6 +623,11 @@ public:
   dp_hist_t *_dp_histograms;
   int dp_histograms_n;
 
+  tdrp_bool_t compute_storm_stats;
+
+  dp_storm_stat_t *_dp_storm_stats;
+  int dp_storm_stats_n;
+
   tdrp_bool_t compute_rotation;
 
   tdrp_bool_t compute_terrain_props;
@@ -719,7 +744,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[151];
+  mutable TDRPtable _table[153];
 
   const char *_className;
 

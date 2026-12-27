@@ -161,6 +161,12 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
   }
   _histMissing.assign(hists.size(), 0.0);
 
+  // keep the vectors' capacity from storm to storm
+  _statValues.resize(_inputMdv.dpFields.stormStats().size());
+  for (auto &vals : _statValues) {
+    vals.clear();
+  }
+
   _nCells = 0;
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
     _nValid[ii] = 0;
@@ -196,6 +202,9 @@ void DpAccumulator::addInterval(int iz, int64_t planeOffset, int len)
   }
   if (!_histVol.empty()) {
     _addHist(iz, planeOffset, len, dVol);
+  }
+  if (!_statValues.empty()) {
+    _addStats(iz, planeOffset, len, dVol);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -462,6 +471,73 @@ void DpAccumulator::_addHist(int iz, int64_t planeOffset, int len, double dVol)
 }
 
 /////////////////////////////////////////////////////////////
+// Field statistics (plan §5.6), cell by cell: each valid value in the
+// entry's region is kept with its cell volume. The regions are those
+// of the temperature properties (§5.3), by the cell's height against
+// its column's levels; a cell in a column with no temperature is in no
+// region but ALL.
+
+void DpAccumulator::_addStats(int iz, int64_t planeOffset, int len, double dVol)
+{
+
+  const DpFields &fields = _inputMdv.dpFields;
+  const vector<DpFields::StatEntry> &entries = fields.stormStats();
+  const TempGrid &tempGrid = _inputMdv.tempGrid;
+  double zKm = _inputMdv.grid.minz + iz * _inputMdv.grid.dz;
+  int64_t offset = iz * (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny +
+    planeOffset;
+
+  for (size_t ie = 0; ie < entries.size(); ie++) {
+
+    const DpFields::StatEntry &entry = entries[ie];
+    const DpFields::Data &data = fields.data(entry.role);
+    if (data.vol == nullptr) {
+      continue;
+    }
+    bool needTemp = (entry.region != Params::REGION_ALL);
+    if (needTemp && !tempGrid.valid()) {
+      continue;
+    }
+    vector<WeightedValue> &vals = _statValues[ie];
+    const fl32 *val = data.vol + offset;
+
+    for (int ix = 0; ix < len; ix++) {
+      if (!data.valid(val[ix])) {
+        continue;
+      }
+      if (needTemp) {
+        int64_t col = planeOffset + ix;
+        if (tempGrid.state(TempGrid::kFreezing, col) == TempGrid::kNoData) {
+          continue;
+        }
+        bool cold = tempGrid.atOrAbove(TempGrid::kFreezing, col, zKm);
+        bool inRegion;
+        switch (entry.region) {
+          case Params::REGION_BELOW_FREEZING:
+            inRegion = !cold;
+            break;
+          case Params::REGION_ABOVE_FREEZING:
+            inRegion = cold;
+            break;
+          case Params::REGION_MIXED_PHASE_LAYER:
+          default:
+            inRegion = cold &&
+              !tempGrid.atOrAbove(TempGrid::kDivergence, col, zKm);
+            break;
+        }
+        if (!inRegion) {
+          continue;
+        }
+      }
+      vals.push_back({ (float) (val[ix] * data.scale + data.offset),
+                       (float) dVol });
+    }
+
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
 // S2 skeleton: count each needed field's valid values (debug only).
 
 void DpAccumulator::_countValid(int iz, int64_t planeOffset, int len)
@@ -512,6 +588,9 @@ void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops,
   }
   if (!_histVol.empty()) {
     _finishHist(ext);
+  }
+  if (!_statValues.empty()) {
+    _finishStats(ext);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -1174,6 +1253,110 @@ void DpAccumulator::_finishHist(std::vector<GpropsExtValues> &ext) const
 
     ext.push_back(bins);
     ext.push_back(missing);
+
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
+// Field statistic columns (plan §5.6): one gprops column per
+// statistic, volume-weighted over the values kept in _addStats.
+//
+// SD is the population standard deviation, weighted. A percentile p is
+// the first value, in increasing order, at which the cumulative volume
+// reaches p of the total (weighted nearest rank): it is always one of
+// the storm's values, and is reproducible exactly. The comparison
+// allows a relative 1e-9, so that equal weights summed in floating
+// point reach an exact fraction (e.g. 9 of 10 cells for P90).
+//
+// Every column is added for every storm, missing when the region has
+// no valid value or the scan lacks the field or the temperature.
+
+void DpAccumulator::_finishStats(std::vector<GpropsExtValues> &ext)
+{
+
+  const vector<DpFields::StatEntry> &entries = _inputMdv.dpFields.stormStats();
+
+  for (size_t ie = 0; ie < entries.size(); ie++) {
+
+    const DpFields::StatEntry &entry = entries[ie];
+    vector<WeightedValue> &vals = _statValues[ie];
+
+    // sorted by value, for the min, max and percentiles
+    sort(vals.begin(), vals.end(),
+         [](const WeightedValue &a, const WeightedValue &b) {
+           return a.value < b.value;
+         });
+    double sumW = 0.0, sumWV = 0.0;
+    for (const WeightedValue &wv : vals) {
+      sumW += wv.weight;
+      sumWV += (double) wv.weight * wv.value;
+    }
+    bool have = (!vals.empty() && sumW > 0.0);
+    double mean = have ? sumWV / sumW : 0.0;
+
+    auto percentile = [&](double pp) -> double {
+      double target = pp * sumW * (1.0 - 1.0e-9);
+      double cum = 0.0;
+      for (const WeightedValue &wv : vals) {
+        cum += wv.weight;
+        if (cum >= target) {
+          return wv.value;
+        }
+      }
+      return vals.back().value;
+    };
+
+    for (size_t is = 0; is < entry.stats.size(); is++) {
+
+      float result = kMissingFloat;
+      if (have) {
+        switch (entry.stats[is]) {
+          case DpFields::kMean:
+            result = (float) mean;
+            break;
+          case DpFields::kSd: {
+            double sumSq = 0.0;
+            for (const WeightedValue &wv : vals) {
+              double dd = wv.value - mean;
+              sumSq += wv.weight * dd * dd;
+            }
+            result = (float) sqrt(sumSq / sumW);
+            break;
+          }
+          case DpFields::kMin:
+            result = vals.front().value;
+            break;
+          case DpFields::kMax:
+            result = vals.back().value;
+            break;
+          case DpFields::kP10:
+            result = (float) percentile(0.10);
+            break;
+          case DpFields::kP50:
+            result = (float) percentile(0.50);
+            break;
+          case DpFields::kP90:
+            result = (float) percentile(0.90);
+            break;
+        }
+      }
+
+      GpropsExtValues ev;
+      ev.name = entry.columns[is];
+      ev.units = entry.units;
+      static const char *kStatText[] = {
+        "mean", "standard deviation", "minimum", "maximum",
+        "10th percentile", "median", "90th percentile" };
+      static const char *kRegionText[] = {
+        "", ", below the freezing level", ", at or above the freezing level",
+        ", freezing level to divergence level" };
+      ev.longName = string("volume-weighted ") + kStatText[entry.stats[is]] +
+        " of " + entry.prefix + kRegionText[entry.region];
+      ev.values.assign(1, result);
+      ext.push_back(ev);
+
+    }
 
   }
 

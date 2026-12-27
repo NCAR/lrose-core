@@ -2087,6 +2087,92 @@
       tt->struct_vals[15].i = 10;
     tt++;
     
+    // Parameter 'compute_storm_stats'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_storm_stats");
+    tt->descr = tdrpStrDup("Option to compute statistics of fields over each storm.");
+    tt->help = tdrpStrDup("For each entry in dp_storm_stats, one gprops column per statistic, named <field>_<stat>[_<region>] (plan §5.6), e.g. zdr_mean, kdp_p90_below_frz. The statistics are over the storm's cells in the region with a valid value, each cell weighted by its volume, as the storm volume is. MEAN: the mean. SD: the standard deviation (population, volume-weighted). MIN, MAX. P10, P50, P90: percentiles, the first value, in increasing order, at which the cumulative volume reaches 10, 50 or 90% of the volume with a valid value. A statistic is missing if the region has no valid value, and for a scan without the field, or without the temperature for a region other than ALL. The columns are listed in the storms file, one entry per column (storm_stats_column, storm_stats_field, storm_stats_stat, storm_stats_region).");
+    tt->val_offset = (char *) &compute_storm_stats - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'dp_storm_stats'
+    // ctype is '_dp_storm_stat_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("dp_storm_stats");
+    tt->descr = tdrpStrDup("Field statistics, for compute_storm_stats.");
+    tt->help = tdrpStrDup("field: STATS_ZDR (FIELD_ZDR, dB), STATS_KDP (FIELD_KDP, deg/km), STATS_RHOHV (FIELD_RHOHV) or STATS_CONVECTIVITY (convectivity_field_name). stats: a comma-separated list of MEAN, SD, MIN, MAX, P10, P50, P90 (case does not matter). region: the storm's cells to use, by the height of the cell against the levels of its grid column, as for the temperature properties: REGION_ALL, every cell; REGION_BELOW_FREEZING, below the freezing level (suffix _below_frz); REGION_ABOVE_FREEZING, at or above it (_above_frz); REGION_MIXED_PHASE_LAYER, from the freezing level up to the divergence level (_mixed_phase). The regions other than ALL need the model temperature (model_temp_field_name, use_model_data_from_input_volume); a cell in a column with no temperature is in none of them. An unknown statistic, or a column already given by an earlier entry, is left out with a warning. The table must not change within a day file.");
+    tt->array_offset = (char *) &_dp_storm_stats - &_start_;
+    tt->array_n_offset = (char *) &dp_storm_stats_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(dp_storm_stat_t);
+    tt->array_n = 4;
+    tt->struct_def.name = tdrpStrDup("dp_storm_stat_t");
+    tt->struct_def.nfields = 3;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("stats_field_t");
+      tt->struct_def.fields[0].fname = tdrpStrDup("field");
+      tt->struct_def.fields[0].ptype = ENUM_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_dp_storm_stats->field - (char *) _dp_storm_stats;
+        tt->struct_def.fields[0].enum_def.name = tdrpStrDup("stats_field_t");
+        tt->struct_def.fields[0].enum_def.nfields = 4;
+        tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[0].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[0].enum_def.fields[0].name = tdrpStrDup("STATS_ZDR");
+        tt->struct_def.fields[0].enum_def.fields[0].val = STATS_ZDR;
+        tt->struct_def.fields[0].enum_def.fields[1].name = tdrpStrDup("STATS_KDP");
+        tt->struct_def.fields[0].enum_def.fields[1].val = STATS_KDP;
+        tt->struct_def.fields[0].enum_def.fields[2].name = tdrpStrDup("STATS_RHOHV");
+        tt->struct_def.fields[0].enum_def.fields[2].val = STATS_RHOHV;
+        tt->struct_def.fields[0].enum_def.fields[3].name = tdrpStrDup("STATS_CONVECTIVITY");
+        tt->struct_def.fields[0].enum_def.fields[3].val = STATS_CONVECTIVITY;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("stats");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_dp_storm_stats->stats - (char *) _dp_storm_stats;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("stats_region_t");
+      tt->struct_def.fields[2].fname = tdrpStrDup("region");
+      tt->struct_def.fields[2].ptype = ENUM_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_dp_storm_stats->region - (char *) _dp_storm_stats;
+        tt->struct_def.fields[2].enum_def.name = tdrpStrDup("stats_region_t");
+        tt->struct_def.fields[2].enum_def.nfields = 4;
+        tt->struct_def.fields[2].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[2].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[2].enum_def.fields[0].name = tdrpStrDup("REGION_ALL");
+        tt->struct_def.fields[2].enum_def.fields[0].val = REGION_ALL;
+        tt->struct_def.fields[2].enum_def.fields[1].name = tdrpStrDup("REGION_BELOW_FREEZING");
+        tt->struct_def.fields[2].enum_def.fields[1].val = REGION_BELOW_FREEZING;
+        tt->struct_def.fields[2].enum_def.fields[2].name = tdrpStrDup("REGION_ABOVE_FREEZING");
+        tt->struct_def.fields[2].enum_def.fields[2].val = REGION_ABOVE_FREEZING;
+        tt->struct_def.fields[2].enum_def.fields[3].name = tdrpStrDup("REGION_MIXED_PHASE_LAYER");
+        tt->struct_def.fields[2].enum_def.fields[3].val = REGION_MIXED_PHASE_LAYER;
+    tt->n_struct_vals = 12;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].e = STATS_ZDR;
+      tt->struct_vals[1].s = tdrpStrDup("MEAN,MAX,P90");
+      tt->struct_vals[2].e = REGION_ALL;
+      tt->struct_vals[3].e = STATS_ZDR;
+      tt->struct_vals[4].s = tdrpStrDup("MEAN,MAX");
+      tt->struct_vals[5].e = REGION_ABOVE_FREEZING;
+      tt->struct_vals[6].e = STATS_KDP;
+      tt->struct_vals[7].s = tdrpStrDup("MEAN,MAX,P90");
+      tt->struct_vals[8].e = REGION_BELOW_FREEZING;
+      tt->struct_vals[9].e = STATS_RHOHV;
+      tt->struct_vals[10].s = tdrpStrDup("MIN,MEAN");
+      tt->struct_vals[11].e = REGION_ALL;
+    tt++;
+    
     // Parameter 'compute_rotation'
     // ctype is 'tdrp_bool_t'
     

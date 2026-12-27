@@ -360,10 +360,11 @@ int InputMdv::read(time_t data_time)
   // those properties are missing.
 
   const DpFields::Data &temp = dpFields.data(DpFields::kModelTemp);
-  // the PID group's charging-region volume, and the depth of the ZDR
-  // and KDP columns above the freezing level, need the levels too
+  // the PID group's charging-region volume, the depth of the ZDR and
+  // KDP columns above the freezing level, and the regions of the field
+  // statistics need the levels too
   if ((_params.compute_temp_props || _params.compute_pid_props ||
-       _params.compute_zdr_kdp_columns) &&
+       _params.compute_zdr_kdp_columns || _params.compute_storm_stats) &&
       temp.vol != nullptr) {
     tempGrid.setDivergenceTempC(_params.divergence_level_temp_c);
     tempGrid.compute(temp, grid.nx, grid.ny, grid.nz, grid.minz, grid.dz);

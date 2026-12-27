@@ -621,6 +621,43 @@ paramdef struct dp_hist_t {
 
 paramdef boolean {
   p_default = FALSE;
+  p_descr = "Option to compute statistics of fields over each storm.";
+  p_help = "For each entry in dp_storm_stats, one gprops column per statistic, named <field>_<stat>[_<region>] (plan §5.6), e.g. zdr_mean, kdp_p90_below_frz. The statistics are over the storm's cells in the region with a valid value, each cell weighted by its volume, as the storm volume is. MEAN: the mean. SD: the standard deviation (population, volume-weighted). MIN, MAX. P10, P50, P90: percentiles, the first value, in increasing order, at which the cumulative volume reaches 10, 50 or 90% of the volume with a valid value. A statistic is missing if the region has no valid value, and for a scan without the field, or without the temperature for a region other than ALL. The columns are listed in the storms file, one entry per column (storm_stats_column, storm_stats_field, storm_stats_stat, storm_stats_region).";
+} compute_storm_stats;
+
+typedef enum {
+  STATS_ZDR,
+  STATS_KDP,
+  STATS_RHOHV,
+  STATS_CONVECTIVITY
+} stats_field_t;
+
+typedef enum {
+  REGION_ALL,
+  REGION_BELOW_FREEZING,
+  REGION_ABOVE_FREEZING,
+  REGION_MIXED_PHASE_LAYER
+} stats_region_t;
+
+typedef struct {
+  stats_field_t field;
+  string stats;
+  stats_region_t region;
+} dp_storm_stat_t;
+
+paramdef struct dp_storm_stat_t {
+  p_default = {
+    { STATS_ZDR, "MEAN,MAX,P90", REGION_ALL },
+    { STATS_ZDR, "MEAN,MAX", REGION_ABOVE_FREEZING },
+    { STATS_KDP, "MEAN,MAX,P90", REGION_BELOW_FREEZING },
+    { STATS_RHOHV, "MIN,MEAN", REGION_ALL }
+  };
+  p_descr = "Field statistics, for compute_storm_stats.";
+  p_help = "field: STATS_ZDR (FIELD_ZDR, dB), STATS_KDP (FIELD_KDP, deg/km), STATS_RHOHV (FIELD_RHOHV) or STATS_CONVECTIVITY (convectivity_field_name). stats: a comma-separated list of MEAN, SD, MIN, MAX, P10, P50, P90 (case does not matter). region: the storm's cells to use, by the height of the cell against the levels of its grid column, as for the temperature properties: REGION_ALL, every cell; REGION_BELOW_FREEZING, below the freezing level (suffix _below_frz); REGION_ABOVE_FREEZING, at or above it (_above_frz); REGION_MIXED_PHASE_LAYER, from the freezing level up to the divergence level (_mixed_phase). The regions other than ALL need the model temperature (model_temp_field_name, use_model_data_from_input_volume); a cell in a column with no temperature is in none of them. An unknown statistic, or a column already given by an earlier entry, is left out with a warning. The table must not change within a day file.";
+} dp_storm_stats[];
+
+paramdef boolean {
+  p_default = FALSE;
   p_descr = "Option to compute the rotation properties.";
   p_help = "Azimuthal shear maxima and mesocyclone depth. Needs FIELD_AZ_SHEAR, and FIELD_TERRAIN_HT for the layers above ground level.";
 } compute_rotation;

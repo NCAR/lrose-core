@@ -15,9 +15,9 @@ step. This document is a companion to:
 
 This document explains how the code is organized and how the
 computations work. It follows the walkthroughs given at each step's
-review, and the review notes that followed. Status at 2026-12-26: S2b,
-S3a, S4, S3b, the hail metrics, S5a, S6a, S6b and S6c are done and
-pushed on `titandp-devel`.
+review, and the review notes that followed. Status at 2026-12-27: S2b,
+S3a, S4, S3b, the hail metrics, S5a, S6a, S6b, S6c and S6d are done
+and pushed on `titandp-devel`.
 
 Source paths below are relative to `codebase/apps/titan/src/TitanDP/`
 unless they start with `codebase/` or `docs/`.
@@ -166,7 +166,8 @@ measured at each step:
 | Columns only (S6a) | 154 s |
 | Temperature, PID, columns and layers (S6b) | 172 s |
 | Histograms only (S6c) | 164 s |
-| Every group on, after S4 / S3b / S5a / S6a / S6b / S6c | 364 / 368 / 365 / 385 / 382 / 380 s |
+| Field statistics, 23 columns (S6d) | 186 s |
+| Every group on, after S4 / S3b / S5a / S6a / S6b / S6c / S6d | 364 / 368 / 365 / 385 / 382 / 380 / 382 s |
 
 Most of the cost is decoding the extra fields, about 0.7 to 1.1 s per
 field per scan (plan §9.2), not the property computations: the
@@ -808,12 +809,94 @@ columns:
   to about -1e-5, which Mdvx sets to 0 (§1.5), moving those cells
   into the bin starting at 0. `dpcheck` now does the same.
 
-## 11. Still to do
+## 11. S6d: field statistics
 
-- **Per-storm statistics of any field:** the `dp_storm_stats` table
-  (plan §5.6). Each row is a field, the statistics and a region
-  (all, below freezing, above freezing, mixed-phase layer). This is
-  the last part of S6.
+`compute_storm_stats` (plan §5.6), the last part of S6.
+
+**Params.** The `dp_storm_stats` table, of (field, stats, region):
+- field: ZDR, KDP, RHOHV or CONVECTIVITY;
+- stats: a comma-separated list of `MEAN`, `SD`, `MIN`, `MAX`, `P10`,
+  `P50`, `P90`, in any case, spaces ignored;
+- region: `ALL`, `BELOW_FREEZING`, `ABOVE_FREEZING` or
+  `MIXED_PHASE_LAYER`.
+
+The defaults are the plan's four example rows:
+
+| Field | Stats | Region | Columns |
+|---|---|---|---|
+| ZDR | MEAN, MAX, P90 | ALL | `zdr_mean`, `zdr_max`, `zdr_p90` |
+| ZDR | MEAN, MAX | ABOVE_FREEZING | `zdr_mean_above_frz`, `zdr_max_above_frz` |
+| KDP | MEAN, MAX, P90 | BELOW_FREEZING | `kdp_mean_below_frz`, ... |
+| RHOHV | MIN, MEAN | ALL | `rhohv_min`, `rhohv_mean` |
+
+**What it computes.** One 1-D gprops column per statistic, named
+`<field>_<stat>[_<region>]`, with region suffixes `_below_frz`,
+`_above_frz` and `_mixed_phase`.
+- Every statistic is over the storm's cells in the region with a
+  valid value, each cell weighted by its volume.
+- SD is the population standard deviation, weighted.
+- A percentile p is the first value, in increasing order, at which
+  the cumulative volume reaches p of the total (weighted nearest
+  rank). It is always one of the storm's values, and is reproducible
+  exactly, so `dpcheck` can check it to the value. (Interpolating
+  between values was the alternative.)
+- A statistic is missing if the region has no valid value, and for a
+  scan without the field, or without the temperature for a region
+  other than `ALL`.
+- `dp_params` lists the columns, one entry per column:
+  `storm_stats_column`, `storm_stats_field`, `storm_stats_stat` and
+  `storm_stats_region`.
+
+**Regions.** These are the temperature regions of S3a: a cell's height
+against the levels of its grid column (`TempGrid`). A cell in a
+column with no temperature is in no region but `ALL`. `CONVECTIVE`
+(echo type convective) waits for S5b.
+
+**How.**
+- `DpFields::_setStormStats` builds the checked list once from the
+  params (`stormStats()`). An unknown statistic, or a column an
+  earlier entry already gives, is left out with a warning; an entry
+  left with no statistic is dropped.
+- `_addStats` keeps, per entry, each valid value in the region with
+  its cell volume. The values are needed for the percentiles; the
+  vectors keep their capacity from storm to storm.
+- `_finishStats` sorts each entry's values and computes the
+  statistics. The percentile comparison allows a relative 1e-9, so
+  that equal weights summed in floating point reach an exact fraction
+  (9 of 10 cells for P90).
+
+**Reading order.**
+1. `paramdef.TitanDP`: `compute_storm_stats`, then `dp_storm_stats`.
+2. `DpFields.hh`: `Stat`, `StatEntry`, `stormStats()`.
+3. `DpFields.cc`:
+   - `_setStormStats`, with the string parsing;
+   - the roles in `_setNeeded`;
+   - the column list in `loadSettings`.
+4. `InputMdv.cc`: the `TempGrid` condition.
+5. `DpAccumulator.cc`: `_addStats`, `_finishStats`.
+6. `dpcheck.py`: `NcFile.read_strings`, `weighted_nearest_rank` and
+   `StatsCheck`.
+
+**Checks.** A fuller table than the default was used, so that every
+statistic and region was checked, with a bad statistic name and a
+repeated column to exercise the warnings. In `dpcheck`, numpy and
+Mdvx unpack a packed value a few parts in a million apart, so the
+value statistics (min, max, percentiles) are compared to 1% of the
+field's packing step, with the Mdvx zero snap (§1.5); a different
+choice of cell would differ by at least a whole step.
+
+**On the KFTG day** (medians over the storms):
+- `zdr_mean` 0.57 dB, `zdr_p90` 1.57 dB, `zdr_max` 3.96 dB;
+- above the freezing level: `zdr_mean_above_frz` 0.22 dB,
+  `zdr_p90_above_frz` 0.53 dB;
+- `kdp_p90_below_frz` 0.69 deg/km;
+- `rhohv_mean` 0.988;
+- the above-freezing statistics are missing for 5 storms that lie
+  wholly below the freezing level, the below-freezing ones for 6 that
+  lie wholly above it.
+
+## 12. Still to do
+
 - **S5b,** echo type and convectivity, after the KFTG volumes are
   regenerated.
 - **S7 lightning, S8 rotation and S9 model-data temperature,** as in
@@ -825,3 +908,5 @@ columns:
   - the RadxCartDP `Coverage` = 0 change;
   - a true 0-6 km AGL shear;
   - the column refinements in §8.
+- **Possible additions to the statistics:** the reflectivity as a
+  field, and the `CONVECTIVE` region with S5b.

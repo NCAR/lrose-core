@@ -39,6 +39,7 @@
 #include "DpAccumulator.hh"
 #include <Mdv/MdvxField.hh>
 #include <titan/dp/DpParams.hh>
+#include <cctype>
 #include <cmath>
 #include <iostream>
 using namespace std;
@@ -54,7 +55,103 @@ DpFields::DpFields(const string &progName, const Params &params) :
     _foundPresent[ii] = false;
   }
   _setHistograms();
+  _setStormStats();
   _setNeeded();
+}
+
+/////////////////////////////////////////////////////////////
+// The field statistics of dp_storm_stats, once from the params.
+
+void DpFields::_setStormStats()
+{
+
+  if (!_params.compute_storm_stats) {
+    return;
+  }
+
+  static const struct {
+    const char *token;
+    const char *name;
+    Stat stat;
+  } kStats[] = {
+    { "MEAN", "mean", kMean }, { "SD", "sd", kSd },
+    { "MIN", "min", kMin }, { "MAX", "max", kMax },
+    { "P10", "p10", kP10 }, { "P50", "p50", kP50 }, { "P90", "p90", kP90 },
+  };
+
+  set<string> used;
+  for (int ii = 0; ii < _params.dp_storm_stats_n; ii++) {
+
+    const Params::dp_storm_stat_t &ps = _params._dp_storm_stats[ii];
+    StatEntry entry;
+    switch (ps.field) {
+      case Params::STATS_ZDR:
+        entry.role = kZdr; entry.units = "dB"; break;
+      case Params::STATS_KDP:
+        entry.role = kKdp; entry.units = "deg/km"; break;
+      case Params::STATS_RHOHV:
+        entry.role = kRhohv; entry.units = ""; break;
+      case Params::STATS_CONVECTIVITY:
+      default:
+        entry.role = kConvectivity; entry.units = ""; break;
+    }
+    entry.prefix = roleLabel(entry.role);
+    entry.region = ps.region;
+    const char *suffix = "";
+    switch (ps.region) {
+      case Params::REGION_BELOW_FREEZING: suffix = "_below_frz"; break;
+      case Params::REGION_ABOVE_FREEZING: suffix = "_above_frz"; break;
+      case Params::REGION_MIXED_PHASE_LAYER: suffix = "_mixed_phase"; break;
+      default: break;
+    }
+
+    // the comma-separated statistics, any case, spaces ignored
+    string list(ps.stats == nullptr ? "" : ps.stats);
+    size_t pos = 0;
+    while (pos <= list.size()) {
+      size_t comma = list.find(',', pos);
+      if (comma == string::npos) {
+        comma = list.size();
+      }
+      string token;
+      for (size_t jj = pos; jj < comma; jj++) {
+        if (!isspace((unsigned char) list[jj])) {
+          token += (char) toupper((unsigned char) list[jj]);
+        }
+      }
+      pos = comma + 1;
+      if (token.empty()) {
+        continue;
+      }
+      int found = -1;
+      for (size_t kk = 0; kk < sizeof(kStats) / sizeof(kStats[0]); kk++) {
+        if (token == kStats[kk].token) {
+          found = (int) kk;
+        }
+      }
+      if (found < 0) {
+        cerr << "WARNING - " << _progName << ": DpFields" << endl;
+        cerr << "  dp_storm_stats entry " << ii << ": unknown statistic '"
+             << token << "', left out" << endl;
+        continue;
+      }
+      string column = entry.prefix + "_" + kStats[found].name + suffix;
+      if (!used.insert(column).second) {
+        cerr << "WARNING - " << _progName << ": DpFields" << endl;
+        cerr << "  dp_storm_stats entry " << ii << ": column " << column
+             << " is already given by an earlier entry, left out" << endl;
+        continue;
+      }
+      entry.stats.push_back(kStats[found].stat);
+      entry.columns.push_back(column);
+    }
+
+    if (!entry.stats.empty()) {
+      _stats.push_back(entry);
+    }
+
+  }
+
 }
 
 /////////////////////////////////////////////////////////////
@@ -237,6 +334,12 @@ void DpFields::_setNeeded()
   }
   for (const Hist &hist : _hists) {
     roles.push_back(hist.role);
+  }
+  for (const StatEntry &entry : _stats) {
+    roles.push_back(entry.role);
+    if (entry.region != Params::REGION_ALL) {
+      roles.push_back(kModelTemp);
+    }
   }
 
   for (Role role : roles) {
@@ -431,7 +534,7 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
                    _params.compute_rotation ||
                    _params.compute_terrain_props ||
                    _params.store_model_winds ||
-                   !_hists.empty());
+                   !_hists.empty() || !_stats.empty());
   if (!anyGroup) {
     return;
   }
@@ -445,6 +548,32 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
   dpParams.setInt("store_model_winds", _params.store_model_winds);
   dpParams.setInt("compute_layer_props", _params.compute_layer_props);
   dpParams.setInt("compute_histograms", _params.compute_histograms);
+  dpParams.setInt("compute_storm_stats", _params.compute_storm_stats);
+  // the statistics computed, one entry per column, so a file says
+  // what each column is
+  if (!_stats.empty()) {
+    static const char *kStatNames[] = { "MEAN", "SD", "MIN", "MAX",
+                                        "P10", "P50", "P90" };
+    static const char *kRegionNames[] = { "ALL", "BELOW_FREEZING",
+                                          "ABOVE_FREEZING", "MIXED_PHASE_LAYER" };
+    vector<string> cols, fieldNames, stats, regions;
+    for (const StatEntry &entry : _stats) {
+      for (size_t is = 0; is < entry.stats.size(); is++) {
+        cols.push_back(entry.columns[is]);
+        fieldNames.push_back(entry.prefix);
+        stats.push_back(kStatNames[entry.stats[is]]);
+        regions.push_back(kRegionNames[entry.region]);
+      }
+    }
+    dpParams.setStrings("storm_stats_column", "n_storm_stats", cols,
+                        "gprops column of each field statistic");
+    dpParams.setStrings("storm_stats_field", "n_storm_stats", fieldNames,
+                        "field of each statistic (its field_ entry names the input field)");
+    dpParams.setStrings("storm_stats_stat", "n_storm_stats", stats,
+                        "statistic: MEAN, SD, MIN, MAX, P10, P50 or P90");
+    dpParams.setStrings("storm_stats_region", "n_storm_stats", regions,
+                        "region: ALL, BELOW_FREEZING, ABOVE_FREEZING or MIXED_PHASE_LAYER");
+  }
   // the bins of each histogram: the lower edges label the column's
   // dimension (the first and last bins are open-ended)
   for (const Hist &hist : _hists) {

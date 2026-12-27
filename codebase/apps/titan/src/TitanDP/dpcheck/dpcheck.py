@@ -40,6 +40,9 @@
 #   hist     (S6c, compute_histograms) the fraction of the storm
 #            volume in each bin of each histogram (bins from dp_params,
 #            first and last open-ended) and the missing fraction.
+#   stats    (S6d, compute_storm_stats) each field statistic column
+#            listed in dp_params, over the cells in its region; the
+#            percentiles by nearest rank, as TitanDP computes them.
 #   winds    (S3b, store_model_winds) at the grid column nearest the
 #            projected-area centroid: the steering-layer mean wind, the
 #            shear (with the terrain: from the lowest valid level at or
@@ -153,6 +156,27 @@ class NcFile:
         val = ptr.value.decode()
         _lib.nc_free_string(ctypes.c_size_t(1), ctypes.byref(ptr))
         return val
+
+    def read_strings(self, path):
+        """A NetCDF-4 string variable, scalar or 1-D, as a list."""
+        gid, vid = self._var(path)
+        if vid is None:
+            raise RuntimeError(f"{self.path}: no variable {path}")
+        ndims = ctypes.c_int()
+        _check(_lib.nc_inq_varndims(gid, vid, ctypes.byref(ndims)), path)
+        n = 1
+        if ndims.value > 0:
+            dimids = (ctypes.c_int * ndims.value)()
+            _check(_lib.nc_inq_vardimid(gid, vid, dimids), path)
+            for d in dimids:
+                ln = ctypes.c_size_t()
+                _check(_lib.nc_inq_dimlen(gid, d, ctypes.byref(ln)), path)
+                n *= ln.value
+        ptrs = (ctypes.c_char_p * n)()
+        _check(_lib.nc_get_var_string(gid, vid, ptrs), f"{self.path}: reading {path}")
+        vals = [p.decode() for p in ptrs]
+        _lib.nc_free_string(ctypes.c_size_t(n), ptrs)
+        return vals
 
     def att_double(self, path, name, default=None):
         gid, vid = self._var(path)
@@ -1106,6 +1130,86 @@ class HistCheck:
         return f"histograms: {self.nstorms} storms; " + ", ".join(parts)
 
 
+def weighted_nearest_rank(sorted_vals, p):
+    """The first value, in increasing order, at which the cumulative
+    count reaches p of the total (equal weights on a flat grid), with
+    the same relative 1e-9 allowance as TitanDP."""
+    n = len(sorted_vals)
+    k = int(np.ceil(p * n * (1.0 - 1e-9))) - 1
+    return float(sorted_vals[max(0, min(n - 1, k))])
+
+
+class StatsCheck:
+    """Field statistics (S6d, compute_storm_stats): each column listed
+    in dp_params, recomputed over the storm's cells in its region. The
+    values are taken as float32, as TitanDP holds them, with Mdvx's
+    zero snap. Numpy and Mdvx unpack a packed value a few parts in a
+    million apart, so a value statistic (min, max, percentile) may
+    differ by up to 1% of the field's packing step."""
+
+    def __init__(self, args, storms):
+        self.args = args
+        self.cols = storms.read_strings("storms/dp_params/storm_stats_column")
+        self.fields = storms.read_strings("storms/dp_params/storm_stats_field")
+        self.stats = storms.read_strings("storms/dp_params/storm_stats_stat")
+        self.regions = storms.read_strings("storms/dp_params/storm_stats_region")
+        self.names = {f: dp_param(storms, "field_" + f) for f in set(self.fields)}
+        self.div_temp = float(dp_param(storms, "divergence_level_temp_c", -25.0))
+        self.need_temp = any(r != "ALL" for r in self.regions)
+        self.gp = gprops(storms, tuple(self.cols))
+        self.nstorms = 0
+
+    def scan(self, sc, report):
+        data = {}
+        tols = {}
+        for f, name in self.names.items():
+            vals = read_field(sc.vol, name)[0].astype(np.float32).astype(np.float64)
+            step = abs(sc.vol.att_double(name, "scale_factor", 0.0))
+            vals[np.abs(vals) < 0.05 * step] = 0.0
+            data[f] = vals
+            tols[f] = max(1e-6, 0.01 * step)
+        if self.need_temp:
+            temp = read_field(sc.vol, self.args.temp_field)[0]
+            if sc.vol.att_text(self.args.temp_field, "units") in (
+                    "K", "degK", "deg_K", "Kelvin", "kelvin"):
+                temp = temp - 273.15
+            frz_h, frz_s = highest_crossing(temp, 0.0, sc.zlev)
+            div_h, div_s = highest_crossing(temp, self.div_temp, sc.zlev)
+
+        for st in sc.storms:
+            zc = sc.zlev[st.iz]
+            masks = {"ALL": np.ones(st.ncells, bool)}
+            if self.need_temp:
+                def at_or_above(h, s):
+                    stt = s[st.iy, st.ix]
+                    ht = np.where(stt == 1, h[st.iy, st.ix], 0.0)
+                    return np.where(stt == 2, True,
+                                    np.where(stt == 3, False, zc >= ht)), stt == 0
+                cold, nodata = at_or_above(frz_h, frz_s)
+                above_div, _ = at_or_above(div_h, div_s)
+                masks["BELOW_FREEZING"] = ~nodata & ~cold
+                masks["ABOVE_FREEZING"] = ~nodata & cold
+                masks["MIXED_PHASE_LAYER"] = ~nodata & cold & ~above_div
+            for col, f, stat, region in zip(self.cols, self.fields, self.stats, self.regions):
+                vals = data[f][st.iz, st.iy, st.ix][masks[region]]
+                vals = np.sort(vals[~np.isnan(vals)])
+                exp = None
+                if len(vals):
+                    exp = {"MEAN": lambda: float(vals.mean()),
+                           "SD": lambda: float(vals.std()),
+                           "MIN": lambda: float(vals[0]),
+                           "MAX": lambda: float(vals[-1]),
+                           "P10": lambda: weighted_nearest_rank(vals, 0.10),
+                           "P50": lambda: weighted_nearest_rank(vals, 0.50),
+                           "P90": lambda: weighted_nearest_rank(vals, 0.90)}[stat]()
+                tol = 1e-4 if stat in ("MEAN", "SD") else tols[f]
+                report.add(col, exp, float(self.gp[col][st.ist]), tol, st.where)
+        self.nstorms += len(sc.storms)
+
+    def summary(self):
+        return f"stats: {self.nstorms} storms, {len(self.cols)} columns"
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check TitanDP enhanced storm properties against an"
@@ -1144,6 +1248,9 @@ def main():
         checks.append(LayerCheck(args, storms))
     if dp_param(storms, "compute_histograms", 0) == 1:
         checks.append(HistCheck(args, storms))
+    if dp_param(storms, "compute_storm_stats", 0) == 1 and \
+            storms.has("storms/dp_params/storm_stats_column"):
+        checks.append(StatsCheck(args, storms))
     if not checks:
         storms.close()
         print("dpcheck: no checked property group is on in this file")

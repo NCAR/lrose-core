@@ -87,6 +87,12 @@
 //        dp_histograms, the fraction of the storm volume in each bin,
 //        as 2-D gprops extension columns (§5.10).
 //
+//   S6d  compute_storm_stats: statistics of the fields in
+//        dp_storm_stats over the storm's cells in a region (all, below
+//        or above the freezing level, the mixed-phase layer), as gprops
+//        extension columns (§5.6). The values are kept per storm, for
+//        the percentiles.
+//
 // The per-column properties (the levels, precip, terrain and beam
 // height) are computed in finish(), from the list of projected-area
 // columns; the volume fractions are summed cell by cell as the
@@ -246,6 +252,15 @@ private:
   std::vector<std::vector<double>> _histVol;
   std::vector<double> _histMissing;
 
+  // Field statistics (S6d), in the order of DpFields::stormStats():
+  // per storm, each valid value in the entry's region, with its cell
+  // volume as the weight
+  struct WeightedValue {
+    float value;
+    float weight;
+  };
+  std::vector<std::vector<WeightedValue>> _statValues;
+
   // S2 skeleton, at DEBUG_EXTRA only: cells visited, and valid values
   // per role
   int64_t _nCells;
@@ -261,6 +276,8 @@ private:
   void _addLayer(int iz, int64_t planeOffset, int len);
   void _addHist(int iz, int64_t planeOffset, int len, double dVol);
   void _finishHist(std::vector<GpropsExtValues> &ext) const;
+  void _addStats(int iz, int64_t planeOffset, int len, double dVol);
+  void _finishStats(std::vector<GpropsExtValues> &ext);
   void _setPidClasses();
   void _countValid(int iz, int64_t planeOffset, int len);
   void _finishTemp(titan_dp::GpropsRow &gprops) const;
