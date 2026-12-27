@@ -216,8 +216,11 @@ the new properties (the user, 2026-12-20: Rview stays as the v5
 parity check; TitanDP's own displays go into Lucid).
 
 Lucid is the Qt replacement for CIDD, with its own docs
-(`codebase/apps/radar/src/Lucid/docs`). Work on it goes on the
-`lucid-devel` branch, kept separate from `titandp-devel`. The steps:
+(`codebase/apps/radar/src/Lucid/docs`). Work on it went on the
+`lucid-devel` branch, kept separate from `titandp-devel`, until
+2026-12-27, when the user dropped `lucid-devel`: with the TitanDP
+displays starting, all the work, Lucid included, goes on
+`titandp-devel`. The steps:
 
 1. A review of the current Lucid code and its docs (Claude).
    **Done** 2026-12-21 (`review_2026-12-21.md`): bugs, cleanup, the
@@ -285,6 +288,8 @@ for doing it after stages 2 and 3:
 - **v5 NetCDF layout change:** accepted, with a release note (§2).
 - **Branches:** keep `titandp-devel` as the working branch, synced
   with master at intervals, starting with stage 1.
+- **Branches, 2026-12-27:** `lucid-devel` dropped; the Lucid work,
+  including the TitanDP displays, goes on `titandp-devel` (§4).
 - **Release:** TitanDP goes into the release with the stage 1 merge.
 - **Stage 2:** the user starts that discussion after stage 1,
   including which properties and fields come first. Started
