@@ -589,6 +589,38 @@ paramdef boolean {
 
 paramdef boolean {
   p_default = FALSE;
+  p_descr = "Option to compute fixed-bin histograms of fields over each storm.";
+  p_help = "For each entry in dp_histograms, a 2-D column of the gprops table, <field>_hist_vol, dimension n_<field>_hist_bins: the fraction of the whole storm volume in each bin (plan §5.10), so fraction x volume gives the volume in the bin. The bins are fixed for the day file, unlike the v5 dBZ histogram. The first bin also takes the values below it, and the last the values above it, so no valid value is left out; <field>_hist_missing_frac is the fraction with no valid value, so the bins and it add to 1. The lower edges of the bins, and their width, are stored in the storms file (<field>_hist_bin_lower, <field>_hist_bin_width). All are missing for a scan without the field.";
+} compute_histograms;
+
+typedef enum {
+  HIST_ZDR,
+  HIST_KDP,
+  HIST_RHOHV,
+  HIST_TEMP,
+  HIST_CONVECTIVITY
+} hist_field_t;
+
+typedef struct {
+  hist_field_t field;
+  double bin_start;
+  double bin_width;
+  int n_bins;
+} dp_hist_t;
+
+paramdef struct dp_hist_t {
+  p_default = {
+    { HIST_ZDR, -2.0, 0.5, 16 },
+    { HIST_KDP, -1.0, 0.25, 20 },
+    { HIST_TEMP, -70.0, 5.0, 20 },
+    { HIST_CONVECTIVITY, 0.0, 0.1, 10 }
+  };
+  p_descr = "Histograms, for compute_histograms.";
+  p_help = "field: HIST_ZDR (FIELD_ZDR, dB), HIST_KDP (FIELD_KDP, deg/km), HIST_RHOHV (FIELD_RHOHV), HIST_TEMP (the model temperature, model_temp_field_name, in C; needs use_model_data_from_input_volume) or HIST_CONVECTIVITY (convectivity_field_name). bin_start: the lower edge of the first bin. bin_width: the width of each bin (> 0). n_bins: the number of bins (>= 1); the bins run from bin_start to bin_start + n_bins x bin_width, with the first and last open-ended. The column names come from the field: zdr, kdp, rhohv, temp, convectivity. A field listed twice uses its first entry. The table must not change within a day file.";
+} dp_histograms[];
+
+paramdef boolean {
+  p_default = FALSE;
   p_descr = "Option to compute the rotation properties.";
   p_help = "Azimuthal shear maxima and mesocyclone depth. Needs FIELD_AZ_SHEAR, and FIELD_TERRAIN_HT for the layers above ground level.";
 } compute_rotation;

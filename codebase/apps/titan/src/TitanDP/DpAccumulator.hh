@@ -83,6 +83,10 @@
 //        and KDP means; §5.9), in finishLayers(). The fractions are of
 //        the storm volume in the layer.
 //
+//   S6c  compute_histograms: fixed-bin histograms of the fields in
+//        dp_histograms, the fraction of the storm volume in each bin,
+//        as 2-D gprops extension columns (§5.10).
+//
 // The per-column properties (the levels, precip, terrain and beam
 // height) are computed in finish(), from the list of projected-area
 // columns; the volume fractions are summed cell by cell as the
@@ -237,6 +241,11 @@ private:
   };
   std::vector<LayerSums> _layerSums;
 
+  // Histograms (S6c), in the order of DpFields::histograms(): per
+  // storm, the volume in each bin, and with no valid value (km3)
+  std::vector<std::vector<double>> _histVol;
+  std::vector<double> _histMissing;
+
   // S2 skeleton, at DEBUG_EXTRA only: cells visited, and valid values
   // per role
   int64_t _nCells;
@@ -250,6 +259,8 @@ private:
   void _addQuality(int iz, int64_t planeOffset, int len, double dVol);
   void _addPid(int iz, int64_t planeOffset, int len, double dVol);
   void _addLayer(int iz, int64_t planeOffset, int len);
+  void _addHist(int iz, int64_t planeOffset, int len, double dVol);
+  void _finishHist(std::vector<GpropsExtValues> &ext) const;
   void _setPidClasses();
   void _countValid(int iz, int64_t planeOffset, int len);
   void _finishTemp(titan_dp::GpropsRow &gprops) const;

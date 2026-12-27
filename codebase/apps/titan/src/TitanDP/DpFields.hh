@@ -174,6 +174,20 @@ public:
   // the role dp_precip_flux_source selects
   Role dpPrecipFluxRole() const;
 
+  // The histograms of dp_histograms (compute_histograms), checked once
+  // from the params: an entry with a bad width or bin count, or a
+  // field already listed, is left out with a warning. prefix names the
+  // columns (<prefix>_hist_vol); units are the field's canonical units.
+  struct Hist {
+    Role role;
+    std::string prefix;
+    std::string units;
+    double start;
+    double width;
+    int nBins;
+  };
+  const std::vector<Hist> &histograms() const { return _hists; }
+
 private:
 
   std::string _progName;
@@ -197,7 +211,10 @@ private:
   // fields already warned about, so each is reported once per run
   std::set<std::string> _warned;
 
+  std::vector<Hist> _hists;
+
   void _setNeeded();
+  void _setHistograms();
   void _warnOnce(Role role, const std::string &why);
 
   // store the PID weather classes and their groups in dp_params

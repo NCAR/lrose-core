@@ -2002,6 +2002,91 @@
     tt->single_val.b = pFALSE;
     tt++;
     
+    // Parameter 'compute_histograms'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_histograms");
+    tt->descr = tdrpStrDup("Option to compute fixed-bin histograms of fields over each storm.");
+    tt->help = tdrpStrDup("For each entry in dp_histograms, a 2-D column of the gprops table, <field>_hist_vol, dimension n_<field>_hist_bins: the fraction of the whole storm volume in each bin (plan §5.10), so fraction x volume gives the volume in the bin. The bins are fixed for the day file, unlike the v5 dBZ histogram. The first bin also takes the values below it, and the last the values above it, so no valid value is left out; <field>_hist_missing_frac is the fraction with no valid value, so the bins and it add to 1. The lower edges of the bins, and their width, are stored in the storms file (<field>_hist_bin_lower, <field>_hist_bin_width). All are missing for a scan without the field.");
+    tt->val_offset = (char *) &compute_histograms - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'dp_histograms'
+    // ctype is '_dp_hist_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("dp_histograms");
+    tt->descr = tdrpStrDup("Histograms, for compute_histograms.");
+    tt->help = tdrpStrDup("field: HIST_ZDR (FIELD_ZDR, dB), HIST_KDP (FIELD_KDP, deg/km), HIST_RHOHV (FIELD_RHOHV), HIST_TEMP (the model temperature, model_temp_field_name, in C; needs use_model_data_from_input_volume) or HIST_CONVECTIVITY (convectivity_field_name). bin_start: the lower edge of the first bin. bin_width: the width of each bin (> 0). n_bins: the number of bins (>= 1); the bins run from bin_start to bin_start + n_bins x bin_width, with the first and last open-ended. The column names come from the field: zdr, kdp, rhohv, temp, convectivity. A field listed twice uses its first entry. The table must not change within a day file.");
+    tt->array_offset = (char *) &_dp_histograms - &_start_;
+    tt->array_n_offset = (char *) &dp_histograms_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(dp_hist_t);
+    tt->array_n = 4;
+    tt->struct_def.name = tdrpStrDup("dp_hist_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("hist_field_t");
+      tt->struct_def.fields[0].fname = tdrpStrDup("field");
+      tt->struct_def.fields[0].ptype = ENUM_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_dp_histograms->field - (char *) _dp_histograms;
+        tt->struct_def.fields[0].enum_def.name = tdrpStrDup("hist_field_t");
+        tt->struct_def.fields[0].enum_def.nfields = 5;
+        tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[0].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[0].enum_def.fields[0].name = tdrpStrDup("HIST_ZDR");
+        tt->struct_def.fields[0].enum_def.fields[0].val = HIST_ZDR;
+        tt->struct_def.fields[0].enum_def.fields[1].name = tdrpStrDup("HIST_KDP");
+        tt->struct_def.fields[0].enum_def.fields[1].val = HIST_KDP;
+        tt->struct_def.fields[0].enum_def.fields[2].name = tdrpStrDup("HIST_RHOHV");
+        tt->struct_def.fields[0].enum_def.fields[2].val = HIST_RHOHV;
+        tt->struct_def.fields[0].enum_def.fields[3].name = tdrpStrDup("HIST_TEMP");
+        tt->struct_def.fields[0].enum_def.fields[3].val = HIST_TEMP;
+        tt->struct_def.fields[0].enum_def.fields[4].name = tdrpStrDup("HIST_CONVECTIVITY");
+        tt->struct_def.fields[0].enum_def.fields[4].val = HIST_CONVECTIVITY;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("bin_start");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_dp_histograms->bin_start - (char *) _dp_histograms;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[2].fname = tdrpStrDup("bin_width");
+      tt->struct_def.fields[2].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_dp_histograms->bin_width - (char *) _dp_histograms;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[3].fname = tdrpStrDup("n_bins");
+      tt->struct_def.fields[3].ptype = INT_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &_dp_histograms->n_bins - (char *) _dp_histograms;
+    tt->n_struct_vals = 16;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].e = HIST_ZDR;
+      tt->struct_vals[1].d = -2;
+      tt->struct_vals[2].d = 0.5;
+      tt->struct_vals[3].i = 16;
+      tt->struct_vals[4].e = HIST_KDP;
+      tt->struct_vals[5].d = -1;
+      tt->struct_vals[6].d = 0.25;
+      tt->struct_vals[7].i = 20;
+      tt->struct_vals[8].e = HIST_TEMP;
+      tt->struct_vals[9].d = -70;
+      tt->struct_vals[10].d = 5;
+      tt->struct_vals[11].i = 20;
+      tt->struct_vals[12].e = HIST_CONVECTIVITY;
+      tt->struct_vals[13].d = 0;
+      tt->struct_vals[14].d = 0.1;
+      tt->struct_vals[15].i = 10;
+    tt++;
+    
     // Parameter 'compute_rotation'
     // ctype is 'tdrp_bool_t'
     

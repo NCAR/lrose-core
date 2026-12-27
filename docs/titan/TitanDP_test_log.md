@@ -24,6 +24,32 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S6c, fixed-bin histograms (before the commit)
+
+`compute_histograms` (storm properties plan §5.10, §9.10), with the
+default `dp_histograms` table (ZDR, KDP, TEMP, convectivity). Debug
+build, default parity window.
+
+- **Build**: 0 errors. `TitanDPTest`: 11 tests, 306 checks, OK (no
+  library change).
+- **Parity, histograms only** (`ZDR`, `KDP`, `TEMP`,
+  `Convectivity3D`): exact, 164 s.
+- **Parity, `TitanDP.dp_all_on`** (now with `compute_histograms`):
+  exact, 380 s.
+- **`dpcheck.py`** (histogram check added) on both: OK; bins and
+  missing fractions within 3e-8. The first run failed in 42 ZDR and
+  10 KDP bins (the bin just below 0): Mdvx sets an unpacked value
+  within 0.05 of a packing step of 0 to 0, and one packed code of each
+  field decodes to about -1e-5. dpcheck now does the same.
+- **Results**: the bins and the missing fraction add to 1 for every
+  storm (within 4e-8). Over all storms, volume-weighted, the end bins
+  hold under 1% (convectivity's last bin, 0.9 to 1, 5%); ZDR peaks in
+  0 to 0.5 dB (0.48), KDP in 0 to 0.25 deg/km (0.43), convectivity in
+  0.6 to 0.7 (0.29). The temperature histogram alternates from bin to
+  bin, a sampling effect of the 0.5 km levels against 5 C bins.
+
+---
+
 ## 2026-12-26: storm properties S6b, per-layer properties (before the commit)
 
 `compute_layer_props` (storm properties plan §5.9, §9.9): layer

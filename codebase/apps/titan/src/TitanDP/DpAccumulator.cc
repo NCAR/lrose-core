@@ -39,6 +39,7 @@
 #include "InputMdv.hh"
 #include "TempGrid.hh"
 #include <euclid/ClumpProps.hh>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 using namespace std;
@@ -153,6 +154,13 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
     _layerSums.assign(_inputMdv.grid.nz, LayerSums());
   }
 
+  const vector<DpFields::Hist> &hists = _inputMdv.dpFields.histograms();
+  _histVol.resize(hists.size());
+  for (size_t ih = 0; ih < hists.size(); ih++) {
+    _histVol[ih].assign(hists[ih].nBins, 0.0);
+  }
+  _histMissing.assign(hists.size(), 0.0);
+
   _nCells = 0;
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
     _nValid[ii] = 0;
@@ -185,6 +193,9 @@ void DpAccumulator::addInterval(int iz, int64_t planeOffset, int len)
   if (_params.compute_layer_props && layer >= 0 &&
       layer < (int) _layerSums.size()) {
     _addLayer(iz, planeOffset, len);
+  }
+  if (!_histVol.empty()) {
+    _addHist(iz, planeOffset, len, dVol);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -415,6 +426,42 @@ void DpAccumulator::_addLayer(int iz, int64_t planeOffset, int len)
 }
 
 /////////////////////////////////////////////////////////////
+// Histograms (plan §5.10), cell by cell: each valid value, in the
+// field's canonical units, adds the cell volume to its bin; a value
+// below the first bin goes in the first, above the last in the last.
+// A missing value adds to the missing volume.
+
+void DpAccumulator::_addHist(int iz, int64_t planeOffset, int len, double dVol)
+{
+
+  const DpFields &fields = _inputMdv.dpFields;
+  const vector<DpFields::Hist> &hists = fields.histograms();
+  int64_t offset = iz * (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny +
+    planeOffset;
+
+  for (size_t ih = 0; ih < hists.size(); ih++) {
+    const DpFields::Hist &hist = hists[ih];
+    const DpFields::Data &data = fields.data(hist.role);
+    if (data.vol == nullptr) {
+      continue;
+    }
+    vector<double> &bins = _histVol[ih];
+    const fl32 *val = data.vol + offset;
+    for (int ix = 0; ix < len; ix++) {
+      if (!data.valid(val[ix])) {
+        _histMissing[ih] += dVol;
+        continue;
+      }
+      double vv = val[ix] * data.scale + data.offset;
+      int ib = (int) floor((vv - hist.start) / hist.width);
+      ib = max(0, min(hist.nBins - 1, ib));
+      bins[ib] += dVol;
+    }
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
 // S2 skeleton: count each needed field's valid values (debug only).
 
 void DpAccumulator::_countValid(int iz, int64_t planeOffset, int len)
@@ -462,6 +509,9 @@ void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops,
   }
   if (_params.compute_zdr_kdp_columns) {
     _columns.compute(*_cprops, gprops.dp);
+  }
+  if (!_histVol.empty()) {
+    _finishHist(ext);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -1082,6 +1132,49 @@ void DpAccumulator::finishLayers(int baseLayer, int topLayer,
         kdpMean[il] = (float) (ls->kdpSum / ls->kdpN);
       }
     }
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
+// Histogram columns (plan §5.10): for each histogram, <prefix>_hist_vol
+// (one value per bin) and <prefix>_hist_missing_frac, fractions of the
+// whole storm volume, so the bins and the missing fraction add to 1.
+// Added for every storm, missing for a scan without the field, so
+// every storm has the same columns.
+
+void DpAccumulator::_finishHist(std::vector<GpropsExtValues> &ext) const
+{
+
+  const DpFields &fields = _inputMdv.dpFields;
+  const vector<DpFields::Hist> &hists = fields.histograms();
+
+  for (size_t ih = 0; ih < hists.size(); ih++) {
+
+    const DpFields::Hist &hist = hists[ih];
+    bool have = (fields.data(hist.role).vol != nullptr && _vol > 0.0);
+
+    GpropsExtValues bins;
+    bins.name = hist.prefix + "_hist_vol";
+    bins.dimName = "n_" + hist.prefix + "_hist_bins";
+    bins.longName = "fraction of the storm volume in each " + hist.prefix + " bin";
+    bins.values.assign(hist.nBins, kMissingFloat);
+
+    GpropsExtValues missing;
+    missing.name = hist.prefix + "_hist_missing_frac";
+    missing.longName = "fraction of the storm volume with no " + hist.prefix + " value";
+    missing.values.assign(1, kMissingFloat);
+
+    if (have) {
+      for (int ib = 0; ib < hist.nBins; ib++) {
+        bins.values[ib] = (float) (_histVol[ih][ib] / _vol);
+      }
+      missing.values[0] = (float) (_histMissing[ih] / _vol);
+    }
+
+    ext.push_back(bins);
+    ext.push_back(missing);
+
   }
 
 }

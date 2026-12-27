@@ -683,8 +683,9 @@ properties, `compute_temp_props`; `dp_precip_flux`, when
 data-quality properties, `compute_terrain_props`; and the stored
 model winds, `store_model_winds`; the PID properties,
 `compute_pid_props`; the ZDR and KDP columns,
-`compute_zdr_kdp_columns`, with its own clumping; and the per-layer
-properties, `compute_layer_props`), and needs only numpy:
+`compute_zdr_kdp_columns`, with its own clumping; the per-layer
+properties, `compute_layer_props`; and the histograms,
+`compute_histograms`), and needs only numpy:
 
 ```
 dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \

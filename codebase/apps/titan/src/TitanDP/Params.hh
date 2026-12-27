@@ -109,6 +109,14 @@ public:
   } precip_mode_t;
 
   typedef enum {
+    HIST_ZDR = 0,
+    HIST_KDP = 1,
+    HIST_RHOHV = 2,
+    HIST_TEMP = 3,
+    HIST_CONVECTIVITY = 4
+  } hist_field_t;
+
+  typedef enum {
     TREND = 0,
     PARABOLIC = 1,
     REGRESSION = 2
@@ -162,6 +170,13 @@ public:
     int min_overlap;
     double min_vol_km3;
   } dp_column_t;
+
+  typedef struct {
+    hist_field_t field;
+    double bin_start;
+    double bin_width;
+    int n_bins;
+  } dp_hist_t;
 
   ///////////////////////////
   // Member functions
@@ -583,6 +598,11 @@ public:
 
   tdrp_bool_t compute_layer_props;
 
+  tdrp_bool_t compute_histograms;
+
+  dp_hist_t *_dp_histograms;
+  int dp_histograms_n;
+
   tdrp_bool_t compute_rotation;
 
   tdrp_bool_t compute_terrain_props;
@@ -699,7 +719,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[149];
+  mutable TDRPtable _table[151];
 
   const char *_className;
 

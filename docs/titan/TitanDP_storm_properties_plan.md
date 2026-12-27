@@ -7,8 +7,8 @@ field-decode cost still open (§9.2); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
 (§9.6); S5a, the PID properties, is done (§9.7); S6a, the ZDR and
-KDP columns, is done (§9.8); S6b, the per-layer properties, is in for
-review (§9.9). The ECCO changes of D3 and D8 are done (§2.2). Open
+KDP columns, is done (§9.8); S6b, the per-layer properties, is done
+(§9.9); S6c, the fixed-bin histograms, is in for review (§9.10). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
 
 This expands stage 2 of
@@ -798,6 +798,25 @@ dBZ histogram on fixed bins can be added the same way if wanted.
 Candidates: ZDR, KDP, convectivity, temperature (the vertical
 distribution of the storm in temperature space).
 
+As built in S6c (§9.10):
+
+- **Params**: `compute_histograms` and the table `dp_histograms`, of
+  (field, `bin_start`, `bin_width`, `n_bins`); field one of ZDR, KDP,
+  RHOHV, TEMP (the model temperature, in C), CONVECTIVITY. Defaults:
+  ZDR 16 bins of 0.5 dB from -2; KDP 20 of 0.25 deg/km from -1; TEMP
+  20 of 5 C from -70; convectivity 10 of 0.1 from 0.
+- **Columns**: `<field>_hist_vol(n_storms, n_<field>_hist_bins)`, the
+  fraction of the whole storm volume in each bin, and
+  `<field>_hist_missing_frac`, the fraction with no value; they add to
+  1. The first and last bins are open-ended (they take the values
+  below and above the range), so no value is dropped.
+- **`dp_params`**: `<field>_hist_bin_lower` (the lower edges, on the
+  bins' dimension, so it labels the column) and `<field>_hist_bin_width`.
+- On the KFTG day the end bins hold under 1% of the volume (5% for
+  convectivity's last bin, 0.9 to 1). The temperature histogram
+  alternates from bin to bin, a sampling effect of the 0.5 km grid
+  levels (about 3.3 C per level) against 5 C bins.
+
 ### 5.11 Terrain and data quality
 
 - `terrain_ht_mean` under the projected area; `base_agl`, `top_agl`.
@@ -1259,7 +1278,7 @@ they were the user's next interest.
   columns too, for the depth.
 - **Checks** (test log): see there.
 
-### 9.9 S6b, in for review 2026-12-26
+### 9.9 S6b, done 2026-12-26
 
 The per-layer properties (`compute_layer_props`, §5.9), as extension
 columns of the layers table.
@@ -1277,6 +1296,22 @@ columns of the layers table.
 - **Library**: no change; the layer extension columns of S1 (§9.1)
   are used for the first time by the app.
 - **Checks** (test log): see there.
+
+### 9.10 S6c, in for review 2026-12-26
+
+The fixed-bin histograms (`compute_histograms`, §5.10), as 2-D gprops
+extension columns.
+
+- **Params**: `compute_histograms`, `dp_histograms`.
+- **`DpFields`**: the checked list of histograms (`histograms()`, a
+  bad entry or a repeated field left out with a warning), their fields
+  added to the needed roles, and their bins in `dp_params`.
+- **`DpAccumulator`**: per storm, the volume in each bin and with no
+  value (`_addHist`); `_finishHist` adds the columns.
+- **Checks** (test log): see there. `dpcheck` bins the values as
+  float32, and sets a packed value within 0.05 of a packing step of 0
+  to 0, as Mdvx unpacks it: without that, a packed code that decodes
+  to -1e-5 fell in the bin below 0.
 
 ## 10. Decisions (user, 2026-12-23)
 

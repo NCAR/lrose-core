@@ -43,6 +43,7 @@ compute_pid_props = TRUE;
 compute_echo_type_props = TRUE;
 compute_zdr_kdp_columns = TRUE;
 compute_layer_props = TRUE;
+compute_histograms = TRUE;
 compute_rotation = TRUE;
 compute_terrain_props = TRUE;
 store_model_winds = TRUE;

@@ -53,7 +53,51 @@ DpFields::DpFields(const string &progName, const Params &params) :
     _present[ii] = false;
     _foundPresent[ii] = false;
   }
+  _setHistograms();
   _setNeeded();
+}
+
+/////////////////////////////////////////////////////////////
+// The histograms of dp_histograms, once from the params.
+
+void DpFields::_setHistograms()
+{
+  if (!_params.compute_histograms) {
+    return;
+  }
+  for (int ii = 0; ii < _params.dp_histograms_n; ii++) {
+    const Params::dp_hist_t &ph = _params._dp_histograms[ii];
+    Hist hist;
+    switch (ph.field) {
+      case Params::HIST_ZDR:
+        hist.role = kZdr; hist.units = "dB"; break;
+      case Params::HIST_KDP:
+        hist.role = kKdp; hist.units = "deg/km"; break;
+      case Params::HIST_RHOHV:
+        hist.role = kRhohv; hist.units = ""; break;
+      case Params::HIST_TEMP:
+        hist.role = kModelTemp; hist.units = "C"; break;
+      case Params::HIST_CONVECTIVITY:
+      default:
+        hist.role = kConvectivity; hist.units = ""; break;
+    }
+    hist.prefix = (hist.role == kModelTemp ? "temp" : roleLabel(hist.role));
+    hist.start = ph.bin_start;
+    hist.width = ph.bin_width;
+    hist.nBins = ph.n_bins;
+    bool dup = false;
+    for (const Hist &hh : _hists) {
+      dup = dup || (hh.role == hist.role);
+    }
+    if (dup || hist.width <= 0.0 || hist.nBins < 1) {
+      cerr << "WARNING - " << _progName << ": DpFields" << endl;
+      cerr << "  dp_histograms entry " << ii << " (" << hist.prefix << ") is left out: "
+           << (dup ? "the field is already listed" :
+               "bin_width must be > 0 and n_bins >= 1") << endl;
+      continue;
+    }
+    _hists.push_back(hist);
+  }
 }
 
 const char *DpFields::roleLabel(Role role)
@@ -190,6 +234,9 @@ void DpFields::_setNeeded()
   if (_params.store_model_winds) {
     roles.push_back(kModelU);
     roles.push_back(kModelV);
+  }
+  for (const Hist &hist : _hists) {
+    roles.push_back(hist.role);
   }
 
   for (Role role : roles) {
@@ -383,7 +430,8 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
                    _params.compute_zdr_kdp_columns ||
                    _params.compute_rotation ||
                    _params.compute_terrain_props ||
-                   _params.store_model_winds);
+                   _params.store_model_winds ||
+                   !_hists.empty());
   if (!anyGroup) {
     return;
   }
@@ -396,6 +444,20 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
   dpParams.setInt("compute_terrain_props", _params.compute_terrain_props);
   dpParams.setInt("store_model_winds", _params.store_model_winds);
   dpParams.setInt("compute_layer_props", _params.compute_layer_props);
+  dpParams.setInt("compute_histograms", _params.compute_histograms);
+  // the bins of each histogram: the lower edges label the column's
+  // dimension (the first and last bins are open-ended)
+  for (const Hist &hist : _hists) {
+    vector<double> lower(hist.nBins);
+    for (int ib = 0; ib < hist.nBins; ib++) {
+      lower[ib] = hist.start + ib * hist.width;
+    }
+    string dim = "n_" + hist.prefix + "_hist_bins";
+    dpParams.setDoubles(hist.prefix + "_hist_bin_lower", dim, lower, hist.units,
+                        "lower edge of each bin; the first and last bins are open-ended");
+    dpParams.setDouble(hist.prefix + "_hist_bin_width", hist.width, hist.units,
+                       "width of each bin");
+  }
   if (_params.compute_temp_props || _params.compute_pid_props) {
     dpParams.setDouble("divergence_level_temp_c",
                        _params.divergence_level_temp_c,

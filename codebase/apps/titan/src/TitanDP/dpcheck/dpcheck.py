@@ -37,6 +37,9 @@
 #   layers   (S6b, compute_layer_props) the layers table's extension
 #            columns: temp_mean, the PID fractions of the layer volume
 #            and zdr_mean, kdp_mean, for the groups that are on.
+#   hist     (S6c, compute_histograms) the fraction of the storm
+#            volume in each bin of each histogram (bins from dp_params,
+#            first and last open-ended) and the missing fraction.
 #   winds    (S3b, store_model_winds) at the grid column nearest the
 #            projected-area centroid: the steering-layer mean wind, the
 #            shear (with the terrain: from the lowest valid level at or
@@ -1040,6 +1043,69 @@ class LayerCheck:
                 f" columns {', '.join(self.names)}")
 
 
+class HistCheck:
+    """Fixed-bin histograms (S6c, compute_histograms): the fraction of
+    the storm volume in each bin, the first and last bins open-ended,
+    and the fraction with no value. The values are taken as float32,
+    as TitanDP holds them, before binning, so a value on a bin edge
+    falls on the same side; and a packed value near 0 is set to 0, as
+    Mdvx unpacks it."""
+
+    PREFIXES = ("zdr", "kdp", "rhohv", "temp", "convectivity")
+
+    def __init__(self, args, storms):
+        self.args = args
+        self.hists = []
+        for p in self.PREFIXES:
+            lower = dp_param(storms, p + "_hist_bin_lower")
+            if lower is None:
+                continue
+            lower = np.atleast_1d(lower).astype(np.float64)
+            field = (args.temp_field if p == "temp" else dp_param(storms, "field_" + p))
+            self.hists.append({
+                "prefix": p, "field": field, "start": float(lower[0]),
+                "width": float(dp_param(storms, p + "_hist_bin_width")),
+                "nbins": len(lower)})
+        names = []
+        for h in self.hists:
+            names += [h["prefix"] + "_hist_vol", h["prefix"] + "_hist_missing_frac"]
+        self.gp = gprops(storms, tuple(names))
+        self.nstorms = 0
+
+    def scan(self, sc, report):
+        for h in self.hists:
+            data = read_field(sc.vol, h["field"])[0].astype(np.float32).astype(np.float64)
+            # Mdvx sets an unpacked value within 0.05 of a packing step
+            # of 0 to 0 (MdvxField::_int16_to_float32), which moves it
+            # across the bin edge at 0
+            snap = 0.05 * abs(sc.vol.att_double(h["field"], "scale_factor", 0.0))
+            data[np.abs(data) < snap] = 0.0
+            if h["prefix"] == "temp" and sc.vol.att_text(h["field"], "units") in (
+                    "K", "degK", "deg_K", "Kelvin", "kelvin"):
+                data = data - 273.15
+            pre = h["prefix"]
+            got_bins = self.gp[pre + "_hist_vol"]
+            got_miss = self.gp[pre + "_hist_missing_frac"]
+            for st in sc.storms:
+                vals = data[st.iz, st.iy, st.ix]
+                valid = ~np.isnan(vals)
+                ib = np.floor((vals[valid] - h["start"]) / h["width"]).astype(int)
+                ib = np.clip(ib, 0, h["nbins"] - 1)
+                counts = np.bincount(ib, minlength=h["nbins"])
+                n = st.ncells
+                for k in range(h["nbins"]):
+                    report.add(pre + "_hist_vol", counts[k] / n,
+                               float(got_bins[st.ist][k]), 1e-5, f"{st.where} bin {k}")
+                report.add(pre + "_hist_missing_frac", float((~valid).sum()) / n,
+                           float(got_miss[st.ist]), 1e-5, st.where)
+        self.nstorms += len(sc.storms)
+
+    def summary(self):
+        parts = ["%s (%s, %d bins of %g from %g)" % (h["prefix"], h["field"], h["nbins"],
+                                                    h["width"], h["start"]) for h in self.hists]
+        return f"histograms: {self.nstorms} storms; " + ", ".join(parts)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check TitanDP enhanced storm properties against an"
@@ -1076,6 +1142,8 @@ def main():
         checks.append(ColumnCheck(args, storms))
     if dp_param(storms, "compute_layer_props", 0) == 1:
         checks.append(LayerCheck(args, storms))
+    if dp_param(storms, "compute_histograms", 0) == 1:
+        checks.append(HistCheck(args, storms))
     if not checks:
         storms.close()
         print("dpcheck: no checked property group is on in this file")
