@@ -55,7 +55,7 @@
 
 set -euo pipefail
 
-here=$(cd "$(dirname "$0")" && pwd)
+here=$(cd "$(dirname "$0")" && pwd -P)
 top=$(cd "$here/../../../../../.." && pwd)
 build=${TITANDP_BUILD:-$top/build/debug}
 pts=$build/codebase/apps/titan/src/PrintTitanServer/PrintTitanServer

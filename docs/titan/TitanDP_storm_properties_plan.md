@@ -9,8 +9,10 @@ properties, is done (§9.5); S3b, the stored model winds, is done
 (§9.6); S5a, the PID properties, is done (§9.7); S6a, the ZDR and
 KDP columns, is done (§9.8); S6b, the per-layer properties, is done
 (§9.9); S6c, the fixed-bin histograms, is done (§9.10); S6d, the field
-statistics, is done (§9.11). The ECCO changes of D3 and D8 are done (§2.2). Open
-items are marked **TBD**.
+statistics, is done (§9.11). The ECCO changes of D3 and D8 are done (§2.2).
+S7, S8 and S9 are deferred (user, 2026-12-27) until the properties
+built so far are fully tested and their results displayed. Open items
+are marked **TBD**.
 
 How each step is implemented, with a reading order for its code, is
 in [TitanDP_storm_props_impl.md](TitanDP_storm_props_impl.md).
