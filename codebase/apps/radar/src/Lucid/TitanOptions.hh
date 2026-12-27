@@ -48,6 +48,8 @@ struct TitanDisplayOptions {
 
   enum class Shape { kEllipse, kPolygon, kRuns, kNode };
   enum class Extent { kOff, kLimited, kAll };
+  enum class TrackType { kComplex, kSimple, kPartial };
+  enum class TracksShown { kAll, kSelected };
 
   bool show = true;
   int scanSearchSecs = 600;
@@ -90,6 +92,16 @@ struct TitanDisplayOptions {
   QColor annotationColor{"yellow"};
   int currentLineWidth = 2;
   int lineWidth = 1;
+
+  // selection (§5.2, §5.3): what a selected track includes, how it is
+  // picked, and how it is shown
+  TrackType trackType = TrackType::kComplex;
+  int partialPastSecs = 1800;
+  int partialFutureSecs = 1800;
+  bool clickToSelect = true;
+  TracksShown tracksShown = TracksShown::kAll;
+  double unselectedOpacity = 0.45;
+  int selectedExtraWidth = 1;
 
   static TitanDisplayOptions fromParams(const Params &params);
 

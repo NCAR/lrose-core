@@ -384,7 +384,8 @@ private:
   // and the dialog, created when first shown; both Qt children of
   // this window
 
-  TitanManager *_titanMgr = nullptr;
+  TitanManager *_titanMgr = nullptr;   // null unless titan_active
+  QAction *_titanAct = nullptr;        // the menu bar action, ditto
   TitanDialog *_titanDialog = nullptr;
   bool _titanDialogPlaced = false;
   

@@ -668,6 +668,9 @@ void GuiManager::movieStateChanged()
   if (_productsMenu) {
     _productsMenu->setEnabled(interactive && !building);
   }
+  if (_titanAct) {
+    _titanAct->setEnabled(interactive && !building);
+  }
   if (_overlaysMenu) {
     _overlaysMenu->setEnabled(interactive && !building);
   }
@@ -1117,30 +1120,48 @@ void GuiManager::_setupWindows()
   _timeControl = new TimeControl(this);
   _timeControl->refreshDataAvailability();
 
-  // TITAN data: the days follow the timeline. Nothing is read while
-  // titan_data_dir is empty.
+  // TITAN data, only with titan_active: the days follow the timeline.
+  // Nothing is read while titan_data_dir is empty. Without
+  // titan_active there is no manager: nothing is read or drawn, and
+  // the readiness checks skip TITAN (_titanSettled).
 
-  _titanMgr = new TitanManager(_params, this);
-  connect(_timeControl, &TimeControl::timelineRangeChanged,
-          _titanMgr, &TitanManager::setTimeRange);
-  _titanMgr->setTimeRange(_timeControl->getStartTime().utime(),
-                          _timeControl->getEndTime().utime());
-  // The plan view takes the snapshot and the options pushed to it,
-  // and draws them for the frame it renders.
-  auto pushTitan = [this]() {
+  if (_params.titan_active) {
+
+    _titanMgr = new TitanManager(_params, this);
+    connect(_timeControl, &TimeControl::timelineRangeChanged,
+            _titanMgr, &TitanManager::setTimeRange);
+    _titanMgr->setTimeRange(_timeControl->getStartTime().utime(),
+                            _timeControl->getEndTime().utime());
+    // The plan view takes the snapshot, the options and the selection
+    // pushed to it, and draws them for the frame it renders. It reports
+    // back the scan it drew (the dialog's track table follows it), and
+    // the storms picked by clicking.
+    auto pushTitan = [this]() {
+      if (_horiz) {
+        _horiz->setTitanLayer(_titanMgr->snapshot(), _titanMgr->options(),
+                              _titanMgr->selection());
+      }
+    };
+    connect(_titanMgr, &TitanManager::dataChanged, this, pushTitan);
+    connect(_titanMgr, &TitanManager::optionsChanged, this, pushTitan);
+    connect(_titanMgr, &TitanManager::selectionChanged, this, pushTitan);
     if (_horiz) {
-      _horiz->setTitanLayer(_titanMgr->snapshot(), _titanMgr->options());
+      connect(_horiz, &HorizView::titanScanRendered,
+              _titanMgr, &TitanManager::setCurrentScan);
+      connect(_horiz, &HorizView::titanStormPicked, _titanMgr,
+              [this](int iday, qint64 stormIndex) {
+                _titanMgr->selectStorm(iday, stormIndex);
+              });
     }
-  };
-  connect(_titanMgr, &TitanManager::dataChanged, this, pushTitan);
-  connect(_titanMgr, &TitanManager::optionsChanged, this, pushTitan);
-  // a read that finishes or fails may be what a movie frame or an
-  // automatic image is waiting for
-  connect(_titanMgr, &TitanManager::readFinished, this,
-          [this]() {
-            _checkMovieFrameReady();
-            _checkAutomaticImageReady();
-          });
+    // a read that finishes or fails may be what a movie frame or an
+    // automatic image is waiting for
+    connect(_titanMgr, &TitanManager::readFinished, this,
+            [this]() {
+              _checkMovieFrameReady();
+              _checkAutomaticImageReady();
+            });
+  }
+
   // Until the first data are rendered, render against the first frame.
   if (_horiz && _timeControl->getFrame(0)) {
     _horiz->setRenderFrame(0, *_timeControl->getFrame(0));
@@ -1245,6 +1266,9 @@ void GuiManager::_configureAutomaticImageUi()
   _zoomOutAct->setEnabled(false);
   _mapsMenu->setEnabled(false);
   _productsMenu->setEnabled(false);
+  if (_titanAct) {
+    _titanAct->setEnabled(false);
+  }
   _windsMenu->setEnabled(false);
   _zoomsMenu->setEnabled(false);
   _overlaysMenu->setEnabled(false);
@@ -1533,6 +1557,17 @@ void GuiManager::_createMenus()
   _windsMenu = menuBar()->addMenu(tr("Winds"));
   _populateWindsMenu();
 
+  // TITAN storms and tracks, from TitanDP files, with titan_active;
+  // the data directory can be set in the dialog
+
+  if (_params.titan_active) {
+    _titanAct = new QAction(tr("TITAN"), this);
+    _titanAct->setStatusTip(tr("TITAN storms and tracks"));
+    connect(_titanAct, &QAction::triggered,
+            this, &GuiManager::_showTitanDialog);
+    menuBar()->addAction(_titanAct);
+  }
+
   // add zooms menu
   
   _zoomsMenu = menuBar()->addMenu(tr("Zooms"));
@@ -1717,17 +1752,6 @@ void GuiManager::_populateProductsMenu()
 
   } // iprod
 
-  // TITAN, from TitanDP files, when a directory is set
-
-  if (strlen(_params.titan_data_dir) > 0) {
-    _productsMenu->addSeparator();
-    QAction *titanAct = new QAction(tr("TITAN..."), this);
-    titanAct->setStatusTip(tr("TITAN storms and tracks"));
-    connect(titanAct, &QAction::triggered,
-            this, &GuiManager::_showTitanDialog);
-    _productsMenu->addAction(titanAct);
-  }
-  
 }
 
 /////////////////////////////////////////////////////////////
@@ -1736,6 +1760,9 @@ void GuiManager::_populateProductsMenu()
 
 void GuiManager::_showTitanDialog()
 {
+  if (!_titanMgr) {
+    return;
+  }
   if (!_titanDialog) {
     _titanDialog = new TitanDialog(_titanMgr, this);
   }

@@ -1352,10 +1352,12 @@ void HorizView::_renderProducts()
 // TITAN storms and tracks
 
 void HorizView::setTitanLayer(std::shared_ptr<const TitanSnapshot> snapshot,
-                              const TitanDisplayOptions &options)
+                              const TitanDisplayOptions &options,
+                              const TitanSelection &selection)
 {
   _titanSnapshot = std::move(snapshot);
   _titanOptions = options;
+  _titanSelection = selection;
   _renderTitan();
   update();
 }
@@ -1368,6 +1370,7 @@ void HorizView::_renderTitan()
 {
   if (!_titanSnapshot) {
     _titanImage = QImage();
+    _titanScan = -1;
     return;
   }
   if (!_zoom || !_renderFrameValid) {
@@ -1384,8 +1387,15 @@ void HorizView::_renderTitan()
   int scanIndex = _titanSnapshot->scanForFrame(
           _renderFrame.start, _renderFrame.mid, _renderFrame.end,
           _titanOptions.scanSearchSecs);
+  // a partial track depends on the scan, so the selection is resolved
+  // for each frame drawn
+  TitanSelectedTracks selected =
+    TitanSelectedTracks::resolve(*_titanSnapshot, _titanSelection,
+                                 _titanOptions, scanIndex);
   TitanRenderer::render(_titanImage, *_zoom, *_titanSnapshot,
-                        _titanOptions, scanIndex);
+                        _titanOptions, selected, scanIndex);
+  _titanScan = scanIndex;
+  emit titanScanRendered(scanIndex);
 }
 
 /**********************************************************************
@@ -1910,6 +1920,21 @@ void HorizView::mouseReleaseEvent(QMouseEvent *e)
     // HorizView owns coordinate conversion and grid sampling; GuiManager
     // receives a view-independent report and owns its presentation.
     _updateClickReport(true);
+
+    // TITAN track selection: a storm of the scan shown, at the click
+    // (in the canvas pixels the layer is drawn in); a click away from
+    // the storms leaves the selection as it is
+    if (_titanSnapshot && _titanOptions.show &&
+        _titanOptions.clickToSelect && _titanScan >= 0 &&
+        _titanScan < _titanSnapshot->nScans()) {
+      TitanRenderer::Pick picked =
+        TitanRenderer::pick(*_zoom, *_titanSnapshot, _titanOptions,
+                            _titanScan,
+                            QPointF(_mouseReleaseX, _mouseReleaseY));
+      if (picked.found()) {
+        emit titanStormPicked(picked.iday, picked.stormIndex);
+      }
+    }
     update();
 
   } else {

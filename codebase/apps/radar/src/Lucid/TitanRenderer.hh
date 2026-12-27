@@ -40,6 +40,11 @@
 // projection, then to the display projection, so the shapes are
 // right whatever the two projections.
 //
+// With a track selected, its storms and vectors are drawn last, with
+// wider lines, and the other tracks are dimmed (or left out). pick()
+// finds the storm under a click with the same geometry as the
+// drawing, so what is picked is what is seen.
+//
 // EOL, NCAR, Boulder CO
 //
 // Dec 2026
@@ -49,9 +54,13 @@
 #ifndef TitanRenderer_HH
 #define TitanRenderer_HH
 
+#include <cstdint>
+
 class QImage;
+class QPointF;
 class WorldPlot;
 class TitanSnapshot;
+class TitanSelectedTracks;
 struct TitanDisplayOptions;
 
 class TitanRenderer {
@@ -71,7 +80,27 @@ public:
                        const WorldPlot &plot,
                        const TitanSnapshot &snapshot,
                        const TitanDisplayOptions &options,
+                       const TitanSelectedTracks &selection,
                        int scanIndex);
+
+  // a storm picked: its day in the snapshot and index in the day
+  struct Pick {
+    int iday = -1;
+    int64_t stormIndex = -1;
+    bool found() const { return stormIndex >= 0; }
+  };
+
+  // The storm of scan scanIndex at a pixel of the plot: one whose
+  // shape (as drawn with these options) contains the point, the one
+  // with the nearest centroid if several do; else the one whose
+  // projected-area centroid is nearest, within a few pixels; else
+  // none (§5.2, D4). Any storm of the scan with a track entry can be
+  // picked, drawn or not.
+  static Pick pick(const WorldPlot &plot,
+                   const TitanSnapshot &snapshot,
+                   const TitanDisplayOptions &options,
+                   int scanIndex,
+                   const QPointF &pixel);
 
 };
 

@@ -95,6 +95,11 @@ void TitanManager::setDataDir(const std::string &dir)
   _dataDir = dir;
   _snapshot.reset();
   _states.clear();
+  _currentScan = -1;
+  if (_selection.valid) {
+    _selection = TitanSelection();
+    emit selectionChanged();
+  }
   emit dataChanged();
   reload();
 }
@@ -224,6 +229,14 @@ void TitanManager::_installResult(const TitanReadResult &result)
 
   _snapshot = result.snapshot;
   _states = result.states;
+  // scan indexes are those of the old snapshot; the view sets the
+  // current scan again when it draws the new one
+  _currentScan = -1;
+  const bool selectionLost =
+    _selection.valid && _selection.dayIndex(*_snapshot) < 0;
+  if (selectionLost) {
+    _selection = TitanSelection();
+  }
 
   if (_params.titan_debug) {
     cerr << "TITAN read took " << result.readSecs << " secs" << endl;
@@ -245,6 +258,9 @@ void TitanManager::_installResult(const TitanReadResult &result)
     cerr << "WARNING - TitanManager: " << result.error << endl;
   }
   _setStatus(msg, !result.error.empty());
+  if (selectionLost) {
+    emit selectionChanged();
+  }
   emit dataChanged();
 
 }
@@ -268,4 +284,42 @@ bool TitanManager::settled() const
     return true;
   }
   return !_inFlight && !_pendingValid;
+}
+
+void TitanManager::setSelection(const TitanSelection &selection)
+{
+  if (selection == _selection) {
+    return;
+  }
+  _selection = selection;
+  emit selectionChanged();
+}
+
+void TitanManager::selectStorm(int iday, int64_t stormIndex)
+{
+  if (!_snapshot) {
+    return;
+  }
+  TitanSelection sel = TitanSelection::forStorm(*_snapshot, iday, stormIndex);
+  if (sel.valid) {
+    setSelection(sel);
+  }
+}
+
+void TitanManager::setCurrentScan(int scanIndex)
+{
+  if (scanIndex == _currentScan) {
+    return;
+  }
+  _currentScan = scanIndex;
+  emit currentScanChanged();
+}
+
+TitanSelectedTracks TitanManager::selectedTracks() const
+{
+  if (!_snapshot) {
+    return TitanSelectedTracks();
+  }
+  return TitanSelectedTracks::resolve(*_snapshot, _selection, _options,
+                                      _currentScan);
 }

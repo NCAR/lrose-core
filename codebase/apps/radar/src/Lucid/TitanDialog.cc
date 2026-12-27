@@ -33,7 +33,10 @@
 #include "TitanDialog.hh"
 
 #include <algorithm>
+#include <cmath>
+#include <cmath>
 
+#include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
@@ -44,6 +47,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QRadioButton>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -64,6 +68,7 @@ TitanDialog::TitanDialog(TitanManager *manager, QWidget *parent) :
   QVBoxLayout *layout = new QVBoxLayout(this);
   _tabs = new QTabWidget(this);
   _tabs->addTab(_createDataTab(), "Data");
+  _tabs->addTab(_createSelectionTab(), "Selection");
   _tabs->addTab(_createPlanViewTab(), "Plan view");
   layout->addWidget(_tabs);
 
@@ -76,10 +81,21 @@ TitanDialog::TitanDialog(TitanManager *manager, QWidget *parent) :
           this, &TitanDialog::_fillPlanView);
   connect(_manager, &TitanManager::timeRangeChanged,
           this, &TitanDialog::_updateRange);
+  // the selection, and the track table at the scan shown
+  connect(_manager, &TitanManager::dataChanged,
+          this, &TitanDialog::_updateSelection);
+  connect(_manager, &TitanManager::selectionChanged,
+          this, &TitanDialog::_updateSelection);
+  connect(_manager, &TitanManager::currentScanChanged,
+          this, &TitanDialog::_updateSelection);
+  connect(_manager, &TitanManager::optionsChanged,
+          this, &TitanDialog::_updateSelection);
 
   _updateStatus();
   _updateRange();
   _updateData();
+  _fillSelectionOptions();
+  _updateSelection();
   _fillPlanView();
 }
 
@@ -283,6 +299,293 @@ const AnnotationChoice kRviewChoices[] = {
 };
 
 } // namespace
+
+/////////////////////////////////////////////////////////////
+// Selection tab: what a selected track includes, how it is picked
+// and shown, and the tracks at the current scan. The settings apply
+// at once (TitanManager::setOptions); the selection itself is held by
+// the manager, set by a click in the plan view or a row of the table.
+
+namespace {
+
+// a table cell that sorts by its number, shown rounded
+class NumberItem : public QTableWidgetItem {
+public:
+  NumberItem(double value, int decimals) :
+          QTableWidgetItem(QString::number(value, 'f', decimals)),
+          _value(value) {
+    setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  }
+  bool operator<(const QTableWidgetItem &other) const override {
+    const NumberItem *num = dynamic_cast<const NumberItem *>(&other);
+    return num ? _value < num->_value : QTableWidgetItem::operator<(other);
+  }
+private:
+  double _value;
+};
+
+// the track table's columns
+enum TrackColumn {
+  kColComplex, kColSimple, kColAge, kColVolume, kColArea, kColDbzMax,
+  kColTop, kColSpeed, kNTrackCols
+};
+
+// storm identity, kept in the first cell of each row
+constexpr int kDayRole = Qt::UserRole;
+constexpr int kStormRole = Qt::UserRole + 1;
+
+} // namespace
+
+QWidget *TitanDialog::_createSelectionTab()
+{
+  QWidget *tab = new QWidget(this);
+  QVBoxLayout *layout = new QVBoxLayout(tab);
+
+  // what a selected track includes
+  QGroupBox *typeBox = new QGroupBox("A selected track includes", tab);
+  QVBoxLayout *typeLayout = new QVBoxLayout(typeBox);
+  _trackTypeGroup = new QButtonGroup(typeBox);
+  const struct { TitanDisplayOptions::TrackType type; const char *label;
+                 const char *tip; } kTypes[] = {
+    { TitanDisplayOptions::TrackType::kComplex, "Complex track",
+      "Every simple track of the storm's complex track" },
+    { TitanDisplayOptions::TrackType::kSimple, "Simple track",
+      "The storm's simple track only" },
+    { TitanDisplayOptions::TrackType::kPartial, "Partial track",
+      "The simple tracks connected to the storm's through mergers and"
+      " splits within the periods before and after the current scan"
+      " (as Rview); it follows the current scan" },
+  };
+  for (const auto &tt : kTypes) {
+    QRadioButton *button = new QRadioButton(tt.label, typeBox);
+    button->setToolTip(tt.tip);
+    _trackTypeGroup->addButton(button, (int) tt.type);
+    typeLayout->addWidget(button);
+  }
+  QHBoxLayout *partialRow = new QHBoxLayout;
+  partialRow->addSpacing(24);
+  partialRow->addWidget(new QLabel("Partial: past", typeBox));
+  _partialPastSpin = makeSpin(typeBox, 0, 1440, " min");
+  partialRow->addWidget(_partialPastSpin);
+  partialRow->addWidget(new QLabel("future", typeBox));
+  _partialFutureSpin = makeSpin(typeBox, 0, 1440, " min");
+  partialRow->addWidget(_partialFutureSpin);
+  partialRow->addStretch(1);
+  typeLayout->addLayout(partialRow);
+  layout->addWidget(typeBox);
+
+  // picking and showing
+  QGroupBox *showBox = new QGroupBox("Selecting and showing", tab);
+  QVBoxLayout *showLayout = new QVBoxLayout(showBox);
+  _clickSelectCheck =
+    new QCheckBox("Select by clicking on a storm in the plan view", showBox);
+  _clickSelectCheck->setToolTip("A storm of the current scan: the one"
+                                " under the click, else the nearest"
+                                " centroid within a few pixels");
+  showLayout->addWidget(_clickSelectCheck);
+  _tracksShownGroup = new QButtonGroup(showBox);
+  QRadioButton *allButton =
+    new QRadioButton("All tracks, the others dimmed to", showBox);
+  QRadioButton *selButton = new QRadioButton("Selected track only", showBox);
+  _tracksShownGroup->addButton(allButton,
+                               (int) TitanDisplayOptions::TracksShown::kAll);
+  _tracksShownGroup->addButton(selButton,
+                               (int) TitanDisplayOptions::TracksShown::kSelected);
+  _dimSpin = makeSpin(showBox, 0, 100, " %");
+  _dimSpin->setToolTip("Opacity of the other tracks while a track is"
+                       " selected; 100 % for no dimming");
+  QHBoxLayout *allRow = new QHBoxLayout;
+  allRow->addWidget(allButton);
+  allRow->addWidget(_dimSpin);
+  allRow->addStretch(1);
+  showLayout->addLayout(allRow);
+  showLayout->addWidget(selButton);
+  layout->addWidget(showBox);
+
+  // the selection
+  QHBoxLayout *selRow = new QHBoxLayout;
+  _selectionLabel = new QLabel(tab);
+  _selectionLabel->setWordWrap(true);
+  _selectionLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  _clearButton = new QPushButton("Clear", tab);
+  selRow->addWidget(_selectionLabel, 1);
+  selRow->addWidget(_clearButton, 0, Qt::AlignTop);
+  layout->addLayout(selRow);
+  connect(_clearButton, &QPushButton::clicked, this,
+          [this]() { _manager->clearSelection(); });
+
+  // the tracks at the current scan; a click on a row selects its track
+  _trackTableLabel = new QLabel(tab);
+  layout->addWidget(_trackTableLabel);
+  _trackTable = new QTableWidget(0, kNTrackCols, tab);
+  _trackTable->setHorizontalHeaderLabels(
+    { "Complex", "Simple", "Age (min)", "Volume (km3)", "Area (km2)",
+      "Max dBZ", "Top (km)", "Speed (km/hr)" });
+  _trackTable->verticalHeader()->setVisible(false);
+  _trackTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  _trackTable->setSelectionMode(QAbstractItemView::NoSelection);
+  _trackTable->setSortingEnabled(true);
+  _trackTable->sortByColumn(kColVolume, Qt::DescendingOrder);
+  _trackTable->horizontalHeader()->setSectionResizeMode(
+    QHeaderView::ResizeToContents);
+  layout->addWidget(_trackTable, 1);
+  connect(_trackTable, &QTableWidget::cellClicked, this,
+          [this](int row, int) {
+            QTableWidgetItem *item = _trackTable->item(row, kColComplex);
+            if (item) {
+              _manager->selectStorm(item->data(kDayRole).toInt(),
+                                    item->data(kStormRole).toLongLong());
+            }
+          });
+
+  // settings apply at once
+  connect(_trackTypeGroup, &QButtonGroup::idClicked,
+          this, [this](int) { _applySelectionOptions(); });
+  connect(_tracksShownGroup, &QButtonGroup::idClicked,
+          this, [this](int) { _applySelectionOptions(); });
+  connect(_clickSelectCheck, &QCheckBox::toggled,
+          this, &TitanDialog::_applySelectionOptions);
+  for (QSpinBox *spin : { _partialPastSpin, _partialFutureSpin, _dimSpin }) {
+    connect(spin, QOverload<int>::of(&QSpinBox::valueChanged),
+            this, &TitanDialog::_applySelectionOptions);
+  }
+
+  return tab;
+}
+
+void TitanDialog::_fillSelectionOptions()
+{
+  const TitanDisplayOptions &opts = _manager->options();
+  _fillingSelection = true;
+  _trackTypeGroup->button((int) opts.trackType)->setChecked(true);
+  _partialPastSpin->setValue(opts.partialPastSecs / 60);
+  _partialFutureSpin->setValue(opts.partialFutureSecs / 60);
+  _clickSelectCheck->setChecked(opts.clickToSelect);
+  _tracksShownGroup->button((int) opts.tracksShown)->setChecked(true);
+  _dimSpin->setValue((int) std::lround(opts.unselectedOpacity * 100.0));
+  const bool partial =
+    opts.trackType == TitanDisplayOptions::TrackType::kPartial;
+  _partialPastSpin->setEnabled(partial);
+  _partialFutureSpin->setEnabled(partial);
+  _fillingSelection = false;
+}
+
+void TitanDialog::_applySelectionOptions()
+{
+  if (_fillingSelection) {
+    return;
+  }
+  TitanDisplayOptions opts = _manager->options();
+  opts.trackType =
+    (TitanDisplayOptions::TrackType) _trackTypeGroup->checkedId();
+  opts.partialPastSecs = _partialPastSpin->value() * 60;
+  opts.partialFutureSecs = _partialFutureSpin->value() * 60;
+  opts.clickToSelect = _clickSelectCheck->isChecked();
+  opts.tracksShown =
+    (TitanDisplayOptions::TracksShown) _tracksShownGroup->checkedId();
+  opts.unselectedOpacity = _dimSpin->value() / 100.0;
+  const bool partial =
+    opts.trackType == TitanDisplayOptions::TrackType::kPartial;
+  _partialPastSpin->setEnabled(partial);
+  _partialFutureSpin->setEnabled(partial);
+  _manager->setOptions(opts);
+}
+
+// the selection's description, and the track table
+
+void TitanDialog::_updateSelection()
+{
+  const TitanSelection &sel = _manager->selection();
+  std::shared_ptr<const TitanSnapshot> snap = _manager->snapshot();
+  _clearButton->setEnabled(sel.valid);
+
+  if (!sel.valid || !snap) {
+    _selectionLabel->setText("No track selected. Click on a storm in the"
+                             " plan view, or on a row of the table.");
+  } else {
+    const int iday = sel.dayIndex(*snap);
+    QString text = QString("Selected: complex track %1, simple track %2,"
+                           " of %3")
+      .arg(sel.complexNum).arg(sel.simpleNum)
+      .arg(QString::fromStdString(DateTime::strn(sel.dayTime).substr(0, 10)));
+    if (iday >= 0) {
+      const titan_dp::TrackSet &ts = snap->days()[iday]->ts;
+      const titan_dp::ComplexTrackRow &ct = ts.complex(sel.complexNum);
+      text += QString("\nComplex track %1 to %2 (%3 min), %4 simple tracks")
+        .arg(QString::fromStdString(DateTime::strn(ct.start_time)))
+        .arg(QString::fromStdString(DateTime::strn(ct.end_time).substr(11)))
+        .arg((ct.end_time - ct.start_time) / 60)
+        .arg(ts.simplesForComplex(sel.complexNum).size());
+      TitanSelectedTracks tracks = _manager->selectedTracks();
+      if (_manager->options().trackType ==
+          TitanDisplayOptions::TrackType::kPartial) {
+        text += QString("\nPartial track at this scan: %1 simple track(s)")
+          .arg(tracks.simples().size());
+      }
+    }
+    _selectionLabel->setText(text);
+  }
+
+  _updateTrackTable();
+}
+
+// The storms of the scan shown that have track entries, one row each,
+// with the selected track's rows highlighted.
+
+void TitanDialog::_updateTrackTable()
+{
+  std::shared_ptr<const TitanSnapshot> snap = _manager->snapshot();
+  const int scanIndex = _manager->currentScan();
+
+  _trackTable->setSortingEnabled(false);
+  _trackTable->setRowCount(0);
+  if (!snap || scanIndex < 0 || scanIndex >= snap->nScans()) {
+    _trackTableLabel->setText("Tracks at the current scan: no scan shown");
+    _trackTable->setSortingEnabled(true);
+    return;
+  }
+
+  const TitanScanRef &ref = snap->scan(scanIndex);
+  const TitanDay &day = *snap->days()[ref.iday];
+  const TitanSelectedTracks selected = _manager->selectedTracks();
+  const QBrush highlight(QColor(255, 255, 150));
+  const int nStorms = (int) day.ds.storms(ref.iscan).size();
+  for (int ii = 0; ii < nStorms; ii++) {
+    const int64_t stormIndex = day.ds.stormIndex(ref.iscan, ii);
+    if (!day.ts.hasEntry(stormIndex)) {
+      continue;
+    }
+    const titan_dp::EntryRow &entry = day.ts.entry(stormIndex);
+    const titan_dp::GpropsRow &gp = day.ds.storm(stormIndex);
+    const int row = _trackTable->rowCount();
+    _trackTable->insertRow(row);
+    QTableWidgetItem *first = new NumberItem(entry.complex_track_num, 0);
+    first->setData(kDayRole, ref.iday);
+    first->setData(kStormRole, (qlonglong) stormIndex);
+    _trackTable->setItem(row, kColComplex, first);
+    _trackTable->setItem(row, kColSimple,
+                         new NumberItem(entry.simple_track_num, 0));
+    _trackTable->setItem(row, kColAge,
+                         new NumberItem(entry.history_in_secs / 60.0, 0));
+    _trackTable->setItem(row, kColVolume, new NumberItem(gp.volume, 1));
+    _trackTable->setItem(row, kColArea, new NumberItem(gp.proj_area, 1));
+    _trackTable->setItem(row, kColDbzMax, new NumberItem(gp.dbz_max, 1));
+    _trackTable->setItem(row, kColTop, new NumberItem(gp.top, 1));
+    _trackTable->setItem(row, kColSpeed,
+                         new NumberItem(entry.dval_dt.smoothed_speed, 0));
+    if (selected.contains(ref.iday, entry)) {
+      for (int col = 0; col < kNTrackCols; col++) {
+        _trackTable->item(row, col)->setBackground(highlight);
+      }
+    }
+  }
+  _trackTable->setSortingEnabled(true);
+  _trackTableLabel->setText(
+    QString("Tracks at the current scan, %1 (%2 storms); click a row to"
+            " select its track:")
+    .arg(QString::fromStdString(DateTime::strn(ref.time)))
+    .arg(_trackTable->rowCount()));
+}
 
 QWidget *TitanDialog::_createPlanViewTab()
 {

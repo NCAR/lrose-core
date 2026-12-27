@@ -25,11 +25,16 @@
 // TitanDialog.hh
 //
 // The TITAN dialog (docs/titan_display_plan.md §4), opened from the
-// Products menu: a non-modal dialog, parented to the main window,
-// with a tab per group of controls. Step L1 has the Data tab: the
-// data directory, the read status, the days and scans loaded, and
-// the catalog of the columns in the files. The Selection, Plan view,
-// Time and Time history tabs come with the later steps.
+// TITAN action on the main menu bar (present with titan_active): a
+// non-modal dialog, parented to the main window,
+// with a tab per group of controls:
+//  - Data: the data directory, the read status, the days and scans
+//    loaded, and the catalog of the columns in the files;
+//  - Selection: what a selected track includes, click selection, how
+//    the selected track is shown, and a table of the tracks at the
+//    current scan, from which a track can also be selected;
+//  - Plan view: how the storms and tracks are drawn.
+// The Time and Time history tabs come with the later steps.
 //
 // The dialog shows and edits TitanManager's state, and follows its
 // signals; it holds no TITAN data of its own.
@@ -45,9 +50,11 @@
 
 #include <QDialog>
 
+class QButtonGroup;
 class QCheckBox;
 class QComboBox;
 class QLabel;
+class QPushButton;
 class QLineEdit;
 class QSpinBox;
 class QTableWidget;
@@ -76,6 +83,19 @@ private:
   QLabel *_tracksLabel = nullptr;
   QTableWidget *_columnTable = nullptr;
 
+  // Selection tab
+  QButtonGroup *_trackTypeGroup = nullptr;
+  QSpinBox *_partialPastSpin = nullptr;
+  QSpinBox *_partialFutureSpin = nullptr;
+  QCheckBox *_clickSelectCheck = nullptr;
+  QButtonGroup *_tracksShownGroup = nullptr;
+  QSpinBox *_dimSpin = nullptr;
+  QLabel *_selectionLabel = nullptr;
+  QPushButton *_clearButton = nullptr;
+  QLabel *_trackTableLabel = nullptr;
+  QTableWidget *_trackTable = nullptr;
+  bool _fillingSelection = false;
+
   // Plan view tab
   QCheckBox *_showCheck = nullptr;
   QComboBox *_shapeCombo = nullptr;
@@ -101,6 +121,12 @@ private:
   void _updateStatus();
   void _updateRange();
   void _updateData();
+
+  QWidget *_createSelectionTab();
+  void _fillSelectionOptions();
+  void _applySelectionOptions();
+  void _updateSelection();
+  void _updateTrackTable();
 
   QWidget *_createPlanViewTab();
   void _fillPlanView();

@@ -3765,7 +3765,19 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 40");
     tt->comment_hdr = tdrpStrDup("<TITAN>");
-    tt->comment_text = tdrpStrDup("TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: the Products menu offers a TITAN dialog when titan_data_dir is set, and the storms and tracks are drawn in the plan view; track selection and time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.");
+    tt->comment_text = tdrpStrDup("TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: with titan_active set, the main menu bar has a TITAN action that opens the TITAN dialog; the storms and tracks are drawn in the plan view, where a track can be selected; time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.");
+    tt++;
+    
+    // Parameter 'titan_active'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_active");
+    tt->descr = tdrpStrDup("Activate the TITAN storm and track display.");
+    tt->help = tdrpStrDup("If TRUE, the main menu bar has a TITAN action, which opens the TITAN dialog, and the storms and tracks in titan_data_dir are read and drawn in the plan view. If FALSE, no TITAN data are read and the other titan_* params have no effect.");
+    tt->val_offset = (char *) &titan_active - &_start_;
+    tt->single_val.b = pFALSE;
     tt++;
     
     // Parameter 'titan_data_dir'
@@ -3775,7 +3787,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("titan_data_dir");
     tt->descr = tdrpStrDup("Directory of the TitanDP day files. Empty for no TITAN data.");
-    tt->help = tdrpStrDup("A local directory, as TitanDP's storm_data_dir. If set, the Products menu has a TITAN entry. The days read are those the timeline covers, from 2 hours before its start, so that near 00 UTC the previous day supplies the overlap scans at the start of the day file. The directory can also be changed in the TITAN dialog.");
+    tt->help = tdrpStrDup("A local directory, as TitanDP's storm_data_dir, used when titan_active is TRUE. The days read are those the timeline covers, from 2 hours before its start, so that near 00 UTC the previous day supplies the overlap scans at the start of the day file. The directory can also be changed in the TITAN dialog.");
     tt->val_offset = (char *) &titan_data_dir - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;
@@ -4199,6 +4211,116 @@ Params *Params::_instance = (Params *) NULL;
     tt->descr = tdrpStrDup("Line width of the past, future and forecast storms and the vectors (pixels).");
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &titan_line_width - &_start_;
+    tt->single_val.i = 1;
+    tt++;
+    
+    // Parameter 'titan_track_type'
+    // ctype is '_titan_track_type_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("titan_track_type");
+    tt->descr = tdrpStrDup("What a selected track includes.");
+    tt->help = tdrpStrDup("A track is selected by clicking on a storm of the current scan in the plan view, or from the track table in the TITAN dialog (Selection tab). TITAN_TRACK_COMPLEX: every simple track of the storm's complex track. TITAN_TRACK_SIMPLE: the storm's simple track only. TITAN_TRACK_PARTIAL: as Rview's partial track, the simple tracks of the family within titan_partial_past_secs before and titan_partial_future_secs after the current scan that are connected to the storm's simple track through mergers and splits in that period; it follows the current scan as time moves.");
+    tt->val_offset = (char *) &titan_track_type - &_start_;
+    tt->enum_def.name = tdrpStrDup("titan_track_type_t");
+    tt->enum_def.nfields = 3;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("TITAN_TRACK_COMPLEX");
+      tt->enum_def.fields[0].val = TITAN_TRACK_COMPLEX;
+      tt->enum_def.fields[1].name = tdrpStrDup("TITAN_TRACK_SIMPLE");
+      tt->enum_def.fields[1].val = TITAN_TRACK_SIMPLE;
+      tt->enum_def.fields[2].name = tdrpStrDup("TITAN_TRACK_PARTIAL");
+      tt->enum_def.fields[2].val = TITAN_TRACK_PARTIAL;
+    tt->single_val.e = TITAN_TRACK_COMPLEX;
+    tt++;
+    
+    // Parameter 'titan_partial_past_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_partial_past_secs");
+    tt->descr = tdrpStrDup("Past period of a partial track (secs).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_partial_past_secs - &_start_;
+    tt->single_val.i = 1800;
+    tt++;
+    
+    // Parameter 'titan_partial_future_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_partial_future_secs");
+    tt->descr = tdrpStrDup("Future period of a partial track (secs).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_partial_future_secs - &_start_;
+    tt->single_val.i = 1800;
+    tt++;
+    
+    // Parameter 'titan_click_to_select'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_click_to_select");
+    tt->descr = tdrpStrDup("Select a TITAN track by clicking in the plan view.");
+    tt->help = tdrpStrDup("A left click picks the storm of the current scan whose shape contains the point, else the storm whose projected-area centroid is nearest, within a few pixels; a click away from any storm leaves the selection as it is. The click report works as before. Can be changed in the TITAN dialog (Selection tab).");
+    tt->val_offset = (char *) &titan_click_to_select - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'titan_tracks_shown'
+    // ctype is '_titan_tracks_shown_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("titan_tracks_shown");
+    tt->descr = tdrpStrDup("Which tracks are drawn in the plan view.");
+    tt->help = tdrpStrDup("TITAN_TRACKS_ALL: every track alive at the current scan, with the selected track highlighted and the others dimmed (titan_unselected_opacity). TITAN_TRACKS_SELECTED: the selected track only; nothing while no track is selected.");
+    tt->val_offset = (char *) &titan_tracks_shown - &_start_;
+    tt->enum_def.name = tdrpStrDup("titan_tracks_shown_t");
+    tt->enum_def.nfields = 2;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("TITAN_TRACKS_ALL");
+      tt->enum_def.fields[0].val = TITAN_TRACKS_ALL;
+      tt->enum_def.fields[1].name = tdrpStrDup("TITAN_TRACKS_SELECTED");
+      tt->enum_def.fields[1].val = TITAN_TRACKS_SELECTED;
+    tt->single_val.e = TITAN_TRACKS_ALL;
+    tt++;
+    
+    // Parameter 'titan_unselected_opacity'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("titan_unselected_opacity");
+    tt->descr = tdrpStrDup("Opacity of the other tracks while a track is selected (0 to 1).");
+    tt->help = tdrpStrDup("1 for no dimming.");
+    tt->val_offset = (char *) &titan_unselected_opacity - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.d = 0;
+    tt->max_val.d = 1;
+    tt->single_val.d = 0.45;
+    tt++;
+    
+    // Parameter 'titan_selected_extra_width'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_selected_extra_width");
+    tt->descr = tdrpStrDup("Extra line width of the selected track (pixels).");
+    tt->help = tdrpStrDup("Added to the line widths of the selected track's storms and vectors.");
+    tt->val_offset = (char *) &titan_selected_extra_width - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.i = 0;
+    tt->max_val.i = 5;
     tt->single_val.i = 1;
     tt++;
     

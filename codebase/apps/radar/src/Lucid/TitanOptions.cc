@@ -93,6 +93,18 @@ TitanDisplayOptions TitanDisplayOptions::fromParams(const Params &params)
   setColor(opts.annotationColor, params.titan_annotation_color);
   opts.currentLineWidth = params.titan_current_line_width;
   opts.lineWidth = params.titan_line_width;
+  switch (params.titan_track_type) {
+    case Params::TITAN_TRACK_SIMPLE: opts.trackType = TrackType::kSimple; break;
+    case Params::TITAN_TRACK_PARTIAL: opts.trackType = TrackType::kPartial; break;
+    default: opts.trackType = TrackType::kComplex; break;
+  }
+  opts.partialPastSecs = params.titan_partial_past_secs;
+  opts.partialFutureSecs = params.titan_partial_future_secs;
+  opts.clickToSelect = params.titan_click_to_select;
+  opts.tracksShown = params.titan_tracks_shown == Params::TITAN_TRACKS_SELECTED ?
+    TracksShown::kSelected : TracksShown::kAll;
+  opts.unselectedOpacity = params.titan_unselected_opacity;
+  opts.selectedExtraWidth = params.titan_selected_extra_width;
   return opts;
 }
 

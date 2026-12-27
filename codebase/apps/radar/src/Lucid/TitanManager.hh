@@ -58,6 +58,7 @@
 #include "Params.hh"
 #include "TitanOptions.hh"
 #include "TitanReadThread.hh"
+#include "TitanSelection.hh"
 #include "TitanSnapshot.hh"
 
 class QTimer;
@@ -96,6 +97,26 @@ public:
   const TitanDisplayOptions &options() const { return _options; }
   void setOptions(const TitanDisplayOptions &options);
 
+  // The selected track (§5.2). It is kept across new snapshots, and
+  // cleared when its day or track is no longer loaded.
+  const TitanSelection &selection() const { return _selection; }
+  void setSelection(const TitanSelection &selection);
+  void clearSelection() { setSelection(TitanSelection()); }
+
+  // Select the track of storm stormIndex of day iday of the current
+  // snapshot (a click in the plan view, a row of the track table).
+  void selectStorm(int iday, int64_t stormIndex);
+
+  // The scan the plan view shows, as an index in the current
+  // snapshot; -1 for none. Set by the plan view as it draws a frame,
+  // and reset to -1 when a new snapshot is installed, until the view
+  // draws again.
+  int currentScan() const { return _currentScan; }
+  void setCurrentScan(int scanIndex);
+
+  // the selection resolved at the current scan
+  TitanSelectedTracks selectedTracks() const;
+
   // True when no read is in flight or waiting, so the snapshot is the
   // one the display should show (movie frames and automatic images
   // wait for this). Always true without a data directory.
@@ -116,6 +137,12 @@ signals:
   // the display options changed
   void optionsChanged();
 
+  // the selected track changed (or was cleared)
+  void selectionChanged();
+
+  // the scan the plan view shows changed
+  void currentScanChanged();
+
   // A read finished, whatever its outcome (emitted after dataChanged):
   // settled() may now be true.
   void readFinished();
@@ -128,6 +155,8 @@ private:
   const Params &_params;
   std::string _dataDir;
   TitanDisplayOptions _options;
+  TitanSelection _selection;
+  int _currentScan = -1;
   time_t _startTime = 0;
   time_t _endTime = 0;
   std::vector<time_t> _dayTimes;

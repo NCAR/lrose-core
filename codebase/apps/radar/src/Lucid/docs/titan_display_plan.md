@@ -182,10 +182,12 @@ Names are provisional.
 
 ## 4. The TITAN dialog
 
-`Products > TITAN...` (shown when a TITAN data directory is set)
-opens a non-modal `TitanDialog`, parented to `GuiManager`, placed
-once beside the main window like the click report. It takes state
-from `TitanManager` and reports through signals. Tabs:
+The **TITAN** action on the main menu bar (present only when the
+param `titan_active` is set, default off; moved out of the Products
+menu after L3, user 2026-12-27) opens a non-modal `TitanDialog`,
+parented to `GuiManager`, placed once beside the main window like
+the click report. It takes state from `TitanManager` and reports
+through signals. Tabs:
 
 - **Data:** the directory (`titan_data_dir`), status (days loaded,
   scans, latest scan time, errors -- Lucid has no status bar), and
@@ -349,7 +351,7 @@ same files (Rview reads TitanDP days through `TitanServer`).
 |---|---|
 | L1 | Done 2026-12-27. `libtitan` linked; `TitanSnapshot`, `TitanReadThread`, `TitanManager`; the Products menu entry and the dialog's Data tab; a debug dump of scans and the column catalog. Also a shared NetCDF/HDF5 lock (`NetcdfLock`), taken by `MdvReader` and the TITAN reader, since neither library is thread-safe |
 | L2 | Done 2026-12-27. Plan view: the TITAN layer (`TitanRenderer`) for all tracks alive at the frame's scan: current, past, future and forecast shapes (ellipse, polygon, runs, node; optional fill), track and forecast vectors, annotation of the current storms (Rview's choices or any storm column); the dialog's Plan view tab and the `titan_*` params; readiness for movies and images (`readFinished`). Details are now read for every scan at load (0.1 to 0.6 s on the test data) |
-| L3 | Selection: the dialog's Selection tab, click picking, the track table, complex / simple / partial, highlighting |
+| L3 | Done 2026-12-27. Selection (`TitanSelection`): complex, simple or partial track (Rview's rule, on `TrackSet`); click picking in the plan view (shape as drawn, else nearest centroid within 12 px); the dialog's Selection tab with a sortable track table at the current scan; the selected track drawn on top, wider, the others dimmed or hidden. Also the param `titan_active` (default off), and the TITAN action moved to the main menu bar |
 | L4 | Time: frames from scans, double-click-to-time API |
 | L5 | Time-history window: the panel framework and time-series panels, branches |
 | L6 | Time-height and stacked-distribution panels; DP columns |
