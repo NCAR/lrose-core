@@ -24,6 +24,30 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S3b, shear relative to the terrain (before the commit)
+
+The 0-6 km shear layer set from the terrain height of the wind column
+(storm properties plan §5.2, §9.6); new `DpProps` members
+`model_wind_terrain_ht` and `shear_base_ht` (`GpropsRow` 744 bytes).
+Debug build, default parity window.
+
+- **Build**: 0 errors, no warnings in the changed files.
+  `TitanDPTest` (size asserts updated): 11 tests, 306 checks, OK.
+  `check_includes.sh`: OK.
+- **Parity**: exact for the winds with the terrain (153 s), the winds
+  without it (156 s, the fallback) and `TitanDP.dp_all_on` (380 s).
+- **`dpcheck.py`** (winds check extended) on all three: OK for 315
+  storms; shear within 1e-6 m/s, terrain height within 3e-7 km, shear
+  base exact, profiles exact. Without the terrain, the terrain height
+  is missing and the shear is as in the first S3b run.
+- **Effect** (with the terrain): wind-column terrain 1.34 to 3.49 km
+  (median 1.91); the shear base is 0 to 0.66 km above it (median
+  0.33); for 134 of the 315 storms the base is above the grid bottom
+  (2 km MSL). The shear magnitude changes by -3.45 to +1.43 m/s
+  (median +0.17) from the first rule.
+
+---
+
 ## 2026-12-26: storm properties S3b, stored model winds (before the commit)
 
 `DpAccumulator::finishWinds` and the first gprops extension columns

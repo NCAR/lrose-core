@@ -215,6 +215,8 @@ const std::vector<LeafField<DpProps>> &dpPropsFields()
     { "model_v_mean", &D::model_v_mean, kMPerSec, "model V, steering layer mean" },
     { "shear_0_6km_u", &D::shear_0_6km_u, kMPerSec, "model 0-6 km bulk shear, U" },
     { "shear_0_6km_v", &D::shear_0_6km_v, kMPerSec, "model 0-6 km bulk shear, V" },
+    { "model_wind_terrain_ht", &D::model_wind_terrain_ht, kKm, "terrain height in the model wind column" },
+    { "shear_base_ht", &D::shear_base_ht, kKm, "base of the bulk shear layer" },
     { "rh_mean_mid", &D::rh_mean_mid, kPercent, "model RH, mid-level mean" },
     { "az_shear_max_low", &D::az_shear_max_low, kPerSec, "max azimuthal shear, 0-2 km AGL" },
     { "az_shear_max_mid", &D::az_shear_max_mid, kPerSec, "max azimuthal shear, 3-6 km AGL" },

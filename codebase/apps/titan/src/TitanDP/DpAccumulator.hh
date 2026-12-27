@@ -62,7 +62,7 @@
 //        coverage and with the beam blocked (§5.11).
 //
 //   S3b  store_model_winds: the steering-layer mean wind, the shear
-//        over 6 km from the lowest available level, and the U and V
+//        over 0-6 km above the terrain (as the grid allows), and the U and V
 //        profiles at every grid level, from the model winds in the
 //        input volume, in the column at the storm's projected-area
 //        centroid (§5.2). Done in finishWinds(), after Area has set
@@ -142,8 +142,8 @@ public:
   void finishWinds(titan_dp::GpropsRow &gprops,
                    std::vector<GpropsExtValues> &ext) const;
 
-  // the depth of the bulk shear layer, above the lowest level with a
-  // valid wind (km)
+  // the depth of the bulk shear layer: its top is this far above the
+  // terrain, or above the layer's base without the terrain (km)
   static constexpr double kShearDepthKm = 6.0;
 
 private:

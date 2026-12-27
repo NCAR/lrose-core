@@ -25,8 +25,10 @@
 #            the coverage and blocked volume fractions.
 #   winds    (S3b, store_model_winds) at the grid column nearest the
 #            projected-area centroid: the steering-layer mean wind, the
-#            shear from the lowest valid level to shear_layer_depth_km
-#            above it, and the U and V profiles at every level.
+#            shear (with the terrain: from the lowest valid level at or
+#            above it to shear_layer_depth_km above it; without: from
+#            the lowest valid level to that depth above it), the
+#            terrain height and shear base, and the U and V profiles.
 #
 # Assumptions, checked where they can be: the storms were written with
 # store_storm_runs TRUE; the grid is flat (equal cell volumes and
@@ -627,10 +629,12 @@ class WindCheck:
         self.min_ht = float(dp_param(storms, "model_winds_min_altitude_km"))
         self.max_ht = float(dp_param(storms, "model_winds_max_altitude_km"))
         self.depth = float(dp_param(storms, "shear_layer_depth_km"))
+        self.terrain_field = dp_param(storms, "field_terrain_ht")
         self.gp = gprops(storms, (
             "proj_area_centroid_x", "proj_area_centroid_y",
             "dp_model_u_mean", "dp_model_v_mean",
             "dp_shear_0_6km_u", "dp_shear_0_6km_v",
+            "dp_model_wind_terrain_ht", "dp_shear_base_ht",
             "model_u_profile", "model_v_profile"))
         self.nstorms = 0
 
@@ -640,6 +644,11 @@ class WindCheck:
         v = read_field(sc.vol, self.v_field)[0]
         nz, ny, nx = u.shape
         zz = sc.zlev
+        terrain = None
+        if self.terrain_field is not None:
+            units = sc.vol.att_text(self.terrain_field, "units")
+            scale = {"km": 1.0, "m": 0.001}[units]
+            terrain = read_field(sc.vol, self.terrain_field)[0, 0] * scale
         in_layer = (zz >= self.min_ht) & (zz <= self.max_ht)
         if not in_layer.any():
             mid = 0.5 * (self.min_ht + self.max_ht)
@@ -649,7 +658,8 @@ class WindCheck:
             ist, where = st.ist, st.where
             ix = int(np.floor((gp["proj_area_centroid_x"][ist] - sc.minx) / sc.dx + 0.5))
             iy = int(np.floor((gp["proj_area_centroid_y"][ist] - sc.miny) / sc.dy + 0.5))
-            exp = {"u": None, "v": None, "su": None, "sv": None}
+            exp = {"u": None, "v": None, "su": None, "sv": None,
+                   "ter": None, "base": None}
             prof_u = np.full(nz, np.nan)
             prof_v = np.full(nz, np.nan)
             if 0 <= ix < nx and 0 <= iy < ny:
@@ -659,15 +669,26 @@ class WindCheck:
                 sel = in_layer & ok
                 if sel.any():
                     exp["u"], exp["v"] = float(cu[sel].mean()), float(cv[sel].mean())
-                if ok.any():
-                    zv, uv, vv = zz[ok], cu[ok], cv[ok]
-                    top = zv[0] + self.depth
-                    if top <= zv[-1] + 1e-6:
+                ter = None
+                if terrain is not None and not np.isnan(terrain[iy, ix]):
+                    ter = float(terrain[iy, ix])
+                exp["ter"] = ter
+                above = ok if ter is None else ok & (zz >= ter)
+                if above.any():
+                    kb = int(np.argmax(above))
+                    exp["base"] = float(zz[kb])
+                    # interpolate over the valid levels from the base up
+                    sel = ok & (np.arange(nz) >= kb)
+                    zv, uv, vv = zz[sel], cu[sel], cv[sel]
+                    top = (zv[0] if ter is None else ter) + self.depth
+                    if zv[0] <= top <= zv[-1] + 1e-6:
                         exp["su"] = float(np.interp(top, zv, uv) - uv[0])
                         exp["sv"] = float(np.interp(top, zv, vv) - vv[0])
             for key, name in (("u", "dp_model_u_mean"), ("v", "dp_model_v_mean"),
                               ("su", "dp_shear_0_6km_u"),
-                              ("sv", "dp_shear_0_6km_v")):
+                              ("sv", "dp_shear_0_6km_v"),
+                              ("ter", "dp_model_wind_terrain_ht"),
+                              ("base", "dp_shear_base_ht")):
                 report.add(name, exp[key], float(gp[name][ist]), 1e-4, where)
             for prof, name in ((prof_u, "model_u_profile"),
                                (prof_v, "model_v_profile")):
@@ -682,7 +703,8 @@ class WindCheck:
 
     def summary(self):
         return (f"winds: {self.nstorms} storms, steering layer {self.min_ht}"
-                f"-{self.max_ht} km, shear depth {self.depth} km")
+                f"-{self.max_ht} km, shear depth {self.depth} km, terrain"
+                f" {self.terrain_field or 'not used'}")
 
 
 def main():

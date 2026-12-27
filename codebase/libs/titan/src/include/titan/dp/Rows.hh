@@ -224,6 +224,12 @@ struct DpProps {
   float model_v_mean = kMissingFloat;            // m/s
   float shear_0_6km_u = kMissingFloat;           // m/s
   float shear_0_6km_v = kMissingFloat;           // m/s
+  // the column the winds come from: its terrain height, missing if
+  // not known; and the base of the shear layer. The top of the layer
+  // is 6 km above the terrain, or above the base if the terrain is
+  // missing.
+  float model_wind_terrain_ht = kMissingFloat;   // km MSL
+  float shear_base_ht = kMissingFloat;           // km MSL
   float rh_mean_mid = kMissingFloat;             // %
 
   // rotation (§5.8)

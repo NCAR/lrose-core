@@ -57,8 +57,8 @@ namespace tdtest {
 // the size here.
 static_assert(sizeof(StormParams) == 132, "StormParams size changed");
 static_assert(sizeof(ScanRow) == 208, "ScanRow size changed");
-static_assert(sizeof(DpProps) == 172, "DpProps size changed");
-static_assert(sizeof(GpropsRow) == 736, "GpropsRow size changed");
+static_assert(sizeof(DpProps) == 180, "DpProps size changed");
+static_assert(sizeof(GpropsRow) == 744, "GpropsRow size changed");
 static_assert(sizeof(LayerRow) == 48, "LayerRow size changed");
 static_assert(sizeof(HistRow) == 8, "HistRow size changed");
 static_assert(sizeof(RunRow) == 16, "RunRow size changed");

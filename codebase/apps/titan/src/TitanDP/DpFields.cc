@@ -150,6 +150,14 @@ void DpFields::_setNeeded()
     }
   }
 
+  // The model winds use the terrain, when it is listed, for the shear
+  // layer above ground; without it they fall back to the lowest
+  // valid wind (DpAccumulator::finishWinds), so it is optional here.
+
+  if (_params.store_model_winds && !_names[kTerrainHt].empty()) {
+    _needed[kTerrainHt] = true;
+  }
+
   // roles needed by the enabled property groups (plan §6.3)
 
   vector<Role> roles;
@@ -401,7 +409,7 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
                        _params.model_winds_max_altitude_km,
                        "km", "top of the steering layer");
     dpParams.setDouble("shear_layer_depth_km", DpAccumulator::kShearDepthKm,
-                       "km", "shear layer depth above the lowest valid wind");
+                       "km", "shear layer top above the terrain, or above its base");
   }
   if (_params.compute_terrain_props) {
     dpParams.setDouble("blockage_extinction_threshold",

@@ -530,12 +530,21 @@ void DpAccumulator::_finishTerrain(titan_dp::GpropsRow &gprops) const
 // valid. So model_u_mean and model_v_mean are the steering wind that
 // tracking uses when its winds also come from the input volume.
 //
-// The shear: the grid does not reach the ground (the KFTG grid starts
-// at 2 km MSL), so for now (user, 2026-12-26) the bottom of the shear
-// layer is the lowest level with a valid wind, and the top is
-// kShearDepthKm above it, interpolated linearly between the valid
-// levels around it; missing if that height is above the highest valid
-// level. See the low-level winds note in plan §5.2.
+// The shear, 0-6 km above ground as nearly as the grid allows (user,
+// 2026-12-26; plan §5.2). The grid does not reach the ground (the KFTG
+// grid starts at 2 km MSL, over terrain from 1 to 4.3 km), and the
+// model winds have values below the ground, filled in by the model or
+// the remap, so the lowest valid wind may be underground. With the
+// terrain height of the column (FIELD_TERRAIN_HT):
+//
+//   base  the lowest level at or above the terrain with a valid wind
+//   top   the terrain height + kShearDepthKm
+//
+// Without it, the base is the lowest level with a valid wind, and the
+// top kShearDepthKm above the base. The top is interpolated linearly
+// between the valid levels around it, and the shear is missing if it
+// is above the highest valid level. model_wind_terrain_ht and
+// shear_base_ht record which layer was used.
 //
 // The profiles hold U and V at every grid level (D7), missing where
 // either is missing; the level heights are those of the scan's grid
@@ -620,16 +629,27 @@ void DpAccumulator::finishWinds(titan_dp::GpropsRow &gprops,
       gprops.dp.model_v_mean = (float) (sumV / count);
     }
 
-    // shear, from the lowest valid level to kShearDepthKm above it
+    // the column's terrain height, if known
+    const DpFields::Data &terrain = fields.data(DpFields::kTerrainHt);
+    bool haveTerrain = false;
+    double terrainHt = 0.0;
+    if (terrain.vol != nullptr && terrain.valid(terrain.vol[col])) {
+      terrainHt = terrain.vol[col] * terrain.scale;
+      haveTerrain = true;
+      gprops.dp.model_wind_terrain_ht = (float) terrainHt;
+    }
+
+    // shear: base, then top kShearDepthKm above the terrain or base
     int bot = -1;
     for (int iz = 0; iz < nz; iz++) {
-      if (valid[iz]) {
+      if (valid[iz] && (!haveTerrain || zz[iz] >= terrainHt)) {
         bot = iz;
         break;
       }
     }
     if (bot >= 0) {
-      double topHt = zz[bot] + kShearDepthKm;
+      gprops.dp.shear_base_ht = (float) zz[bot];
+      double topHt = (haveTerrain ? terrainHt : zz[bot]) + kShearDepthKm;
       // the valid levels at or below topHt and above it
       int below = -1, above = -1;
       for (int iz = bot; iz < nz; iz++) {

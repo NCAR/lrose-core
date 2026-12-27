@@ -477,15 +477,26 @@ Per storm, from `TempGrid` (§3.2):
   from the model data on its own levels, extrapolate down to the
   surface (flagged), or store the profile against AGL. Decide before
   the shear and profile columns are filled (S3).
-  **For now** (user, 2026-12-26, S3b): the shear is taken from the
-  lowest available level, the lowest grid level with a valid wind in
-  the column, to 6 km above it (`shear_layer_depth_km` in
-  `dp_params`). On KFTG the model winds are valid at every level, so
-  the layer is 2 to 8 km MSL, about 0.3 to 6.3 km above the radar.
-  **Future:** revisit with the low-level winds (one of the options
-  above), so that the shear is a true 0-6 km AGL shear; until then,
-  `shear_0_6km_u` and `shear_0_6km_v` are a practical stand-in, and
-  the profiles let the shear be computed again on retrack.
+  **For now** (user, 2026-12-26, S3b): the shear layer is set
+  relative to the terrain in the storm's wind column
+  (`FIELD_TERRAIN_HT`): the base is the lowest grid level at or above
+  the terrain with a valid wind, the nearest the grid comes to a
+  surface wind, and the top is 6 km above the terrain
+  (`shear_layer_depth_km` in `dp_params`), interpolated. Without the
+  terrain, the base is the lowest level with a valid wind and the top
+  6 km above the base (the first S3b rule). `model_wind_terrain_ht`
+  and `shear_base_ht` record the layer used. Why: the KFTG model winds
+  have values at every grid level, below the ground too (filled in by
+  the model or the remap); in 39% of the grid columns the terrain is
+  above the lowest level (2 km MSL), up to 4.3 km. On the plains the
+  base is about 0.3 to 0.5 km above the ground; over the mountains,
+  within 0.5 km of it.
+  **Future:** a true 0-6 km AGL shear needs a surface wind (one of the
+  options above). The stored profiles and `model_wind_terrain_ht` let
+  the shear, SRH and Bunkers motion be computed again on retrack,
+  leaving out the levels below the ground. The steering layer
+  (4-6 km MSL by default) stays as tracking defines it, though over
+  the highest terrain it is below the ground too.
 - As built (S3b, §9.6): the profiles are 2-D gprops columns
   `model_u_profile` and `model_v_profile` (n_storms, n_grid_levels).
   Their level heights are the scan's grid levels (`grid_minz`,
@@ -1079,9 +1090,15 @@ and V in the input volume:
   in the grid column nearest it, `model_u_mean` and `model_v_mean`
   over the steering layer, by the rule tracking uses
   (`ModelProfile::getLayerMeanWind`); `shear_0_6km_u` and
-  `shear_0_6km_v` from the lowest valid level to 6 km above it
-  (`kShearDepthKm`; user, 2026-12-26, §5.2); and the U and V profiles
-  at every grid level.
+  `shear_0_6km_v`, 0-6 km above the terrain as nearly as the grid
+  allows (`kShearDepthKm`; user, 2026-12-26, §5.2), with the terrain
+  height of the column and the base of the layer
+  (`model_wind_terrain_ht`, `shear_base_ht`, new `DpProps` members;
+  `GpropsRow` is now 744 bytes); and the U and V profiles at every
+  grid level. The terrain is read for the winds when
+  `FIELD_TERRAIN_HT` is listed; without it the shear falls back to
+  the lowest valid wind. (The first S3b commit used the lowest valid
+  wind always; the terrain rule followed the same day.)
 - **Extension values**: `StormRows::gpropsExt` carries a storm's
   extension column values from `Props` to `Identify`, which stores
   them once `addStorm` has made the row (`_storeGpropsExt`), creating
