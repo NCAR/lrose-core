@@ -158,7 +158,7 @@ paramdef struct ancillary_input_field_t {
     { FIELD_EXTINCTION, "extinction", FALSE }
   };
   p_descr = "Ancillary input fields by role.";
-  p_help = "role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT is in km MSL.";
+  p_help = "role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT and FIELD_BEAM_HT are heights MSL, in m or km (from the field's units). FIELD_COVERAGE is the radar coverage flag, set (non-zero) where the radar sees the grid point. FIELD_EXTINCTION is the fraction of the beam blocked by terrain (0 to 1).";
 } ancillary_input_fields[];
 
 commentdef {
@@ -491,7 +491,7 @@ paramdef string {
 
 commentdef {
   p_header = "ENHANCED STORM PROPERTIES.";
-  p_text = "IN DEVELOPMENT: only the temperature properties (compute_temp_props) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. The same holds for dp_precip_flux (see PRECIP FLUX), which has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.";
+  p_text = "IN DEVELOPMENT: only the temperature properties (compute_temp_props), the terrain and data quality properties (compute_terrain_props) and dp_precip_flux (see PRECIP FLUX, no switch) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.";
 }
 
 paramdef boolean {
@@ -533,8 +533,16 @@ paramdef boolean {
 paramdef boolean {
   p_default = FALSE;
   p_descr = "Option to compute the terrain and data quality properties.";
-  p_help = "Terrain height under the storm, base and top above ground level, radar coverage, lowest beam height and beam blockage. Needs FIELD_TERRAIN_HT, FIELD_COVERAGE, FIELD_BEAM_HT and FIELD_EXTINCTION.";
+  p_help = "terrain_ht_mean: the mean terrain height under the storm's projected area. base_agl, top_agl: the storm base and top above it. coverage_frac: the fraction of the storm volume with radar coverage. lowest_beam_ht_mean: the mean, over the projected-area columns, of the lowest beam height in each column. blocked_frac: the fraction of the storm volume whose beam blockage (extinction) exceeds blockage_extinction_threshold. Needs FIELD_TERRAIN_HT, FIELD_COVERAGE, FIELD_BEAM_HT and FIELD_EXTINCTION; a property whose field is missing in a scan is missing.";
 } compute_terrain_props;
+
+paramdef double {
+  p_default = 0.5;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Beam blockage above which a grid cell counts as blocked.";
+  p_help = "For blocked_frac (compute_terrain_props): a storm cell counts as blocked if its FIELD_EXTINCTION value, the fraction of the beam blocked by terrain, is greater than this. The default matches RadxCartDP's qpe_max_extinction_fraction. Stored in the storms file.";
+} blockage_extinction_threshold;
 
 paramdef boolean {
   p_default = FALSE;

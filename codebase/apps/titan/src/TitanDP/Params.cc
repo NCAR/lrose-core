@@ -808,7 +808,7 @@
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("ancillary_input_fields");
     tt->descr = tdrpStrDup("Ancillary input fields by role.");
-    tt->help = tdrpStrDup("role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT is in km MSL.");
+    tt->help = tdrpStrDup("role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT and FIELD_BEAM_HT are heights MSL, in m or km (from the field's units). FIELD_COVERAGE is the radar coverage flag, set (non-zero) where the radar sees the grid point. FIELD_EXTINCTION is the fraction of the beam blocked by terrain (0 to 1).");
     tt->array_offset = (char *) &_ancillary_input_fields - &_start_;
     tt->array_n_offset = (char *) &ancillary_input_fields_n - &_start_;
     tt->is_array = TRUE;
@@ -1620,7 +1620,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 17");
     tt->comment_hdr = tdrpStrDup("ENHANCED STORM PROPERTIES.");
-    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: only the temperature properties (compute_temp_props) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. The same holds for dp_precip_flux (see PRECIP FLUX), which has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
+    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: only the temperature properties (compute_temp_props), the terrain and data quality properties (compute_terrain_props) and dp_precip_flux (see PRECIP FLUX, no switch) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
     tt++;
     
     // Parameter 'compute_temp_props'
@@ -1702,9 +1702,25 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("compute_terrain_props");
     tt->descr = tdrpStrDup("Option to compute the terrain and data quality properties.");
-    tt->help = tdrpStrDup("Terrain height under the storm, base and top above ground level, radar coverage, lowest beam height and beam blockage. Needs FIELD_TERRAIN_HT, FIELD_COVERAGE, FIELD_BEAM_HT and FIELD_EXTINCTION.");
+    tt->help = tdrpStrDup("terrain_ht_mean: the mean terrain height under the storm's projected area. base_agl, top_agl: the storm base and top above it. coverage_frac: the fraction of the storm volume with radar coverage. lowest_beam_ht_mean: the mean, over the projected-area columns, of the lowest beam height in each column. blocked_frac: the fraction of the storm volume whose beam blockage (extinction) exceeds blockage_extinction_threshold. Needs FIELD_TERRAIN_HT, FIELD_COVERAGE, FIELD_BEAM_HT and FIELD_EXTINCTION; a property whose field is missing in a scan is missing.");
     tt->val_offset = (char *) &compute_terrain_props - &_start_;
     tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'blockage_extinction_threshold'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("blockage_extinction_threshold");
+    tt->descr = tdrpStrDup("Beam blockage above which a grid cell counts as blocked.");
+    tt->help = tdrpStrDup("For blocked_frac (compute_terrain_props): a storm cell counts as blocked if its FIELD_EXTINCTION value, the fraction of the beam blocked by terrain, is greater than this. The default matches RadxCartDP's qpe_max_extinction_fraction. Stored in the storms file.");
+    tt->val_offset = (char *) &blockage_extinction_threshold - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.d = 0;
+    tt->max_val.d = 1;
+    tt->single_val.d = 0.5;
     tt++;
     
     // Parameter 'store_model_winds'

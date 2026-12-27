@@ -4,7 +4,8 @@ Plan, 2026-12-23. Status: decisions D1 to D14 made by the user,
 2026-12-23 (§10); the order of the steps is decided as we go (§9). S1
 is done (§9.1); S2 is in, and S2b fixed the header-read cost, with the
 field-decode cost still open (§9.2); S3a, the temperature properties,
-is done (§9.4). The ECCO changes of D3 and D8 are done (§2.2). Open
+is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
+properties, is in for review (§9.5). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
 
 This expands stage 2 of
@@ -427,6 +428,15 @@ Both are storm-total fluxes at each scan (user, 2026-12-26):
   cells.
 - Units: the field must be a rate (mm/hr); an accumulation field is
   rejected by its units.
+- S4 (§9.5): the 3-D rate per column follows v5's choice of
+  reflectivity for `precip_flux`: with `PRECIP_FROM_COLUMN_MAX`, the
+  max over the levels from `precip_min_ht` to `precip_max_ht`; with
+  `PRECIP_FROM_LOWEST_AVAILABLE_REFL`, the lowest valid value in those
+  levels; otherwise the value at the precip plane. v5 uses those
+  limits only to choose its columns, and then searches the whole
+  column; here the columns are the projected area, so the limits
+  apply to the levels, as the param help says. A missing value adds
+  nothing to the flux and is left out of the mean.
 
 ### 5.2 Freezing level and environment
 
@@ -675,6 +685,28 @@ distribution of the storm in temperature space).
   flags precip and lower-level properties that the radar cannot see.
 - `blocked_frac` from `extinction`.
 
+As built in S4 (§9.5), from the KFTG fields:
+
+- `terrain_ht` is in m (the paramdef help said km); `DpFields` now
+  converts the heights (`FIELD_TERRAIN_HT`, `FIELD_BEAM_HT`) to km from
+  the field's units, and rejects other units.
+- `lowest_beam_ht_mean`: per projected-area column, the lowest valid
+  `BeamHt` at any level, then the mean over the columns. `BeamHt` is
+  the height of the gate used at each grid point (km MSL).
+- `Coverage` is 1 where the radar sees the point and missing elsewhere
+  (never 0). A storm is found from reflectivity, so its cells are
+  always covered, and `coverage_frac` is 1 on the KFTG data; it is
+  kept for inputs whose coverage differs from the reflectivity's.
+  **TBD** (user, 2026-12-26): RadxCartDP is to write `Coverage` as 0,
+  not missing, outside the radar coverage.
+- `extinction` is the fraction of the beam blocked by terrain, 0 to 1.
+  A cell counts as blocked if its value exceeds the new param
+  `blockage_extinction_threshold` (default 0.5, RadxCartDP's
+  `qpe_max_extinction_fraction`), stored in `dp_params`. In one KFTG
+  scan, 81% of the grid points at the lowest level (2 km MSL) exceed
+  it, 6% at 7 km and none at 12 km, and 3.6% of the cells of 35 dBZ or
+  more.
+
 ## 6. Parameters
 
 ### 6.1 PID classes
@@ -920,6 +952,39 @@ extra field costs about 0.7 to 1.1 s per scan to decode, so all groups
 on is about 7.7 times the parity run; options for the field reads are
 in §3.1 (Run time).
 
+**Performance, later** (user, 2026-12-26): once a storm's geometry is
+known, the per-storm property computation should thread well, if the
+code it calls is thread safe; threading the reads may not be worth it.
+The larger cost in the chain is probably RadxCartDP's NetCDF
+compression as it writes the volumes, so TitanDP's reads may be minor
+beside it. Timing tests are deferred.
+
+### 9.3 S11, the DP regression check (planned)
+
+The v5 parity check covers only the v5 columns. Once the DP properties
+are judged solid, a second check guards everything else: the `dp_`
+columns, the extension columns (gprops and layers) and `dp_params`.
+Both run after every change from then on.
+
+- **Baseline:** a frozen TitanDP run, made after the S10 review, when
+  the user is satisfied with the properties. Before that the
+  properties change on purpose, so a baseline would only get in the
+  way; the independent check (`dpcheck`, §8) verifies them meanwhile.
+- **Inputs:** on the KFTG volumes regenerated with the ECCO height fix
+  (D8). The baseline records the input data version and the commit it
+  was made with.
+- **Coverage:** every option on (`TitanDP.dp_all_on`), over both test
+  days with the daily restart, as the parity run; later a case for
+  path (c) once MRMS data is at hand.
+- **Comparison:** simpler than `compare_titan_titandp.py`, since both
+  sides are TitanDP files: scans, storms and track numbers must match
+  exactly, so every variable in both files is compared, with the same
+  float tolerances (D5 of the implementation plan), and a variable on
+  one side only is reported.
+- **Rebaselining:** a deliberate, logged step, with its reason in the
+  test log, when a property's definition changes on purpose, so a
+  regression is never taken as the new reference by accident.
+
 ### 9.4 S3a, done 2026-12-26
 
 The temperature properties (`compute_temp_props`, §5.2, §5.3), from
@@ -949,31 +1014,41 @@ Not in S3a: the other temperature sources (model data, column
 profile, standard atmosphere; S9), `rh_mean_mid`, and the model winds
 (S3b).
 
-### 9.3 S11, the DP regression check (planned)
+### 9.5 S4, in for review 2026-12-26
 
-The v5 parity check covers only the v5 columns. Once the DP properties
-are judged solid, a second check guards everything else: the `dp_`
-columns, the extension columns (gprops and layers) and `dp_params`.
-Both run after every change from then on.
+`dp_precip_flux` (§5.1) and the terrain and data-quality properties
+(`compute_terrain_props`, §5.11):
 
-- **Baseline:** a frozen TitanDP run, made after the S10 review, when
-  the user is satisfied with the properties. Before that the
-  properties change on purpose, so a baseline would only get in the
-  way; the independent check (`dpcheck`, §8) verifies them meanwhile.
-- **Inputs:** on the KFTG volumes regenerated with the ECCO height fix
-  (D8). The baseline records the input data version and the commit it
-  was made with.
-- **Coverage:** every option on (`TitanDP.dp_all_on`), over both test
-  days with the daily restart, as the parity run; later a case for
-  path (c) once MRMS data is at hand.
-- **Comparison:** simpler than `compare_titan_titandp.py`, since both
-  sides are TitanDP files: scans, storms and track numbers must match
-  exactly, so every variable in both files is compared, with the same
-  float tolerances (D5 of the implementation plan), and a variable on
-  one side only is reported.
-- **Rebaselining:** a deliberate, logged step, with its reason in the
-  test log, when a property's definition changes on purpose, so a
-  regression is never taken as the new reference by accident.
+- **`DpFields`**: each field's `Data` carries a scale to the role's
+  units: km for `FIELD_TERRAIN_HT` and `FIELD_BEAM_HT` (from m or km),
+  and the precip rates must be in mm/hr; a field with other units is
+  treated as missing, with one warning. `dpPrecipFluxRole()` is now
+  public, for `DpAccumulator`.
+- **`DpAccumulator`**: the projected-area columns are now collected
+  whenever a property needs them (temperature, terrain, or the precip
+  source present). The coverage and blocked volumes are summed cell by
+  cell; `finish()` computes the per-column properties from the column
+  list: `_finishPrecip` (with `_columnRate` for the 2-D QPE or the 3-D
+  rate's plane) and `_finishTerrain`. Each property is missing when
+  its field is not in the scan.
+- **Params**: `blockage_extinction_threshold` (default 0.5), stored in
+  `dp_params`; with the 3-D rate source, `precip_min_ht` and
+  `precip_max_ht` are stored there too, since the v5 storm params
+  hold only `precip_computation_mode` and `precip_plane_ht`. The
+  `FIELD_TERRAIN_HT` help no longer says km.
+- **`dpcheck.py`**: restructured around one pass over the scans
+  (`iter_scans`) with a class per group; the precip and terrain checks
+  added. A packed field's value nearest 0 decodes in numpy to a little
+  above 0 (5.9e-6 mm/hr for `QPE_HYBRID`) and in TitanDP to 0, which
+  shifts a small storm's flux by a few parts in 10000; `dpcheck` takes
+  a rate within half a packing step of 0 as 0.
+- **Checks** (test log): parity exact with every group on (2-D QPE
+  source) and with the 3-D rate source; `dpcheck` OK for all 315
+  storms in both, and with the 3-D rate on a specified plane (3 km)
+  and the lowest available rate in 2.5 to 5 km.
+
+Not in S4: `precip_flux` (v5) is unchanged; the precip and terrain
+properties per layer or per region come with the generic columns (S6).
 
 ## 10. Decisions (user, 2026-12-23)
 

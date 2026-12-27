@@ -11,18 +11,25 @@
 #
 # Groups checked so far:
 #
-#   temp  (S3a, compute_temp_props) the freezing level, -20 C and
-#         divergence level heights (highest crossing per column, mean
-#         over the storm's projected-area columns), the heights
-#         relative to the freezing level, and the volume fractions and
-#         volumes in the temperature regions.
+#   temp     (S3a, compute_temp_props) the freezing level, -20 C and
+#            divergence level heights (highest crossing per column,
+#            mean over the storm's projected-area columns), the heights
+#            relative to the freezing level, and the volume fractions
+#            and volumes in the temperature regions.
+#   precip   (S4, when dp_params has dp_precip_flux_source)
+#            dp_precip_flux, dp_precip_rate_mean and dp_precip_rate_max
+#            over the projected-area columns, from the 2-D QPE or the
+#            3-D rate on the plane precip_computation_mode chooses.
+#   terrain  (S4, compute_terrain_props) the terrain height under the
+#            storm, base and top above it, the lowest beam height, and
+#            the coverage and blocked volume fractions.
 #
 # Assumptions, checked where they can be: the storms were written with
-# store_storm_runs TRUE; the grid is flat (equal cell volumes), with
-# the input levels equal to the storm grid's; the input volume of a
-# scan is named YYYYMMDD_HHMMSS.mdv.cf.nc after its scan time, under
-# input_dir/YYYYMMDD; the temperature is the 3-D field in the input
-# volume.
+# store_storm_runs TRUE; the grid is flat (equal cell volumes and
+# areas), with the input levels equal to the storm grid's; the input
+# volume of a scan is named YYYYMMDD_HHMMSS.mdv.cf.nc after its scan
+# time, under input_dir/YYYYMMDD; the temperature is the 3-D field in
+# the input volume; the field names are those dp_params records.
 #
 # Usage:
 #   dpcheck.py [-scans first last] [-temp_field TEMP] input_dir storms_file
@@ -111,6 +118,18 @@ class NcFile:
         _check(_lib.nc_get_var(gid, vid, arr.ctypes.data_as(ctypes.c_void_p)),
                f"{self.path}: reading {path}")
         return arr
+
+    def read_string(self, path):
+        """A scalar NetCDF-4 string variable."""
+        gid, vid = self._var(path)
+        if vid is None:
+            raise RuntimeError(f"{self.path}: no variable {path}")
+        ptr = ctypes.c_char_p()
+        _check(_lib.nc_get_var_string(gid, vid, ctypes.byref(ptr)),
+               f"{self.path}: reading {path}")
+        val = ptr.value.decode()
+        _lib.nc_free_string(ctypes.c_size_t(1), ctypes.byref(ptr))
+        return val
 
     def att_double(self, path, name, default=None):
         gid, vid = self._var(path)
@@ -244,10 +263,19 @@ def highest_crossing(temp, thr, zlev):
     return height, state
 
 
-def check_temp(args, storms, report):
+class Scan:
+    """One scan: its input volume (open), level heights (km), cell
+    volume and area, and its storms."""
 
-    div_temp = float(storms.read("storms/dp_params/divergence_level_temp_c"))
-    thresholds = {"freezing": 0.0, "minus20": -20.0, "divergence": div_temp}
+
+class Storm:
+    """One storm: its gprops index, a label, and its cells and
+    projected-area columns as index arrays."""
+
+
+def iter_scans(args, storms, report):
+    """Yield a Scan per scan in the range, with its storms' cells from
+    the stored runs. The volume is closed when the next scan starts."""
 
     scan_time = storms.read("scans/scan_time")
     gp_offset = storms.read("scans/scan_gprops_offset")
@@ -256,16 +284,12 @@ def check_temp(args, storms, report):
     dz = storms.read("scans/grid_dz")
     dx = storms.read("scans/grid_dx")
     dy = storms.read("scans/grid_dy")
+    nx = storms.read("scans/grid_nx")
+    nz = storms.read("scans/grid_nz")
 
-    g = "storms/gprops/"
-    gp = {name: storms.read(g + name) for name in (
-        "runs_offset", "n_runs", "top", "base", "volume", "ht_of_dbz_max",
-        "dp_freezing_level_ht", "dp_ht_minus20", "dp_divergence_level_ht",
-        "dp_top_above_frz", "dp_base_below_frz", "dp_ht_of_dbz_max_above_frz",
-        "dp_vol_frac_temp_above_0c", "dp_vol_frac_temp_below_0c",
-        "dp_vol_frac_mixed_phase_layer", "dp_vol_frac_above_div_level",
-        "dp_vol_frac_temp_missing", "dp_vol_above_frz",
-        "dp_vol_mixed_phase_layer", "dp_temp_source")}
+    runs_offset = storms.read("storms/gprops/runs_offset")
+    n_runs = storms.read("storms/gprops/n_runs")
+    volume = storms.read("storms/gprops/volume")
     run_ix = storms.read("storms/runs/run_ix")
     run_iy = storms.read("storms/runs/run_iy")
     run_iz = storms.read("storms/runs/run_iz")
@@ -275,59 +299,111 @@ def check_temp(args, storms, report):
     if args.scans:
         first, last = max(first, args.scans[0]), min(last, args.scans[1])
 
-    nstorms_checked = 0
     for iscan in range(first, last + 1):
 
         tt = datetime.datetime.fromtimestamp(int(scan_time[iscan]),
                                              datetime.timezone.utc)
         path = os.path.join(args.input_dir, tt.strftime("%Y%m%d"),
                             tt.strftime("%Y%m%d_%H%M%S") + ".mdv.cf.nc")
-        vol = NcFile(path)
-        temp = read_field(vol, args.temp_field)[0]      # drop time
-        zdim = vol.read("z0").astype(np.float64)
-        units = vol.att_text(args.temp_field, "units")
-        vol.close()
-        if units in ("K", "degK", "deg_K", "Kelvin", "kelvin"):
-            temp = temp - 273.15
-
-        zlev = minz[iscan] + dz[iscan] * np.arange(temp.shape[0])
-        if not np.allclose(zlev, zdim, atol=1e-3):
+        sc = Scan()
+        sc.iscan = iscan
+        sc.path = path
+        sc.vol = NcFile(path)
+        sc.minz = float(minz[iscan])
+        sc.dz = float(dz[iscan])
+        sc.nz = int(nz[iscan])
+        sc.zlev = sc.minz + sc.dz * np.arange(sc.nz)
+        zdim = sc.vol.read("z0").astype(np.float64)
+        if not np.allclose(sc.zlev, zdim, atol=1e-3):
             raise RuntimeError(f"{path}: levels differ from the storm grid")
+        sc.cell_area = float(dx[iscan] * dy[iscan])
+        sc.cell_vol = sc.cell_area * sc.dz
+        ncol = int(nx[iscan])
 
-        levels = {key: highest_crossing(temp, thr, zlev)
-                  for key, thr in thresholds.items()}
-        cell_vol = dx[iscan] * dy[iscan] * dz[iscan]
-
+        sc.storms = []
         for js in range(int(nstorms[iscan])):
-            ist = int(gp_offset[iscan]) + js
-            where = f"scan {iscan} storm {js}"
-            r0 = int(gp["runs_offset"][ist])
-            r1 = r0 + int(gp["n_runs"][ist])
+            st = Storm()
+            st.ist = int(gp_offset[iscan]) + js
+            st.where = f"scan {iscan} storm {js}"
+            r0 = int(runs_offset[st.ist])
+            r1 = r0 + int(n_runs[st.ist])
             if r1 == r0:
-                raise RuntimeError(f"{where}: no runs stored"
+                raise RuntimeError(f"{st.where}: no runs stored"
                                    " (store_storm_runs FALSE?)")
             # every cell of the storm
-            ix = np.concatenate([np.arange(run_ix[r], run_ix[r] + run_len[r])
-                                 for r in range(r0, r1)])
-            iy = np.repeat(run_iy[r0:r1], run_len[r0:r1])
-            iz = np.repeat(run_iz[r0:r1], run_len[r0:r1])
-            ncells = len(ix)
+            st.ix = np.concatenate([np.arange(run_ix[r], run_ix[r] + run_len[r])
+                                    for r in range(r0, r1)])
+            st.iy = np.repeat(run_iy[r0:r1], run_len[r0:r1])
+            st.iz = np.repeat(run_iz[r0:r1], run_len[r0:r1])
+            st.ncells = len(st.ix)
+            cols = np.unique(st.iy.astype(np.int64) * ncol + st.ix)
+            st.cy, st.cx = np.divmod(cols, ncol)
 
             # the runs must give the storm volume, or the indexes are
             # not what this check assumes
-            report.add("(runs give gprops volume)", ncells * cell_vol,
-                       float(gp["volume"][ist]), 1e-3 * gp["volume"][ist], where)
+            report.add("(runs give gprops volume)", st.ncells * sc.cell_vol,
+                       float(volume[st.ist]), 1e-3 * volume[st.ist], st.where)
+            sc.storms.append(st)
 
+        yield sc
+        sc.vol.close()
+
+
+def gprops(storms, names):
+    return {name: storms.read("storms/gprops/" + name) for name in names}
+
+
+def dp_param(storms, name, default=None):
+    path = "storms/dp_params/" + name
+    if not storms.has(path):
+        return default
+    gid, vid = storms._var(path)
+    xtype = ctypes.c_int()
+    _check(_lib.nc_inq_vartype(gid, vid, ctypes.byref(xtype)), path)
+    if xtype.value == 12:                       # NC_STRING
+        return storms.read_string(path)
+    return storms.read(path)[()]
+
+
+class TempCheck:
+
+    def __init__(self, args, storms):
+        self.args = args
+        self.div_temp = float(dp_param(storms, "divergence_level_temp_c"))
+        self.thresholds = {"freezing": 0.0, "minus20": -20.0,
+                           "divergence": self.div_temp}
+        self.gp = gprops(storms, (
+            "top", "base", "ht_of_dbz_max",
+            "dp_freezing_level_ht", "dp_ht_minus20", "dp_divergence_level_ht",
+            "dp_top_above_frz", "dp_base_below_frz",
+            "dp_ht_of_dbz_max_above_frz",
+            "dp_vol_frac_temp_above_0c", "dp_vol_frac_temp_below_0c",
+            "dp_vol_frac_mixed_phase_layer", "dp_vol_frac_above_div_level",
+            "dp_vol_frac_temp_missing", "dp_vol_above_frz",
+            "dp_vol_mixed_phase_layer", "dp_temp_source"))
+        self.nstorms = 0
+
+    def scan(self, sc, report):
+
+        gp = self.gp
+        temp = read_field(sc.vol, self.args.temp_field)[0]      # drop time
+        units = sc.vol.att_text(self.args.temp_field, "units")
+        if units in ("K", "degK", "deg_K", "Kelvin", "kelvin"):
+            temp = temp - 273.15
+        levels = {key: highest_crossing(temp, thr, sc.zlev)
+                  for key, thr in self.thresholds.items()}
+
+        for st in sc.storms:
+            ist, where = st.ist, st.where
             report.add("dp_temp_source", 1.0,
                        float(gp["dp_temp_source"][ist]), 0.0, where)
 
             # levels: mean over the projected-area columns, kFound only
-            cols = np.unique(iy.astype(np.int64) * temp.shape[2] + ix)
-            cy, cx = np.divmod(cols, temp.shape[2])
             mean = {}
             for key, (height, state) in levels.items():
-                sel = state[cy, cx] == 1
-                mean[key] = float(height[cy, cx][sel].mean()) if sel.any() else None
+                sel = state[st.cy, st.cx] == 1
+                mean[key] = (float(height[st.cy, st.cx][sel].mean())
+                             if sel.any() else None)
             report.add("dp_freezing_level_ht", mean["freezing"],
                        float(gp["dp_freezing_level_ht"][ist]), 1e-3, where)
             report.add("dp_ht_minus20", mean["minus20"],
@@ -347,14 +423,15 @@ def check_temp(args, storms, report):
                        float(gp["dp_ht_of_dbz_max_above_frz"][ist]), 1e-3, where)
 
             # regions, by the cell height against its column's levels
-            zc = zlev[iz]
+            iy, ix = st.iy, st.ix
+            zc = sc.zlev[st.iz]
 
             def at_or_above(key):
                 height, state = levels[key]
-                st = state[iy, ix]
-                ht = np.where(st == 1, height[iy, ix], 0.0)
-                return np.where(st == 2, True,
-                                np.where(st == 3, False, zc >= ht)), st == 0
+                stt = state[iy, ix]
+                ht = np.where(stt == 1, height[iy, ix], 0.0)
+                return np.where(stt == 2, True,
+                                np.where(stt == 3, False, zc >= ht)), stt == 0
 
             cold, nodata = at_or_above("freezing")
             above_div, _ = at_or_above("divergence")
@@ -369,17 +446,169 @@ def check_temp(args, storms, report):
                                 ("dp_vol_frac_mixed_phase_layer", n_mixed),
                                 ("dp_vol_frac_above_div_level", n_above_div),
                                 ("dp_vol_frac_temp_missing", n_missing)):
-                report.add(name, count / ncells, float(gp[name][ist]), 1e-5, where)
-            report.add("dp_vol_above_frz", n_cold * cell_vol,
+                report.add(name, count / st.ncells, float(gp[name][ist]),
+                           1e-5, where)
+            report.add("dp_vol_above_frz", n_cold * sc.cell_vol,
                        float(gp["dp_vol_above_frz"][ist]),
-                       1e-4 * max(1.0, n_cold * cell_vol), where)
-            report.add("dp_vol_mixed_phase_layer", n_mixed * cell_vol,
+                       1e-4 * max(1.0, n_cold * sc.cell_vol), where)
+            report.add("dp_vol_mixed_phase_layer", n_mixed * sc.cell_vol,
                        float(gp["dp_vol_mixed_phase_layer"][ist]),
-                       1e-4 * max(1.0, n_mixed * cell_vol), where)
-            nstorms_checked += 1
+                       1e-4 * max(1.0, n_mixed * sc.cell_vol), where)
+            self.nstorms += 1
 
-    print(f"dpcheck temp: {last - first + 1} scans, {nstorms_checked} storms,"
-          f" divergence level {div_temp} C")
+    def summary(self):
+        return f"temp: {self.nstorms} storms, divergence level {self.div_temp} C"
+
+
+RATE_UNITS = ("mm/hr", "mm/h", "mm hr-1", "mm h-1", "mm/hour")
+
+
+def layer_index(ht, minz, dz, nz):
+    """InputMdv's height to layer: nearest level, clamped to the grid."""
+    return min(max(int((ht - minz) / dz + 0.5), 0), nz - 1)
+
+
+class PrecipCheck:
+
+    def __init__(self, args, storms):
+        self.source = dp_param(storms, "dp_precip_flux_source")
+        self.is3d = self.source == "3D_RATE"
+        self.field = dp_param(storms, "field_precip_rate_3d" if self.is3d
+                              else "field_qpe_2d")
+        self.mode = int(storms.read("storms/precip_computation_mode")[()])
+        self.plane_ht = float(storms.read("storms/precip_plane_ht")[()])
+        self.base_threshold = float(storms.read("storms/base_threshold")[()])
+        self.min_ht = dp_param(storms, "precip_min_ht", args.precip_min_ht)
+        self.max_ht = dp_param(storms, "precip_max_ht", args.precip_max_ht)
+        self.gp = gprops(storms, ("dp_precip_flux", "dp_precip_rate_mean",
+                                  "dp_precip_rate_max"))
+        self.nstorms = 0
+
+    def column_rates(self, sc):
+        """Per column (ny, nx): the rate in mm/hr, NaN if missing."""
+        units = sc.vol.att_text(self.field, "units")
+        if units not in RATE_UNITS:
+            raise RuntimeError(f"{sc.path}: {self.field} units '{units}'"
+                               " are not a rate")
+        rate = read_field(sc.vol, self.field)[0]
+        # The packed zero: with a packed field, the nearest packed value
+        # to 0 decodes here to a little above 0 (5.9e-6 mm/hr for the
+        # KFTG QPE_HYBRID), but TitanDP's read (Mdvx) gives 0 for it.
+        # Summed over hundreds of columns of light rain, that shifts a
+        # small storm's flux by a few parts in 10000, so take a value
+        # within half a packing step of 0 as 0.
+        half_step = 0.5 * sc.vol.att_double(self.field, "scale_factor", 0.0)
+        rate[np.abs(rate) < half_step] = 0.0
+        if not self.is3d:
+            return rate[0]
+        if self.mode in (0, 3):     # column max, lowest available
+            k0 = layer_index(self.min_ht, sc.minz, sc.dz, sc.nz)
+            k1 = layer_index(self.max_ht, sc.minz, sc.dz, sc.nz)
+            sub = rate[k0:k1 + 1]
+            valid = ~np.isnan(sub)
+            if self.mode == 0:
+                out = np.where(valid, sub, -np.inf).max(axis=0)
+            else:
+                first = valid.argmax(axis=0)
+                out = np.take_along_axis(sub, first[None], axis=0)[0]
+            out[~valid.any(axis=0)] = np.nan
+            return out
+        # specified ht, or lowest valid ht (the base_threshold layer)
+        ht = self.plane_ht if self.mode == 1 else self.base_threshold
+        return rate[layer_index(ht, sc.minz, sc.dz, sc.nz)]
+
+    def scan(self, sc, report):
+        gp = self.gp
+        rates = self.column_rates(sc)
+        for st in sc.storms:
+            vals = rates[st.cy, st.cx]
+            vals = vals[~np.isnan(vals)]
+            if vals.size:
+                flux = vals.sum() * sc.cell_area / 3.6
+                exp = (flux, float(vals.mean()), float(vals.max()))
+            else:
+                flux = 0.0
+                exp = (None, None, None)
+            report.add("dp_precip_flux", exp[0],
+                       float(gp["dp_precip_flux"][st.ist]),
+                       1e-4 * max(1.0, flux), st.where)
+            report.add("dp_precip_rate_mean", exp[1],
+                       float(gp["dp_precip_rate_mean"][st.ist]), 1e-3, st.where)
+            report.add("dp_precip_rate_max", exp[2],
+                       float(gp["dp_precip_rate_max"][st.ist]), 1e-3, st.where)
+            self.nstorms += 1
+
+    def summary(self):
+        extra = ""
+        if self.is3d:
+            extra = (f", mode {self.mode}, layers {self.min_ht}-{self.max_ht} km,"
+                     f" plane {self.plane_ht} km")
+        return (f"precip: {self.nstorms} storms, source {self.source}"
+                f" ({self.field}){extra}")
+
+
+class TerrainCheck:
+
+    def __init__(self, args, storms):
+        self.threshold = float(dp_param(storms, "blockage_extinction_threshold"))
+        self.fields = {key: dp_param(storms, "field_" + key) for key in
+                       ("terrain_ht", "coverage", "beam_ht", "extinction")}
+        self.gp = gprops(storms, (
+            "top", "base", "dp_terrain_ht_mean", "dp_base_agl", "dp_top_agl",
+            "dp_coverage_frac", "dp_lowest_beam_ht_mean", "dp_blocked_frac"))
+        self.nstorms = 0
+
+    def height_km(self, sc, key):
+        name = self.fields[key]
+        units = sc.vol.att_text(name, "units")
+        scale = {"km": 1.0, "m": 0.001}.get(units)
+        if scale is None:
+            raise RuntimeError(f"{sc.path}: {name} units '{units}'")
+        return read_field(sc.vol, name)[0] * scale
+
+    def scan(self, sc, report):
+        gp = self.gp
+        terrain = self.height_km(sc, "terrain_ht")[0]
+        beam = self.height_km(sc, "beam_ht")
+        # lowest valid beam height per column, at any level
+        lowest = np.where(np.isnan(beam), np.inf, beam).min(axis=0)
+        lowest[np.isinf(lowest)] = np.nan
+        cov = read_field(sc.vol, self.fields["coverage"])[0]
+        ext = read_field(sc.vol, self.fields["extinction"])[0]
+
+        for st in sc.storms:
+            ist, where = st.ist, st.where
+            ter = terrain[st.cy, st.cx]
+            ter = ter[~np.isnan(ter)]
+            tmean = float(ter.mean()) if ter.size else None
+            report.add("dp_terrain_ht_mean", tmean,
+                       float(gp["dp_terrain_ht_mean"][ist]), 1e-4, where)
+            report.add("dp_base_agl",
+                       None if tmean is None else float(gp["base"][ist]) - tmean,
+                       float(gp["dp_base_agl"][ist]), 1e-4, where)
+            report.add("dp_top_agl",
+                       None if tmean is None else float(gp["top"][ist]) - tmean,
+                       float(gp["dp_top_agl"][ist]), 1e-4, where)
+
+            low = lowest[st.cy, st.cx]
+            low = low[~np.isnan(low)]
+            report.add("dp_lowest_beam_ht_mean",
+                       float(low.mean()) if low.size else None,
+                       float(gp["dp_lowest_beam_ht_mean"][ist]), 1e-4, where)
+
+            cv = cov[st.iz, st.iy, st.ix]
+            covered = int(((~np.isnan(cv)) & (cv != 0)).sum())
+            report.add("dp_coverage_frac", covered / st.ncells,
+                       float(gp["dp_coverage_frac"][ist]), 1e-5, where)
+            ex = ext[st.iz, st.iy, st.ix]
+            blocked = int((ex > self.threshold).sum())     # NaN -> False
+            report.add("dp_blocked_frac", blocked / st.ncells,
+                       float(gp["dp_blocked_frac"][ist]), 1e-5, where)
+            self.nstorms += 1
+
+    def summary(self):
+        return (f"terrain: {self.nstorms} storms, blockage threshold"
+                f" {self.threshold}")
 
 
 def main():
@@ -390,22 +619,41 @@ def main():
                         help="scan range (indexes in the storms file)")
     parser.add_argument("-temp_field", default="TEMP",
                         help="temperature field in the input volumes")
+    parser.add_argument("-precip_min_ht", type=float, default=0.0,
+                        help="precip_min_ht (km), if the file does not"
+                        " record it")
+    parser.add_argument("-precip_max_ht", type=float, default=6.0,
+                        help="precip_max_ht (km), if the file does not"
+                        " record it")
     parser.add_argument("input_dir", help="input volumes, in YYYYMMDD dirs")
     parser.add_argument("storms_file", help="TitanDP YYYYMMDD.storms.nc")
     args = parser.parse_args()
 
     storms = NcFile(args.storms_file)
     report = Report()
-    ran = False
-    if storms.has("storms/dp_params/compute_temp_props") and \
-       int(storms.read("storms/dp_params/compute_temp_props")) == 1:
-        check_temp(args, storms, report)
-        ran = True
-    storms.close()
 
-    if not ran:
+    checks = []
+    if dp_param(storms, "compute_temp_props", 0) == 1:
+        checks.append(TempCheck(args, storms))
+    if dp_param(storms, "dp_precip_flux_source") is not None:
+        checks.append(PrecipCheck(args, storms))
+    if dp_param(storms, "compute_terrain_props", 0) == 1:
+        checks.append(TerrainCheck(args, storms))
+    if not checks:
+        storms.close()
         print("dpcheck: no checked property group is on in this file")
         return 1
+
+    nscans = 0
+    for sc in iter_scans(args, storms, report):
+        for check in checks:
+            check.scan(sc, report)
+        nscans += 1
+    storms.close()
+
+    print(f"dpcheck: {nscans} scans")
+    for check in checks:
+        print("  " + check.summary())
     ok = report.print()
     print("dpcheck: OK" if ok else "dpcheck: FAIL")
     return 0 if ok else 1

@@ -565,6 +565,8 @@ public:
 
   tdrp_bool_t compute_terrain_props;
 
+  double blockage_extinction_threshold;
+
   tdrp_bool_t store_model_winds;
 
   hail_detection_mode_t hail_detection_mode;
@@ -677,7 +679,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[145];
+  mutable TDRPtable _table[146];
 
   const char *_className;
 

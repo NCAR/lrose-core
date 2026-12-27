@@ -677,7 +677,10 @@ The new columns are checked by `dpcheck/dpcheck.py` (storm properties
 plan §8), which recomputes them for every storm of a storms file from
 the input volumes and the stored runs, and compares. It checks the
 property groups that are on in the file (so far the temperature
-properties, `compute_temp_props`), and needs only numpy:
+properties, `compute_temp_props`; `dp_precip_flux`, when
+`dp_params` records a `dp_precip_flux_source`; and the terrain and
+data-quality properties, `compute_terrain_props`), and needs only
+numpy:
 
 ```
 dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \

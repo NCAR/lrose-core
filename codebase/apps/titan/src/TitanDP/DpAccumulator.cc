@@ -56,6 +56,8 @@ DpAccumulator::DpAccumulator(const string &progName, const Params &params,
         _volMixedPhase(0.0),
         _volAboveDiv(0.0),
         _volTempMissing(0.0),
+        _volCovered(0.0),
+        _volBlocked(0.0),
         _nCells(0)
 {
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
@@ -91,6 +93,8 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
   _volMixedPhase = 0.0;
   _volAboveDiv = 0.0;
   _volTempMissing = 0.0;
+  _volCovered = 0.0;
+  _volBlocked = 0.0;
 
   _nCells = 0;
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
@@ -109,15 +113,27 @@ void DpAccumulator::addInterval(int iz, int64_t planeOffset, int len)
   double dVol = (layer >= 0 && layer < (int) dVols.size()) ? dVols[layer] : 0.0;
   _vol += len * dVol;
 
-  if (_params.compute_temp_props) {
+  if (_needColumns()) {
     _addColumns(planeOffset, len);
+  }
+  if (_params.compute_temp_props) {
     _addTemp(iz, planeOffset, len, dVol);
+  }
+  if (_params.compute_terrain_props) {
+    _addQuality(iz, planeOffset, len, dVol);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
     _countValid(iz, planeOffset, len);
   }
 
+}
+
+bool DpAccumulator::_needColumns() const
+{
+  const DpFields &fields = _inputMdv.dpFields;
+  return (_params.compute_temp_props || _params.compute_terrain_props ||
+          fields.data(fields.dpPrecipFluxRole()).vol != nullptr);
 }
 
 /////////////////////////////////////////////////////////////
@@ -170,6 +186,43 @@ void DpAccumulator::_addTemp(int iz, int64_t planeOffset, int len, double dVol)
 }
 
 /////////////////////////////////////////////////////////////
+// Data quality, cell by cell (plan §5.11): a cell is covered if its
+// coverage flag is set, and blocked if its extinction exceeds
+// blockage_extinction_threshold. A missing value counts as not
+// covered, and as not blocked.
+
+void DpAccumulator::_addQuality(int iz, int64_t planeOffset, int len,
+                                double dVol)
+{
+
+  const DpFields &fields = _inputMdv.dpFields;
+  int64_t offset = iz * (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny +
+    planeOffset;
+
+  const DpFields::Data &cov = fields.data(DpFields::kCoverage);
+  if (cov.vol != nullptr) {
+    const fl32 *val = cov.vol + offset;
+    for (int ix = 0; ix < len; ix++) {
+      if (cov.valid(val[ix]) && val[ix] != 0) {
+        _volCovered += dVol;
+      }
+    }
+  }
+
+  const DpFields::Data &ext = fields.data(DpFields::kExtinction);
+  if (ext.vol != nullptr) {
+    const fl32 *val = ext.vol + offset;
+    for (int ix = 0; ix < len; ix++) {
+      if (ext.valid(val[ix]) &&
+          val[ix] > _params.blockage_extinction_threshold) {
+        _volBlocked += dVol;
+      }
+    }
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
 // S2 skeleton: count each needed field's valid values (debug only).
 
 void DpAccumulator::_countValid(int iz, int64_t planeOffset, int len)
@@ -206,6 +259,10 @@ void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops) const
 
   if (_params.compute_temp_props) {
     _finishTemp(gprops);
+  }
+  _finishPrecip(gprops);
+  if (_params.compute_terrain_props) {
+    _finishTerrain(gprops);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -279,5 +336,182 @@ void DpAccumulator::_finishTemp(titan_dp::GpropsRow &gprops) const
   }
   dp.vol_above_frz = (float) _volCold;
   dp.vol_mixed_phase_layer = (float) _volMixedPhase;
+
+}
+
+/////////////////////////////////////////////////////////////
+// DP precip flux (plan §5.1): the sum, over the projected-area columns
+// with a valid rate, of rate x cell area; with the mean and max rate
+// over the same columns. Missing if the source field is not present in
+// this scan, or no column has a valid rate.
+//
+// rate (mm/hr) x area (km2) is 1000 m3/hr, so dividing by 3.6 gives
+// m3/s, as for the v5 Z-R precip_flux. The cell area is v5's, at the
+// storm centroid, so the two fluxes are comparable.
+
+void DpAccumulator::_finishPrecip(titan_dp::GpropsRow &gprops) const
+
+{
+
+  const DpFields &fields = _inputMdv.dpFields;
+  const DpFields::Data &data = fields.data(fields.dpPrecipFluxRole());
+  if (data.vol == nullptr) {
+    return;
+  }
+
+  double sum = 0.0;
+  double maxRate = 0.0;
+  int64_t nn = 0;
+  for (int64_t col : _cols) {
+    double rate;
+    if (_columnRate(data, col, rate)) {
+      sum += rate;
+      if (nn == 0 || rate > maxRate) {
+        maxRate = rate;
+      }
+      nn++;
+    }
+  }
+  if (nn == 0) {
+    return;
+  }
+
+  titan_dp::DpProps &dp = gprops.dp;
+  dp.precip_flux = (float) (sum * _cprops->dAreaAtCentroid() / 3.6);
+  dp.precip_rate_mean = (float) (sum / nn);
+  dp.precip_rate_max = (float) maxRate;
+
+}
+
+/////////////////////////////////////////////////////////////
+// The rate for one column. The 2-D QPE is the column's value. The 3-D
+// rate is taken from the levels as v5 takes the reflectivity for
+// precip_flux (Area::_computePrecip), by precip_computation_mode:
+//
+//   PRECIP_FROM_COLUMN_MAX             the max over the precip layers
+//   PRECIP_FROM_LOWEST_AVAILABLE_REFL  the lowest valid value in them
+//   PRECIP_AT_SPECIFIED_HT,
+//   PRECIP_AT_LOWEST_VALID_HT          the value at the precip plane
+//
+// The precip layers are those between precip_min_ht and precip_max_ht,
+// as the param help describes. v5 uses those limits only to choose its
+// columns, and then searches the full column; here the columns are the
+// projected area, so the limits apply to the levels searched.
+
+bool DpAccumulator::_columnRate(const DpFields::Data &data, int64_t col,
+                                double &rate) const
+
+{
+
+  if (data.is2D) {
+    if (!data.valid(data.vol[col])) {
+      return false;
+    }
+    rate = data.vol[col] * data.scale;
+    return true;
+  }
+
+  const InputMdv &mdv = _inputMdv;
+  int64_t nptsPlane = (int64_t) mdv.grid.nx * mdv.grid.ny;
+  Params::precip_mode_t mode = _params.precip_computation_mode;
+
+  if (mode == Params::PRECIP_FROM_COLUMN_MAX ||
+      mode == Params::PRECIP_FROM_LOWEST_AVAILABLE_REFL) {
+    bool found = false;
+    for (int iz = mdv.minPrecipLayer; iz <= mdv.maxPrecipLayer; iz++) {
+      fl32 val = data.vol[iz * nptsPlane + col];
+      if (!data.valid(val)) {
+        continue;
+      }
+      if (mode == Params::PRECIP_FROM_LOWEST_AVAILABLE_REFL) {
+        rate = val * data.scale;
+        return true;
+      }
+      if (!found || val * data.scale > rate) {
+        rate = val * data.scale;
+        found = true;
+      }
+    }
+    return found;
+  }
+
+  fl32 val = data.vol[mdv.specifiedPrecipLayer * nptsPlane + col];
+  if (!data.valid(val)) {
+    return false;
+  }
+  rate = val * data.scale;
+  return true;
+
+}
+
+/////////////////////////////////////////////////////////////
+// Terrain and data quality (plan §5.11). Each property is missing if
+// its field is not present in this scan.
+//
+// terrain_ht_mean and lowest_beam_ht_mean are means over the
+// projected-area columns with a valid value; the lowest beam height of
+// a column is its lowest valid BeamHt at any level, so it says how low
+// the radar sees under the storm, not only within it. The fractions
+// are of the whole storm volume.
+
+void DpAccumulator::_finishTerrain(titan_dp::GpropsRow &gprops) const
+
+{
+
+  const DpFields &fields = _inputMdv.dpFields;
+  titan_dp::DpProps &dp = gprops.dp;
+
+  const DpFields::Data &terrain = fields.data(DpFields::kTerrainHt);
+  if (terrain.vol != nullptr) {
+    // a 2-D field: one value per column
+    double sum = 0.0;
+    int64_t nn = 0;
+    for (int64_t col : _cols) {
+      if (terrain.valid(terrain.vol[col])) {
+        sum += terrain.vol[col] * terrain.scale;
+        nn++;
+      }
+    }
+    if (nn > 0) {
+      dp.terrain_ht_mean = (float) (sum / nn);
+      dp.base_agl = gprops.base - dp.terrain_ht_mean;
+      dp.top_agl = gprops.top - dp.terrain_ht_mean;
+    }
+  }
+
+  const DpFields::Data &beam = fields.data(DpFields::kBeamHt);
+  if (beam.vol != nullptr) {
+    int64_t nptsPlane = (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny;
+    int nz = _inputMdv.grid.nz;
+    double sum = 0.0;
+    int64_t nn = 0;
+    for (int64_t col : _cols) {
+      bool found = false;
+      double minHt = 0.0;
+      for (int iz = 0; iz < nz; iz++) {
+        fl32 val = beam.vol[iz * nptsPlane + col];
+        if (beam.valid(val) && (!found || val * beam.scale < minHt)) {
+          minHt = val * beam.scale;
+          found = true;
+        }
+      }
+      if (found) {
+        sum += minHt;
+        nn++;
+      }
+    }
+    if (nn > 0) {
+      dp.lowest_beam_ht_mean = (float) (sum / nn);
+    }
+  }
+
+  if (_vol > 0.0) {
+    if (fields.data(DpFields::kCoverage).vol != nullptr) {
+      dp.coverage_frac = (float) (_volCovered / _vol);
+    }
+    if (fields.data(DpFields::kExtinction).vol != nullptr) {
+      dp.blocked_frac = (float) (_volBlocked / _vol);
+    }
+  }
 
 }

@@ -24,6 +24,38 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S4, precip flux and terrain properties (before the commit)
+
+`dp_precip_flux`, `precip_rate_mean` and `precip_rate_max`, and the
+terrain and data-quality properties in `DpAccumulator` (storm
+properties plan §9.5). Debug build, default parity window.
+
+- **Build**: 0 errors, no warnings in the changed files.
+  `TitanDPTest`: 11 tests, 306 checks, OK. `check_includes.sh`: OK.
+- **Parity, `TitanDP.dp_all_on`** (every group on, precip from
+  `QPE_HYBRID`): exact, 364 s.
+- **Parity, 3-D rate** (`RATE_HYBRID`, column max over 0 to 6 km,
+  with `compute_terrain_props`; the velocity and these fields only):
+  exact, 140 s, against 52 s for the plain parity run; the four extra
+  3-D fields and the 2-D terrain cost about 2 s per scan to decode.
+- **`dpcheck.py`** on both: OK for 45 scans and 315 storms; the
+  temperature checks as in S3a; precip flux within 9e-4 m3/s, rates
+  within 4e-6 mm/hr (max exact for the 3-D rate); terrain and beam
+  heights within 1e-6 km; coverage exact (1 for every storm, as
+  expected: `Coverage` is never 0 in these volumes); blocked fraction
+  within 2e-8. The first run showed one flux beyond tolerance (scan 9
+  storm 0, 0.41122 against 0.41111 m3/s): the packed QPE value nearest
+  0 decodes in numpy to 5.9e-6 mm/hr and in TitanDP to 0, over 260 of
+  the storm's 285 columns. `dpcheck` now takes a rate within half a
+  packing step of 0 as 0.
+- **3-D rate plane modes**, `PRECIP_AT_SPECIFIED_HT` at 3 km and
+  `PRECIP_FROM_LOWEST_AVAILABLE_REFL` in 2.5 to 5 km: `dpcheck` OK
+  for all 315 storms (layers read from `dp_params`). Parity differs,
+  as it must, only in v5's precip area, precip flux and 2-D
+  histograms, which follow `precip_computation_mode`.
+
+---
+
 ## 2026-12-26: storm properties S3a, temperature properties (before the commit)
 
 `TempGrid` and the temperature properties in `DpAccumulator`

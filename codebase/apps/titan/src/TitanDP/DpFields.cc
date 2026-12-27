@@ -141,7 +141,7 @@ void DpFields::_setNeeded()
   // not listed is simply not used, without a warning.
 
   _anyNeeded = false;
-  Role fluxRole = _dpPrecipFluxRole();
+  Role fluxRole = dpPrecipFluxRole();
   for (Role role : { kVelocity, fluxRole }) {
     if (!_names[role].empty()) {
       _needed[role] = true;
@@ -330,11 +330,20 @@ void DpFields::setFields(const DsMdvx &mdvx, const MdvxField &dbzField)
       }
     }
 
+    double scale = 1.0;
+    if (!_unitsScale(role, fh.units, scale)) {
+      _warnOnce(role, string("its units '") + fh.units +
+                "' are not acceptable for the role (heights: m or km;"
+                " precip rates: mm/hr)");
+      continue;
+    }
+
     // InputMdv reads every field as uncompressed fl32
     Data &data = _data[role];
     data.vol = (const fl32 *) field->getVol();
     data.missing = fh.missing_data_value;
     data.bad = fh.bad_data_value;
+    data.scale = scale;
     data.is2D = is2D;
 
   } // ii
@@ -356,7 +365,7 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
 
 {
 
-  Role fluxRole = _dpPrecipFluxRole();
+  Role fluxRole = dpPrecipFluxRole();
   bool anyGroup = (_needed[fluxRole] ||
                    _params.compute_temp_props ||
                    _params.compute_pid_props ||
@@ -381,9 +390,22 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
                        _params.divergence_level_temp_c,
                        "C", "divergence level temperature");
   }
+  if (_params.compute_terrain_props) {
+    dpParams.setDouble("blockage_extinction_threshold",
+                       _params.blockage_extinction_threshold,
+                       "", "extinction above which a cell is blocked");
+  }
   if (_needed[fluxRole]) {
     dpParams.setString("dp_precip_flux_source",
                        fluxRole == kPrecipRate3D ? "3D_RATE" : "2D_QPE");
+    // the 3-D rate's levels; the v5 storm params store
+    // precip_computation_mode and precip_plane_ht, not these
+    if (fluxRole == kPrecipRate3D) {
+      dpParams.setDouble("precip_min_ht", _params.precip_min_ht,
+                         "km", "min height of the precip layers");
+      dpParams.setDouble("precip_max_ht", _params.precip_max_ht,
+                         "km", "max height of the precip layers");
+    }
   }
 
   // the field read for each needed role, so a file says what its
@@ -397,7 +419,34 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
 
 }
 
-DpFields::Role DpFields::_dpPrecipFluxRole() const
+/////////////////////////////////////////////////////////////
+// Units. A precip rate must be a rate, so that an accumulation field
+// given by mistake is rejected (plan §5.1).
+
+bool DpFields::_unitsScale(Role role, const string &units, double &scale)
+{
+  scale = 1.0;
+  switch (role) {
+    case kTerrainHt:
+    case kBeamHt:
+      if (units == "km") {
+        return true;
+      }
+      if (units == "m") {
+        scale = 0.001;
+        return true;
+      }
+      return false;
+    case kQpe2D:
+    case kPrecipRate3D:
+      return (units == "mm/hr" || units == "mm/h" || units == "mm hr-1" ||
+              units == "mm h-1" || units == "mm/hour");
+    default:
+      return true;
+  }
+}
+
+DpFields::Role DpFields::dpPrecipFluxRole() const
 {
   return (_params.dp_precip_flux_source == Params::PRECIP_FLUX_FROM_3D_RATE ?
           kPrecipRate3D : kQpe2D);

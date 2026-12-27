@@ -53,6 +53,18 @@
 //        and volumes of the storm in the temperature regions (§5.3),
 //        from InputMdv's TempGrid.
 //
+//   S4   dp_precip_flux, with precip_rate_mean and precip_rate_max,
+//        from the field dp_precip_flux_source selects, over the
+//        projected-area columns (§5.1); no switch: computed when the
+//        field is present. compute_terrain_props: the terrain height
+//        under the storm, base and top above it, the lowest beam
+//        height, and the fractions of the storm volume with radar
+//        coverage and with the beam blocked (§5.11).
+//
+// The per-column properties (the levels, precip, terrain and beam
+// height) are computed in finish(), from the list of projected-area
+// columns; the volume fractions are summed cell by cell as the
+// intervals arrive.
 // Volumes are weighted as v5 weights them: each cell counts by the
 // cell volume at the storm centroid for its layer
 // (ClumpProps::dVolAtCentroid), so the fractions are of the same
@@ -126,15 +138,31 @@ private:
   double _volAboveDiv;      // at or above the divergence level
   double _volTempMissing;
 
+  // data quality (S4): storm volume with radar coverage, and with the
+  // beam blocked (km3)
+  double _volCovered;
+  double _volBlocked;
+
   // S2 skeleton, at DEBUG_EXTRA only: cells visited, and valid values
   // per role
   int64_t _nCells;
   int64_t _nValid[DpFields::kNRoles];
 
+  // true if a property needs the projected-area columns
+  bool _needColumns() const;
+
   void _addColumns(int64_t planeOffset, int len);
   void _addTemp(int iz, int64_t planeOffset, int len, double dVol);
+  void _addQuality(int iz, int64_t planeOffset, int len, double dVol);
   void _countValid(int iz, int64_t planeOffset, int len);
   void _finishTemp(titan_dp::GpropsRow &gprops) const;
+  void _finishPrecip(titan_dp::GpropsRow &gprops) const;
+  void _finishTerrain(titan_dp::GpropsRow &gprops) const;
+
+  // the precip rate (mm/hr) for a column, from the field
+  // dp_precip_flux_source selects; false if missing
+  bool _columnRate(const DpFields::Data &data, int64_t col,
+                   double &rate) const;
 
 };
 

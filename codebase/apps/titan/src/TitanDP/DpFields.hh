@@ -107,10 +107,16 @@ public:
   // indexed as the reflectivity volume; for a 2-D field by the
   // position in the plane.
 
+  // scale converts a value to the role's canonical units: km for the
+  // heights (FIELD_TERRAIN_HT, FIELD_BEAM_HT, which may be in m or km),
+  // mm/hr for the precip rates; 1 for the other roles, whose values
+  // are used as they are.
+
   struct Data {
     const fl32 *vol = nullptr;
     fl32 missing = 0;
     fl32 bad = 0;
+    double scale = 1.0;
     bool is2D = false;
     bool valid(fl32 val) const { return val != missing && val != bad; }
   };
@@ -163,6 +169,9 @@ public:
   // record it (vel_available).
   void loadSettings(titan_dp::DpParams &dpParams) const;
 
+  // the role dp_precip_flux_source selects
+  Role dpPrecipFluxRole() const;
+
 private:
 
   std::string _progName;
@@ -189,8 +198,10 @@ private:
   void _setNeeded();
   void _warnOnce(Role role, const std::string &why);
 
-  // the role dp_precip_flux_source selects
-  Role _dpPrecipFluxRole() const;
+  // the scale to the role's canonical units, from the field's units;
+  // false if the units are not acceptable for the role
+  static bool _unitsScale(Role role, const std::string &units,
+                          double &scale);
 
 };
 
