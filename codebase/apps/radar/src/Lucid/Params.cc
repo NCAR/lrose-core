@@ -3765,7 +3765,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 40");
     tt->comment_hdr = tdrpStrDup("<TITAN>");
-    tt->comment_text = tdrpStrDup("TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: the Products menu offers a TITAN dialog when titan_data_dir is set; the plan-view display, track selection and time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.");
+    tt->comment_text = tdrpStrDup("TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: the Products menu offers a TITAN dialog when titan_data_dir is set, and the storms and tracks are drawn in the plan view; track selection and time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.");
     tt++;
     
     // Parameter 'titan_data_dir'
@@ -3814,6 +3814,392 @@ Params *Params::_instance = (Params *) NULL;
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &titan_debug - &_start_;
     tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'titan_show'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_show");
+    tt->descr = tdrpStrDup("Show the TITAN storms and tracks in the plan view.");
+    tt->help = tdrpStrDup("Can be changed in the TITAN dialog (Plan view tab).");
+    tt->val_offset = (char *) &titan_show - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'titan_scan_search_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_scan_search_secs");
+    tt->descr = tdrpStrDup("How far before a frame to look for its TITAN scan (secs).");
+    tt->help = tdrpStrDup("The storms drawn are those of the scan nearest the frame centre, within the frame. If no scan falls within the frame, the latest scan before the frame end is used, if it is no more than this long before the frame start. Otherwise no storms are drawn.");
+    tt->val_offset = (char *) &titan_scan_search_secs - &_start_;
+    tt->single_val.i = 600;
+    tt++;
+    
+    // Parameter 'titan_shape'
+    // ctype is '_titan_shape_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("titan_shape");
+    tt->descr = tdrpStrDup("Shape drawn for each storm.");
+    tt->help = tdrpStrDup("TITAN_SHAPE_ELLIPSE: the ellipse fitted to the projected area. TITAN_SHAPE_POLYGON: the projected-area polygon. TITAN_SHAPE_RUNS: the runs of the projected area, one rectangle per run of grid cells. TITAN_SHAPE_NODE: a small circle at the projected-area centroid.");
+    tt->val_offset = (char *) &titan_shape - &_start_;
+    tt->enum_def.name = tdrpStrDup("titan_shape_t");
+    tt->enum_def.nfields = 4;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("TITAN_SHAPE_ELLIPSE");
+      tt->enum_def.fields[0].val = TITAN_SHAPE_ELLIPSE;
+      tt->enum_def.fields[1].name = tdrpStrDup("TITAN_SHAPE_POLYGON");
+      tt->enum_def.fields[1].val = TITAN_SHAPE_POLYGON;
+      tt->enum_def.fields[2].name = tdrpStrDup("TITAN_SHAPE_RUNS");
+      tt->enum_def.fields[2].val = TITAN_SHAPE_RUNS;
+      tt->enum_def.fields[3].name = tdrpStrDup("TITAN_SHAPE_NODE");
+      tt->enum_def.fields[3].val = TITAN_SHAPE_NODE;
+    tt->single_val.e = TITAN_SHAPE_POLYGON;
+    tt++;
+    
+    // Parameter 'titan_fill_shapes'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_fill_shapes");
+    tt->descr = tdrpStrDup("Fill the storm shapes.");
+    tt->help = tdrpStrDup("Filled with the shape colour, at the opacity titan_fill_opacity.");
+    tt->val_offset = (char *) &titan_fill_shapes - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'titan_fill_opacity'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("titan_fill_opacity");
+    tt->descr = tdrpStrDup("Opacity of filled storm shapes (0 to 1).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_fill_opacity - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.d = 0;
+    tt->max_val.d = 1;
+    tt->single_val.d = 0.35;
+    tt++;
+    
+    // Parameter 'titan_plot_current'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_plot_current");
+    tt->descr = tdrpStrDup("Draw the storms of the current scan.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_plot_current - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'titan_past'
+    // ctype is '_titan_extent_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("titan_past");
+    tt->descr = tdrpStrDup("Past storms of each track drawn.");
+    tt->help = tdrpStrDup("TITAN_EXTENT_OFF: none. TITAN_EXTENT_LIMITED: those within titan_past_period_secs of the current scan. TITAN_EXTENT_ALL: back to the start of the track.");
+    tt->val_offset = (char *) &titan_past - &_start_;
+    tt->enum_def.name = tdrpStrDup("titan_extent_t");
+    tt->enum_def.nfields = 3;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("TITAN_EXTENT_OFF");
+      tt->enum_def.fields[0].val = TITAN_EXTENT_OFF;
+      tt->enum_def.fields[1].name = tdrpStrDup("TITAN_EXTENT_LIMITED");
+      tt->enum_def.fields[1].val = TITAN_EXTENT_LIMITED;
+      tt->enum_def.fields[2].name = tdrpStrDup("TITAN_EXTENT_ALL");
+      tt->enum_def.fields[2].val = TITAN_EXTENT_ALL;
+    tt->single_val.e = TITAN_EXTENT_LIMITED;
+    tt++;
+    
+    // Parameter 'titan_past_period_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_past_period_secs");
+    tt->descr = tdrpStrDup("Period for the limited past (secs).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_past_period_secs - &_start_;
+    tt->single_val.i = 1800;
+    tt++;
+    
+    // Parameter 'titan_future'
+    // ctype is '_titan_extent_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("titan_future");
+    tt->descr = tdrpStrDup("Future storms of each track drawn.");
+    tt->help = tdrpStrDup("As titan_past, after the current scan, with titan_future_period_secs. Future storms are known only when the data are not in real time.");
+    tt->val_offset = (char *) &titan_future - &_start_;
+    tt->enum_def.name = tdrpStrDup("titan_extent_t");
+    tt->enum_def.nfields = 3;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("TITAN_EXTENT_OFF");
+      tt->enum_def.fields[0].val = TITAN_EXTENT_OFF;
+      tt->enum_def.fields[1].name = tdrpStrDup("TITAN_EXTENT_LIMITED");
+      tt->enum_def.fields[1].val = TITAN_EXTENT_LIMITED;
+      tt->enum_def.fields[2].name = tdrpStrDup("TITAN_EXTENT_ALL");
+      tt->enum_def.fields[2].val = TITAN_EXTENT_ALL;
+    tt->single_val.e = TITAN_EXTENT_OFF;
+    tt++;
+    
+    // Parameter 'titan_future_period_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_future_period_secs");
+    tt->descr = tdrpStrDup("Period for the limited future (secs).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_future_period_secs - &_start_;
+    tt->single_val.i = 1800;
+    tt++;
+    
+    // Parameter 'titan_forecast'
+    // ctype is '_titan_extent_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("titan_forecast");
+    tt->descr = tdrpStrDup("Forecast storm shapes drawn.");
+    tt->help = tdrpStrDup("The current shape moved by the smoothed centroid velocity and scaled by the square root of the forecast area ratio, at titan_n_forecast_steps steps of titan_forecast_interval_secs (as Rview). TITAN_EXTENT_LIMITED: only for storms whose forecast is valid, while the forecast volume and area stay at least 1. TITAN_EXTENT_ALL: for every storm.");
+    tt->val_offset = (char *) &titan_forecast - &_start_;
+    tt->enum_def.name = tdrpStrDup("titan_extent_t");
+    tt->enum_def.nfields = 3;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("TITAN_EXTENT_OFF");
+      tt->enum_def.fields[0].val = TITAN_EXTENT_OFF;
+      tt->enum_def.fields[1].name = tdrpStrDup("TITAN_EXTENT_LIMITED");
+      tt->enum_def.fields[1].val = TITAN_EXTENT_LIMITED;
+      tt->enum_def.fields[2].name = tdrpStrDup("TITAN_EXTENT_ALL");
+      tt->enum_def.fields[2].val = TITAN_EXTENT_ALL;
+    tt->single_val.e = TITAN_EXTENT_OFF;
+    tt++;
+    
+    // Parameter 'titan_n_forecast_steps'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_n_forecast_steps");
+    tt->descr = tdrpStrDup("Number of forecast steps.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_n_forecast_steps - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.i = 1;
+    tt->max_val.i = 20;
+    tt->single_val.i = 5;
+    tt++;
+    
+    // Parameter 'titan_forecast_interval_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_forecast_interval_secs");
+    tt->descr = tdrpStrDup("Interval between forecast steps (secs).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_forecast_interval_secs - &_start_;
+    tt->single_val.i = 360;
+    tt++;
+    
+    // Parameter 'titan_plot_track_vectors'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_plot_track_vectors");
+    tt->descr = tdrpStrDup("Draw track vectors.");
+    tt->help = tdrpStrDup("Arrows joining the centroids of successive storms of each simple track, and from the last storm of a parent track to the first of each child (splits and mergers), over the past and future drawn.");
+    tt->val_offset = (char *) &titan_plot_track_vectors - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'titan_plot_forecast_vectors'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_plot_forecast_vectors");
+    tt->descr = tdrpStrDup("Draw forecast vectors.");
+    tt->help = tdrpStrDup("Arrows along the forecast movement of each current storm, one per forecast step, when forecasts are drawn.");
+    tt->val_offset = (char *) &titan_plot_forecast_vectors - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'titan_annotation'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_annotation");
+    tt->descr = tdrpStrDup("Annotation of the current storms.");
+    tt->help = tdrpStrDup("Empty for none. 'track_numbers': complex/simple track numbers. 'speed': the smoothed speed (km/hr; '*' if the forecast is not valid). Otherwise the name of any storm column the TITAN dialog lists (Data tab), with the index of a 2-D column in brackets, for example 'dbz_max', 'dp_zdr_col_ht' or 'pid_vol_frac[4]'. Chosen in the TITAN dialog (Plan view tab).");
+    tt->val_offset = (char *) &titan_annotation - &_start_;
+    tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'titan_annotation_font_size'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_annotation_font_size");
+    tt->descr = tdrpStrDup("Font size of the TITAN annotation (points).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_annotation_font_size - &_start_;
+    tt->single_val.i = 9;
+    tt++;
+    
+    // Parameter 'titan_node_icon_size'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_node_icon_size");
+    tt->descr = tdrpStrDup("Diameter of the node icon (pixels), for TITAN_SHAPE_NODE.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_node_icon_size - &_start_;
+    tt->single_val.i = 8;
+    tt++;
+    
+    // Parameter 'titan_arrow_head_size'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_arrow_head_size");
+    tt->descr = tdrpStrDup("Length of the arrow heads on TITAN vectors (pixels).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_arrow_head_size - &_start_;
+    tt->single_val.i = 8;
+    tt++;
+    
+    // Parameter 'titan_current_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_current_color");
+    tt->descr = tdrpStrDup("Colour of the current storms.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_current_color - &_start_;
+    tt->single_val.s = tdrpStrDup("cyan");
+    tt++;
+    
+    // Parameter 'titan_past_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_past_color");
+    tt->descr = tdrpStrDup("Colour of the past storms.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_past_color - &_start_;
+    tt->single_val.s = tdrpStrDup("yellow");
+    tt++;
+    
+    // Parameter 'titan_future_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_future_color");
+    tt->descr = tdrpStrDup("Colour of the future storms.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_future_color - &_start_;
+    tt->single_val.s = tdrpStrDup("seagreen");
+    tt++;
+    
+    // Parameter 'titan_forecast_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_forecast_color");
+    tt->descr = tdrpStrDup("Colour of the forecast storms and forecast vectors.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_forecast_color - &_start_;
+    tt->single_val.s = tdrpStrDup("red");
+    tt++;
+    
+    // Parameter 'titan_past_vector_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_past_vector_color");
+    tt->descr = tdrpStrDup("Colour of the past track vectors.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_past_vector_color - &_start_;
+    tt->single_val.s = tdrpStrDup("magenta");
+    tt++;
+    
+    // Parameter 'titan_future_vector_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_future_vector_color");
+    tt->descr = tdrpStrDup("Colour of the future track vectors.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_future_vector_color - &_start_;
+    tt->single_val.s = tdrpStrDup("seagreen");
+    tt++;
+    
+    // Parameter 'titan_annotation_color'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_annotation_color");
+    tt->descr = tdrpStrDup("Colour of the annotation and the scan label.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_annotation_color - &_start_;
+    tt->single_val.s = tdrpStrDup("yellow");
+    tt++;
+    
+    // Parameter 'titan_current_line_width'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_current_line_width");
+    tt->descr = tdrpStrDup("Line width of the current storms (pixels).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_current_line_width - &_start_;
+    tt->single_val.i = 2;
+    tt++;
+    
+    // Parameter 'titan_line_width'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_line_width");
+    tt->descr = tdrpStrDup("Line width of the past, future and forecast storms and the vectors (pixels).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_line_width - &_start_;
+    tt->single_val.i = 1;
     tt++;
     
     // Parameter 'Comment 41'

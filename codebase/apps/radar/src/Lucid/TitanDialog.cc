@@ -32,7 +32,13 @@
 
 #include "TitanDialog.hh"
 
+#include <algorithm>
+
+#include <QCheckBox>
+#include <QComboBox>
 #include <QFormLayout>
+#include <QGroupBox>
+#include <QSpinBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -58,18 +64,23 @@ TitanDialog::TitanDialog(TitanManager *manager, QWidget *parent) :
   QVBoxLayout *layout = new QVBoxLayout(this);
   _tabs = new QTabWidget(this);
   _tabs->addTab(_createDataTab(), "Data");
+  _tabs->addTab(_createPlanViewTab(), "Plan view");
   layout->addWidget(_tabs);
 
   connect(_manager, &TitanManager::statusChanged, this,
           [this](const QString &, bool) { _updateStatus(); });
   connect(_manager, &TitanManager::dataChanged,
           this, &TitanDialog::_updateData);
+  // the annotation choices are the columns of the files read
+  connect(_manager, &TitanManager::dataChanged,
+          this, &TitanDialog::_fillPlanView);
   connect(_manager, &TitanManager::timeRangeChanged,
           this, &TitanDialog::_updateRange);
 
   _updateStatus();
   _updateRange();
   _updateData();
+  _fillPlanView();
 }
 
 QWidget *TitanDialog::_createDataTab()
@@ -215,4 +226,304 @@ void TitanDialog::_updateData()
   addRows(snap->layerColumns());
   _columnTable->resizeColumnsToContents();
 
+}
+
+/////////////////////////////////////////////////////////////
+// Plan view tab: how the storms and tracks are drawn. Every change
+// is applied at once (TitanManager::setOptions), and the plan view
+// redraws.
+
+namespace {
+
+void addExtentItems(QComboBox *combo)
+{
+  combo->addItem("Off");
+  combo->addItem("Limited");
+  combo->addItem("All");
+}
+
+int extentIndex(TitanDisplayOptions::Extent extent)
+{
+  switch (extent) {
+    case TitanDisplayOptions::Extent::kOff: return 0;
+    case TitanDisplayOptions::Extent::kAll: return 2;
+    default: return 1;
+  }
+}
+
+TitanDisplayOptions::Extent extentFromIndex(int index)
+{
+  switch (index) {
+    case 0: return TitanDisplayOptions::Extent::kOff;
+    case 2: return TitanDisplayOptions::Extent::kAll;
+    default: return TitanDisplayOptions::Extent::kLimited;
+  }
+}
+
+QSpinBox *makeSpin(QWidget *parent, int min, int max, const QString &suffix)
+{
+  QSpinBox *spin = new QSpinBox(parent);
+  spin->setRange(min, max);
+  spin->setSuffix(suffix);
+  return spin;
+}
+
+// Rview's annotation choices, offered first; any other storm column
+// follows
+struct AnnotationChoice {
+  const char *name;
+  const char *label;
+};
+const AnnotationChoice kRviewChoices[] = {
+  { TitanDisplayOptions::kTrackNumbers, "Track numbers" },
+  { TitanDisplayOptions::kSpeed, "Speed (km/hr)" },
+  { "dbz_max", "Max dBZ" },
+  { "top", "Tops (km)" },
+  { "vil_from_maxz", "VIL (kg/m2)" },
+};
+
+} // namespace
+
+QWidget *TitanDialog::_createPlanViewTab()
+{
+  QWidget *tab = new QWidget(this);
+  QVBoxLayout *layout = new QVBoxLayout(tab);
+
+  _showCheck = new QCheckBox("Show TITAN in the plan view", tab);
+  layout->addWidget(_showCheck);
+
+  // storms
+  QGroupBox *stormsBox = new QGroupBox("Storms", tab);
+  QFormLayout *stormsForm = new QFormLayout(stormsBox);
+  _shapeCombo = new QComboBox(stormsBox);
+  _shapeCombo->addItems({ "Ellipse", "Polygon", "Runs", "Node" });
+  _shapeCombo->setToolTip("Ellipse or polygon of the projected area, its"
+                          " runs of grid cells, or a small circle at the"
+                          " centroid");
+  _fillCheck = new QCheckBox("Fill", stormsBox);
+  QHBoxLayout *shapeRow = new QHBoxLayout;
+  shapeRow->addWidget(_shapeCombo);
+  shapeRow->addWidget(_fillCheck);
+  shapeRow->addStretch(1);
+  stormsForm->addRow("Shape", shapeRow);
+
+  _currentCheck = new QCheckBox("Current scan", stormsBox);
+  stormsForm->addRow("", _currentCheck);
+
+  _pastCombo = new QComboBox(stormsBox);
+  addExtentItems(_pastCombo);
+  _pastMinsSpin = makeSpin(stormsBox, 1, 1440, " min");
+  QHBoxLayout *pastRow = new QHBoxLayout;
+  pastRow->addWidget(_pastCombo);
+  pastRow->addWidget(_pastMinsSpin);
+  pastRow->addStretch(1);
+  stormsForm->addRow("Past", pastRow);
+
+  _futureCombo = new QComboBox(stormsBox);
+  addExtentItems(_futureCombo);
+  _futureMinsSpin = makeSpin(stormsBox, 1, 1440, " min");
+  QHBoxLayout *futureRow = new QHBoxLayout;
+  futureRow->addWidget(_futureCombo);
+  futureRow->addWidget(_futureMinsSpin);
+  futureRow->addStretch(1);
+  stormsForm->addRow("Future", futureRow);
+
+  _forecastCombo = new QComboBox(stormsBox);
+  addExtentItems(_forecastCombo);
+  _forecastCombo->setToolTip("Limited: only storms with a valid forecast");
+  _forecastStepsSpin = makeSpin(stormsBox, 1, 20, " steps");
+  _forecastMinsSpin = makeSpin(stormsBox, 1, 120, " min");
+  QHBoxLayout *forecastRow = new QHBoxLayout;
+  forecastRow->addWidget(_forecastCombo);
+  forecastRow->addWidget(_forecastStepsSpin);
+  forecastRow->addWidget(new QLabel("of", stormsBox));
+  forecastRow->addWidget(_forecastMinsSpin);
+  forecastRow->addStretch(1);
+  stormsForm->addRow("Forecast", forecastRow);
+  layout->addWidget(stormsBox);
+
+  // vectors
+  QGroupBox *vectorsBox = new QGroupBox("Vectors", tab);
+  QHBoxLayout *vectorsRow = new QHBoxLayout(vectorsBox);
+  _trackVectorsCheck = new QCheckBox("Track", vectorsBox);
+  _trackVectorsCheck->setToolTip("Between successive storms of each track,"
+                                 " and from parents to children");
+  _forecastVectorsCheck = new QCheckBox("Forecast", vectorsBox);
+  vectorsRow->addWidget(_trackVectorsCheck);
+  vectorsRow->addWidget(_forecastVectorsCheck);
+  vectorsRow->addStretch(1);
+  layout->addWidget(vectorsBox);
+
+  // annotation of the current storms
+  QGroupBox *annotBox = new QGroupBox("Annotation of the current storms", tab);
+  QFormLayout *annotForm = new QFormLayout(annotBox);
+  _annotCombo = new QComboBox(annotBox);
+  _annotCombo->setMaxVisibleItems(25);
+  _annotCombo->setToolTip("Rview's choices, then every storm column of"
+                          " the files (see the Data tab)");
+  annotForm->addRow("Value", _annotCombo);
+  _annotIndexCombo = new QComboBox(annotBox);
+  _annotIndexCombo->setToolTip("The element of a 2-D column");
+  annotForm->addRow("Element", _annotIndexCombo);
+  layout->addWidget(annotBox);
+
+  layout->addStretch(1);
+
+  // any change applies the whole set
+  for (QCheckBox *check : { _showCheck, _fillCheck, _currentCheck,
+                            _trackVectorsCheck, _forecastVectorsCheck }) {
+    connect(check, &QCheckBox::toggled, this, &TitanDialog::_applyPlanView);
+  }
+  for (QComboBox *combo : { _shapeCombo, _pastCombo, _futureCombo,
+                            _forecastCombo, _annotIndexCombo }) {
+    connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &TitanDialog::_applyPlanView);
+  }
+  for (QSpinBox *spin : { _pastMinsSpin, _futureMinsSpin,
+                          _forecastStepsSpin, _forecastMinsSpin }) {
+    connect(spin, QOverload<int>::of(&QSpinBox::valueChanged),
+            this, &TitanDialog::_applyPlanView);
+  }
+  connect(_annotCombo, QOverload<int>::of(&QComboBox::currentIndexChanged),
+          this, [this](int) {
+            if (_fillingPlanView) {
+              return;
+            }
+            _fillingPlanView = true;
+            _fillAnnotationIndexes();
+            _fillingPlanView = false;
+            _applyPlanView();
+          });
+
+  return tab;
+}
+
+// the widgets from the manager's options
+
+void TitanDialog::_fillPlanView()
+{
+  const TitanDisplayOptions &opts = _manager->options();
+  _fillingPlanView = true;
+  _showCheck->setChecked(opts.show);
+  _shapeCombo->setCurrentIndex((int) opts.shape);
+  _fillCheck->setChecked(opts.fill);
+  _currentCheck->setChecked(opts.plotCurrent);
+  _pastCombo->setCurrentIndex(extentIndex(opts.past));
+  _pastMinsSpin->setValue(opts.pastPeriodSecs / 60);
+  _futureCombo->setCurrentIndex(extentIndex(opts.future));
+  _futureMinsSpin->setValue(opts.futurePeriodSecs / 60);
+  _forecastCombo->setCurrentIndex(extentIndex(opts.forecast));
+  _forecastStepsSpin->setValue(opts.nForecastSteps);
+  _forecastMinsSpin->setValue(opts.forecastIntervalSecs / 60);
+  _trackVectorsCheck->setChecked(opts.trackVectors);
+  _forecastVectorsCheck->setChecked(opts.forecastVectors);
+  _pastMinsSpin->setEnabled(opts.past == TitanDisplayOptions::Extent::kLimited);
+  _futureMinsSpin->setEnabled(opts.future ==
+                              TitanDisplayOptions::Extent::kLimited);
+  _fillAnnotationChoices();
+  _fillAnnotationIndexes();
+  _fillingPlanView = false;
+}
+
+// The annotation choices: none, Rview's, then the snapshot's storm
+// columns by name. The option's choice is kept even if the files lack
+// it (it is then drawn blank), so a later read can supply it.
+
+void TitanDialog::_fillAnnotationChoices()
+{
+  const TitanDisplayOptions &opts = _manager->options();
+  std::shared_ptr<const TitanSnapshot> snap = _manager->snapshot();
+
+  _annotCombo->clear();
+  _annotCombo->addItem("None", QString());
+  for (const AnnotationChoice &choice : kRviewChoices) {
+    _annotCombo->addItem(choice.label, QString(choice.name));
+  }
+  _annotCombo->insertSeparator(_annotCombo->count());
+  vector<const TitanColumn *> cols;
+  if (snap) {
+    for (const TitanColumn &col : snap->stormColumns()) {
+      cols.push_back(&col);
+    }
+  }
+  std::sort(cols.begin(), cols.end(),
+            [](const TitanColumn *a, const TitanColumn *b) {
+              return a->name < b->name;
+            });
+  for (const TitanColumn *col : cols) {
+    QString label = QString::fromStdString(col->name);
+    if (!col->units.empty()) {
+      label += QString(" (%1)").arg(QString::fromStdString(col->units));
+    }
+    _annotCombo->addItem(label, QString::fromStdString(col->name));
+    _annotCombo->setItemData(_annotCombo->count() - 1,
+                             QString::fromStdString(col->longName),
+                             Qt::ToolTipRole);
+  }
+
+  QString current = QString::fromStdString(opts.annotation);
+  int index = _annotCombo->findData(current);
+  if (index < 0) {
+    _annotCombo->addItem(current + " (not in the files)", current);
+    index = _annotCombo->count() - 1;
+  }
+  _annotCombo->setCurrentIndex(index);
+}
+
+// the element choices of a 2-D column, labelled from dp_params where
+// the files label them
+
+void TitanDialog::_fillAnnotationIndexes()
+{
+  const TitanDisplayOptions &opts = _manager->options();
+  std::shared_ptr<const TitanSnapshot> snap = _manager->snapshot();
+  string name = _annotCombo->currentData().toString().toStdString();
+  const TitanColumn *col = snap ? snap->stormColumn(name) : nullptr;
+
+  _annotIndexCombo->clear();
+  if (col == nullptr || !col->is2D()) {
+    _annotIndexCombo->setEnabled(false);
+    return;
+  }
+  _annotIndexCombo->setEnabled(true);
+  for (size_t ii = 0; ii < col->width; ii++) {
+    QString label = QString::number(ii);
+    if (ii < col->labels.size()) {
+      label += ": " + QString::fromStdString(col->labels[ii]);
+    }
+    _annotIndexCombo->addItem(label);
+  }
+  if (name == opts.annotation && opts.annotationIndex < col->width) {
+    _annotIndexCombo->setCurrentIndex((int) opts.annotationIndex);
+  }
+}
+
+// the options from the widgets
+
+void TitanDialog::_applyPlanView()
+{
+  if (_fillingPlanView) {
+    return;
+  }
+  TitanDisplayOptions opts = _manager->options();
+  opts.show = _showCheck->isChecked();
+  opts.shape = (TitanDisplayOptions::Shape) _shapeCombo->currentIndex();
+  opts.fill = _fillCheck->isChecked();
+  opts.plotCurrent = _currentCheck->isChecked();
+  opts.past = extentFromIndex(_pastCombo->currentIndex());
+  opts.pastPeriodSecs = _pastMinsSpin->value() * 60;
+  opts.future = extentFromIndex(_futureCombo->currentIndex());
+  opts.futurePeriodSecs = _futureMinsSpin->value() * 60;
+  opts.forecast = extentFromIndex(_forecastCombo->currentIndex());
+  opts.nForecastSteps = _forecastStepsSpin->value();
+  opts.forecastIntervalSecs = _forecastMinsSpin->value() * 60;
+  opts.trackVectors = _trackVectorsCheck->isChecked();
+  opts.forecastVectors = _forecastVectorsCheck->isChecked();
+  opts.annotation = _annotCombo->currentData().toString().toStdString();
+  opts.annotationIndex = _annotIndexCombo->isEnabled() ?
+    (size_t) std::max(0, _annotIndexCombo->currentIndex()) : 0;
+  _pastMinsSpin->setEnabled(opts.past == TitanDisplayOptions::Extent::kLimited);
+  _futureMinsSpin->setEnabled(opts.future ==
+                              TitanDisplayOptions::Extent::kLimited);
+  _manager->setOptions(opts);
 }

@@ -1,0 +1,103 @@
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+// ** Copyright UCAR (c) 1990 - 2026
+// ** University Corporation for Atmospheric Research (UCAR)
+// ** National Center for Atmospheric Research (NCAR)
+// ** Boulder, Colorado, USA
+// ** BSD licence applies - redistribution and use in source and binary
+// ** forms, with or without modification, are permitted provided that
+// ** the following conditions are met:
+// ** 1) If the software is modified to produce derivative works,
+// ** such modified software should be clearly marked, so as not
+// ** to confuse it with the version available from UCAR.
+// ** 2) Redistributions of source code must retain the above copyright
+// ** notice, this list of conditions and the following disclaimer.
+// ** 3) Redistributions in binary form must reproduce the above copyright
+// ** notice, this list of conditions and the following disclaimer in the
+// ** documentation and/or other materials provided with the distribution.
+// ** 4) Neither the name of UCAR nor the names of its contributors,
+// ** if any, may be used to endorse or promote products derived from
+// ** this software without specific prior written permission.
+// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS
+// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
+// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+/////////////////////////////////////////////////////////////
+// TitanOptions.hh
+//
+// How the TITAN storms and tracks are drawn in the plan view
+// (docs/titan_display_plan.md §4, §5). A plain value: it starts from
+// the titan_* params, the TITAN dialog edits the copy TitanManager
+// holds, and the renderer takes it as an input, so the renderer needs
+// neither Params nor the dialog.
+//
+// EOL, NCAR, Boulder CO
+//
+// Dec 2026
+//
+/////////////////////////////////////////////////////////////
+
+#ifndef TitanOptions_HH
+#define TitanOptions_HH
+
+#include <string>
+#include <QColor>
+
+class Params;
+
+struct TitanDisplayOptions {
+
+  enum class Shape { kEllipse, kPolygon, kRuns, kNode };
+  enum class Extent { kOff, kLimited, kAll };
+
+  bool show = true;
+  int scanSearchSecs = 600;
+
+  Shape shape = Shape::kPolygon;
+  bool fill = false;
+  double fillOpacity = 0.35;
+
+  bool plotCurrent = true;
+  Extent past = Extent::kLimited;
+  int pastPeriodSecs = 1800;
+  Extent future = Extent::kOff;
+  int futurePeriodSecs = 1800;
+
+  Extent forecast = Extent::kOff;
+  int nForecastSteps = 5;
+  int forecastIntervalSecs = 360;
+
+  bool trackVectors = true;
+  bool forecastVectors = true;
+
+  // Annotation of the current storms: empty for none, kTrackNumbers,
+  // kSpeed, or a storm column of the catalog, with annotationIndex the
+  // index of a 2-D column.
+  std::string annotation;
+  size_t annotationIndex = 0;
+  static constexpr const char *kTrackNumbers = "track_numbers";
+  static constexpr const char *kSpeed = "speed";
+
+  int annotationFontSize = 9;
+  int nodeIconSize = 8;
+  int arrowHeadSize = 8;
+
+  QColor currentColor{"cyan"};
+  QColor pastColor{"yellow"};
+  QColor futureColor{"seagreen"};
+  QColor forecastColor{"red"};
+  QColor pastVectorColor{"magenta"};
+  QColor futureVectorColor{"seagreen"};
+  QColor annotationColor{"yellow"};
+  int currentLineWidth = 2;
+  int lineWidth = 1;
+
+  static TitanDisplayOptions fromParams(const Params &params);
+
+  // The annotation as the param titan_annotation spells it: the
+  // name, with "[index]" for a 2-D column; and back.
+  std::string annotationSpec(bool is2D) const;
+  void setAnnotationSpec(const std::string &spec);
+
+};
+
+#endif

@@ -149,6 +149,19 @@ public:
   } symprod_render_type_t;
 
   typedef enum {
+    TITAN_SHAPE_ELLIPSE = 0,
+    TITAN_SHAPE_POLYGON = 1,
+    TITAN_SHAPE_RUNS = 2,
+    TITAN_SHAPE_NODE = 3
+  } titan_shape_t;
+
+  typedef enum {
+    TITAN_EXTENT_OFF = 0,
+    TITAN_EXTENT_LIMITED = 1,
+    TITAN_EXTENT_ALL = 2
+  } titan_extent_t;
+
+  typedef enum {
     WIND_ARROW = 0,
     WIND_VECTOR = 1,
     WIND_BARB = 2,
@@ -955,6 +968,62 @@ public:
 
   tdrp_bool_t titan_debug;
 
+  tdrp_bool_t titan_show;
+
+  int titan_scan_search_secs;
+
+  titan_shape_t titan_shape;
+
+  tdrp_bool_t titan_fill_shapes;
+
+  double titan_fill_opacity;
+
+  tdrp_bool_t titan_plot_current;
+
+  titan_extent_t titan_past;
+
+  int titan_past_period_secs;
+
+  titan_extent_t titan_future;
+
+  int titan_future_period_secs;
+
+  titan_extent_t titan_forecast;
+
+  int titan_n_forecast_steps;
+
+  int titan_forecast_interval_secs;
+
+  tdrp_bool_t titan_plot_track_vectors;
+
+  tdrp_bool_t titan_plot_forecast_vectors;
+
+  char* titan_annotation;
+
+  int titan_annotation_font_size;
+
+  int titan_node_icon_size;
+
+  int titan_arrow_head_size;
+
+  char* titan_current_color;
+
+  char* titan_past_color;
+
+  char* titan_future_color;
+
+  char* titan_forecast_color;
+
+  char* titan_past_vector_color;
+
+  char* titan_future_vector_color;
+
+  char* titan_annotation_color;
+
+  int titan_current_line_width;
+
+  int titan_line_width;
+
   char* terrain_url;
 
   tdrp_bool_t terrain_active;
@@ -1082,7 +1151,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[300];
+  mutable TDRPtable _table[328];
 
   const char *_className;
 

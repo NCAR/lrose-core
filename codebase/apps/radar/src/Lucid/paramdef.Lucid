@@ -1702,7 +1702,7 @@ commentdef {
 
 commentdef {
   p_header = "<TITAN>";
-  p_text = "TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: the Products menu offers a TITAN dialog when titan_data_dir is set; the plan-view display, track selection and time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.";
+  p_text = "TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: the Products menu offers a TITAN dialog when titan_data_dir is set, and the storms and tracks are drawn in the plan view; track selection and time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.";
 }
 
 paramdef string {
@@ -1727,6 +1727,173 @@ paramdef boolean {
   p_default = false;
   p_descr = "Print a summary of each TITAN read, with the column catalog.";
 } titan_debug;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Show the TITAN storms and tracks in the plan view.";
+  p_help = "Can be changed in the TITAN dialog (Plan view tab).";
+} titan_show;
+
+paramdef int {
+  p_default = 600;
+  p_descr = "How far before a frame to look for its TITAN scan (secs).";
+  p_help = "The storms drawn are those of the scan nearest the frame centre, within the frame. If no scan falls within the frame, the latest scan before the frame end is used, if it is no more than this long before the frame start. Otherwise no storms are drawn.";
+} titan_scan_search_secs;
+
+typedef enum {
+  TITAN_SHAPE_ELLIPSE,
+  TITAN_SHAPE_POLYGON,
+  TITAN_SHAPE_RUNS,
+  TITAN_SHAPE_NODE
+} titan_shape_t;
+
+paramdef enum titan_shape_t {
+  p_default = TITAN_SHAPE_POLYGON;
+  p_descr = "Shape drawn for each storm.";
+  p_help = "TITAN_SHAPE_ELLIPSE: the ellipse fitted to the projected area. TITAN_SHAPE_POLYGON: the projected-area polygon. TITAN_SHAPE_RUNS: the runs of the projected area, one rectangle per run of grid cells. TITAN_SHAPE_NODE: a small circle at the projected-area centroid.";
+} titan_shape;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Fill the storm shapes.";
+  p_help = "Filled with the shape colour, at the opacity titan_fill_opacity.";
+} titan_fill_shapes;
+
+paramdef double {
+  p_default = 0.35;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Opacity of filled storm shapes (0 to 1).";
+} titan_fill_opacity;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Draw the storms of the current scan.";
+} titan_plot_current;
+
+typedef enum {
+  TITAN_EXTENT_OFF,
+  TITAN_EXTENT_LIMITED,
+  TITAN_EXTENT_ALL
+} titan_extent_t;
+
+paramdef enum titan_extent_t {
+  p_default = TITAN_EXTENT_LIMITED;
+  p_descr = "Past storms of each track drawn.";
+  p_help = "TITAN_EXTENT_OFF: none. TITAN_EXTENT_LIMITED: those within titan_past_period_secs of the current scan. TITAN_EXTENT_ALL: back to the start of the track.";
+} titan_past;
+
+paramdef int {
+  p_default = 1800;
+  p_descr = "Period for the limited past (secs).";
+} titan_past_period_secs;
+
+paramdef enum titan_extent_t {
+  p_default = TITAN_EXTENT_OFF;
+  p_descr = "Future storms of each track drawn.";
+  p_help = "As titan_past, after the current scan, with titan_future_period_secs. Future storms are known only when the data are not in real time.";
+} titan_future;
+
+paramdef int {
+  p_default = 1800;
+  p_descr = "Period for the limited future (secs).";
+} titan_future_period_secs;
+
+paramdef enum titan_extent_t {
+  p_default = TITAN_EXTENT_OFF;
+  p_descr = "Forecast storm shapes drawn.";
+  p_help = "The current shape moved by the smoothed centroid velocity and scaled by the square root of the forecast area ratio, at titan_n_forecast_steps steps of titan_forecast_interval_secs (as Rview). TITAN_EXTENT_LIMITED: only for storms whose forecast is valid, while the forecast volume and area stay at least 1. TITAN_EXTENT_ALL: for every storm.";
+} titan_forecast;
+
+paramdef int {
+  p_default = 5;
+  p_min = 1;
+  p_max = 20;
+  p_descr = "Number of forecast steps.";
+} titan_n_forecast_steps;
+
+paramdef int {
+  p_default = 360;
+  p_descr = "Interval between forecast steps (secs).";
+} titan_forecast_interval_secs;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Draw track vectors.";
+  p_help = "Arrows joining the centroids of successive storms of each simple track, and from the last storm of a parent track to the first of each child (splits and mergers), over the past and future drawn.";
+} titan_plot_track_vectors;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Draw forecast vectors.";
+  p_help = "Arrows along the forecast movement of each current storm, one per forecast step, when forecasts are drawn.";
+} titan_plot_forecast_vectors;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Annotation of the current storms.";
+  p_help = "Empty for none. 'track_numbers': complex/simple track numbers. 'speed': the smoothed speed (km/hr; '*' if the forecast is not valid). Otherwise the name of any storm column the TITAN dialog lists (Data tab), with the index of a 2-D column in brackets, for example 'dbz_max', 'dp_zdr_col_ht' or 'pid_vol_frac[4]'. Chosen in the TITAN dialog (Plan view tab).";
+} titan_annotation;
+
+paramdef int {
+  p_default = 9;
+  p_descr = "Font size of the TITAN annotation (points).";
+} titan_annotation_font_size;
+
+paramdef int {
+  p_default = 8;
+  p_descr = "Diameter of the node icon (pixels), for TITAN_SHAPE_NODE.";
+} titan_node_icon_size;
+
+paramdef int {
+  p_default = 8;
+  p_descr = "Length of the arrow heads on TITAN vectors (pixels).";
+} titan_arrow_head_size;
+
+paramdef string {
+  p_default = "cyan";
+  p_descr = "Colour of the current storms.";
+} titan_current_color;
+
+paramdef string {
+  p_default = "yellow";
+  p_descr = "Colour of the past storms.";
+} titan_past_color;
+
+paramdef string {
+  p_default = "seagreen";
+  p_descr = "Colour of the future storms.";
+} titan_future_color;
+
+paramdef string {
+  p_default = "red";
+  p_descr = "Colour of the forecast storms and forecast vectors.";
+} titan_forecast_color;
+
+paramdef string {
+  p_default = "magenta";
+  p_descr = "Colour of the past track vectors.";
+} titan_past_vector_color;
+
+paramdef string {
+  p_default = "seagreen";
+  p_descr = "Colour of the future track vectors.";
+} titan_future_vector_color;
+
+paramdef string {
+  p_default = "yellow";
+  p_descr = "Colour of the annotation and the scan label.";
+} titan_annotation_color;
+
+paramdef int {
+  p_default = 2;
+  p_descr = "Line width of the current storms (pixels).";
+} titan_current_line_width;
+
+paramdef int {
+  p_default = 1;
+  p_descr = "Line width of the past, future and forecast storms and the vectors (pixels).";
+} titan_line_width;
 
 //////////////////////////////////////////////////////////
 // Terrain Data

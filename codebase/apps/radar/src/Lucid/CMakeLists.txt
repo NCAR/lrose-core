@@ -37,7 +37,9 @@ set (SRCS
       TimePlotWidget.cc
       TitanDialog.cc
       TitanManager.cc
+      TitanOptions.cc
       TitanReadThread.cc
+      TitanRenderer.cc
       TitanSnapshot.cc
       VlevelManager.cc
       VsectionRoute.cc

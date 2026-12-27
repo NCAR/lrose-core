@@ -328,6 +328,15 @@ shows the selected track:
   world-to-pixel transform, axes and legends, with the time-axis
   drawing added back (removed from Lucid's copy on 2026-12-21; HawkEye
   keeps one); no new Qt module.
+- **One canvas** (user, 2026-12-27): all panels are drawn on a single
+  widget. Each panel's `WorldPlot` gets its own area of that canvas,
+  through `setWindowGeom(width, height, xOffset, yOffset)`, as Sprite
+  lays out its A-scopes, waterfalls and IQ plots
+  (`SpriteWidget::resizeEvent`). The layout is recomputed on resize
+  and when panels are added, removed or moved. Saving an image grabs
+  the one canvas, so the image holds every panel
+  (`SpriteWidget::getImage`), and the shared time axis and current-scan
+  line line up across panels by construction.
 
 ## 8. Steps
 
@@ -339,7 +348,7 @@ same files (Rview reads TitanDP days through `TitanServer`).
 | Step | Content |
 |---|---|
 | L1 | Done 2026-12-27. `libtitan` linked; `TitanSnapshot`, `TitanReadThread`, `TitanManager`; the Products menu entry and the dialog's Data tab; a debug dump of scans and the column catalog. Also a shared NetCDF/HDF5 lock (`NetcdfLock`), taken by `MdvReader` and the TITAN reader, since neither library is thread-safe |
-| L2 | Plan view: the TITAN layer with current shapes for all tracks; past, future, forecast, vectors, annotation; readiness for movies |
+| L2 | Done 2026-12-27. Plan view: the TITAN layer (`TitanRenderer`) for all tracks alive at the frame's scan: current, past, future and forecast shapes (ellipse, polygon, runs, node; optional fill), track and forecast vectors, annotation of the current storms (Rview's choices or any storm column); the dialog's Plan view tab and the `titan_*` params; readiness for movies and images (`readFinished`). Details are now read for every scan at load (0.1 to 0.6 s on the test data) |
 | L3 | Selection: the dialog's Selection tab, click picking, the track table, complex / simple / partial, highlighting |
 | L4 | Time: frames from scans, double-click-to-time API |
 | L5 | Time-history window: the panel framework and time-series panels, branches |

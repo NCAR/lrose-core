@@ -193,6 +193,35 @@ int TitanSnapshot::scanNear(time_t t, int maxDiffSecs) const
   return best;
 }
 
+int TitanSnapshot::scanForFrame(time_t start, time_t mid, time_t end,
+                                int searchSecs) const
+{
+  int last = scanAtOrBefore(end);
+  if (last < 0) {
+    return -1;
+  }
+  // the scans within the frame run back from last; take the nearest
+  // to mid
+  int best = -1;
+  long bestDiff = std::numeric_limits<long>::max();
+  for (int ii = last; ii >= 0 && _scans[ii].time >= start; ii--) {
+    long diff = std::labs((long) (_scans[ii].time - mid));
+    if (diff < bestDiff) {
+      best = ii;
+      bestDiff = diff;
+    }
+  }
+  if (best >= 0) {
+    return best;
+  }
+  // none in the frame (frames shorter than the scan interval): the
+  // scan before it, if recent enough
+  if (_scans[last].time >= start - searchSecs) {
+    return last;
+  }
+  return -1;
+}
+
 /////////////////////////////////////////////////////////////
 // The column catalogs. The compiled columns are the same in every
 // file. The extension columns are those of the files, and may differ

@@ -446,6 +446,7 @@ private:
   void _populateMapsMenu();
   void _populateProductsMenu();
   void _showTitanDialog();
+  bool _titanSettled() const;
   void _populateWindsMenu();
   void _populateZoomsMenu();
   void _populateOverlaysMenu();

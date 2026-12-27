@@ -57,7 +57,8 @@ constexpr time_t kSecsPerDay = 86400;
 TitanManager::TitanManager(const Params &params, QObject *parent) :
         QObject(parent),
         _params(params),
-        _dataDir(params.titan_data_dir)
+        _dataDir(params.titan_data_dir),
+        _options(TitanDisplayOptions::fromParams(params))
 {
   _checkTimer = new QTimer(this);
   int secs = std::max(1, _params.titan_check_interval_secs);
@@ -185,35 +186,47 @@ void TitanManager::_startRead(const TitanReadRequest &request)
 
 void TitanManager::_handleResult(TitanReadResult *rawResult)
 {
-
   std::unique_ptr<TitanReadResult> result(rawResult);
   _inFlight = false;
-  if (_shuttingDown || !result) {
+  if (_shuttingDown) {
     return;
   }
-
   // start the pending request, if any; it is newer than this one
   if (_pendingValid) {
     _pendingValid = false;
     _startRead(_pending);
   }
-  if (result->generation != _generation) {
+  if (result) {
+    _installResult(*result);
+  }
+  // last, once any new snapshot is installed and pushed to the views
+  emit readFinished();
+}
+
+// Install a read's snapshot, unless it is stale (a newer request was
+// made), a check found no change, or the read failed (the old
+// snapshot is kept).
+
+void TitanManager::_installResult(const TitanReadResult &result)
+{
+  if (result.generation != _generation) {
     return;
   }
-  if (result->unchanged) {
+  if (result.unchanged) {
     return;
   }
 
-  if (!result->snapshot) {
-    _setStatus(QString::fromStdString("TITAN read failed: " + result->error),
+  if (!result.snapshot) {
+    _setStatus(QString::fromStdString("TITAN read failed: " + result.error),
                true);
     return;
   }
 
-  _snapshot = result->snapshot;
-  _states = result->states;
+  _snapshot = result.snapshot;
+  _states = result.states;
 
   if (_params.titan_debug) {
+    cerr << "TITAN read took " << result.readSecs << " secs" << endl;
     _snapshot->print(cerr, true);
   }
 
@@ -227,11 +240,11 @@ void TitanManager::_handleResult(TitanReadResult *rawResult)
       .arg(QString::fromStdString(
              DateTime::strn(_snapshot->scan(_snapshot->nScans() - 1).time)));
   }
-  if (!result->error.empty()) {
-    msg += "\n" + QString::fromStdString(result->error);
-    cerr << "WARNING - TitanManager: " << result->error << endl;
+  if (!result.error.empty()) {
+    msg += "\n" + QString::fromStdString(result.error);
+    cerr << "WARNING - TitanManager: " << result.error << endl;
   }
-  _setStatus(msg, !result->error.empty());
+  _setStatus(msg, !result.error.empty());
   emit dataChanged();
 
 }
@@ -241,4 +254,18 @@ void TitanManager::_setStatus(const QString &message, bool isError)
   _status = message;
   _statusIsError = isError;
   emit statusChanged(message, isError);
+}
+
+void TitanManager::setOptions(const TitanDisplayOptions &options)
+{
+  _options = options;
+  emit optionsChanged();
+}
+
+bool TitanManager::settled() const
+{
+  if (_dataDir.empty()) {
+    return true;
+  }
+  return !_inFlight && !_pendingValid;
 }

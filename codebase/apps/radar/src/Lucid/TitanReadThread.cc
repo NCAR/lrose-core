@@ -32,6 +32,8 @@
 
 #include "TitanReadThread.hh"
 
+#include <QElapsedTimer>
+
 #include <sys/stat.h>
 
 #include <QMutexLocker>
@@ -140,7 +142,14 @@ void TitanReadThread::run()
   options.lockWaitSecs = kLockWaitSecs;
   options.maxTries = kMaxTries;
   options.retryWaitSecs = kRetryWaitSecs;
+  // Every scan's details (layers, histograms, runs) are read with the
+  // storms: the plan view draws runs, and the time histories need the
+  // layers of a track's scans. A day reads in well under a second,
+  // which is simpler than reading details per scan on demand.
+  options.details = titan_dp::StormsFileReader::Details::kAll;
   titan_dp::PairReader reader(options);
+  QElapsedTimer timer;
+  timer.start();
 
   for (time_t dayTime : _request.dayTimes) {
 
@@ -186,5 +195,6 @@ void TitanReadThread::run()
 
   snapshot->finish();
   result.snapshot = snapshot;
+  result.readSecs = timer.nsecsElapsed() * 1.0e-9;
 
 }

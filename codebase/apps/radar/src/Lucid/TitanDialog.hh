@@ -45,8 +45,11 @@
 
 #include <QDialog>
 
+class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
+class QSpinBox;
 class QTableWidget;
 class QTabWidget;
 class TitanManager;
@@ -73,11 +76,37 @@ private:
   QLabel *_tracksLabel = nullptr;
   QTableWidget *_columnTable = nullptr;
 
+  // Plan view tab
+  QCheckBox *_showCheck = nullptr;
+  QComboBox *_shapeCombo = nullptr;
+  QCheckBox *_fillCheck = nullptr;
+  QCheckBox *_currentCheck = nullptr;
+  QComboBox *_pastCombo = nullptr;
+  QSpinBox *_pastMinsSpin = nullptr;
+  QComboBox *_futureCombo = nullptr;
+  QSpinBox *_futureMinsSpin = nullptr;
+  QComboBox *_forecastCombo = nullptr;
+  QSpinBox *_forecastStepsSpin = nullptr;
+  QSpinBox *_forecastMinsSpin = nullptr;
+  QCheckBox *_trackVectorsCheck = nullptr;
+  QCheckBox *_forecastVectorsCheck = nullptr;
+  QComboBox *_annotCombo = nullptr;
+  QComboBox *_annotIndexCombo = nullptr;
+  // set while the widgets are filled from the options, so that
+  // filling them does not send the options back
+  bool _fillingPlanView = false;
+
   QWidget *_createDataTab();
   void _applyDir();
   void _updateStatus();
   void _updateRange();
   void _updateData();
+
+  QWidget *_createPlanViewTab();
+  void _fillPlanView();
+  void _fillAnnotationChoices();
+  void _fillAnnotationIndexes();
+  void _applyPlanView();
 
 };
 

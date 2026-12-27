@@ -336,6 +336,9 @@ GuiManager::GuiManager() :
     if (_gd.wind_mgr && !_gd.wind_mgr->activeWindsSettled()) {
       pending << tr("horizontal winds");
     }
+    if (!_titanSettled()) {
+      pending << tr("TITAN storms");
+    }
     if (_movieManager && _movieManager->includesVertical() &&
         _gd.wind_mgr && !_gd.wind_mgr->activeVerticalWindsSettled()) {
       pending << tr("vertical winds");
@@ -753,6 +756,14 @@ void GuiManager::setTerrainEnabled(bool enabled)
   }
 }
 
+// The TITAN layer is ready when shown with no read in flight or
+// waiting (or not shown).
+
+bool GuiManager::_titanSettled() const
+{
+  return !_titanMgr || !_titanMgr->options().show || _titanMgr->settled();
+}
+
 void GuiManager::_checkMovieFrameReady()
 {
   if (!_movieManager || _movieManager->buildFrame() < 0) {
@@ -768,6 +779,7 @@ void GuiManager::_checkMovieFrameReady()
   const bool verticalTerrainReady =
     !_movieManager->includesVertical() || _terrainVerticalSettled;
   const bool layersReady = _horizontalLayersSettled();
+  const bool titanReady = _titanSettled();
   if (_params.debug) {
     cerr << "Movie readiness: frame=" << _movieManager->buildFrame() + 1
          << " products=" << (productsReady ? "ready" : "pending")
@@ -776,7 +788,8 @@ void GuiManager::_checkMovieFrameReady()
          << " horizTerrain="
          << (_terrainHorizontalSettled ? "ready" : "pending")
          << " vertTerrain=" << (verticalTerrainReady ? "ready" : "pending")
-         << " layers=" << (layersReady ? "ready" : "pending");
+         << " layers=" << (layersReady ? "ready" : "pending")
+         << " titan=" << (titanReady ? "ready" : "pending");
     if (!productsReady && _gd.prod_mgr) {
       cerr << " productRequests="
            << (_gd.prod_mgr->activeProductRequestsSettled() ?
@@ -788,7 +801,8 @@ void GuiManager::_checkMovieFrameReady()
   }
   _movieManager->checkFrameReady(
     productsReady && horizontalWindsReady && verticalWindsReady &&
-    _terrainHorizontalSettled && verticalTerrainReady && layersReady);
+    _terrainHorizontalSettled && verticalTerrainReady && layersReady &&
+    titanReady);
 }
 
 //////////////////////////////////////////////////
@@ -1111,6 +1125,22 @@ void GuiManager::_setupWindows()
           _titanMgr, &TitanManager::setTimeRange);
   _titanMgr->setTimeRange(_timeControl->getStartTime().utime(),
                           _timeControl->getEndTime().utime());
+  // The plan view takes the snapshot and the options pushed to it,
+  // and draws them for the frame it renders.
+  auto pushTitan = [this]() {
+    if (_horiz) {
+      _horiz->setTitanLayer(_titanMgr->snapshot(), _titanMgr->options());
+    }
+  };
+  connect(_titanMgr, &TitanManager::dataChanged, this, pushTitan);
+  connect(_titanMgr, &TitanManager::optionsChanged, this, pushTitan);
+  // a read that finishes or fails may be what a movie frame or an
+  // automatic image is waiting for
+  connect(_titanMgr, &TitanManager::readFinished, this,
+          [this]() {
+            _checkMovieFrameReady();
+            _checkAutomaticImageReady();
+          });
   // Until the first data are rendered, render against the first frame.
   if (_horiz && _timeControl->getFrame(0)) {
     _horiz->setRenderFrame(0, *_timeControl->getFrame(0));
@@ -3005,11 +3035,14 @@ void GuiManager::_checkAutomaticImageReady()
     _imageGenerationManager->currentJobIsVertical() ?
       _terrainVerticalSettled :
       (_terrainHorizontalSettled && _horizontalLayersSettled());
+  const bool titanReady =
+    _imageGenerationManager->currentJobIsVertical() || _titanSettled();
   const int unavailableProducts =
     productsRelevant && !_params.images_require_all_symprods ?
       _gd.prod_mgr->numActiveProductsUnavailable() : 0;
   _imageGenerationManager->checkReady(
-    productsReady && windsReady && terrainReady, unavailableProducts);
+    productsReady && windsReady && terrainReady && titanReady,
+    unavailableProducts);
 }
 
 /////////////////////////////////////////////////////////////

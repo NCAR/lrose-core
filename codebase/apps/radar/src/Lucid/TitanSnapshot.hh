@@ -166,6 +166,13 @@ public:
   // The last scan at or before t; -1 if none.
   int scanAtOrBefore(time_t t) const;
 
+  // The scan shown for a display frame [start, end] centred on mid:
+  // the scan nearest mid within the frame; else the latest scan
+  // before the frame end, if no more than searchSecs before the
+  // frame start; else -1.
+  int scanForFrame(time_t start, time_t mid, time_t end,
+                   int searchSecs) const;
+
   // the column catalogs
 
   const std::vector<TitanColumn> &stormColumns() const { return _stormColumns; }

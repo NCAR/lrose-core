@@ -56,6 +56,7 @@
 #include <QString>
 
 #include "Params.hh"
+#include "TitanOptions.hh"
 #include "TitanReadThread.hh"
 #include "TitanSnapshot.hh"
 
@@ -90,6 +91,16 @@ public:
   // the days the current request covers
   const std::vector<time_t> &dayTimes() const { return _dayTimes; }
 
+  // How the storms and tracks are drawn: from the params at the
+  // start, then as the dialog sets them.
+  const TitanDisplayOptions &options() const { return _options; }
+  void setOptions(const TitanDisplayOptions &options);
+
+  // True when no read is in flight or waiting, so the snapshot is the
+  // one the display should show (movie frames and automatic images
+  // wait for this). Always true without a data directory.
+  bool settled() const;
+
   bool readInFlight() const { return _inFlight; }
   const QString &status() const { return _status; }
   bool statusIsError() const { return _statusIsError; }
@@ -102,6 +113,13 @@ signals:
   // the time span to cover changed (the days read may not have)
   void timeRangeChanged();
 
+  // the display options changed
+  void optionsChanged();
+
+  // A read finished, whatever its outcome (emitted after dataChanged):
+  // settled() may now be true.
+  void readFinished();
+
   // a read started, finished or failed
   void statusChanged(const QString &message, bool isError);
 
@@ -109,6 +127,7 @@ private:
 
   const Params &_params;
   std::string _dataDir;
+  TitanDisplayOptions _options;
   time_t _startTime = 0;
   time_t _endTime = 0;
   std::vector<time_t> _dayTimes;
@@ -132,6 +151,7 @@ private:
   void _request(bool checkOnly);
   void _startRead(const TitanReadRequest &request);
   void _handleResult(TitanReadResult *rawResult);
+  void _installResult(const TitanReadResult &result);
   void _setStatus(const QString &message, bool isError);
 
 };

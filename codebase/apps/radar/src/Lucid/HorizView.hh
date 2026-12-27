@@ -64,6 +64,11 @@
 #include "WorldPlot.hh"
 #include "XyBox.hh"
 #include "VsectionRoute.hh"
+#include "TitanOptions.hh"
+
+#include <memory>
+
+class TitanSnapshot;
 
 class VertView;
 class QLabel;
@@ -149,6 +154,12 @@ class DLL_EXPORT HorizView : public QWidget
   // display keeps a product while its next request is in flight).
   void setCurrentProductsOnly(bool currentOnly);
   void rerenderWinds();
+
+  // The TITAN storms and tracks to draw, and how (pushed by the owner
+  // when TitanManager's data or options change). A null snapshot
+  // draws nothing. The layer is drawn for the rendered frame.
+  void setTitanLayer(std::shared_ptr<const TitanSnapshot> snapshot,
+                     const TitanDisplayOptions &options);
 
   void clearMovieFrames(int frameCount);
   bool hasMovieFrame(int frameIndex) const;
@@ -269,6 +280,14 @@ class DLL_EXPORT HorizView : public QWidget
 
   bool _renderFrameValid;
   TimelineFrame _renderFrame;
+
+  // The TITAN layer: its inputs, as pushed by setTitanLayer(), and its
+  // image, drawn by _renderTitan() for the rendered frame. The
+  // snapshot is shared, read only, with TitanManager.
+
+  std::shared_ptr<const TitanSnapshot> _titanSnapshot;
+  TitanDisplayOptions _titanOptions;
+  QImage _titanImage;
 
   // Class to create labels wiith nicely scaled values and approriate units.
   
@@ -393,6 +412,7 @@ class DLL_EXPORT HorizView : public QWidget
   void _renderGrids();
 
   void _renderProducts();
+  void _renderTitan();
   void _renderWinds();
   
   // render the maps

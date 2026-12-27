@@ -86,6 +86,7 @@ struct TitanReadResult {
   std::shared_ptr<TitanSnapshot> snapshot;
   std::vector<TitanDayState> states;
   std::string error;            // empty if every present day was read
+  double readSecs = 0.0;        // time taken by the day reads
 };
 
 class TitanReadThread : public QThread {

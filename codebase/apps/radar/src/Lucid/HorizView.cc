@@ -26,6 +26,8 @@
 #include "VertView.hh"
 #include "TimeControl.hh"
 #include "ProductMgr.hh"
+#include "TitanRenderer.hh"
+#include "TitanSnapshot.hh"
 #include "SymprodRenderContext.hh"
 #include "WindManager.hh"
 
@@ -390,6 +392,9 @@ void HorizView::paintEvent(QPaintEvent *event)
     if (!_suppressInteractionGraphics) {
       _drawPickedProduct(painter);
     }
+  }
+  if (_titanSnapshot && !_titanImage.isNull()) {
+    painter.drawImage(0, 0, _titanImage);
   }
   painter.restore();
   
@@ -1313,6 +1318,8 @@ void HorizView::_renderGrids()
   _renderWinds();
 
   _renderProducts();
+
+  _renderTitan();
   
 }
 
@@ -1339,6 +1346,46 @@ void HorizView::_renderProducts()
                         _gd.epoch_start, _gd.epoch_end,
                         frame->start, frame->end,
                         dataTime, _gd.h_win.km_across_screen);
+}
+
+/////////////////////////////////////////////////////////////
+// TITAN storms and tracks
+
+void HorizView::setTitanLayer(std::shared_ptr<const TitanSnapshot> snapshot,
+                              const TitanDisplayOptions &options)
+{
+  _titanSnapshot = std::move(snapshot);
+  _titanOptions = options;
+  _renderTitan();
+  update();
+}
+
+// Draw the TITAN layer for the scan matched to the rendered frame
+// (TitanSnapshot::scanForFrame), into an image the size of the
+// canvas, like the products layer.
+
+void HorizView::_renderTitan()
+{
+  if (!_titanSnapshot) {
+    _titanImage = QImage();
+    return;
+  }
+  if (!_zoom || !_renderFrameValid) {
+    return;
+  }
+  const int width = _zoom->getWidthPixels();
+  const int height = _zoom->getHeightPixels();
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+  if (_titanImage.width() != width || _titanImage.height() != height) {
+    _titanImage = QImage(width, height, QImage::Format_ARGB32_Premultiplied);
+  }
+  int scanIndex = _titanSnapshot->scanForFrame(
+          _renderFrame.start, _renderFrame.mid, _renderFrame.end,
+          _titanOptions.scanSearchSecs);
+  TitanRenderer::render(_titanImage, *_zoom, *_titanSnapshot,
+                        _titanOptions, scanIndex);
 }
 
 /**********************************************************************
