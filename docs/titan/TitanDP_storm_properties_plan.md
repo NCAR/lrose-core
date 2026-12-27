@@ -8,8 +8,11 @@ is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
 (§9.6); S5a, the PID properties, is done (§9.7); S6a, the ZDR and
 KDP columns, is done (§9.8); S6b, the per-layer properties, is done
-(§9.9); S6c, the fixed-bin histograms, is in for review (§9.10). The ECCO changes of D3 and D8 are done (§2.2). Open
+(§9.9); S6c, the fixed-bin histograms, is done (§9.10). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
+
+How each step is implemented, with a reading order for its code, is
+in [TitanDP_storm_props_impl.md](TitanDP_storm_props_impl.md).
 
 This expands stage 2 of
 [TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md) (§3), from the
@@ -1297,7 +1300,7 @@ columns of the layers table.
   are used for the first time by the app.
 - **Checks** (test log): see there.
 
-### 9.10 S6c, in for review 2026-12-26
+### 9.10 S6c, done 2026-12-26
 
 The fixed-bin histograms (`compute_histograms`, §5.10), as 2-D gprops
 extension columns.
