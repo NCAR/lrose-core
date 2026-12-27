@@ -402,7 +402,17 @@ after the freezing level is known. The v5 code paths are unchanged.
 
 **Volume weighting.** Fractions are of storm volume: each cell
 counts by its volume (equal on a flat grid; on a lat-lon grid by
-latitude, as v5 computes volume). Mass weighting is not planned (D4):
+latitude, as v5 computes volume). **Every storm fraction is of the
+total storm volume** (user, 2026-12-26), in every group: temperature,
+PID classes and groups, echo type, coverage, blockage, histogram bins.
+So fraction x `volume` (gprops) gives the volume in km3, and readers
+can use either. A fraction is never of a subset, such as the cells
+with a valid PID; the cells without a value have their own missing
+fraction. The S3a and S4 fractions already follow this rule.
+Per-layer fractions (§5.9) are of the storm volume **in that layer**
+(user, 2026-12-26), for direct reading; fraction x the layer's volume
+(its `area` in the layers table x the scan's `delta_z`) gives the
+volume. Mass weighting is not planned (D4):
 it needs a mass estimate, which is not well understood, while volume
 is.
 
@@ -552,6 +562,12 @@ threshold), the same as the other fractions.
   fractions, `pid_nonweather_frac` and `pid_missing_frac` add to 1.
   Code 0 (no PID: low SNR or interest) and cells with no PID value
   always count as missing, never as non-weather.
+- `pid_weather_frac` (user, 2026-12-26): the fraction of the storm
+  volume with any weather PID code (`is_weather`), the sum of the
+  class fractions; a compiled `DpProps` member, so it is there
+  whatever the class table. `pid_weather_frac`, `pid_nonweather_frac`
+  and `pid_missing_frac` add to 1, and each x `volume` gives its
+  volume.
 - Group fractions, 1-D: `pid_vol_frac_liquid`, `pid_vol_frac_ice`,
   `pid_vol_frac_mixed`, `pid_vol_frac_hail`, from the class flags,
   as fractions of the whole storm volume (within the outer threshold,
@@ -696,6 +712,8 @@ on retrack), from the stored model winds (§5.2):
 Per layer (layer extension columns, optional): temperature mean,
 PID group fractions, echo type convective fraction, ZDR and KDP means,
 azimuthal shear max, from the same accumulators as the storm values.
+The fractions are of the storm volume in the layer, not of the whole
+storm (§5, Volume weighting).
 
 ### 5.10 Expanded histograms
 
@@ -1150,7 +1168,10 @@ restart is covered by the library tests (T9, T10).
 From the review of the plan, 2026-12-23:
 
 - **D12. PID fractions:** class and group fractions are both of the
-  whole storm volume, within the outer threshold (§5.4).
+  whole storm volume, within the outer threshold (§5.4). Extended
+  2026-12-26: every storm fraction is of the total storm volume, and
+  every per-layer fraction of the storm volume in that layer (§5,
+  Volume weighting); `pid_weather_frac` is added.
 - **D13. Velocity on multi-radar input:** with no single radar
   location, `FIELD_VELOCITY` is not listed (formerly `vel_available`
   FALSE), and rotation comes from
