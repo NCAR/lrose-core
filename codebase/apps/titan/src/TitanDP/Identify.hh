@@ -110,6 +110,8 @@ private:
                      vector<ClumpProps> &clumpVec);
   int _processThisClump(const ClumpProps &cprops);
   int _writeDualThreshMdv();
+  void _storeLayersExt(int64_t stormIndex,
+                       const vector<GpropsExtValues> &extValues);
   void _storeGpropsExt(int64_t stormIndex,
                        const vector<GpropsExtValues> &extValues);
   static titan_dp::Grid _convertGrid(const Mdvx::coord_t &in);

@@ -287,6 +287,7 @@ int Identify::_processClumps(int scan_num,
       _dataset.addStorm(storm.gprops, storm.layers, storm.hist,
                         storm.runs, storm.projRuns);
     _storeGpropsExt(stormIndex, storm.gpropsExt);
+    _storeLayersExt(stormIndex, storm.layersExt);
   }
   _dataset.endScan();
   _pending.clear();
@@ -526,6 +527,36 @@ void Identify::_storeGpropsExt(int64_t stormIndex,
       ext.value(icol, (size_t) stormIndex, kk) = ev.values[kk];
     }
 
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
+// Store a storm's layer extension values in the Dataset, after
+// addStorm(), while its scan's details are held. A column new to the
+// day file is added to the schema, with missing values for the storms
+// already held. Each column has one value per storm layer, as Props
+// computes the layers; a count that differs from the storm's layers
+// (which would be a bug) is cut or padded with missing.
+
+void Identify::_storeLayersExt(int64_t stormIndex,
+                               const vector<GpropsExtValues> &extValues)
+{
+
+  int nLayers = _dataset.storm(stormIndex).n_layers;
+  for (const GpropsExtValues &ev : extValues) {
+    int found = _dataset.layersExtSchema().findColumn(ev.name);
+    size_t icol = (found >= 0) ? (size_t) found :
+      _dataset.addLayersExtColumn(ev.name, ev.units, ev.longName);
+    if ((int) ev.values.size() != nLayers &&
+        _extWidthWarned.insert("layers:" + ev.name).second) {
+      cerr << "WARNING - " << _progName << "Identify::_storeLayersExt" << endl;
+      cerr << "  Layer column " << ev.name << " has " << ev.values.size()
+           << " values for a storm with " << nLayers << " layers" << endl;
+    }
+    for (int il = 0; il < nLayers && il < (int) ev.values.size(); il++) {
+      _dataset.layerExtValue(icol, stormIndex, il) = ev.values[il];
+    }
   }
 
 }

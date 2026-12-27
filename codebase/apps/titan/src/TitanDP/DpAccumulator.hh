@@ -78,6 +78,11 @@
 //        3-D clump of candidate cells within the storm, by DpColumns
 //        in finish() (§5.6).
 //
+//   S6b  compute_layer_props: per-layer columns of the layers table for
+//        the groups that are on (temperature mean, PID fractions, ZDR
+//        and KDP means; §5.9), in finishLayers(). The fractions are of
+//        the storm volume in the layer.
+//
 // The per-column properties (the levels, precip, terrain and beam
 // height) are computed in finish(), from the list of projected-area
 // columns; the volume fractions are summed cell by cell as the
@@ -156,6 +161,14 @@ public:
   void finishWinds(titan_dp::GpropsRow &gprops,
                    std::vector<GpropsExtValues> &ext) const;
 
+  // The per-layer values (compute_layer_props), one per storm layer
+  // from baseLayer to topLayer (planes counted from the lowest valid
+  // layer, as Props counts them; layer 0 of the layers table is
+  // baseLayer), into layersExt, each entry with dimName empty and one
+  // value per layer. Call after the first pass.
+  void finishLayers(int baseLayer, int topLayer,
+                    std::vector<GpropsExtValues> &layersExt) const;
+
   // the depth of the bulk shear layer: its top is this far above the
   // terrain, or above the layer's base without the terrain (km)
   static constexpr double kShearDepthKm = 6.0;
@@ -211,6 +224,19 @@ private:
   // ZDR and KDP columns (S6a)
   DpColumns _columns;
 
+  // Per-layer sums (S6b), indexed by plane from the lowest valid layer.
+  // Every cell in a layer has the same volume (dVolAtCentroid is per
+  // layer), so the per-layer fractions are ratios of cell counts.
+  enum PidGroup { kLiquid = 0, kIce, kMixed, kGraupel, kHail, kNPidGroups };
+  struct LayerSums {
+    int64_t n = 0;
+    int64_t pidWeather = 0, pidNonWeather = 0, pidMissing = 0;
+    int64_t pidGroup[kNPidGroups] = {0, 0, 0, 0, 0};
+    double tempSum = 0.0, zdrSum = 0.0, kdpSum = 0.0;
+    int64_t tempN = 0, zdrN = 0, kdpN = 0;
+  };
+  std::vector<LayerSums> _layerSums;
+
   // S2 skeleton, at DEBUG_EXTRA only: cells visited, and valid values
   // per role
   int64_t _nCells;
@@ -223,6 +249,7 @@ private:
   void _addTemp(int iz, int64_t planeOffset, int len, double dVol);
   void _addQuality(int iz, int64_t planeOffset, int len, double dVol);
   void _addPid(int iz, int64_t planeOffset, int len, double dVol);
+  void _addLayer(int iz, int64_t planeOffset, int len);
   void _setPidClasses();
   void _countValid(int iz, int64_t planeOffset, int len);
   void _finishTemp(titan_dp::GpropsRow &gprops) const;

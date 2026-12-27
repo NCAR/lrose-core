@@ -52,6 +52,9 @@ class Verify;
 // The rows for one storm, as Props computes them: global props,
 // layers, dbz histogram, runs and projected area runs. The counts and
 // offsets in gprops are set when the storm is added to the Dataset.
+// gpropsExt and layersExt hold the storm's extension column values
+// (layersExt: one value per entry of layers), which Identify stores
+// once the storm is in the Dataset.
 
 struct StormRows {
   titan_dp::GpropsRow gprops;
@@ -60,6 +63,7 @@ struct StormRows {
   std::vector<titan_dp::RunRow> runs;
   std::vector<titan_dp::RunRow> projRuns;
   std::vector<GpropsExtValues> gpropsExt;
+  std::vector<GpropsExtValues> layersExt;
 };
 
 // layer statistics

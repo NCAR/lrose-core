@@ -149,6 +149,10 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
   _pidTempKnown = _inputMdv.tempGrid.valid();
   _hailTopIz = -1;
 
+  if (_params.compute_layer_props) {
+    _layerSums.assign(_inputMdv.grid.nz, LayerSums());
+  }
+
   _nCells = 0;
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
     _nValid[ii] = 0;
@@ -177,6 +181,10 @@ void DpAccumulator::addInterval(int iz, int64_t planeOffset, int len)
   }
   if (_params.compute_pid_props) {
     _addPid(iz, planeOffset, len, dVol);
+  }
+  if (_params.compute_layer_props && layer >= 0 &&
+      layer < (int) _layerSums.size()) {
+    _addLayer(iz, planeOffset, len);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -299,25 +307,44 @@ void DpAccumulator::_addPid(int iz, int64_t planeOffset, int len, double dVol)
   const fl32 *val = pid.vol +
     iz * (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny + planeOffset;
 
+  // the layer's counts, for compute_layer_props
+  int layer = iz - _inputMdv.minValidLayer;
+  LayerSums *ls = nullptr;
+  if (_params.compute_layer_props && layer >= 0 &&
+      layer < (int) _layerSums.size()) {
+    ls = &_layerSums[layer];
+  }
+
   for (int ix = 0; ix < len; ix++) {
 
     if (!pid.valid(val[ix])) {
       _volPidMissing += dVol;
+      if (ls) ls->pidMissing++;
       continue;
     }
     int code = (int) lround(val[ix]);
     if (code == 0) {
       _volPidMissing += dVol;
+      if (ls) ls->pidMissing++;
       continue;
     }
     int icls = (code > 0 && code < 256) ? _pidClassOfCode[code] : -1;
     if (icls < 0) {
       _volPidNonWeather += dVol;
+      if (ls) ls->pidNonWeather++;
       continue;
     }
     _volPidClass[icls] += dVol;
 
     const PidClass &cls = _pidClasses[icls];
+    if (ls) {
+      ls->pidWeather++;
+      if (cls.liquid) ls->pidGroup[kLiquid]++;
+      if (cls.ice) ls->pidGroup[kIce]++;
+      if (cls.mixed) ls->pidGroup[kMixed]++;
+      if (cls.graupel) ls->pidGroup[kGraupel]++;
+      if (cls.hail) ls->pidGroup[kHail]++;
+    }
     if (cls.hail && iz > _hailTopIz) {
       _hailTopIz = iz;
     }
@@ -330,6 +357,59 @@ void DpAccumulator::_addPid(int iz, int64_t planeOffset, int len, double dVol)
       }
     }
 
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
+// Per-layer sums (plan §5.9): the cell count, and the sums for the
+// means, over the cells with a valid value, of the groups that are on.
+// The PID counts are kept in _addPid.
+
+void DpAccumulator::_addLayer(int iz, int64_t planeOffset, int len)
+{
+
+  LayerSums &ls = _layerSums[iz - _inputMdv.minValidLayer];
+  ls.n += len;
+
+  const DpFields &fields = _inputMdv.dpFields;
+  int64_t offset = iz * (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny +
+    planeOffset;
+
+  if (_params.compute_temp_props) {
+    const DpFields::Data &temp = fields.data(DpFields::kModelTemp);
+    if (temp.vol != nullptr) {
+      const fl32 *val = temp.vol + offset;
+      for (int ix = 0; ix < len; ix++) {
+        if (temp.valid(val[ix])) {
+          ls.tempSum += val[ix] * temp.scale + temp.offset;
+          ls.tempN++;
+        }
+      }
+    }
+  }
+
+  if (_params.compute_zdr_kdp_columns) {
+    const DpFields::Data &zdr = fields.data(DpFields::kZdr);
+    if (zdr.vol != nullptr) {
+      const fl32 *val = zdr.vol + offset;
+      for (int ix = 0; ix < len; ix++) {
+        if (zdr.valid(val[ix])) {
+          ls.zdrSum += val[ix];
+          ls.zdrN++;
+        }
+      }
+    }
+    const DpFields::Data &kdp = fields.data(DpFields::kKdp);
+    if (kdp.vol != nullptr) {
+      const fl32 *val = kdp.vol + offset;
+      for (int ix = 0; ix < len; ix++) {
+        if (kdp.valid(val[ix])) {
+          ls.kdpSum += val[ix];
+          ls.kdpN++;
+        }
+      }
+    }
   }
 
 }
@@ -896,5 +976,112 @@ void DpAccumulator::_finishPid(titan_dp::GpropsRow &gprops,
   top.longName = "height of the highest cell with a hail PID class";
   top.values.assign(1, hailTop);
   ext.push_back(top);
+
+}
+
+/////////////////////////////////////////////////////////////
+// Per-layer properties (plan §5.9), for the layers table. Every
+// column of a group that is on is added for every storm, missing
+// where not computed, so every storm has the same columns: a layer
+// with no storm cells, a mean with no valid value, or a scan without
+// the field. The fractions are of the storm volume in the layer (user,
+// 2026-12-26); the weather, non-weather and missing fractions add to
+// 1 in each layer with cells.
+
+void DpAccumulator::finishLayers(int baseLayer, int topLayer,
+                                 std::vector<GpropsExtValues> &layersExt) const
+
+{
+
+  if (!_params.compute_layer_props || topLayer < baseLayer) {
+    return;
+  }
+  int nLayers = topLayer - baseLayer + 1;
+  const DpFields &fields = _inputMdv.dpFields;
+
+  // a new column, all missing; returns its index in layersExt (an
+  // index, since a later push_back may move the values)
+  auto addColumn = [&](const char *name, const char *units,
+                       const char *longName) -> size_t {
+    GpropsExtValues ev;
+    ev.name = name;
+    ev.units = units;
+    ev.longName = longName;
+    ev.values.assign(nLayers, kMissingFloat);
+    layersExt.push_back(ev);
+    return layersExt.size() - 1;
+  };
+  auto sums = [&](int il) -> const LayerSums * {
+    int layer = baseLayer + il;
+    if (layer < 0 || layer >= (int) _layerSums.size() ||
+        _layerSums[layer].n == 0) {
+      return nullptr;
+    }
+    return &_layerSums[layer];
+  };
+
+  if (_params.compute_temp_props) {
+    vector<float> &tempMean = layersExt[
+      addColumn("temp_mean", "C", "mean temperature of the storm cells in the layer")].values;
+    for (int il = 0; il < nLayers; il++) {
+      const LayerSums *ls = sums(il);
+      if (ls && ls->tempN > 0) {
+        tempMean[il] = (float) (ls->tempSum / ls->tempN);
+      }
+    }
+  }
+
+  if (_params.compute_pid_props) {
+    bool havePid = (fields.data(DpFields::kPid).vol != nullptr);
+    struct {
+      const char *name;
+      const char *longName;
+      int group;         // -1: weather, -2: non-weather, -3: missing
+    } cols[] = {
+      { "pid_weather_frac", "layer volume fraction with a weather PID class", -1 },
+      { "pid_nonweather_frac", "layer volume fraction with another PID code", -2 },
+      { "pid_missing_frac", "layer volume fraction with no PID", -3 },
+      { "pid_vol_frac_liquid", "layer volume fraction in the liquid PID classes", kLiquid },
+      { "pid_vol_frac_ice", "layer volume fraction in the ice PID classes", kIce },
+      { "pid_vol_frac_mixed", "layer volume fraction in the mixed-phase PID classes", kMixed },
+      { "pid_vol_frac_graupel", "layer volume fraction in the graupel PID classes", kGraupel },
+      { "pid_vol_frac_hail", "layer volume fraction in the hail PID classes", kHail },
+    };
+    for (const auto &cc : cols) {
+      vector<float> &frac = layersExt[addColumn(cc.name, "", cc.longName)].values;
+      if (!havePid) {
+        continue;
+      }
+      for (int il = 0; il < nLayers; il++) {
+        const LayerSums *ls = sums(il);
+        if (!ls) {
+          continue;
+        }
+        int64_t count = (cc.group == -1 ? ls->pidWeather :
+                         cc.group == -2 ? ls->pidNonWeather :
+                         cc.group == -3 ? ls->pidMissing :
+                         ls->pidGroup[cc.group]);
+        frac[il] = (float) ((double) count / ls->n);
+      }
+    }
+  }
+
+  if (_params.compute_zdr_kdp_columns) {
+    size_t izdr =
+      addColumn("zdr_mean", "dB", "mean ZDR of the storm cells in the layer");
+    size_t ikdp =
+      addColumn("kdp_mean", "deg/km", "mean KDP of the storm cells in the layer");
+    vector<float> &zdrMean = layersExt[izdr].values;
+    vector<float> &kdpMean = layersExt[ikdp].values;
+    for (int il = 0; il < nLayers; il++) {
+      const LayerSums *ls = sums(il);
+      if (ls && ls->zdrN > 0) {
+        zdrMean[il] = (float) (ls->zdrSum / ls->zdrN);
+      }
+      if (ls && ls->kdpN > 0) {
+        kdpMean[il] = (float) (ls->kdpSum / ls->kdpN);
+      }
+    }
+  }
 
 }

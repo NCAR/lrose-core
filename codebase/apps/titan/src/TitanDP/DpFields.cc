@@ -395,6 +395,7 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
   dpParams.setInt("compute_rotation", _params.compute_rotation);
   dpParams.setInt("compute_terrain_props", _params.compute_terrain_props);
   dpParams.setInt("store_model_winds", _params.store_model_winds);
+  dpParams.setInt("compute_layer_props", _params.compute_layer_props);
   if (_params.compute_temp_props || _params.compute_pid_props) {
     dpParams.setDouble("divergence_level_temp_c",
                        _params.divergence_level_temp_c,

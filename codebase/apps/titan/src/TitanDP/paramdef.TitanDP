@@ -583,6 +583,12 @@ paramdef struct dp_column_t {
 
 paramdef boolean {
   p_default = FALSE;
+  p_descr = "Option to compute the enhanced properties per layer.";
+  p_help = "Columns of the layers table, one value per storm layer, for the groups that are on (plan §5.9). With compute_temp_props: temp_mean, the mean model temperature of the storm's cells in the layer (C). With compute_pid_props: pid_weather_frac, pid_nonweather_frac, pid_missing_frac and pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail, as the storm properties of the same names, but as fractions of the storm volume in the layer, not of the whole storm (user, 2026-12-26); fraction x the layer's area x the scan's delta_z gives the volume. With compute_zdr_kdp_columns: zdr_mean (dB) and kdp_mean (deg/km), means over the storm's cells in the layer with a valid value. A value is missing for a layer with no storm cells, or with no valid values for a mean, and for a scan without the field.";
+} compute_layer_props;
+
+paramdef boolean {
+  p_default = FALSE;
   p_descr = "Option to compute the rotation properties.";
   p_help = "Azimuthal shear maxima and mesocyclone depth. Needs FIELD_AZ_SHEAR, and FIELD_TERRAIN_HT for the layers above ground level.";
 } compute_rotation;

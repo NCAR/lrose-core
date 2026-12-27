@@ -271,8 +271,11 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   // change the v5 properties)
 
   rows.gpropsExt.clear();
+  rows.layersExt.clear();
   if (_dpAccum.active()) {
     _dpAccum.finish(storm_num, _gprops, rows.gpropsExt);
+    // the same layers as rows.layers, below
+    _dpAccum.finishLayers(_baseLayer, _topLayer, rows.layersExt);
   }
 
   // heights of the freezing level and -20C at this storm: from the

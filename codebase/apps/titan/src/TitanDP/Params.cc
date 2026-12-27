@@ -1990,6 +1990,18 @@
       tt->struct_vals[3].d = 1;
     tt++;
     
+    // Parameter 'compute_layer_props'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_layer_props");
+    tt->descr = tdrpStrDup("Option to compute the enhanced properties per layer.");
+    tt->help = tdrpStrDup("Columns of the layers table, one value per storm layer, for the groups that are on (plan §5.9). With compute_temp_props: temp_mean, the mean model temperature of the storm's cells in the layer (C). With compute_pid_props: pid_weather_frac, pid_nonweather_frac, pid_missing_frac and pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail, as the storm properties of the same names, but as fractions of the storm volume in the layer, not of the whole storm (user, 2026-12-26); fraction x the layer's area x the scan's delta_z gives the volume. With compute_zdr_kdp_columns: zdr_mean (dB) and kdp_mean (deg/km), means over the storm's cells in the layer with a valid value. A value is missing for a layer with no storm cells, or with no valid values for a mean, and for a scan without the field.");
+    tt->val_offset = (char *) &compute_layer_props - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
     // Parameter 'compute_rotation'
     // ctype is 'tdrp_bool_t'
     

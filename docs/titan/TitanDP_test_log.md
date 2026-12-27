@@ -24,6 +24,35 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S6b, per-layer properties (before the commit)
+
+`compute_layer_props` (storm properties plan §5.9, §9.9): layer
+extension columns for the temperature, PID and column groups. Debug
+build, default parity window.
+
+- **Build**: 0 errors. `TitanDPTest`: 11 tests, 306 checks, OK (no
+  library change).
+- **Parity, layers** (`compute_temp_props`, `compute_pid_props`,
+  `compute_zdr_kdp_columns` and `compute_layer_props`; `PID`, `ZDR`,
+  `KDP`, `TEMP`): exact, 172 s.
+- **Parity, `TitanDP.dp_all_on`** (now with `compute_layer_props`):
+  exact, 382 s.
+- **`dpcheck.py`** (layer check added) on both: OK; every storm's
+  `n_layers` is its levels from the lowest to the highest cell; 5701
+  layers, fractions within 3e-8, `temp_mean` within 4e-6, `zdr_mean`
+  within 5e-7, `kdp_mean` within 3e-5 (float sums); the other groups
+  as before.
+- **`PrintTitanDP -full`** shows the layer columns, and
+  `compute_layer_props` in `dp_params`.
+- **Results**: no storm has an empty layer on this day; the weather,
+  non-weather and missing fractions add to 1 in every layer. The
+  largest storm (9528 km3, freezing level 4.9 km): liquid 0.5-0.7 of
+  the layer below the freezing level, graupel 0.8-0.97 above it,
+  hail 0.31 in the lowest layer, falling to 0 by 4 km; mean ZDR 3.0 dB
+  at the lowest layer, 0.3 dB aloft; missing PID above 14 km.
+
+---
+
 ## 2026-12-26: storm properties S6a, ZDR and KDP columns (before the commit)
 
 `compute_zdr_kdp_columns` (storm properties plan §5.6, §9.8): the

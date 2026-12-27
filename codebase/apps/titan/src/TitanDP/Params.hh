@@ -581,6 +581,8 @@ public:
 
   dp_column_t kdp_column;
 
+  tdrp_bool_t compute_layer_props;
+
   tdrp_bool_t compute_rotation;
 
   tdrp_bool_t compute_terrain_props;
@@ -697,7 +699,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[148];
+  mutable TDRPtable _table[149];
 
   const char *_className;
 

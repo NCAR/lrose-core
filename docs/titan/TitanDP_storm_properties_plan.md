@@ -7,7 +7,8 @@ field-decode cost still open (§9.2); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
 (§9.6); S5a, the PID properties, is done (§9.7); S6a, the ZDR and
-KDP columns, is in for review (§9.8). The ECCO changes of D3 and D8 are done (§2.2). Open
+KDP columns, is done (§9.8); S6b, the per-layer properties, is in for
+review (§9.9). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
 
 This expands stage 2 of
@@ -766,6 +767,27 @@ azimuthal shear max, from the same accumulators as the storm values.
 The fractions are of the storm volume in the layer, not of the whole
 storm (§5, Volume weighting).
 
+As built in S6b (§9.9): one switch, `compute_layer_props`; a group's
+layer columns are written when the switch and the group's own switch
+are both on, so no field is read for the layers alone. One value per
+storm layer, layer 0 the storm's lowest level with cells, as for the
+v5 layer rows:
+
+- `compute_temp_props`: `temp_mean` (C), the mean model temperature
+  of the storm's cells in the layer.
+- `compute_pid_props`: `pid_weather_frac`, `pid_nonweather_frac`,
+  `pid_missing_frac` (they add to 1 in each layer) and
+  `pid_vol_frac_liquid`, `_ice`, `_mixed`, `_graupel`, `_hail`. Every
+  cell in a layer has the same volume, so the fractions are cell
+  counts over the layer's.
+- `compute_zdr_kdp_columns`: `zdr_mean` (dB, the mean of the dB
+  values) and `kdp_mean` (deg/km), over the cells with a valid value.
+
+A value is missing for a layer with no cells, a mean with no valid
+value, and a scan without the field. The per-class PID fractions per
+layer (a 2-D layer column, n_pid_classes) are not stored; the echo
+type and azimuthal shear columns wait for S5b and S8.
+
 ### 5.10 Expanded histograms
 
 Fixed-bin histograms per field, as 2-D extension columns:
@@ -1214,7 +1236,7 @@ The PID properties (`compute_pid_props`, §5.4), from `FIELD_PID`; S5b
 Not in S5a: the class fractions above and below the freezing level,
 and the per-layer PID fractions (S6).
 
-### 9.8 S6a, in for review 2026-12-26
+### 9.8 S6a, done 2026-12-26
 
 S6 is split: S6a the ZDR and KDP columns, then the generic (field x
 statistic) columns, the layer properties (with the per-layer PID
@@ -1235,6 +1257,25 @@ they were the user's next interest.
   cell by cell (K converted); `TempGrid` now uses it, in place of its
   own Kelvin check. **`InputMdv`**: the `TempGrid` is computed for the
   columns too, for the depth.
+- **Checks** (test log): see there.
+
+### 9.9 S6b, in for review 2026-12-26
+
+The per-layer properties (`compute_layer_props`, §5.9), as extension
+columns of the layers table.
+
+- **Params**: `compute_layer_props`, stored in `dp_params`.
+- **`DpAccumulator`**: per-layer counts and sums (`LayerSums`, indexed
+  by plane from the lowest valid layer), kept in `_addLayer` and, for
+  PID, in `_addPid`; `finishLayers(baseLayer, topLayer, layersExt)`
+  makes one value per storm layer for each column of the groups that
+  are on.
+- **`Props`**: `StormRows::layersExt`, filled after the first pass,
+  for the same layers as `rows.layers`. **`Identify`**:
+  `_storeLayersExt` adds the columns to the `Dataset` schema and
+  stores the values after `addStorm`.
+- **Library**: no change; the layer extension columns of S1 (§9.1)
+  are used for the first time by the app.
 - **Checks** (test log): see there.
 
 ## 10. Decisions (user, 2026-12-23)

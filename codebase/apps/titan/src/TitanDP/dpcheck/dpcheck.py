@@ -34,6 +34,9 @@
 #            ClumpingMgr overlap rule (written anew here); the number
 #            of clumps of the minimum volume, and the volume, top, max
 #            and depth above the freezing level of the largest.
+#   layers   (S6b, compute_layer_props) the layers table's extension
+#            columns: temp_mean, the PID fractions of the layer volume
+#            and zdr_mean, kdp_mean, for the groups that are on.
 #   winds    (S3b, store_model_winds) at the grid column nearest the
 #            projected-area centroid: the steering-layer mean wind, the
 #            shear (with the terrain: from the lowest valid level at or
@@ -938,6 +941,105 @@ class ColumnCheck:
         return f"columns: {self.nstorms} storms; " + "; ".join(parts)
 
 
+class LayerCheck:
+    """Per-layer properties (S6b, compute_layer_props): the layers
+    table's extension columns for the groups that are on. Layer 0 is
+    the storm's lowest level with cells; every cell in a layer has the
+    same volume, so the fractions are cell counts over the layer's."""
+
+    GROUPS = ("liquid", "ice", "mixed", "graupel", "hail")
+
+    def __init__(self, args, storms):
+        self.args = args
+        self.temp_on = dp_param(storms, "compute_temp_props", 0) == 1
+        self.pid_on = dp_param(storms, "compute_pid_props", 0) == 1
+        self.cols_on = dp_param(storms, "compute_zdr_kdp_columns", 0) == 1
+        self.offset = storms.read("storms/gprops/layer_props_offset")
+        self.nlay = storms.read("storms/gprops/n_layers")
+        names = []
+        if self.temp_on:
+            names.append("temp_mean")
+        if self.pid_on:
+            names += ["pid_weather_frac", "pid_nonweather_frac", "pid_missing_frac"]
+            names += ["pid_vol_frac_" + g for g in self.GROUPS]
+            codes = np.atleast_1d(dp_param(storms, "pid_class_code"))
+            self.lookup = {int(c): i for i, c in enumerate(codes)}
+            self.flags = {g: np.atleast_1d(dp_param(storms, "pid_class_is_" + g)).astype(bool)
+                          for g in self.GROUPS}
+            self.pid_field = dp_param(storms, "field_pid")
+        if self.cols_on:
+            names += ["zdr_mean", "kdp_mean"]
+            self.zdr_field = dp_param(storms, "field_zdr")
+            self.kdp_field = dp_param(storms, "field_kdp")
+        self.names = names
+        self.lay = {n: storms.read("storms/layers/" + n) for n in names}
+        self.nstorms = 0
+        self.nlayers = 0
+
+    def scan(self, sc, report):
+        temp = pid = zdr = kdp = None
+        if self.temp_on:
+            temp = read_field(sc.vol, self.args.temp_field)[0]
+            if sc.vol.att_text(self.args.temp_field, "units") in ("K", "degK", "deg_K", "Kelvin", "kelvin"):
+                temp = temp - 273.15
+        if self.pid_on:
+            pid = read_field(sc.vol, self.pid_field)[0]
+        if self.cols_on:
+            zdr = read_field(sc.vol, self.zdr_field)[0]
+            kdp = read_field(sc.vol, self.kdp_field)[0]
+
+        for st in sc.storms:
+            ist, where = st.ist, st.where
+            base = int(st.iz.min())
+            nl = int(st.iz.max()) - base + 1
+            report.add("(layers: n_layers)", nl, float(self.nlay[ist]), 0.5, where)
+            off = int(self.offset[ist])
+            for il in range(nl):
+                sel = st.iz == base + il
+                n = int(sel.sum())
+                w = f"{where} layer {il}"
+                got = {k: float(v[off + il]) for k, v in self.lay.items()}
+                self.nlayers += 1
+                if n == 0:
+                    for k in self.names:
+                        report.add("layer " + k, None, got[k], 0.0, w)
+                    continue
+                iz, iy, ix = st.iz[sel], st.iy[sel], st.ix[sel]
+
+                def mean(data):
+                    v = data[iz, iy, ix]
+                    v = v[~np.isnan(v)]
+                    return float(v.mean()) if len(v) else None
+
+                if self.temp_on:
+                    report.add("layer temp_mean", mean(temp), got["temp_mean"], 1e-4, w)
+                if self.cols_on:
+                    report.add("layer zdr_mean", mean(zdr), got["zdr_mean"], 1e-4, w)
+                    report.add("layer kdp_mean", mean(kdp), got["kdp_mean"], 1e-4, w)
+                if self.pid_on:
+                    vals = pid[iz, iy, ix]
+                    code = np.rint(np.nan_to_num(vals)).astype(int)
+                    missing = np.isnan(vals) | (code == 0)
+                    cls = np.array([self.lookup.get(c, -1) for c in code])
+                    cls[missing] = -2
+                    report.add("layer pid_weather_frac", float((cls >= 0).sum()) / n,
+                               got["pid_weather_frac"], 1e-5, w)
+                    report.add("layer pid_nonweather_frac", float((cls == -1).sum()) / n,
+                               got["pid_nonweather_frac"], 1e-5, w)
+                    report.add("layer pid_missing_frac", float(missing.sum()) / n,
+                               got["pid_missing_frac"], 1e-5, w)
+                    for g in self.GROUPS:
+                        fl = self.flags[g]
+                        cnt = sum(1 for c in cls if c >= 0 and fl[c])
+                        report.add("layer pid_vol_frac_" + g, cnt / n,
+                                   got["pid_vol_frac_" + g], 1e-5, w)
+            self.nstorms += 1
+
+    def summary(self):
+        return (f"layers: {self.nstorms} storms, {self.nlayers} layers;"
+                f" columns {', '.join(self.names)}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check TitanDP enhanced storm properties against an"
@@ -972,6 +1074,8 @@ def main():
         checks.append(WindCheck(args, storms))
     if dp_param(storms, "compute_zdr_kdp_columns", 0) == 1:
         checks.append(ColumnCheck(args, storms))
+    if dp_param(storms, "compute_layer_props", 0) == 1:
+        checks.append(LayerCheck(args, storms))
     if not checks:
         storms.close()
         print("dpcheck: no checked property group is on in this file")
