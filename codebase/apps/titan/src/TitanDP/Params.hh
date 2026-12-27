@@ -109,11 +109,6 @@ public:
   } precip_mode_t;
 
   typedef enum {
-    HAIL_METRICS = 0,
-    NEXRAD_HDA = 1
-  } hail_detection_mode_t;
-
-  typedef enum {
     TREND = 0,
     PARABOLIC = 1,
     REGRESSION = 2
@@ -569,8 +564,6 @@ public:
 
   tdrp_bool_t store_model_winds;
 
-  hail_detection_mode_t hail_detection_mode;
-
   debug_t debug_hail_metrics;
 
   zr_t hail_ZM;
@@ -679,7 +672,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[146];
+  mutable TDRPtable _table[145];
 
   const char *_className;
 

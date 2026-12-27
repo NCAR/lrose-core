@@ -1272,7 +1272,7 @@ section. Mark each one **keep**, **drop**, or **later**. Commit
 | Range-limit and second-trip checks | `check_range_limits`, `check_second_trip` | |
 | Precip computation modes, Z-R | `precip_computation_mode`, `zr` | |
 | Sounding / model freezing level | `sounding_*`, `model_*`, `Sounding` | **replaced** (2026-12-18): `Sounding` and its params removed; model temperature from the input volume or model data through `ModelProfile`, per storm for the hail metrics, standard atmosphere as the fallback (§3.6). SPDB soundings and profiles in the params are no longer supported |
-| Hail metrics (FOKR, Waldvogel, NEXRAD HDA) | `hail_detection_mode`, `hail_*` | |
+| Hail metrics (FOKR, Waldvogel, NEXRAD HDA) | `hail_*` | **changed** (2026-12-26): both sets computed and stored for every storm; `hail_detection_mode` removed |
 | Lightning count fields (`ltg_count`, `ltg_count_time`, `ltg_count_margin_km`) | Stored in the v5 storm file but not computed by Titan itself; only `TitanSelect` reads them | |
 | Store runs | `store_storm_runs` | |
 | Verification files | `create_verification_files`, `Verify` | |

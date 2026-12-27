@@ -2614,7 +2614,8 @@ int TitanFile::writeStormScan(const TitanData::StormHeader &storm_file_header,
 
     vector<storm_file_global_props_t> gpropsLegacy;
     gpropsLegacy.resize(gprops.size());
-    TitanData::StormGprops::convertToLegacy(gprops, gpropsLegacy.data());
+    TitanData::StormGprops::convertToLegacy(gprops, gpropsLegacy.data(),
+                                            _legacyUnionType());
     if (_sFile.WriteScan(_scan.convertToLegacy(), gpropsLegacy.data())) {
       _errStr = _sFile.getErrStr();
       return -1;
@@ -3060,7 +3061,8 @@ int TitanFile::writeStormAux(int storm_num,
 
     vector<storm_file_global_props_t> gpropsLegacy;
     gpropsLegacy.resize(gprops.size());
-    TitanData::StormGprops::convertToLegacy(gprops, gpropsLegacy.data());
+    TitanData::StormGprops::convertToLegacy(gprops, gpropsLegacy.data(),
+                                            _legacyUnionType());
 
     vector<storm_file_layer_props_t> lpropsLegacy;
     lpropsLegacy.resize(lprops.size());
@@ -5424,3 +5426,15 @@ void TitanFile::gpropsXY2LatLon(const TitanData::ScanHeader &scan,
 }
 
 
+
+/////////////////////////////////////////////////////////////
+// The hail set for the union of legacy gprops: the storm params'
+// union type, or if that is UNION_NONE (a header from a writer that
+// did not set it), the value-based guess (-1), as before.
+
+int TitanFile::_legacyUnionType() const
+{
+  int unionType = _storm_header.params.gprops_union_type;
+  return (unionType == UNION_HAIL || unionType == UNION_NEXRAD_HDA) ?
+    unionType : -1;
+}

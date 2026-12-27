@@ -1740,28 +1740,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 18");
-    tt->comment_hdr = tdrpStrDup("OPTION FOR CALCULATING HAIL METRICS.");
-    tt->comment_text = tdrpStrDup("The freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.");
-    tt++;
-    
-    // Parameter 'hail_detection_mode'
-    // ctype is '_hail_detection_mode_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = ENUM_TYPE;
-    tt->param_name = tdrpStrDup("hail_detection_mode");
-    tt->descr = tdrpStrDup("Mode for detecting hail.");
-    tt->help = tdrpStrDup("\n\nHAIL_METRICS: compute the hail metrics: Foote-Krauss category (FOKR), Waldvogel-probability-of-hail, hail-mass-aloft and vertically-integrated-hail-mass (VIHM). This is the legacy mode in Titan. \n\nNEXRAD_HDA: run the NEXRAD Hail Detection Algorithm. This computes POH - the probability of hail (Waldvogel), SHI - the Severe Hail Index, POSH - the Probability Of Severe Hail, and MESM - the Maximum Estimated Hail Size (mm).\n\nThe NEXRAD HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumpf, J. T. Johnson, E. DeWayne Mitchell and Kevin W. Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.");
-    tt->val_offset = (char *) &hail_detection_mode - &_start_;
-    tt->enum_def.name = tdrpStrDup("hail_detection_mode_t");
-    tt->enum_def.nfields = 2;
-    tt->enum_def.fields = (enum_field_t *)
-        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
-      tt->enum_def.fields[0].name = tdrpStrDup("HAIL_METRICS");
-      tt->enum_def.fields[0].val = HAIL_METRICS;
-      tt->enum_def.fields[1].name = tdrpStrDup("NEXRAD_HDA");
-      tt->enum_def.fields[1].val = NEXRAD_HDA;
-    tt->single_val.e = HAIL_METRICS;
+    tt->comment_hdr = tdrpStrDup("HAIL METRICS.");
+    tt->comment_text = tdrpStrDup("Both sets of hail metrics are computed and stored for every storm (in Titan v5 they shared a union in the storm properties, and hail_detection_mode chose one set; that param is gone).\n\nThe Titan hail metrics: the Foote-Krauss category (FOKR), the Waldvogel probability of hail, the hail mass aloft and the vertically integrated hail mass (VIHM).\n\nThe NEXRAD Hail Detection Algorithm (HDA): POH, the probability of hail (Waldvogel); SHI, the severe hail index; POSH, the probability of severe hail; and MEHS, the maximum expected hail size (mm). The HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumpf, J. T. Johnson, E. DeWayne Mitchell and Kevin W. Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.\n\nThe freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.");
     tt++;
     
     // Parameter 'debug_hail_metrics'

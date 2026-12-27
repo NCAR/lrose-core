@@ -24,6 +24,38 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: all eight hail metrics stored (before the commit)
+
+TitanDP stores both hail metric sets for every storm, the Titan set
+(FOKR, Waldvogel probability, hail mass aloft, VIHM) and the NEXRAD
+HDA (POH, SHI, POSH, MEHS); `hail_detection_mode` removed. Debug
+build, default parity window.
+
+- **Build**: 0 errors. `TitanDPTest`: 11 tests, 306 checks, OK.
+- **Parity** against `v5_window` (v5 in its default mode, the Titan
+  set; `gprops_union_type` HAIL): exact. `compare_titan_titandp.py`
+  now leaves out the set v5 did not compute (zero in v5), by the v5
+  file's `gprops_union_type`, and lists it in the expected
+  differences; the print diff blanks those values in both dumps.
+- **HDA against v5**: a v5 baseline with `hail_detection_mode =
+  NEXRAD_HDA` (new `PARITY_V5_EXTRA` in `run_v5_baseline.sh`), 45
+  scans; the same TitanDP run compared against it: exact, so the
+  stored HDA set equals v5's.
+- **`compare_tserver.sh`**: first FAIL, then OK after a library fix.
+  `TitanData::StormGprops::convertToLegacy` chose the set for the v5
+  union by the values (the Titan set if any of it was non-zero), so a
+  storm with an all-zero Titan set was served the HDA values in a
+  union marked HAIL (`shi` read as the Waldvogel probability). It now
+  takes the union type: `TitanServer` passes the storm params'
+  `gprops_union_type`, and `TitanFile`'s legacy writes pass the
+  header's, falling back to the old guess only when that is
+  UNION_NONE.
+- **v5 output unchanged**: a new v5 baseline (default mode) with the
+  changed `TitanFile`: its dumps equal the saved `v5_window` dumps
+  apart from the file time.
+
+---
+
 ## 2026-12-26: storm properties S3b, shear relative to the terrain (before the commit)
 
 The 0-6 km shear layer set from the terrain height of the wind column

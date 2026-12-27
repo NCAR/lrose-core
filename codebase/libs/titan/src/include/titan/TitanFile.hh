@@ -987,6 +987,7 @@ protected:
   // storm data
 
   TitanData::StormHeader _storm_header;
+  int _legacyUnionType() const;
   TitanData::ScanHeader _scan;
   vector<TitanData::ScanHeader> _scans;
   vector<TitanData::StormGprops> _gprops;

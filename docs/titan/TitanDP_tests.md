@@ -258,6 +258,7 @@ them. With `bin_dir` it uses the `Titan`, `PrintTitanFiles` and
 | `TITANDP_PARITY_OUT` | `$TITANDP_PARITY_DATA/titan/v5_window` | output root |
 | `PARITY_START`, `PARITY_END` | `2015 06 25 22 00 00`, `2015 06 26 02 00 00` | time range |
 | `PARITY_AUTO_RESTART` | `0` | 1: daily restart at 00 UTC, 1 h overlap |
+| `PARITY_V5_EXTRA` | none | a partial params file appended to `Titan.parity`, for a baseline with a v5 option, e.g. `hail_detection_mode = NEXRAD_HDA;` |
 | `TITANDP_BUILD` | `build/debug` | build tree |
 
 The params are `Titan.parity` and `Tstorms2NetCDF.parity`, next to the
@@ -709,7 +710,13 @@ The checks on each day:
    - Not compared, and listed in its output: file positions (row
      offsets, scan and storm indexes), values only one format has
      (lightning counts, verification, the union type, the commit
-     counters), and `max_complex_track_num` (see section 5).
+     counters), `max_complex_track_num` (see section 5), and the hail
+     metric set v5 did not compute. v5 holds one set in a union, by
+     its `gprops_union_type` (the Titan metrics by default, or the
+     NEXRAD HDA), and its other set is zero; TitanDP stores both
+     (2026-12-26). To check the HDA set, make a baseline with
+     `PARITY_V5_EXTRA` holding `hail_detection_mode = NEXRAD_HDA;`
+     (section 4) and compare a TitanDP run against it.
    - On a difference it gives the count per variable, the first
      divergent scan, and the first differences.
 2. A print diff: `PrintTitanDP -v5 -both -full` against the

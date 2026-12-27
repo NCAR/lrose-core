@@ -14,9 +14,11 @@
 #      The values print with fewer digits than the files hold, so any
 #      difference here is also a difference in step 1; it checks the
 #      printing and the layout. The expected differences are left
-#      out: the file time, max_complex_track_num, and the scan index
+#      out: the file time, max_complex_track_num, the scan index
 #      entry offset of a scan with no track entries (fill in the v5
-#      conversion, -1 in TitanDP).
+#      conversion, -1 in TitanDP), and the values of the hail metric
+#      set v5 did not compute (zero in v5, which holds one set in a
+#      union; TitanDP stores both), which are blanked in both dumps.
 #
 # Output, in $TITANDP_PARITY_RUN:
 #   storms/    TitanDP storms and tracks files
@@ -121,6 +123,21 @@ unexpected() {
     grep -vE '^[<>] +(File +:|max_complex_track_num :)' || true
 }
 
+# Blank, in a print dump, the values of the hail metric set the v5
+# baseline did not compute: by its union type, the NEXRAD HDA lines
+# (union HAIL) or the Titan hail lines (union NEXRAD HDA). The lines
+# stay, so the layout is still compared.
+hail_mask() {
+  local union
+  union=$(grep -m1 'Storm properties union type :' "$1" |
+          sed -E 's/.*: *//')
+  case "$union" in
+    HAIL) sed -E 's/^( +(POH \(%\)|SHI \(Jm-1s-1\)|POSH \(%\)|MEHS \(mm\)) +:).*/\1 (not in v5)/' ;;
+    NEXRAD*) sed -E 's/^( +(vihm_from_maxz \(kg\/m2\)|Hail mass aloft \(ktons\)|Waldvogel probability of hail|FOKR storm category) +:).*/\1 (not in v5)/' ;;
+    *) cat ;;
+  esac
+}
+
 compare() {
   local status=0 day nc
   for nc in "$base"/netcdf/titan_*.nc; do
@@ -133,10 +150,12 @@ compare() {
     "$here/compare_titan_titandp.py" "$nc" "$out/storms/$day.storms.nc" ||
       status=1
     "$print" -f "$out/storms/$day.storms.nc" -v5 -both -full \
-      > "$out/print/$day.v5.txt" 2> /dev/null
+      2> /dev/null | hail_mask "$base/print/titan_$day.nc.txt" \
+      > "$out/print/$day.v5.txt"
     # the v5 dump, with the no-entries offset as TitanDP writes it
     sed -E 's:^( +[0-9]{4}/[0-9]{2}/[0-9]{2} [0-9:]{8} 0) -999999$:\1 -1:' \
-      "$base/print/titan_$day.nc.txt" > "$out/print/$day.v5base.txt"
+      "$base/print/titan_$day.nc.txt" |
+      hail_mask "$base/print/titan_$day.nc.txt" > "$out/print/$day.v5base.txt"
     local n
     n=$(unexpected "$out/print/$day.v5base.txt" "$out/print/$day.v5.txt" |
         wc -l)

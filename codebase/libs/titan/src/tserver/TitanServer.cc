@@ -1704,7 +1704,11 @@ int TitanServer::_fillEntryDP(TitanDPDay &day, int64_t stormIndex,
   // does not hold it, so convertToLegacy() leaves it zero.
   entry._scan.nbytes_char = TITAN_N_GRID_LABELS * TITAN_GRID_UNITS_LEN;
   entry._scan.grid.nbytes_char = TITAN_N_GRID_LABELS * TITAN_GRID_UNITS_LEN;
-  entry._gprops = conv.gprops(stormIndex).convertToLegacy();
+  // the hail set by the union type: TitanDP holds both sets, so the
+  // value-based guess would put the HDA set in the union of a storm
+  // whose Titan hail metrics are all zero
+  entry._gprops = conv.gprops(stormIndex).convertToLegacy(
+      conv.stormParams().gprops_union_type);
 
   if (_readLprops || _readDbzHist || _readRuns || _readProjRuns) {
     if (day.loadDetails(iscan)) {

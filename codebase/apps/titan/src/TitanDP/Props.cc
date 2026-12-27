@@ -1421,21 +1421,19 @@ void Props::_computeHailMetrics(const ClumpProps &cprops)
             _ht45AboveFreezing, hma, vihm, fokr, poh, shi, posh, mehs);
   }
   
-  if (_params.hail_detection_mode == Params::HAIL_METRICS) {
+  // Both sets are stored: they are plain gprops members in TitanDP,
+  // not the v5 union that held only one (chosen by the retired param
+  // hail_detection_mode).
 
-    _gprops.hailMassAloft = hma;
-    _gprops.hailVertIntgMass = vihm;
-    _gprops.hailFOKRcategory = fokr;
-    _gprops.hailWaldvogelProb = wpoh;
-    
-  } else if (_params.hail_detection_mode == Params::NEXRAD_HDA) {
+  _gprops.hailMassAloft = hma;
+  _gprops.hailVertIntgMass = vihm;
+  _gprops.hailFOKRcategory = fokr;
+  _gprops.hailWaldvogelProb = wpoh;
 
-    _gprops.hda_poh = poh;
-    _gprops.hda_shi = shi;
-    _gprops.hda_posh = posh;
-    _gprops.hda_mehs = mehs;
-
-  }
+  _gprops.hda_poh = poh;
+  _gprops.hda_shi = shi;
+  _gprops.hda_posh = posh;
+  _gprops.hda_mehs = mehs;
 
 }
 
