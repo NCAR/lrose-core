@@ -94,6 +94,8 @@
 #include <Ncxx/H5x.hh>
 
 #include "GuiManager.hh"
+#include "TitanDialog.hh"
+#include "TitanManager.hh"
 #include "ImageGenerationManager.hh"
 #include "MovieManager.hh"
 #include "ProductMgr.hh"
@@ -1100,6 +1102,15 @@ void GuiManager::_setupWindows()
   
   _timeControl = new TimeControl(this);
   _timeControl->refreshDataAvailability();
+
+  // TITAN data: the days follow the timeline. Nothing is read while
+  // titan_data_dir is empty.
+
+  _titanMgr = new TitanManager(_params, this);
+  connect(_timeControl, &TimeControl::timelineRangeChanged,
+          _titanMgr, &TitanManager::setTimeRange);
+  _titanMgr->setTimeRange(_timeControl->getStartTime().utime(),
+                          _timeControl->getEndTime().utime());
   // Until the first data are rendered, render against the first frame.
   if (_horiz && _timeControl->getFrame(0)) {
     _horiz->setRenderFrame(0, *_timeControl->getFrame(0));
@@ -1675,7 +1686,35 @@ void GuiManager::_populateProductsMenu()
     _productsMenu->addAction(act);
 
   } // iprod
+
+  // TITAN, from TitanDP files, when a directory is set
+
+  if (strlen(_params.titan_data_dir) > 0) {
+    _productsMenu->addSeparator();
+    QAction *titanAct = new QAction(tr("TITAN..."), this);
+    titanAct->setStatusTip(tr("TITAN storms and tracks"));
+    connect(titanAct, &QAction::triggered,
+            this, &GuiManager::_showTitanDialog);
+    _productsMenu->addAction(titanAct);
+  }
   
+}
+
+/////////////////////////////////////////////////////////////
+// show the TITAN dialog, created on first use and placed once, beside
+// the main window
+
+void GuiManager::_showTitanDialog()
+{
+  if (!_titanDialog) {
+    _titanDialog = new TitanDialog(_titanMgr, this);
+  }
+  if (!_titanDialogPlaced) {
+    _titanDialog->move(x() + width() + 5, y());
+    _titanDialogPlaced = true;
+  }
+  _titanDialog->show();
+  _titanDialog->raise();
 }
 
 ////////////////////////////////////////////////////////////

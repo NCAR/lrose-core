@@ -42,17 +42,12 @@
 #include <QObject>
 #include <QDebug>
 #include <QMutexLocker>
+#include "NetcdfLock.hh"
 
 #include <toolsa/str.h>
 #include <toolsa/pjg.h>
 
 namespace {
-
-// The NetCDF/HDF5 libraries used by Radx on this platform are not built for
-// concurrent access.  All MdvReader instances share this lock so horizontal
-// and vertical workers cannot enter those libraries at the same time.
-
-QMutex mdvLibraryReadMutex;
 
 // Colour scales, contours and cursor values are all in linear units, as in
 // CIDD, whose colour lookup applied exp() to LOG-stored values. Convert a
@@ -992,7 +987,9 @@ void ReadVolH::doRead()
          << _request.generation << endl;
   }
 
-  QMutexLocker libraryReadLock(&mdvLibraryReadMutex);
+  // NetCDF/HDF5 are not thread safe: one reader at a time, shared with
+  // the TITAN reads (NetcdfLock.hh)
+  QMutexLocker libraryReadLock(&netcdfLibraryMutex());
 
   DsURL URL(_request.url);
   if (!URL.isValid()) {
@@ -1342,7 +1339,9 @@ ReadVolV::ReadVolV(const VertReadRequest &request, QObject *parent) :
 
 void ReadVolV::doRead()
 {
-  QMutexLocker libraryReadLock(&mdvLibraryReadMutex);
+  // NetCDF/HDF5 are not thread safe: one reader at a time, shared with
+  // the TITAN reads (NetcdfLock.hh)
+  QMutexLocker libraryReadLock(&netcdfLibraryMutex());
 
   VertReadResultPtr result = std::make_shared<VertReadResult>();
   result->status = -1;

@@ -85,6 +85,8 @@ class ProdMenuItem;
 class WindMenuItem;
 class ZoomMenuItem;
 class TimeControl;
+class TitanDialog;
+class TitanManager;
 class VlevelSelector;
 class ImageGenerationManager;
 class MovieManager;
@@ -377,6 +379,14 @@ private:
   QAction *_productsEnabledAct;
   bool _productsEnabled;
   vector<ProdMenuItem *> _productMenuItems;
+
+  // TITAN storms and tracks (docs/titan_display_plan.md): the data,
+  // and the dialog, created when first shown; both Qt children of
+  // this window
+
+  TitanManager *_titanMgr = nullptr;
+  TitanDialog *_titanDialog = nullptr;
+  bool _titanDialogPlaced = false;
   
   // zooms
 
@@ -435,6 +445,7 @@ private:
   void _createMenus();
   void _populateMapsMenu();
   void _populateProductsMenu();
+  void _showTitanDialog();
   void _populateWindsMenu();
   void _populateZoomsMenu();
   void _populateOverlaysMenu();

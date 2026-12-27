@@ -947,6 +947,14 @@ public:
   symprod_prod_info_t *_symprod_prod_info;
   int symprod_prod_info_n;
 
+  char* titan_data_dir;
+
+  int titan_max_days;
+
+  int titan_check_interval_secs;
+
+  tdrp_bool_t titan_debug;
+
   char* terrain_url;
 
   tdrp_bool_t terrain_active;
@@ -1074,7 +1082,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[295];
+  mutable TDRPtable _table[300];
 
   const char *_className;
 

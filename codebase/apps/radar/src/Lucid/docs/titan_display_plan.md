@@ -338,7 +338,7 @@ same files (Rview reads TitanDP days through `TitanServer`).
 
 | Step | Content |
 |---|---|
-| L1 | `libtitan` linked; `TitanSnapshot`, `TitanReadThread`, `TitanManager`; the Products menu entry and the dialog's Data tab; a debug dump of scans and the column catalog |
+| L1 | Done 2026-12-27. `libtitan` linked; `TitanSnapshot`, `TitanReadThread`, `TitanManager`; the Products menu entry and the dialog's Data tab; a debug dump of scans and the column catalog. Also a shared NetCDF/HDF5 lock (`NetcdfLock`), taken by `MdvReader` and the TITAN reader, since neither library is thread-safe |
 | L2 | Plan view: the TITAN layer with current shapes for all tracks; past, future, forecast, vectors, annotation; readiness for movies |
 | L3 | Selection: the dialog's Selection tab, click picking, the track table, complex / simple / partial, highlighting |
 | L4 | Time: frames from scans, double-click-to-time API |

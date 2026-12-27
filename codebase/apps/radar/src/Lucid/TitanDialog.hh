@@ -1,0 +1,84 @@
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+// ** Copyright UCAR (c) 1990 - 2026
+// ** University Corporation for Atmospheric Research (UCAR)
+// ** National Center for Atmospheric Research (NCAR)
+// ** Boulder, Colorado, USA
+// ** BSD licence applies - redistribution and use in source and binary
+// ** forms, with or without modification, are permitted provided that
+// ** the following conditions are met:
+// ** 1) If the software is modified to produce derivative works,
+// ** such modified software should be clearly marked, so as not
+// ** to confuse it with the version available from UCAR.
+// ** 2) Redistributions of source code must retain the above copyright
+// ** notice, this list of conditions and the following disclaimer.
+// ** 3) Redistributions in binary form must reproduce the above copyright
+// ** notice, this list of conditions and the following disclaimer in the
+// ** documentation and/or other materials provided with the distribution.
+// ** 4) Neither the name of UCAR nor the names of its contributors,
+// ** if any, may be used to endorse or promote products derived from
+// ** this software without specific prior written permission.
+// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS
+// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
+// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+/////////////////////////////////////////////////////////////
+// TitanDialog.hh
+//
+// The TITAN dialog (docs/titan_display_plan.md §4), opened from the
+// Products menu: a non-modal dialog, parented to the main window,
+// with a tab per group of controls. Step L1 has the Data tab: the
+// data directory, the read status, the days and scans loaded, and
+// the catalog of the columns in the files. The Selection, Plan view,
+// Time and Time history tabs come with the later steps.
+//
+// The dialog shows and edits TitanManager's state, and follows its
+// signals; it holds no TITAN data of its own.
+//
+// EOL, NCAR, Boulder CO
+//
+// Dec 2026
+//
+/////////////////////////////////////////////////////////////
+
+#ifndef TitanDialog_HH
+#define TitanDialog_HH
+
+#include <QDialog>
+
+class QLabel;
+class QLineEdit;
+class QTableWidget;
+class QTabWidget;
+class TitanManager;
+
+class TitanDialog : public QDialog {
+
+  Q_OBJECT
+
+public:
+
+  TitanDialog(TitanManager *manager, QWidget *parent);
+
+private:
+
+  TitanManager *_manager;
+
+  QTabWidget *_tabs = nullptr;
+
+  // Data tab
+  QLineEdit *_dirEdit = nullptr;
+  QLabel *_statusLabel = nullptr;
+  QLabel *_rangeLabel = nullptr;
+  QLabel *_daysLabel = nullptr;
+  QLabel *_tracksLabel = nullptr;
+  QTableWidget *_columnTable = nullptr;
+
+  QWidget *_createDataTab();
+  void _applyDir();
+  void _updateStatus();
+  void _updateRange();
+  void _updateData();
+
+};
+
+#endif

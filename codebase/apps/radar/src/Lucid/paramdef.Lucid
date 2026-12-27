@@ -31,6 +31,7 @@ commentdef {
     "\t<OVERLAYS> - range rings, labels, and other plot overlays\n"
     "\t<RENDERING> - contours, overlay fields, and rendering details\n"
     "\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n"
+    "\t<TITAN> - TITAN storms and tracks, from TitanDP files\n"
     "\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n"
     "\t<BASEMAP> - the basemap beneath all fields (CIDD's land use)\n"
     "\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n"
@@ -1695,6 +1696,37 @@ paramdef struct symprod_prod_info_t {
 commentdef {
   p_header = "</SYMBOLIC_PRODUCTS>.";
 }
+
+//////////////////////////////////////////////////////////
+// TITAN
+
+commentdef {
+  p_header = "<TITAN>";
+  p_text = "TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: the Products menu offers a TITAN dialog when titan_data_dir is set; the plan-view display, track selection and time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.";
+}
+
+paramdef string {
+  p_default = "";
+  p_descr = "Directory of the TitanDP day files. Empty for no TITAN data.";
+  p_help = "A local directory, as TitanDP's storm_data_dir. If set, the Products menu has a TITAN entry. The days read are those the timeline covers, from 2 hours before its start, so that near 00 UTC the previous day supplies the overlap scans at the start of the day file. The directory can also be changed in the TITAN dialog.";
+} titan_data_dir;
+
+paramdef int {
+  p_default = 4;
+  p_descr = "Maximum number of days of TITAN data to read.";
+  p_help = "A long timeline (a climatology, say) would otherwise read many days; the latest days are kept.";
+} titan_max_days;
+
+paramdef int {
+  p_default = 10;
+  p_descr = "Interval for checking the TITAN files for new data (secs).";
+  p_help = "The commit state of each day pair is checked, which is cheap, and the days are read again only if a file has changed, so the display follows TitanDP in real time.";
+} titan_check_interval_secs;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Print a summary of each TITAN read, with the column catalog.";
+} titan_debug;
 
 //////////////////////////////////////////////////////////
 // Terrain Data

@@ -35,6 +35,10 @@ set (SRCS
       SymprodRenderObj.cc
       TimeList.cc
       TimePlotWidget.cc
+      TitanDialog.cc
+      TitanManager.cc
+      TitanReadThread.cc
+      TitanSnapshot.cc
       VlevelManager.cc
       VsectionRoute.cc
       WayPts.cc
@@ -47,6 +51,7 @@ set (SRCS
       HorizView.cc
       MapMenuItem.cc
       MdvReader.cc
+      NetcdfLock.cc
       ProdMenuItem.cc
       TimeControl.cc
       VertView.cc
@@ -222,6 +227,7 @@ endif(DEFINED MAMBA_BUILD)
 
 # link libs
 
+link_libraries (titan)
 link_libraries (dsdata)
 link_libraries (radar)
 link_libraries (Mdv)

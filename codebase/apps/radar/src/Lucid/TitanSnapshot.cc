@@ -1,0 +1,387 @@
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+// ** Copyright UCAR (c) 1990 - 2026
+// ** University Corporation for Atmospheric Research (UCAR)
+// ** National Center for Atmospheric Research (NCAR)
+// ** Boulder, Colorado, USA
+// ** BSD licence applies - redistribution and use in source and binary
+// ** forms, with or without modification, are permitted provided that
+// ** the following conditions are met:
+// ** 1) If the software is modified to produce derivative works,
+// ** such modified software should be clearly marked, so as not
+// ** to confuse it with the version available from UCAR.
+// ** 2) Redistributions of source code must retain the above copyright
+// ** notice, this list of conditions and the following disclaimer.
+// ** 3) Redistributions in binary form must reproduce the above copyright
+// ** notice, this list of conditions and the following disclaimer in the
+// ** documentation and/or other materials provided with the distribution.
+// ** 4) Neither the name of UCAR nor the names of its contributors,
+// ** if any, may be used to endorse or promote products derived from
+// ** this software without specific prior written permission.
+// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS
+// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
+// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+/////////////////////////////////////////////////////////////
+// TitanSnapshot.cc
+//
+// EOL, NCAR, Boulder CO
+//
+// Dec 2026
+//
+/////////////////////////////////////////////////////////////
+
+#include "TitanSnapshot.hh"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <ostream>
+#include <set>
+#include <type_traits>
+
+#include <titan/dp/Constants.hh>
+#include <titan/dp/Fields.hh>
+#include <toolsa/DateTime.hh>
+
+using namespace std;
+
+namespace {
+
+constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+
+// A scalar row value as a double, missing as NaN.
+
+template <class T>
+double scalarValue(const T &val)
+{
+  if constexpr (std::is_same_v<T, float>) {
+    return (val == titan_dp::kMissingFloat) ? kNaN : (double) val;
+  } else if constexpr (std::is_same_v<T, double>) {
+    return (val == titan_dp::kMissingDouble) ? kNaN : val;
+  } else if constexpr (std::is_same_v<T, int32_t>) {
+    return (val == titan_dp::kMissingInt32) ? kNaN : (double) val;
+  } else {
+    return (val == titan_dp::kMissingInt64) ? kNaN : (double) val;
+  }
+}
+
+// The compiled columns of a row type, scalar members only (the polygon
+// and forecast-weight arrays are not properties to show).
+
+template <class Row>
+void addCompiled(vector<TitanColumn> &cols, TitanColumn::Source source,
+                 const titan_dp::Grid &grid,
+                 std::function<double(const Row &)> TitanColumn::*slot)
+{
+  titan_dp::forEachField<Row>([&](const titan_dp::FieldInfo &info, auto acc) {
+    using V = typename decltype(acc)::value_type;
+    if constexpr (std::is_arithmetic_v<V>) {
+      TitanColumn col;
+      col.name = info.name;
+      col.units = titan_dp::resolveUnits(info.units, grid);
+      col.longName = info.longName;
+      col.source = source;
+      col.*slot = [acc](const Row &row) { return scalarValue(acc(row)); };
+      cols.push_back(std::move(col));
+    }
+  });
+}
+
+} // namespace
+
+TitanDay::TitanDay() :
+        ds(std::numeric_limits<int>::max())
+{
+}
+
+const char *TitanColumn::sourceLabel(Source source)
+{
+  switch (source) {
+    case Source::kGprops: return "storm";
+    case Source::kGpropsExt: return "storm ext";
+    case Source::kEntry: return "track entry";
+    case Source::kLayer: return "layer";
+    case Source::kLayerExt: return "layer ext";
+  }
+  return "";
+}
+
+void TitanSnapshot::addDay(std::unique_ptr<TitanDay> day)
+{
+  _days.push_back(std::move(day));
+}
+
+void TitanSnapshot::finish()
+{
+  _buildScans();
+  _buildCatalog();
+}
+
+/////////////////////////////////////////////////////////////
+// The scan list. A day file starts with the overlap scans, the end of
+// the previous day identified again with its tracks restarted (the v5
+// restart). Where the previous day is loaded, its own scans are used
+// and the overlap scans of the next day are dropped; otherwise they
+// are kept, as the only data for those times. To be replaced by
+// following the day links (day boundary design, stage 4).
+
+void TitanSnapshot::_buildScans()
+{
+  _scans.clear();
+  time_t lastTime = 0;
+  bool havePrevDay = false;
+  time_t prevDayTime = 0;
+  for (size_t iday = 0; iday < _days.size(); iday++) {
+    TitanDay &day = *_days[iday];
+    int nScans = day.ds.nScans();
+    day.firstScan = 0;
+    bool consecutive = havePrevDay && (day.dayTime - prevDayTime == 86400);
+    if (consecutive) {
+      while (day.firstScan < nScans &&
+             (time_t) day.ds.scan(day.firstScan).time <= lastTime) {
+        day.firstScan++;
+      }
+    }
+    for (int iscan = day.firstScan; iscan < nScans; iscan++) {
+      TitanScanRef ref;
+      ref.iday = (int) iday;
+      ref.iscan = iscan;
+      ref.time = (time_t) day.ds.scan(iscan).time;
+      _scans.push_back(ref);
+    }
+    if (nScans > 0) {
+      lastTime = std::max(lastTime, (time_t) day.ds.scan(nScans - 1).time);
+      havePrevDay = true;
+      prevDayTime = day.dayTime;
+    } else {
+      havePrevDay = false;
+    }
+  }
+}
+
+int TitanSnapshot::scanAtOrBefore(time_t t) const
+{
+  auto it = std::upper_bound(_scans.begin(), _scans.end(), t,
+                             [](time_t tt, const TitanScanRef &ref) {
+                               return tt < ref.time;
+                             });
+  if (it == _scans.begin()) {
+    return -1;
+  }
+  return (int) (it - _scans.begin()) - 1;
+}
+
+int TitanSnapshot::scanNear(time_t t, int maxDiffSecs) const
+{
+  int before = scanAtOrBefore(t);
+  int best = -1;
+  long bestDiff = std::numeric_limits<long>::max();
+  for (int ii : { before, before + 1 }) {
+    if (ii < 0 || ii >= (int) _scans.size()) {
+      continue;
+    }
+    long diff = std::labs((long) (_scans[ii].time - t));
+    if (diff < bestDiff) {
+      best = ii;
+      bestDiff = diff;
+    }
+  }
+  if (best < 0 || bestDiff > maxDiffSecs) {
+    return -1;
+  }
+  return best;
+}
+
+/////////////////////////////////////////////////////////////
+// The column catalogs. The compiled columns are the same in every
+// file. The extension columns are those of the files, and may differ
+// between days (the settings can change at a day boundary), so the
+// catalog is their union, by name, the first day with a column giving
+// its width and labels.
+
+void TitanSnapshot::_buildCatalog()
+{
+
+  _stormColumns.clear();
+  _layerColumns.clear();
+
+  // the grid for resolving units: that of the first scan
+  titan_dp::Grid grid;
+  for (const auto &day : _days) {
+    if (day->ds.nScans() > 0) {
+      grid = day->ds.scan(0).grid;
+      break;
+    }
+  }
+
+  addCompiled<titan_dp::GpropsRow>(_stormColumns, TitanColumn::Source::kGprops,
+                                   grid, &TitanColumn::gpropsValue);
+  addCompiled<titan_dp::EntryRow>(_stormColumns, TitanColumn::Source::kEntry,
+                                  grid, &TitanColumn::entryValue);
+  addCompiled<titan_dp::LayerRow>(_layerColumns, TitanColumn::Source::kLayer,
+                                  grid, &TitanColumn::layerValue);
+
+  set<string> stormNames, layerNames;
+  for (const TitanColumn &col : _stormColumns) {
+    stormNames.insert(col.name);
+  }
+  for (const TitanColumn &col : _layerColumns) {
+    layerNames.insert(col.name);
+  }
+
+  for (size_t iday = 0; iday < _days.size(); iday++) {
+    const TitanDay &day = *_days[iday];
+    const titan_dp::Grid &dayGrid =
+      day.ds.nScans() > 0 ? day.ds.scan(0).grid : grid;
+    struct {
+      const titan_dp::ExtColumnSet &set;
+      TitanColumn::Source source;
+      vector<TitanColumn> &cols;
+      std::set<string> &names;
+    } sets[] = {
+      { day.ds.gpropsExt(), TitanColumn::Source::kGpropsExt,
+        _stormColumns, stormNames },
+      { day.ds.layersExtSchema(), TitanColumn::Source::kLayerExt,
+        _layerColumns, layerNames },
+    };
+    for (auto &ss : sets) {
+      for (size_t icol = 0; icol < ss.set.nColumns(); icol++) {
+        const titan_dp::ExtColumn &ext = ss.set.column(icol);
+        if (!ss.names.insert(ext.name).second) {
+          continue;
+        }
+        TitanColumn col;
+        col.name = ext.name;
+        col.units = titan_dp::resolveUnits(ext.units, dayGrid);
+        col.longName = ext.longName;
+        col.source = ss.source;
+        col.width = ext.width;
+        col.dimName = ext.dimName;
+        if (!ext.dimName.empty()) {
+          // labels from this day's dp_params
+          const titan_dp::DpParams &dpp = day.ds.dpParams();
+          for (const auto &entry : dpp.entries()) {
+            const titan_dp::DpParam &par = entry.second;
+            if (par.dimName != ext.dimName || par.size() != ext.width) {
+              continue;
+            }
+            if (par.type == titan_dp::DpParam::Type::kString) {
+              col.labels = par.strings;
+              break;
+            }
+            if (par.type == titan_dp::DpParam::Type::kDouble &&
+                col.labels.empty()) {
+              // numeric labels (histogram bin edges); a string array
+              // for the same dimension is preferred
+              for (double val : par.doubles) {
+                char text[32];
+                snprintf(text, sizeof(text), "%g", val);
+                col.labels.push_back(text);
+              }
+            }
+          }
+        }
+        ss.cols.push_back(std::move(col));
+      }
+    }
+  }
+
+}
+
+const TitanColumn *TitanSnapshot::stormColumn(const std::string &name) const
+{
+  for (const TitanColumn &col : _stormColumns) {
+    if (col.name == name) {
+      return &col;
+    }
+  }
+  return nullptr;
+}
+
+double TitanSnapshot::value(const TitanColumn &col, int iday,
+                            int64_t stormIndex, size_t k) const
+{
+  if (iday < 0 || iday >= (int) _days.size()) {
+    return kNaN;
+  }
+  const TitanDay &day = *_days[iday];
+  if (stormIndex < 0 || stormIndex >= day.ds.nStorms()) {
+    return kNaN;
+  }
+  switch (col.source) {
+    case TitanColumn::Source::kGprops:
+      return col.gpropsValue(day.ds.storm(stormIndex));
+    case TitanColumn::Source::kEntry:
+      if (!day.ts.hasEntry(stormIndex)) {
+        return kNaN;
+      }
+      return col.entryValue(day.ts.entry(stormIndex));
+    case TitanColumn::Source::kGpropsExt: {
+      int icol = day.ds.gpropsExt().findColumn(col.name);
+      if (icol < 0 ||
+          k >= day.ds.gpropsExt().column((size_t) icol).width) {
+        return kNaN;
+      }
+      float val = day.ds.gpropsExt().value((size_t) icol,
+                                           (size_t) stormIndex, k);
+      return (val == titan_dp::kMissingFloat) ? kNaN : (double) val;
+    }
+    default:
+      // layer columns have a value per layer
+      return kNaN;
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// Debug summary.
+
+void TitanSnapshot::print(std::ostream &out, bool listColumns) const
+{
+  out << "TitanSnapshot: " << _days.size() << " day(s), "
+      << _scans.size() << " scans" << endl;
+  for (const auto &day : _days) {
+    int nScans = day->ds.nScans();
+    out << "  day " << DateTime::strn(day->dayTime).substr(0, 10)
+        << ": scans " << nScans
+        << " (first used " << day->firstScan << ")"
+        << ", storms " << day->ds.nStorms()
+        << ", simple tracks " << day->ts.nSimple()
+        << ", complex tracks " << day->ts.nComplex()
+        << ", extension columns " << day->ds.gpropsExt().nColumns()
+        << " storm, " << day->ds.layersExtSchema().nColumns() << " layer"
+        << endl;
+    if (nScans > 0) {
+      out << "    " << DateTime::strn(day->ds.scan(0).time) << " to "
+          << DateTime::strn(day->ds.scan(nScans - 1).time) << endl;
+    }
+    out << "    " << day->stormsPath << endl;
+  }
+  if (!_scans.empty()) {
+    out << "  scan list: " << DateTime::strn(_scans.front().time)
+        << " to " << DateTime::strn(_scans.back().time) << endl;
+  }
+  out << "  columns: " << _stormColumns.size() << " storm, "
+      << _layerColumns.size() << " layer" << endl;
+  if (!listColumns) {
+    return;
+  }
+  auto printCols = [&out](const vector<TitanColumn> &cols) {
+    for (const TitanColumn &col : cols) {
+      out << "    " << col.name << " [" << col.units << "] "
+          << TitanColumn::sourceLabel(col.source);
+      if (col.is2D()) {
+        out << ", " << col.width << " x " << col.dimName;
+        if (!col.labels.empty()) {
+          out << " (" << col.labels.front() << " ... "
+              << col.labels.back() << ")";
+        }
+      }
+      out << ": " << col.longName << endl;
+    }
+  };
+  out << "  storm columns:" << endl;
+  printCols(_stormColumns);
+  out << "  layer columns:" << endl;
+  printCols(_layerColumns);
+}
