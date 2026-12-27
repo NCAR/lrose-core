@@ -900,8 +900,9 @@ choice of cell would differ by at least a whole step.
 
 `compute_echo_type_props` (plan §5.5), from `FIELD_ECHO_TYPE_3D`, the
 ECCO categories that RadxCartDP writes as `EchoType3D`. The KFTG
-volumes were regenerated for it on 2026-12-27; see the test log for
-the new parity baseline. S5b also adds the echo type regions to the
+volumes were regenerated for it on 2026-12-27; only PID, the rates
+built on it, and the new echo type fields changed, so the v5 parity
+baseline (reflectivity only) did not (test log). S5b also adds the echo type regions to the
 statistics, and echo type columns to the layers.
 
 **Params.** The `echo_types` table, of (code, label, `is_convective`,

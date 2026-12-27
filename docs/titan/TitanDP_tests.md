@@ -668,16 +668,6 @@ at the restart time on or before `PARITY_START` and run whole days
 until they pass `PARITY_END` (`DataTimes::computeRestartTime`), so a
 window shorter than a day gives whole days: use the two test days.
 
-The v5 baseline must be made again whenever the input volumes are
-regenerated, since both programs read them. After the KFTG volumes
-were regenerated on 2026-12-27 (with the echo type fields), the new
-baseline was written to `$TITANDP_PARITY_DATA/titan/v5_window_new`,
-leaving the old one in place; until the directories are swapped, pass
-it as `TITANDP_PARITY_OUT=$HOME/data/TitanDP/titan/v5_window_new` to
-`run_titandp_parity.sh`. On the regenerated volumes the storms and
-tracks are unchanged; only PID, and the hybrid rate built on it,
-differ from the old volumes.
-
 `run_titandp_parity.sh` also takes `TITANDP_PARITY_EXTRA`, a partial
 params file appended to `TitanDP.parity`. `TitanDP.dp_all_on` turns on
 every group of enhanced storm properties (storm properties plan §8):

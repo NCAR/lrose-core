@@ -33,6 +33,10 @@ regenerated on 2026-12-27 (with `EchoType3D`, `EchoType2D`).
 
 - **New v5 baseline**: `run_v5_baseline.sh` on the regenerated
   volumes, to `titan/v5_window_new` (the old baseline left in place).
+  It turned out identical to `v5_window` apart from the file times
+  (the `.sd5` and `.td5` files byte for byte): v5 Titan reads only the
+  reflectivity, which the regeneration did not change. It was deleted,
+  and `v5_window` stays the baseline.
   Plain TitanDP parity against it: exact, 45 scans, 315 storms, 98
   simple and 36 complex tracks, 1,431,512 values, 53 s. With
   `TitanDP.dp_all_on`: exact, 401 s; `dpcheck` OK for every group.
