@@ -379,6 +379,11 @@ ways:
   name prefix (`entry_dval_dt_`, `forecast_bias_`). Embedding is one
   level deep. Embedded rates of change get per-hour units
   automatically (`km` becomes `km/hr`, `m3/s` becomes `(m3/s)/hr`).
+  A leaf flagged `keepUnits` keeps its own units and long name even
+  there: `smoothed_speed` (km/hr) and `smoothed_direction` (deg) in
+  `dval_dt` hold the storm's speed and direction of motion, which the
+  tracker stores there, not rates (corrected 2026-12-27; they were
+  labelled `(km/hr)/hr` and `deg/hr`).
 - Units tokens are `@horiz` (km or deg) and `@speed` (km/hr or
   deg/hr), resolved from the grid by `resolveUnits()`.
 - Generic code walks a table with `forEachField<Row>(f)`, which gives

@@ -159,8 +159,13 @@ const std::vector<LeafField<FcastProps>> &fcastPropsFields()
       "smoothed proj area centroid x" },
     { "smoothed_proj_area_centroid_y", &P::smoothed_proj_area_centroid_y, kUnitsHoriz,
       "smoothed proj area centroid y" },
-    { "smoothed_speed", &P::smoothed_speed, kUnitsSpeed, "smoothed speed" },
-    { "smoothed_direction", &P::smoothed_direction, kDeg, "smoothed direction" },
+    // Storm speed and direction of motion, not rates, in dval_dt too
+    // (TrForecast::_compute_motion). The speed is converted to km/hr
+    // on lat/lon grids as well, so it is always km/hr.
+    { "smoothed_speed", &P::smoothed_speed, kKmPerHr,
+      "smoothed storm speed", true },
+    { "smoothed_direction", &P::smoothed_direction, kDeg,
+      "smoothed storm direction of motion, degrees true", true },
   };
   return table;
 }

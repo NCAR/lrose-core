@@ -1046,7 +1046,6 @@ protected:
   string _horizGridUnits;
   string _horizGridUnitsPerHr;
   string _speedUnits;
-  string _speedUnitsPerHr;
   
   // errors
   
@@ -1227,8 +1226,6 @@ public:
   const std::string KM3_PER_HR = "km3/hr";
   const std::string KTONS_PER_HR = "ktons/hr";
   const std::string M3_PER_SEC_PER_HR = "(m3/s)/hr";
-  const std::string KM_PER_HR_PER_HR = "(km/hr)/hr";
-  const std::string DEG_PER_HR_PER_HR = "(deg/hr)/hr";
 
   const std::string FLAG_VALUES = "flag_values";
   const std::string FLAG_MEANINGS = "flag_meanings";

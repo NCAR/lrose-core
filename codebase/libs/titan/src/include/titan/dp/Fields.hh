@@ -104,6 +104,10 @@ struct LeafField {
   LeafMember<S> member;
   const char *units;     // may hold a units token
   const char *longName;  // NetCDF long_name
+  // Keep units and long name as they are in a per-hour Embed: for a
+  // member that holds a value rather than a rate even there, such as
+  // the storm speed and direction the tracker stores in dval_dt.
+  bool keepUnits = false;
 };
 
 // an embedded struct, included through its leaf table
@@ -227,8 +231,13 @@ void forEachField(F &&f)
         for (const auto &leaf : mem.fields()) {
           FieldInfo info;
           info.name = std::string(fld.name) + leaf.name;
-          info.units = mem.perHour ? unitsPerHour(leaf.units) : leaf.units;
-          info.longName = std::string(fld.longName) + leaf.longName;
+          if (mem.perHour && leaf.keepUnits) {
+            info.units = leaf.units;
+            info.longName = leaf.longName;
+          } else {
+            info.units = mem.perHour ? unitsPerHour(leaf.units) : leaf.units;
+            info.longName = std::string(fld.longName) + leaf.longName;
+          }
           std::visit([&](auto inner) {
             using Sub = typename detail::EmbedSub<M>::type;
             using V = std::remove_reference_t<
