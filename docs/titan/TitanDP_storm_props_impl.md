@@ -17,7 +17,7 @@ This document explains how the code is organized and how the
 computations work. It follows the walkthroughs given at each step's
 review, and the review notes that followed. Status at 2026-12-27: S2b,
 S3a, S4, S3b, the hail metrics, S5a, S6a, S6b, S6c and S6d are done
-and pushed on `titandp-devel`.
+and pushed on `titandp-devel`, and so is S5b.
 
 Source paths below are relative to `codebase/apps/titan/src/TitanDP/`
 unless they start with `codebase/` or `docs/`.
@@ -167,7 +167,8 @@ measured at each step:
 | Temperature, PID, columns and layers (S6b) | 172 s |
 | Histograms only (S6c) | 164 s |
 | Field statistics, 23 columns (S6d) | 186 s |
-| Every group on, after S4 / S3b / S5a / S6a / S6b / S6c / S6d | 364 / 368 / 365 / 385 / 382 / 380 / 382 s |
+| Echo type, its layer columns and the echo type regions (S5b, regenerated volumes) | 122 s |
+| Every group on, after S4 / S3b / S5a / S6a / S6b / S6c / S6d / S5b | 364 / 368 / 365 / 385 / 382 / 380 / 382 / 382 s |
 
 Most of the cost is decoding the extra fields, about 0.7 to 1.1 s per
 field per scan (plan §9.2), not the property computations: the
@@ -849,8 +850,8 @@ The defaults are the plan's four example rows:
 
 **Regions.** These are the temperature regions of S3a: a cell's height
 against the levels of its grid column (`TempGrid`). A cell in a
-column with no temperature is in no region but `ALL`. `CONVECTIVE`
-(echo type convective) waits for S5b.
+column with no temperature is in no region but `ALL`. S5b added the
+`CONVECTIVE` and `STRATIFORM` regions (§12).
 
 **How.**
 - `DpFields::_setStormStats` builds the checked list once from the
@@ -895,12 +896,124 @@ choice of cell would differ by at least a whole step.
   wholly below the freezing level, the below-freezing ones for 6 that
   lie wholly above it.
 
-## 12. Still to do
+## 12. S5b: echo type
 
-- **S5b,** echo type and convectivity, after the KFTG volumes are
-  regenerated.
+`compute_echo_type_props` (plan §5.5), from `FIELD_ECHO_TYPE_3D`, the
+ECCO categories that RadxCartDP writes as `EchoType3D`. The KFTG
+volumes were regenerated for it on 2026-12-27; see the test log for
+the new parity baseline. S5b also adds the echo type regions to the
+statistics, and echo type columns to the layers.
+
+**Params.** The `echo_types` table, of (code, label, `is_convective`,
+`is_stratiform`), as the plan's §6.2 has it for the categorical
+tables. The defaults are the ECCO categories
+(`ConvStratFinder::category_t`):
+
+| Codes | Types | Group |
+|---|---|---|
+| 14, 15, 16, 18 | stratiform low, stratiform, mid, high | stratiform |
+| 25 | mixed | neither |
+| 32, 34, 35, 36, 38 | convective elevated, shallow, convective, mid, deep | convective |
+
+A code outside 1 to 255, or listed again, is left out with a warning.
+`dp_storm_stats` gains `REGION_CONVECTIVE` (suffix `_conv`) and
+`REGION_STRATIFORM` (`_strat`).
+
+**What it computes.** All gprops extension columns.
+- Volume, as fractions of the whole storm volume:
+  `convective_vol_frac`, `stratiform_vol_frac`,
+  `echo_type_missing_frac` (no type: code 0, or no value), and
+  `echo_type_vol_frac`, a 2-D column (`n_echo_types`), the fraction in
+  each type in table order.
+- Projected area, as fractions of the storm's projected area:
+  `convective_area_frac`, `stratiform_area_frac`,
+  `echo_type_missing_area_frac` and `echo_type_area_frac` (2-D). Each
+  grid column takes one type, the largest code among the storm's
+  cells in it. The ECCO codes rise from stratiform through mixed to
+  convective, so this is the column's most convective type: a column
+  with mixed cells under a convective core counts as convective.
+  Every column of a storm has the same area (`dAreaAtCentroid`), so
+  the fractions are column counts.
+- A code not in the table is in no type and is not missing, so the
+  fractions then add to less than 1; it still counts for a column's
+  largest code.
+- Layers, with `compute_layer_props`: `convective_frac`,
+  `stratiform_frac`, `echo_type_missing_frac`, as fractions of the
+  storm volume in the layer.
+- Statistics over the echo type regions: the cells whose type has the
+  flag. A cell with no type, or a code not in the table, is in
+  neither.
+- All are missing for a scan without the echo type.
+
+**Convectivity.** The plan listed `convectivity_mean` and
+`convectivity_max` for this group. They are not added here: the
+statistics give them under the same names (`STATS_CONVECTIVITY`,
+`MEAN,MAX`, `REGION_ALL`), with any other statistic or region, and two
+sources for one column name would clash. The group therefore no
+longer reads the convectivity. The v5 `convectivity_median` is
+unchanged.
+
+**How.**
+- `DpFields::_setEchoTypes` builds the checked table once
+  (`echoTypes()`), when the group is on or a statistic uses an echo
+  type region. Both the accumulator and `dp_params` use it, so the
+  columns and the stored table (`echo_type_code`, `_label`,
+  `_is_convective`, `_is_stratiform`) always agree. (The PID table, by
+  contrast, is checked in the accumulator and stored unchecked by
+  `DpFields`; they differ only for a bad or repeated code.)
+- `DpAccumulator`'s constructor builds a 256-entry code-to-type
+  lookup from it. `_echoTypeIndex` gives a cell's type: the index,
+  -1 for a code not in the table, -2 for no type.
+- `_addEcho` sums the volume per type and with no type, the layer
+  counts, and the largest code per grid column (`_colEchoMax`, one
+  entry per grid column, cleared through the storm's column list at
+  the next storm, as the column flags are). The group turns on the
+  projected-area column list (`_needColumns`).
+- `_finishEcho` adds the columns; `finishLayers` the layer fractions;
+  `_addStats` selects the cells of an echo type region.
+
+**Reading order.**
+1. `paramdef.TitanDP`: `compute_echo_type_props`, then `echo_types`;
+   the two new regions in `dp_storm_stats`.
+2. `DpFields.hh`: `EchoType`, `echoTypes()`, `echoTypesUsed()`.
+3. `DpFields.cc`: `_setEchoTypes`; the roles in `_setNeeded`; the
+   suffixes in `_setStormStats`; the table in `loadSettings`.
+4. `DpAccumulator.cc`: the lookup in the constructor, `initStorm`
+   (the column maxima), `_echoTypeIndex`, `_addEcho`, `_finishEcho`,
+   then the echo parts of `_addStats` and `finishLayers`.
+5. `dpcheck.py`: `EchoTypes`, `EchoCheck`, and the echo parts of
+   `LayerCheck` and `StatsCheck`.
+
+**Checks.** A focused run with a duplicate code in `echo_types`, and
+statistics over both echo type regions; then every group on.
+`dpcheck` recomputes the column maxima with `np.maximum.at`. Every
+fraction agrees within 3e-8, and the statistics as in S6d.
+
+**On the KFTG day** the storms, cells of 35 dBZ or more, are almost
+all convective:
+- convective volume fraction median 0.995, area fraction median 1.0,
+  lowest 0.43; 75 of 315 storms wholly convective;
+- by type, on average: `convective_deep` 0.91 of the volume,
+  `convective_mid` 0.04, `mixed` 0.03 (in 235 storms),
+  `convective_shallow` 0.02; stratiform cells in 40 storms, a few
+  percent at most; codes 15, 32 and 35 do not occur;
+- mixed is 0.03 of the volume but 0.015 of the area: most mixed cells
+  sit in columns with a convective cell;
+- `zdr_mean_conv` median 0.58 dB; `zdr_mean_strat` 0.37 dB in the 40
+  storms with stratiform cells; `convectivity_mean` 0.68.
+
+On this case the echo type mainly separates the deep cores from the
+shallow and mid-level convection; it will say more on days with
+stratiform rain, or with a lower storm threshold.
+
+## 13. Still to do
+
+- **Testing and display** of the properties built so far, on the
+  regenerated short window, then on the full two days once the user
+  regenerates them.
 - **S7 lightning, S8 rotation and S9 model-data temperature,** as in
-  the plan's §9 table.
+  the plan's §9 table, deferred by the user (2026-12-27) until the
+  testing and display are done.
 - **Deferred by the user:**
   - timing and threading (plan §9.2);
   - param renames;
@@ -909,4 +1022,4 @@ choice of cell would differ by at least a whole step.
   - a true 0-6 km AGL shear;
   - the column refinements in §8.
 - **Possible additions to the statistics:** the reflectivity as a
-  field, and the `CONVECTIVE` region with S5b.
+  field.

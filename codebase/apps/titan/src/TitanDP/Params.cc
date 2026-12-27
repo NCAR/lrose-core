@@ -1620,7 +1620,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 17");
     tt->comment_hdr = tdrpStrDup("ENHANCED STORM PROPERTIES.");
-    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: only the temperature properties (compute_temp_props), the terrain and data quality properties (compute_terrain_props), the model winds (store_model_winds) and dp_precip_flux (see PRECIP FLUX, no switch) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
+    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: every group is computed except the rotation (compute_rotation), which waits for the azimuthal shear field; turning it on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. dp_precip_flux (see PRECIP FLUX) has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
     tt++;
     
     // Parameter 'compute_temp_props'
@@ -1889,9 +1889,92 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("compute_echo_type_props");
     tt->descr = tdrpStrDup("Option to compute the echo type properties.");
-    tt->help = tdrpStrDup("Fractions of the storm volume in each ECCO echo type, fractions of the projected area by the column-maximum echo type, and the convectivity statistics. Needs FIELD_ECHO_TYPE_3D and the convectivity (convectivity_field_name).");
+    tt->help = tdrpStrDup("From FIELD_ECHO_TYPE_3D, the ECCO categories, with the types in echo_types (plan §5.5). Volume fractions are of the whole storm volume, area fractions of the storm's projected area, so fraction x volume (or area) gives the volume (or area). convective_vol_frac, stratiform_vol_frac: the storm volume in the types with each flag. echo_type_missing_frac: the storm volume with no echo type (code 0, or no value). echo_type_vol_frac: a 2-D column (n_echo_types), the fraction in each type, in the order of echo_types. The area fractions use one type per grid column, the largest code among the storm's cells in the column, which is the most convective: convective_area_frac, stratiform_area_frac, echo_type_missing_area_frac (columns with no echo type) and echo_type_area_frac (2-D, n_echo_types). A code not in echo_types is in no type, and not missing. With compute_layer_props, the layers get convective_frac, stratiform_frac and echo_type_missing_frac, fractions of the storm volume in the layer. The convectivity statistics are in dp_storm_stats (STATS_CONVECTIVITY). The type table is stored in the storms file.");
     tt->val_offset = (char *) &compute_echo_type_props - &_start_;
     tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'echo_types'
+    // ctype is '_echo_type_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("echo_types");
+    tt->descr = tdrpStrDup("ECCO echo types, for compute_echo_type_props and the CONVECTIVE and STRATIFORM regions of dp_storm_stats.");
+    tt->help = tdrpStrDup("code: the ECCO category (ConvStratFinder::category_t). label: a name for the type, stored in the storms file. is_convective, is_stratiform: the groups the type is in; mixed is in neither. Every type gets a column in echo_type_vol_frac and echo_type_area_frac. A code outside 1 to 255, or listed again, is left out with a warning. The table must not change within a day file.");
+    tt->array_offset = (char *) &_echo_types - &_start_;
+    tt->array_n_offset = (char *) &echo_types_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(echo_type_t);
+    tt->array_n = 10;
+    tt->struct_def.name = tdrpStrDup("echo_type_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[0].fname = tdrpStrDup("code");
+      tt->struct_def.fields[0].ptype = INT_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_echo_types->code - (char *) _echo_types;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("label");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_echo_types->label - (char *) _echo_types;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[2].fname = tdrpStrDup("is_convective");
+      tt->struct_def.fields[2].ptype = BOOL_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_echo_types->is_convective - (char *) _echo_types;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[3].fname = tdrpStrDup("is_stratiform");
+      tt->struct_def.fields[3].ptype = BOOL_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &_echo_types->is_stratiform - (char *) _echo_types;
+    tt->n_struct_vals = 40;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].i = 14;
+      tt->struct_vals[1].s = tdrpStrDup("stratiform_low");
+      tt->struct_vals[2].b = pFALSE;
+      tt->struct_vals[3].b = pTRUE;
+      tt->struct_vals[4].i = 15;
+      tt->struct_vals[5].s = tdrpStrDup("stratiform");
+      tt->struct_vals[6].b = pFALSE;
+      tt->struct_vals[7].b = pTRUE;
+      tt->struct_vals[8].i = 16;
+      tt->struct_vals[9].s = tdrpStrDup("stratiform_mid");
+      tt->struct_vals[10].b = pFALSE;
+      tt->struct_vals[11].b = pTRUE;
+      tt->struct_vals[12].i = 18;
+      tt->struct_vals[13].s = tdrpStrDup("stratiform_high");
+      tt->struct_vals[14].b = pFALSE;
+      tt->struct_vals[15].b = pTRUE;
+      tt->struct_vals[16].i = 25;
+      tt->struct_vals[17].s = tdrpStrDup("mixed");
+      tt->struct_vals[18].b = pFALSE;
+      tt->struct_vals[19].b = pFALSE;
+      tt->struct_vals[20].i = 32;
+      tt->struct_vals[21].s = tdrpStrDup("convective_elevated");
+      tt->struct_vals[22].b = pTRUE;
+      tt->struct_vals[23].b = pFALSE;
+      tt->struct_vals[24].i = 34;
+      tt->struct_vals[25].s = tdrpStrDup("convective_shallow");
+      tt->struct_vals[26].b = pTRUE;
+      tt->struct_vals[27].b = pFALSE;
+      tt->struct_vals[28].i = 35;
+      tt->struct_vals[29].s = tdrpStrDup("convective");
+      tt->struct_vals[30].b = pTRUE;
+      tt->struct_vals[31].b = pFALSE;
+      tt->struct_vals[32].i = 36;
+      tt->struct_vals[33].s = tdrpStrDup("convective_mid");
+      tt->struct_vals[34].b = pTRUE;
+      tt->struct_vals[35].b = pFALSE;
+      tt->struct_vals[36].i = 38;
+      tt->struct_vals[37].s = tdrpStrDup("convective_deep");
+      tt->struct_vals[38].b = pTRUE;
+      tt->struct_vals[39].b = pFALSE;
     tt++;
     
     // Parameter 'compute_zdr_kdp_columns'
@@ -1997,7 +2080,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("compute_layer_props");
     tt->descr = tdrpStrDup("Option to compute the enhanced properties per layer.");
-    tt->help = tdrpStrDup("Columns of the layers table, one value per storm layer, for the groups that are on (plan §5.9). With compute_temp_props: temp_mean, the mean model temperature of the storm's cells in the layer (C). With compute_pid_props: pid_weather_frac, pid_nonweather_frac, pid_missing_frac and pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail, as the storm properties of the same names, but as fractions of the storm volume in the layer, not of the whole storm (user, 2026-12-26); fraction x the layer's area x the scan's delta_z gives the volume. With compute_zdr_kdp_columns: zdr_mean (dB) and kdp_mean (deg/km), means over the storm's cells in the layer with a valid value. A value is missing for a layer with no storm cells, or with no valid values for a mean, and for a scan without the field.");
+    tt->help = tdrpStrDup("Columns of the layers table, one value per storm layer, for the groups that are on (plan §5.9). With compute_temp_props: temp_mean, the mean model temperature of the storm's cells in the layer (C). With compute_pid_props: pid_weather_frac, pid_nonweather_frac, pid_missing_frac and pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail, as the storm properties of the same names, but as fractions of the storm volume in the layer, not of the whole storm (user, 2026-12-26); fraction x the layer's area x the scan's delta_z gives the volume. With compute_echo_type_props: convective_frac, stratiform_frac and echo_type_missing_frac, as the storm volume fractions of the similar names. With compute_zdr_kdp_columns: zdr_mean (dB) and kdp_mean (deg/km), means over the storm's cells in the layer with a valid value. A value is missing for a layer with no storm cells, or with no valid values for a mean, and for a scan without the field.");
     tt->val_offset = (char *) &compute_layer_props - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -2094,7 +2177,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("compute_storm_stats");
     tt->descr = tdrpStrDup("Option to compute statistics of fields over each storm.");
-    tt->help = tdrpStrDup("For each entry in dp_storm_stats, one gprops column per statistic, named <field>_<stat>[_<region>] (plan §5.6), e.g. zdr_mean, kdp_p90_below_frz. The statistics are over the storm's cells in the region with a valid value, each cell weighted by its volume, as the storm volume is. MEAN: the mean. SD: the standard deviation (population, volume-weighted). MIN, MAX. P10, P50, P90: percentiles, the first value, in increasing order, at which the cumulative volume reaches 10, 50 or 90% of the volume with a valid value. A statistic is missing if the region has no valid value, and for a scan without the field, or without the temperature for a region other than ALL. The columns are listed in the storms file, one entry per column (storm_stats_column, storm_stats_field, storm_stats_stat, storm_stats_region).");
+    tt->help = tdrpStrDup("For each entry in dp_storm_stats, one gprops column per statistic, named <field>_<stat>[_<region>] (plan §5.6), e.g. zdr_mean, kdp_p90_below_frz. The statistics are over the storm's cells in the region with a valid value, each cell weighted by its volume, as the storm volume is. MEAN: the mean. SD: the standard deviation (population, volume-weighted). MIN, MAX. P10, P50, P90: percentiles, the first value, in increasing order, at which the cumulative volume reaches 10, 50 or 90% of the volume with a valid value. A statistic is missing if the region has no valid value, and for a scan without the field, or without what the region needs (the temperature, or the echo type). The columns are listed in the storms file, one entry per column (storm_stats_column, storm_stats_field, storm_stats_stat, storm_stats_region).");
     tt->val_offset = (char *) &compute_storm_stats - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -2106,7 +2189,7 @@
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("dp_storm_stats");
     tt->descr = tdrpStrDup("Field statistics, for compute_storm_stats.");
-    tt->help = tdrpStrDup("field: STATS_ZDR (FIELD_ZDR, dB), STATS_KDP (FIELD_KDP, deg/km), STATS_RHOHV (FIELD_RHOHV) or STATS_CONVECTIVITY (convectivity_field_name). stats: a comma-separated list of MEAN, SD, MIN, MAX, P10, P50, P90 (case does not matter). region: the storm's cells to use, by the height of the cell against the levels of its grid column, as for the temperature properties: REGION_ALL, every cell; REGION_BELOW_FREEZING, below the freezing level (suffix _below_frz); REGION_ABOVE_FREEZING, at or above it (_above_frz); REGION_MIXED_PHASE_LAYER, from the freezing level up to the divergence level (_mixed_phase). The regions other than ALL need the model temperature (model_temp_field_name, use_model_data_from_input_volume); a cell in a column with no temperature is in none of them. An unknown statistic, or a column already given by an earlier entry, is left out with a warning. The table must not change within a day file.");
+    tt->help = tdrpStrDup("field: STATS_ZDR (FIELD_ZDR, dB), STATS_KDP (FIELD_KDP, deg/km), STATS_RHOHV (FIELD_RHOHV) or STATS_CONVECTIVITY (convectivity_field_name). stats: a comma-separated list of MEAN, SD, MIN, MAX, P10, P50, P90 (case does not matter). region: the storm's cells to use, by the height of the cell against the levels of its grid column, as for the temperature properties: REGION_ALL, every cell; REGION_BELOW_FREEZING, below the freezing level (suffix _below_frz); REGION_ABOVE_FREEZING, at or above it (_above_frz); REGION_MIXED_PHASE_LAYER, from the freezing level up to the divergence level (_mixed_phase); REGION_CONVECTIVE, cells with a convective echo type (_conv); REGION_STRATIFORM, with a stratiform echo type (_strat). The freezing-level regions need the model temperature (model_temp_field_name, use_model_data_from_input_volume); a cell in a column with no temperature is in none of them. The echo type regions need FIELD_ECHO_TYPE_3D, with the types in echo_types; a cell with no echo type is in neither. An unknown statistic, or a column already given by an earlier entry, is left out with a warning. The table must not change within a day file.");
     tt->array_offset = (char *) &_dp_storm_stats - &_start_;
     tt->array_n_offset = (char *) &dp_storm_stats_n - &_start_;
     tt->is_array = TRUE;
@@ -2145,7 +2228,7 @@
       tt->struct_def.fields[2].rel_offset = 
         (char *) &_dp_storm_stats->region - (char *) _dp_storm_stats;
         tt->struct_def.fields[2].enum_def.name = tdrpStrDup("stats_region_t");
-        tt->struct_def.fields[2].enum_def.nfields = 4;
+        tt->struct_def.fields[2].enum_def.nfields = 6;
         tt->struct_def.fields[2].enum_def.fields = (enum_field_t *) tdrpMalloc
           (tt->struct_def.fields[2].enum_def.nfields * sizeof(enum_field_t));
         tt->struct_def.fields[2].enum_def.fields[0].name = tdrpStrDup("REGION_ALL");
@@ -2156,6 +2239,10 @@
         tt->struct_def.fields[2].enum_def.fields[2].val = REGION_ABOVE_FREEZING;
         tt->struct_def.fields[2].enum_def.fields[3].name = tdrpStrDup("REGION_MIXED_PHASE_LAYER");
         tt->struct_def.fields[2].enum_def.fields[3].val = REGION_MIXED_PHASE_LAYER;
+        tt->struct_def.fields[2].enum_def.fields[4].name = tdrpStrDup("REGION_CONVECTIVE");
+        tt->struct_def.fields[2].enum_def.fields[4].val = REGION_CONVECTIVE;
+        tt->struct_def.fields[2].enum_def.fields[5].name = tdrpStrDup("REGION_STRATIFORM");
+        tt->struct_def.fields[2].enum_def.fields[5].val = REGION_STRATIFORM;
     tt->n_struct_vals = 12;
     tt->struct_vals = (tdrpVal_t *)
         tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));

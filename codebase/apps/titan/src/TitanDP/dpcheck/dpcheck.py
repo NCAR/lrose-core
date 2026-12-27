@@ -28,6 +28,12 @@
 #            fractions (pid_vol_frac), the graupel and hail volume
 #            between the freezing and divergence levels, and the hail
 #            top, from the class table in dp_params.
+#   echo     (S5b, compute_echo_type_props) the convective,
+#            stratiform and missing volume fractions, the fraction in
+#            each echo type (echo_type_vol_frac), and the same for the
+#            projected area, each grid column taking the largest echo
+#            type code among the storm's cells in it, from the type
+#            table in dp_params.
 #   columns  (S6a, compute_zdr_kdp_columns) the ZDR and KDP columns:
 #            the storm's cells at or above the threshold with the
 #            temperature below the limit, clumped run by run with the
@@ -35,14 +41,16 @@
 #            of clumps of the minimum volume, and the volume, top, max
 #            and depth above the freezing level of the largest.
 #   layers   (S6b, compute_layer_props) the layers table's extension
-#            columns: temp_mean, the PID fractions of the layer volume
-#            and zdr_mean, kdp_mean, for the groups that are on.
+#            columns: temp_mean, the PID and echo type fractions of the
+#            layer volume and zdr_mean, kdp_mean, for the groups that
+#            are on.
 #   hist     (S6c, compute_histograms) the fraction of the storm
 #            volume in each bin of each histogram (bins from dp_params,
 #            first and last open-ended) and the missing fraction.
 #   stats    (S6d, compute_storm_stats) each field statistic column
-#            listed in dp_params, over the cells in its region; the
-#            percentiles by nearest rank, as TitanDP computes them.
+#            listed in dp_params, over the cells in its region (by the
+#            temperature, or the echo type); the percentiles by nearest
+#            rank, as TitanDP computes them.
 #   winds    (S3b, store_model_winds) at the grid column nearest the
 #            projected-area centroid: the steering-layer mean wind, the
 #            shear (with the terrain: from the lowest valid level at or
@@ -829,6 +837,95 @@ class PidCheck:
                 f" ({self.field}), divergence level {self.div_temp} C")
 
 
+class EchoTypes:
+    """The echo type table from dp_params, and the type of each cell:
+    the index in the table, -1 for a code not in it, -2 for no type
+    (no value, or code 0)."""
+
+    def __init__(self, storms):
+        self.field = dp_param(storms, "field_echo_type_3d")
+        codes = dp_param(storms, "echo_type_code")
+        self.codes = [] if codes is None else [int(c) for c in np.atleast_1d(codes)]
+        n = len(self.codes)
+        self.conv = (np.atleast_1d(dp_param(storms, "echo_type_is_convective")).astype(bool)
+                     if n else np.zeros(0, bool))
+        self.strat = (np.atleast_1d(dp_param(storms, "echo_type_is_stratiform")).astype(bool)
+                      if n else np.zeros(0, bool))
+        self.lookup = np.full(256, -1, int)
+        for i, c in enumerate(self.codes):
+            self.lookup[c] = i
+
+    def classify(self, vals):
+        """(type index per cell, code per cell, no-type mask)"""
+        code = np.rint(np.nan_to_num(vals)).astype(int)
+        missing = np.isnan(vals) | (code == 0)
+        idx = np.where((code > 0) & (code < 256), self.lookup[np.clip(code, 0, 255)], -1)
+        idx[missing] = -2
+        return idx, code, missing
+
+    def is_conv(self, idx):
+        return np.array([i >= 0 and self.conv[i] for i in idx], bool)
+
+    def is_strat(self, idx):
+        return np.array([i >= 0 and self.strat[i] for i in idx], bool)
+
+
+class EchoCheck:
+    """Echo type (S5b, compute_echo_type_props): fractions of the storm
+    volume, and of the projected area with one type per grid column,
+    the largest code among the storm's cells in it."""
+
+    def __init__(self, args, storms):
+        self.types = EchoTypes(storms)
+        self.names1 = ("convective_vol_frac", "stratiform_vol_frac",
+                       "echo_type_missing_frac", "convective_area_frac",
+                       "stratiform_area_frac", "echo_type_missing_area_frac")
+        names = self.names1
+        if self.types.codes:
+            names += ("echo_type_vol_frac", "echo_type_area_frac")
+        self.gp = gprops(storms, names)
+        self.nstorms = 0
+
+    def scan(self, sc, report):
+        tp = self.types
+        echo = read_field(sc.vol, tp.field)[0]
+        nt = len(tp.codes)
+        for st in sc.storms:
+            ist, where = st.ist, st.where
+            idx, code, missing = tp.classify(echo[st.iz, st.iy, st.ix])
+            n = st.ncells
+            n_type = np.array([(idx == i).sum() for i in range(nt)], float)
+            exp = {"convective_vol_frac": n_type[tp.conv].sum() / n if nt else 0.0,
+                   "stratiform_vol_frac": n_type[tp.strat].sum() / n if nt else 0.0,
+                   "echo_type_missing_frac": float(missing.sum()) / n}
+
+            # the largest code per grid column, over the cells with a type
+            ncols = len(st.cx)
+            col_of_cell = np.searchsorted(st.cy * 1000003 + st.cx,
+                                          st.iy.astype(np.int64) * 1000003 + st.ix)
+            colmax = np.zeros(ncols, int)
+            np.maximum.at(colmax, col_of_cell[~missing], code[~missing])
+            cidx = np.where(colmax > 0, tp.lookup[np.clip(colmax, 0, 255)], -2)
+            cidx[(colmax >= 256)] = -1
+            a_type = np.array([(cidx == i).sum() for i in range(nt)], float)
+            exp["convective_area_frac"] = a_type[tp.conv].sum() / ncols if nt else 0.0
+            exp["stratiform_area_frac"] = a_type[tp.strat].sum() / ncols if nt else 0.0
+            exp["echo_type_missing_area_frac"] = float((cidx == -2).sum()) / ncols
+            for k in self.names1:
+                report.add(k, exp[k], float(self.gp[k][ist]), 1e-5, where)
+            if nt:
+                gv = self.gp["echo_type_vol_frac"][ist]
+                ga = self.gp["echo_type_area_frac"][ist]
+                for i in range(nt):
+                    report.add("echo_type_vol_frac", n_type[i] / n, float(gv[i]), 1e-5, where)
+                    report.add("echo_type_area_frac", a_type[i] / ncols, float(ga[i]), 1e-5, where)
+            self.nstorms += 1
+
+    def summary(self):
+        return (f"echo: {self.nstorms} storms, {len(self.types.codes)} echo types"
+                f" ({self.types.field})")
+
+
 def clump_runs(cand, min_overlap):
     """Label the candidate cells (bool, nz x ny x nx) into clumps, as
     ClumpingMgr::performClumping does: runs along x join if they are in
@@ -981,6 +1078,7 @@ class LayerCheck:
         self.temp_on = dp_param(storms, "compute_temp_props", 0) == 1
         self.pid_on = dp_param(storms, "compute_pid_props", 0) == 1
         self.cols_on = dp_param(storms, "compute_zdr_kdp_columns", 0) == 1
+        self.echo_on = dp_param(storms, "compute_echo_type_props", 0) == 1
         self.offset = storms.read("storms/gprops/layer_props_offset")
         self.nlay = storms.read("storms/gprops/n_layers")
         names = []
@@ -994,6 +1092,9 @@ class LayerCheck:
             self.flags = {g: np.atleast_1d(dp_param(storms, "pid_class_is_" + g)).astype(bool)
                           for g in self.GROUPS}
             self.pid_field = dp_param(storms, "field_pid")
+        if self.echo_on:
+            names += ["convective_frac", "stratiform_frac", "echo_type_missing_frac"]
+            self.echo_types = EchoTypes(storms)
         if self.cols_on:
             names += ["zdr_mean", "kdp_mean"]
             self.zdr_field = dp_param(storms, "field_zdr")
@@ -1004,7 +1105,9 @@ class LayerCheck:
         self.nlayers = 0
 
     def scan(self, sc, report):
-        temp = pid = zdr = kdp = None
+        temp = pid = zdr = kdp = echo = None
+        if self.echo_on:
+            echo = read_field(sc.vol, self.echo_types.field)[0]
         if self.temp_on:
             temp = read_field(sc.vol, self.args.temp_field)[0]
             if sc.vol.att_text(self.args.temp_field, "units") in ("K", "degK", "deg_K", "Kelvin", "kelvin"):
@@ -1040,6 +1143,15 @@ class LayerCheck:
 
                 if self.temp_on:
                     report.add("layer temp_mean", mean(temp), got["temp_mean"], 1e-4, w)
+                if self.echo_on:
+                    tp = self.echo_types
+                    idx, _, missing = tp.classify(echo[iz, iy, ix])
+                    report.add("layer convective_frac", float(tp.is_conv(idx).sum()) / n,
+                               got["convective_frac"], 1e-5, w)
+                    report.add("layer stratiform_frac", float(tp.is_strat(idx).sum()) / n,
+                               got["stratiform_frac"], 1e-5, w)
+                    report.add("layer echo_type_missing_frac", float(missing.sum()) / n,
+                               got["echo_type_missing_frac"], 1e-5, w)
                 if self.cols_on:
                     report.add("layer zdr_mean", mean(zdr), got["zdr_mean"], 1e-4, w)
                     report.add("layer kdp_mean", mean(kdp), got["kdp_mean"], 1e-4, w)
@@ -1155,7 +1267,11 @@ class StatsCheck:
         self.regions = storms.read_strings("storms/dp_params/storm_stats_region")
         self.names = {f: dp_param(storms, "field_" + f) for f in set(self.fields)}
         self.div_temp = float(dp_param(storms, "divergence_level_temp_c", -25.0))
-        self.need_temp = any(r != "ALL" for r in self.regions)
+        echo_regions = ("CONVECTIVE", "STRATIFORM")
+        self.need_echo = any(r in echo_regions for r in self.regions)
+        self.need_temp = any(r not in ("ALL",) + echo_regions for r in self.regions)
+        if self.need_echo:
+            self.echo_types = EchoTypes(storms)
         self.gp = gprops(storms, tuple(self.cols))
         self.nstorms = 0
 
@@ -1175,6 +1291,8 @@ class StatsCheck:
                 temp = temp - 273.15
             frz_h, frz_s = highest_crossing(temp, 0.0, sc.zlev)
             div_h, div_s = highest_crossing(temp, self.div_temp, sc.zlev)
+        if self.need_echo:
+            echo = read_field(sc.vol, self.echo_types.field)[0]
 
         for st in sc.storms:
             zc = sc.zlev[st.iz]
@@ -1190,6 +1308,11 @@ class StatsCheck:
                 masks["BELOW_FREEZING"] = ~nodata & ~cold
                 masks["ABOVE_FREEZING"] = ~nodata & cold
                 masks["MIXED_PHASE_LAYER"] = ~nodata & cold & ~above_div
+            if self.need_echo:
+                tp = self.echo_types
+                idx = tp.classify(echo[st.iz, st.iy, st.ix])[0]
+                masks["CONVECTIVE"] = tp.is_conv(idx)
+                masks["STRATIFORM"] = tp.is_strat(idx)
             for col, f, stat, region in zip(self.cols, self.fields, self.stats, self.regions):
                 vals = data[f][st.iz, st.iy, st.ix][masks[region]]
                 vals = np.sort(vals[~np.isnan(vals)])
@@ -1240,6 +1363,8 @@ def main():
         checks.append(TerrainCheck(args, storms))
     if dp_param(storms, "compute_pid_props", 0) == 1:
         checks.append(PidCheck(args, storms))
+    if dp_param(storms, "compute_echo_type_props", 0) == 1:
+        checks.append(EchoCheck(args, storms))
     if dp_param(storms, "store_model_winds", 0) == 1:
         checks.append(WindCheck(args, storms))
     if dp_param(storms, "compute_zdr_kdp_columns", 0) == 1:

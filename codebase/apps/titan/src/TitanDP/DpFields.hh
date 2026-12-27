@@ -205,6 +205,23 @@ public:
   };
   const std::vector<StatEntry> &stormStats() const { return _stats; }
 
+  // The ECCO echo types of echo_types, checked once from the params: a
+  // code outside 1 to 255, or listed again, is left out with a
+  // warning. The order is that of the echo_type_vol_frac and
+  // echo_type_area_frac columns and of the table in dp_params. Used by
+  // compute_echo_type_props and the CONVECTIVE and STRATIFORM regions
+  // of dp_storm_stats.
+  struct EchoType {
+    int code;
+    std::string label;
+    bool convective;
+    bool stratiform;
+  };
+  const std::vector<EchoType> &echoTypes() const { return _echoTypes; }
+  // true if the echo types are used: the group, or a statistic over an
+  // echo type region
+  bool echoTypesUsed() const { return _echoTypesUsed; }
+
 private:
 
   std::string _progName;
@@ -230,10 +247,13 @@ private:
 
   std::vector<Hist> _hists;
   std::vector<StatEntry> _stats;
+  std::vector<EchoType> _echoTypes;
+  bool _echoTypesUsed = false;
 
   void _setNeeded();
   void _setHistograms();
   void _setStormStats();
+  void _setEchoTypes();
   void _warnOnce(Role role, const std::string &why);
 
   // store the PID weather classes and their groups in dp_params

@@ -6,7 +6,8 @@ is done (§9.1); S2 is in, and S2b fixed the header-read cost, with the
 field-decode cost still open (§9.2); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
-(§9.6); S5a, the PID properties, is done (§9.7); S6a, the ZDR and
+(§9.6); S5a, the PID properties, is done (§9.7); S5b, the echo type
+properties, is done (§9.12); S6a, the ZDR and
 KDP columns, is done (§9.8); S6b, the per-layer properties, is done
 (§9.9); S6c, the fixed-bin histograms, is done (§9.10); S6d, the field
 statistics, is done (§9.11). The ECCO changes of D3 and D8 are done (§2.2).
@@ -622,6 +623,27 @@ threshold), the same as the other fractions.
   on convectivity) and stays as it is, for parity.
 - Echo type is available from the input (path a) or computed in the
   app (path c, §3.3).
+- As built in S5b (§9.12), from `EchoType3D` in the input (path a;
+  the in-app path waits for S9):
+  - the `echo_types` table (code, label, `is_convective`,
+    `is_stratiform`; §6.2), with the ECCO categories as defaults:
+    stratiform low, stratiform, mid and high, mixed (in neither
+    group), and convective elevated, shallow, convective, mid and
+    deep;
+  - gprops extension columns: `convective_vol_frac`,
+    `stratiform_vol_frac`, `echo_type_missing_frac` (no type: code 0
+    or no value), `echo_type_vol_frac` (2-D, `n_echo_types`), all
+    fractions of the storm volume;
+  - the same for the projected area, with one type per grid column,
+    the largest code among the storm's cells in it: the ECCO codes
+    rise from stratiform through mixed to convective, so this is the
+    column's most convective type (`convective_area_frac`,
+    `stratiform_area_frac`, `echo_type_missing_area_frac`,
+    `echo_type_area_frac`);
+  - `convectivity_mean` and `convectivity_max` are not separate
+    columns: `dp_storm_stats` gives them (`STATS_CONVECTIVITY`, any
+    statistic and region), under the same names, and two sources would
+    clash. The group no longer reads the convectivity.
 
 ### 5.6 Generic (field x statistic) columns
 
@@ -646,7 +668,9 @@ dp_storm_stats = {
   Fields: ZDR, KDP, RHOHV, convectivity. Regions: `ALL`,
   `BELOW_FREEZING` (suffix `_below_frz`), `ABOVE_FREEZING`
   (`_above_frz`), `MIXED_PHASE_LAYER` (`_mixed_phase`), by the
-  temperature regions of §5.3; `CONVECTIVE` waits for S5b. Every
+  temperature regions of §5.3; S5b adds `CONVECTIVE` (`_conv`) and
+  `STRATIFORM` (`_strat`), by the cell's echo type and the flags in
+  `echo_types`. Every
   statistic is volume-weighted over the cells in the region with a
   valid value; SD is the population SD; a percentile p is the first
   value, in increasing order, at which the cumulative volume reaches p
@@ -804,8 +828,10 @@ v5 layer rows:
 
 A value is missing for a layer with no cells, a mean with no valid
 value, and a scan without the field. The per-class PID fractions per
-layer (a 2-D layer column, n_pid_classes) are not stored; the echo
-type and azimuthal shear columns wait for S5b and S8.
+layer (a 2-D layer column, n_pid_classes) are not stored; the
+azimuthal shear column waits for S8. S5b adds, with
+`compute_echo_type_props`, `convective_frac`, `stratiform_frac` and
+`echo_type_missing_frac`, fractions of the layer volume.
 
 ### 5.10 Expanded histograms
 
@@ -1347,6 +1373,30 @@ S6, as 1-D gprops extension columns.
 - **`DpAccumulator`**: per storm and entry, each valid value in the
   region with its cell volume (`_addStats`); `_finishStats` sorts
   them and computes each statistic.
+- **Checks** (test log): see there.
+
+### 9.12 S5b, done 2026-12-27
+
+The echo type properties (`compute_echo_type_props`, §5.5), from
+`FIELD_ECHO_TYPE_3D` in the regenerated KFTG volumes, as extension
+columns; with the echo type regions for the statistics (§5.6) and the
+echo type layer columns (§5.9).
+
+- **Params**: `echo_types` (§6.2); `REGION_CONVECTIVE` and
+  `REGION_STRATIFORM` in `dp_storm_stats`. The ENHANCED STORM
+  PROPERTIES header no longer says that most groups are not computed.
+- **`DpFields`**: the checked type table (`echoTypes()`), a bad or
+  repeated code left out with a warning, built once and used by both
+  the accumulator and `dp_params` (`echo_type_code`, `_label`,
+  `_is_convective`, `_is_stratiform`), so the columns and the table
+  agree; the echo type added to the needed roles for the group and for
+  a statistic over an echo type region; the convectivity no longer
+  needed by the group.
+- **`DpAccumulator`**: a 256-entry code-to-type lookup;
+  `_addEcho` sums the volume per type and with no type, the layer
+  counts, and the largest code per grid column; `_finishEcho` adds the
+  columns; `_addStats` selects the cells of the echo type regions;
+  `finishLayers` adds the layer fractions.
 - **Checks** (test log): see there.
 
 ## 10. Decisions (user, 2026-12-23)

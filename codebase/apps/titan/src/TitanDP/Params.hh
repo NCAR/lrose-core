@@ -127,7 +127,9 @@ public:
     REGION_ALL = 0,
     REGION_BELOW_FREEZING = 1,
     REGION_ABOVE_FREEZING = 2,
-    REGION_MIXED_PHASE_LAYER = 3
+    REGION_MIXED_PHASE_LAYER = 3,
+    REGION_CONVECTIVE = 4,
+    REGION_STRATIFORM = 5
   } stats_region_t;
 
   typedef enum {
@@ -177,6 +179,13 @@ public:
     tdrp_bool_t is_graupel;
     tdrp_bool_t is_hail;
   } pid_class_t;
+
+  typedef struct {
+    int code;
+    char* label;
+    tdrp_bool_t is_convective;
+    tdrp_bool_t is_stratiform;
+  } echo_type_t;
 
   typedef struct {
     double threshold;
@@ -610,6 +619,9 @@ public:
 
   tdrp_bool_t compute_echo_type_props;
 
+  echo_type_t *_echo_types;
+  int echo_types_n;
+
   tdrp_bool_t compute_zdr_kdp_columns;
 
   dp_column_t zdr_column;
@@ -744,7 +756,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[153];
+  mutable TDRPtable _table[154];
 
   const char *_className;
 

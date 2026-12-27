@@ -24,6 +24,53 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-27: storm properties S5b, echo type (before the commit)
+
+`compute_echo_type_props` (storm properties plan §5.5, §9.12), with
+the `CONVECTIVE` and `STRATIFORM` statistics regions and the echo type
+layer columns. Debug build, default parity window, on the KFTG volumes
+regenerated on 2026-12-27 (with `EchoType3D`, `EchoType2D`).
+
+- **New v5 baseline**: `run_v5_baseline.sh` on the regenerated
+  volumes, to `titan/v5_window_new` (the old baseline left in place).
+  Plain TitanDP parity against it: exact, 45 scans, 315 storms, 98
+  simple and 36 complex tracks, 1,431,512 values, 53 s. With
+  `TitanDP.dp_all_on`: exact, 401 s; `dpcheck` OK for every group.
+  Against the S6d run on the old volumes, 291 of 312 storms-file
+  variables are identical: only the PID columns (253 of 4410 class
+  fractions moved, by up to 0.01) and the hybrid rate built on PID
+  (155 storms; median change 0.01%, at most 24%) differ.
+- **Parity scripts**: called through the `~/apps` symlink, they found
+  the build tree at `/home/build/debug`. They now resolve their
+  physical path (`pwd -P`); committed before S5b.
+- **Build**: 0 errors. `TitanDPTest`: 11 tests, 306 checks, OK (no
+  library change).
+- **Parity, echo type only**, with the layers and a statistics table
+  over the echo type regions (ZDR mean, max, P90 and KDP mean, P90
+  convective; ZDR mean stratiform; convectivity mean, max over all and
+  mean stratiform), and `echo_types` with code 34 listed twice:
+  exact, 122 s. The repeated code was warned about once and left out
+  (10 types).
+- **Parity, `TitanDP.dp_all_on`** (the echo type group was already on
+  in it; now with its columns): exact, 382 s.
+- **`dpcheck.py`** (echo check added; the layer and statistics checks
+  extended; the type table from `dp_params`) on both: OK. The
+  fractions agree within 3e-8.
+- **Results**: the storms are almost all convective. Convective
+  volume fraction median 0.995 (0.88 of the total volume, weighting by
+  storm volume), area fraction median 1.0, lowest 0.43; 75 storms
+  wholly convective. `convective_deep` holds 0.91 of the volume on
+  average, `convective_mid` 0.04, `mixed` 0.03 (in 235 storms),
+  `convective_shallow` 0.02; stratiform cells are in 40 storms, at
+  most a few percent; `stratiform`, `convective` and
+  `convective_elevated` (15, 35, 32) do not occur. No storm cell is
+  without an echo type. Medians: `zdr_mean_conv` 0.58 dB,
+  `kdp_p90_conv` 0.48 deg/km, `convectivity_mean` 0.68;
+  `zdr_mean_strat` 0.37 dB and `convectivity_mean_strat` 0.39 in the
+  40 storms with stratiform cells (missing in the other 275).
+
+---
+
 ## 2026-12-26: storm properties S6d, field statistics (before the commit)
 
 `compute_storm_stats` (storm properties plan §5.6, §9.11). Debug

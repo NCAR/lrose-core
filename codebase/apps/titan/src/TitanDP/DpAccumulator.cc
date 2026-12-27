@@ -65,6 +65,7 @@ DpAccumulator::DpAccumulator(const string &progName, const Params &params,
         _volGraupelHailMixed(0.0),
         _pidTempKnown(false),
         _hailTopIz(-1),
+        _volEchoMissing(0.0),
         _columns(params, inputMdv),
         _nCells(0)
 {
@@ -72,6 +73,13 @@ DpAccumulator::DpAccumulator(const string &progName, const Params &params,
     _nValid[ii] = 0;
   }
   _setPidClasses();
+  // the echo types are checked once in DpFields, which also stores
+  // them in dp_params, so the columns and the table agree
+  _echoTypeOfCode.assign(256, -1);
+  const vector<DpFields::EchoType> &types = _inputMdv.dpFields.echoTypes();
+  for (size_t ii = 0; ii < types.size(); ii++) {
+    _echoTypeOfCode[types[ii].code] = (int) ii;
+  }
 }
 
 /////////////////////////////////////////////////////////////
@@ -125,11 +133,18 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
   // clear the previous storm's column flags; a new grid size (a new
   // scan on another grid) starts the flags again
   int64_t nCols = (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny;
+  bool echoCols = _params.compute_echo_type_props;
   if ((int64_t) _colFlag.size() != nCols) {
     _colFlag.assign(nCols, 0);
+    if (echoCols) {
+      _colEchoMax.assign(nCols, 0);
+    }
   } else {
     for (int64_t col : _cols) {
       _colFlag[col] = 0;
+      if (echoCols) {
+        _colEchoMax[col] = 0;
+      }
     }
   }
   _cols.clear();
@@ -149,6 +164,9 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
   _volGraupelHailMixed = 0.0;
   _pidTempKnown = _inputMdv.tempGrid.valid();
   _hailTopIz = -1;
+
+  _volEchoType.assign(_inputMdv.dpFields.echoTypes().size(), 0.0);
+  _volEchoMissing = 0.0;
 
   if (_params.compute_layer_props) {
     _layerSums.assign(_inputMdv.grid.nz, LayerSums());
@@ -196,6 +214,9 @@ void DpAccumulator::addInterval(int iz, int64_t planeOffset, int len)
   if (_params.compute_pid_props) {
     _addPid(iz, planeOffset, len, dVol);
   }
+  if (_params.compute_echo_type_props) {
+    _addEcho(iz, planeOffset, len, dVol);
+  }
   if (_params.compute_layer_props && layer >= 0 &&
       layer < (int) _layerSums.size()) {
     _addLayer(iz, planeOffset, len);
@@ -217,6 +238,7 @@ bool DpAccumulator::_needColumns() const
 {
   const DpFields &fields = _inputMdv.dpFields;
   return (_params.compute_temp_props || _params.compute_terrain_props ||
+          _params.compute_echo_type_props ||
           fields.data(fields.dpPrecipFluxRole()).vol != nullptr);
 }
 
@@ -386,6 +408,69 @@ void DpAccumulator::_addPid(int iz, int64_t planeOffset, int len, double dVol)
 // means, over the cells with a valid value, of the groups that are on.
 // The PID counts are kept in _addPid.
 
+/////////////////////////////////////////////////////////////
+// Echo type, cell by cell (plan §5.5): the volume in each type and
+// with no type, the layer counts for compute_layer_props, and the
+// largest code in each grid column, for the area fractions. The ECCO
+// codes rise from stratiform through mixed to convective, so the
+// largest code in a column is its most convective type. A code not in
+// echo_types counts in no type, but is still a code for the column
+// maximum.
+
+int DpAccumulator::_echoTypeIndex(const DpFields::Data &echo, fl32 val) const
+{
+  if (!echo.valid(val)) {
+    return -2;
+  }
+  long code = lround(val);
+  if (code == 0) {
+    return -2;
+  }
+  return (code > 0 && code < 256) ? _echoTypeOfCode[code] : -1;
+}
+
+void DpAccumulator::_addEcho(int iz, int64_t planeOffset, int len, double dVol)
+{
+
+  const DpFields::Data &echo = _inputMdv.dpFields.data(DpFields::kEchoType3D);
+  if (echo.vol == nullptr) {
+    return;
+  }
+  const vector<DpFields::EchoType> &types = _inputMdv.dpFields.echoTypes();
+  const fl32 *val = echo.vol +
+    iz * (int64_t) _inputMdv.grid.nx * _inputMdv.grid.ny + planeOffset;
+
+  int layer = iz - _inputMdv.minValidLayer;
+  LayerSums *ls = nullptr;
+  if (_params.compute_layer_props && layer >= 0 &&
+      layer < (int) _layerSums.size()) {
+    ls = &_layerSums[layer];
+  }
+
+  for (int ix = 0; ix < len; ix++) {
+    int itype = _echoTypeIndex(echo, val[ix]);
+    if (itype == -2) {
+      _volEchoMissing += dVol;
+      if (ls) ls->echoMissing++;
+      continue;
+    }
+    long code = lround(val[ix]);
+    int64_t col = planeOffset + ix;
+    if (code > _colEchoMax[col]) {
+      _colEchoMax[col] = (int16_t) std::min(code, 32767L);
+    }
+    if (itype < 0) {
+      continue;
+    }
+    _volEchoType[itype] += dVol;
+    if (ls) {
+      if (types[itype].convective) ls->echoConv++;
+      if (types[itype].stratiform) ls->echoStrat++;
+    }
+  }
+
+}
+
 void DpAccumulator::_addLayer(int iz, int64_t planeOffset, int len)
 {
 
@@ -494,8 +579,14 @@ void DpAccumulator::_addStats(int iz, int64_t planeOffset, int len, double dVol)
     if (data.vol == nullptr) {
       continue;
     }
-    bool needTemp = (entry.region != Params::REGION_ALL);
+    bool needEcho = (entry.region == Params::REGION_CONVECTIVE ||
+                     entry.region == Params::REGION_STRATIFORM);
+    bool needTemp = (entry.region != Params::REGION_ALL && !needEcho);
     if (needTemp && !tempGrid.valid()) {
+      continue;
+    }
+    const DpFields::Data &echo = fields.data(DpFields::kEchoType3D);
+    if (needEcho && echo.vol == nullptr) {
       continue;
     }
     vector<WeightedValue> &vals = _statValues[ie];
@@ -505,7 +596,17 @@ void DpAccumulator::_addStats(int iz, int64_t planeOffset, int len, double dVol)
       if (!data.valid(val[ix])) {
         continue;
       }
-      if (needTemp) {
+      if (needEcho) {
+        int itype = _echoTypeIndex(echo, echo.vol[offset + ix]);
+        if (itype < 0) {
+          continue;
+        }
+        const DpFields::EchoType &et = fields.echoTypes()[itype];
+        if (entry.region == Params::REGION_CONVECTIVE ? !et.convective
+                                                      : !et.stratiform) {
+          continue;
+        }
+      } else if (needTemp) {
         int64_t col = planeOffset + ix;
         if (tempGrid.state(TempGrid::kFreezing, col) == TempGrid::kNoData) {
           continue;
@@ -578,6 +679,9 @@ void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops,
   }
   if (_params.compute_pid_props) {
     _finishPid(gprops, ext);
+  }
+  if (_params.compute_echo_type_props) {
+    _finishEcho(ext);
   }
   _finishPrecip(gprops);
   if (_params.compute_terrain_props) {
@@ -1109,6 +1213,104 @@ void DpAccumulator::_finishPid(titan_dp::GpropsRow &gprops,
 }
 
 /////////////////////////////////////////////////////////////
+// Echo type columns (plan §5.5), all gprops extension columns. The
+// volume fractions are of the whole storm volume; the area fractions
+// of the projected area, counted in grid columns (every column of a
+// storm has the same area, dAreaAtCentroid). All are missing for a
+// scan without the echo type, and added for every storm, so every
+// storm has the same columns.
+
+void DpAccumulator::_finishEcho(std::vector<GpropsExtValues> &ext) const
+
+{
+
+  const vector<DpFields::EchoType> &types = _inputMdv.dpFields.echoTypes();
+  size_t nTypes = types.size();
+  bool haveEcho =
+    (_inputMdv.dpFields.data(DpFields::kEchoType3D).vol != nullptr &&
+     _vol > 0.0 && !_cols.empty());
+
+  float convVol = kMissingFloat, stratVol = kMissingFloat;
+  float missVol = kMissingFloat;
+  float convArea = kMissingFloat, stratArea = kMissingFloat;
+  float missArea = kMissingFloat;
+  vector<float> typeVol(nTypes, kMissingFloat);
+  vector<float> typeArea(nTypes, kMissingFloat);
+
+  if (haveEcho) {
+
+    double cv = 0.0, sv = 0.0;
+    for (size_t ii = 0; ii < nTypes; ii++) {
+      typeVol[ii] = (float) (_volEchoType[ii] / _vol);
+      if (types[ii].convective) cv += _volEchoType[ii];
+      if (types[ii].stratiform) sv += _volEchoType[ii];
+    }
+    convVol = (float) (cv / _vol);
+    stratVol = (float) (sv / _vol);
+    missVol = (float) (_volEchoMissing / _vol);
+
+    vector<int64_t> nType(nTypes, 0);
+    int64_t nConv = 0, nStrat = 0, nMiss = 0;
+    for (int64_t col : _cols) {
+      int code = _colEchoMax[col];
+      if (code <= 0) {
+        nMiss++;
+        continue;
+      }
+      int itype = (code < 256) ? _echoTypeOfCode[code] : -1;
+      if (itype < 0) {
+        continue;
+      }
+      nType[itype]++;
+      if (types[itype].convective) nConv++;
+      if (types[itype].stratiform) nStrat++;
+    }
+    double nCols = (double) _cols.size();
+    for (size_t ii = 0; ii < nTypes; ii++) {
+      typeArea[ii] = (float) (nType[ii] / nCols);
+    }
+    convArea = (float) (nConv / nCols);
+    stratArea = (float) (nStrat / nCols);
+    missArea = (float) (nMiss / nCols);
+
+  }
+
+  auto add1 = [&](const char *name, const char *longName, float value) {
+    GpropsExtValues ev;
+    ev.name = name;
+    ev.longName = longName;
+    ev.values.assign(1, value);
+    ext.push_back(ev);
+  };
+  add1("convective_vol_frac", "volume fraction with a convective echo type", convVol);
+  add1("stratiform_vol_frac", "volume fraction with a stratiform echo type", stratVol);
+  add1("echo_type_missing_frac", "volume fraction with no echo type", missVol);
+  add1("convective_area_frac",
+       "projected area fraction whose column echo type is convective", convArea);
+  add1("stratiform_area_frac",
+       "projected area fraction whose column echo type is stratiform", stratArea);
+  add1("echo_type_missing_area_frac",
+       "projected area fraction with no echo type in the column", missArea);
+
+  // a dimension of length 0 cannot be written
+  if (nTypes > 0) {
+    GpropsExtValues vol;
+    vol.name = "echo_type_vol_frac";
+    vol.dimName = "n_echo_types";
+    vol.longName = "volume fraction in each echo type";
+    vol.values = typeVol;
+    ext.push_back(vol);
+    GpropsExtValues area;
+    area.name = "echo_type_area_frac";
+    area.dimName = "n_echo_types";
+    area.longName = "projected area fraction by the largest echo type in each column";
+    area.values = typeArea;
+    ext.push_back(area);
+  }
+
+}
+
+/////////////////////////////////////////////////////////////
 // Per-layer properties (plan §5.9), for the layers table. Every
 // column of a group that is on is added for every storm, missing
 // where not computed, so every storm has the same columns: a layer
@@ -1191,6 +1393,34 @@ void DpAccumulator::finishLayers(int baseLayer, int topLayer,
                          cc.group == -3 ? ls->pidMissing :
                          ls->pidGroup[cc.group]);
         frac[il] = (float) ((double) count / ls->n);
+      }
+    }
+  }
+
+  if (_params.compute_echo_type_props) {
+    bool haveEcho = (fields.data(DpFields::kEchoType3D).vol != nullptr);
+    struct {
+      const char *name;
+      const char *longName;
+      int64_t LayerSums::*count;
+    } cols[] = {
+      { "convective_frac", "layer volume fraction with a convective echo type",
+        &LayerSums::echoConv },
+      { "stratiform_frac", "layer volume fraction with a stratiform echo type",
+        &LayerSums::echoStrat },
+      { "echo_type_missing_frac", "layer volume fraction with no echo type",
+        &LayerSums::echoMissing },
+    };
+    for (const auto &cc : cols) {
+      vector<float> &frac = layersExt[addColumn(cc.name, "", cc.longName)].values;
+      if (!haveEcho) {
+        continue;
+      }
+      for (int il = 0; il < nLayers; il++) {
+        const LayerSums *ls = sums(il);
+        if (ls) {
+          frac[il] = (float) ((double) (ls->*cc.count) / ls->n);
+        }
       }
     }
   }

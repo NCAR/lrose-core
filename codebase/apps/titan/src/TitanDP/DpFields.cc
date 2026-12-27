@@ -56,7 +56,51 @@ DpFields::DpFields(const string &progName, const Params &params) :
   }
   _setHistograms();
   _setStormStats();
+  _setEchoTypes();
   _setNeeded();
+}
+
+/////////////////////////////////////////////////////////////
+// The echo types of echo_types, once from the params, when something
+// uses them (after _setStormStats, for its regions).
+
+void DpFields::_setEchoTypes()
+{
+
+  _echoTypesUsed = _params.compute_echo_type_props;
+  for (const StatEntry &entry : _stats) {
+    if (entry.region == Params::REGION_CONVECTIVE ||
+        entry.region == Params::REGION_STRATIFORM) {
+      _echoTypesUsed = true;
+    }
+  }
+  if (!_echoTypesUsed) {
+    return;
+  }
+
+  set<int> used;
+  for (int ii = 0; ii < _params.echo_types_n; ii++) {
+    const Params::echo_type_t &pe = _params._echo_types[ii];
+    if (pe.code < 1 || pe.code > 255) {
+      cerr << "WARNING - " << _progName << ": DpFields" << endl;
+      cerr << "  echo_types: code " << pe.code
+           << " is outside 1 to 255, left out" << endl;
+      continue;
+    }
+    if (!used.insert(pe.code).second) {
+      cerr << "WARNING - " << _progName << ": DpFields" << endl;
+      cerr << "  echo_types: code " << pe.code
+           << " is listed more than once; using the first" << endl;
+      continue;
+    }
+    EchoType et;
+    et.code = pe.code;
+    et.label = (pe.label == nullptr ? "" : pe.label);
+    et.convective = pe.is_convective;
+    et.stratiform = pe.is_stratiform;
+    _echoTypes.push_back(et);
+  }
+
 }
 
 /////////////////////////////////////////////////////////////
@@ -102,6 +146,8 @@ void DpFields::_setStormStats()
       case Params::REGION_BELOW_FREEZING: suffix = "_below_frz"; break;
       case Params::REGION_ABOVE_FREEZING: suffix = "_above_frz"; break;
       case Params::REGION_MIXED_PHASE_LAYER: suffix = "_mixed_phase"; break;
+      case Params::REGION_CONVECTIVE: suffix = "_conv"; break;
+      case Params::REGION_STRATIFORM: suffix = "_strat"; break;
       default: break;
     }
 
@@ -311,7 +357,6 @@ void DpFields::_setNeeded()
   }
   if (_params.compute_echo_type_props) {
     roles.push_back(kEchoType3D);
-    roles.push_back(kConvectivity);
   }
   if (_params.compute_zdr_kdp_columns) {
     roles.push_back(kZdr);
@@ -337,8 +382,16 @@ void DpFields::_setNeeded()
   }
   for (const StatEntry &entry : _stats) {
     roles.push_back(entry.role);
-    if (entry.region != Params::REGION_ALL) {
-      roles.push_back(kModelTemp);
+    switch (entry.region) {
+      case Params::REGION_ALL:
+        break;
+      case Params::REGION_CONVECTIVE:
+      case Params::REGION_STRATIFORM:
+        roles.push_back(kEchoType3D);
+        break;
+      default:
+        roles.push_back(kModelTemp);
+        break;
     }
   }
 
@@ -555,7 +608,8 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
     static const char *kStatNames[] = { "MEAN", "SD", "MIN", "MAX",
                                         "P10", "P50", "P90" };
     static const char *kRegionNames[] = { "ALL", "BELOW_FREEZING",
-                                          "ABOVE_FREEZING", "MIXED_PHASE_LAYER" };
+                                          "ABOVE_FREEZING", "MIXED_PHASE_LAYER",
+                                          "CONVECTIVE", "STRATIFORM" };
     vector<string> cols, fieldNames, stats, regions;
     for (const StatEntry &entry : _stats) {
       for (size_t is = 0; is < entry.stats.size(); is++) {
@@ -572,7 +626,8 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
     dpParams.setStrings("storm_stats_stat", "n_storm_stats", stats,
                         "statistic: MEAN, SD, MIN, MAX, P10, P50 or P90");
     dpParams.setStrings("storm_stats_region", "n_storm_stats", regions,
-                        "region: ALL, BELOW_FREEZING, ABOVE_FREEZING or MIXED_PHASE_LAYER");
+                        "region: ALL, BELOW_FREEZING, ABOVE_FREEZING, MIXED_PHASE_LAYER,"
+                        " CONVECTIVE or STRATIFORM");
   }
   // the bins of each histogram: the lower edges label the column's
   // dimension (the first and last bins are open-ended)
@@ -594,6 +649,21 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
   }
   if (_params.compute_pid_props) {
     _loadPidClasses(dpParams);
+  }
+  if (_echoTypesUsed && !_echoTypes.empty()) {
+    vector<int32_t> codes, conv, strat;
+    vector<string> labels;
+    for (const EchoType &et : _echoTypes) {
+      codes.push_back(et.code);
+      labels.push_back(et.label);
+      conv.push_back(et.convective);
+      strat.push_back(et.stratiform);
+    }
+    const string dim = "n_echo_types";
+    dpParams.setInts("echo_type_code", dim, codes, "", "ECCO category of each echo type");
+    dpParams.setStrings("echo_type_label", dim, labels, "echo type label");
+    dpParams.setInts("echo_type_is_convective", dim, conv, "", "echo type is convective");
+    dpParams.setInts("echo_type_is_stratiform", dim, strat, "", "echo type is stratiform");
   }
   if (_params.store_model_winds) {
     // the steering layer of model_u_mean and model_v_mean, and the

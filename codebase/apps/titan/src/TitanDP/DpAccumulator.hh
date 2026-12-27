@@ -74,6 +74,11 @@
 //        volume in the charging region (freezing to divergence level,
 //        from the TempGrid), and the top of the hail (§5.4).
 //
+//   S5b  compute_echo_type_props: the fractions of the storm volume in
+//        each ECCO echo type (echo_types), convective, stratiform and
+//        with no type, and the same for the projected area, with one
+//        type per grid column, the largest code in the column (§5.5).
+//
 //   S6a  compute_zdr_kdp_columns: the ZDR and KDP columns, the largest
 //        3-D clump of candidate cells within the storm, by DpColumns
 //        in finish() (§5.6).
@@ -91,7 +96,8 @@
 //        dp_storm_stats over the storm's cells in a region (all, below
 //        or above the freezing level, the mixed-phase layer), as gprops
 //        extension columns (§5.6). The values are kept per storm, for
-//        the percentiles.
+//        the percentiles. S5b adds the CONVECTIVE and STRATIFORM
+//        regions, by the cell's echo type.
 //
 // The per-column properties (the levels, precip, terrain and beam
 // height) are computed in finish(), from the list of projected-area
@@ -231,6 +237,16 @@ private:
   bool _pidTempKnown;
   int _hailTopIz;
 
+  // Echo type (S5b). The index of each code in DpFields::echoTypes()
+  // (-1: not in the table), set once. Per storm: the volume in each
+  // type and with no type; and per grid column, the largest echo type
+  // code among the storm's cells in it (0: none yet), for the area
+  // fractions, cleared through _cols at the next storm.
+  std::vector<int> _echoTypeOfCode;   // indexed by code, 0 to 255
+  std::vector<double> _volEchoType;
+  double _volEchoMissing;
+  std::vector<int16_t> _colEchoMax;
+
   // ZDR and KDP columns (S6a)
   DpColumns _columns;
 
@@ -242,6 +258,7 @@ private:
     int64_t n = 0;
     int64_t pidWeather = 0, pidNonWeather = 0, pidMissing = 0;
     int64_t pidGroup[kNPidGroups] = {0, 0, 0, 0, 0};
+    int64_t echoConv = 0, echoStrat = 0, echoMissing = 0;
     double tempSum = 0.0, zdrSum = 0.0, kdpSum = 0.0;
     int64_t tempN = 0, zdrN = 0, kdpN = 0;
   };
@@ -273,6 +290,11 @@ private:
   void _addTemp(int iz, int64_t planeOffset, int len, double dVol);
   void _addQuality(int iz, int64_t planeOffset, int len, double dVol);
   void _addPid(int iz, int64_t planeOffset, int len, double dVol);
+  void _addEcho(int iz, int64_t planeOffset, int len, double dVol);
+  void _finishEcho(std::vector<GpropsExtValues> &ext) const;
+  // the echo type index of a cell's value (-1: not in the table), or
+  // -2 for no echo type (no value, or code 0)
+  int _echoTypeIndex(const DpFields::Data &echo, fl32 val) const;
   void _addLayer(int iz, int64_t planeOffset, int len);
   void _addHist(int iz, int64_t planeOffset, int len, double dVol);
   void _finishHist(std::vector<GpropsExtValues> &ext) const;
