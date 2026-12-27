@@ -283,8 +283,10 @@ int Identify::_processClumps(int scan_num,
   _dataset.beginScan(scanRow);
   for (size_t ii = 0; ii < _pending.size(); ii++) {
     const StormRows &storm = _pending[ii];
-    _dataset.addStorm(storm.gprops, storm.layers, storm.hist,
-                      storm.runs, storm.projRuns);
+    int64_t stormIndex =
+      _dataset.addStorm(storm.gprops, storm.layers, storm.hist,
+                        storm.runs, storm.projRuns);
+    _storeGpropsExt(stormIndex, storm.gpropsExt);
   }
   _dataset.endScan();
   _pending.clear();
@@ -482,5 +484,48 @@ titan_dp::Grid Identify::_convertGrid(const Mdvx::coord_t &in)
   }
 
   return out;
+
+}
+
+/////////////////////////////////////////////////////////////////////
+// Store a storm's gprops extension values (DpAccumulator), creating
+// the columns at their first use; earlier rows are missing.
+//
+// A 2-D column's width is fixed by its first use, for the day file.
+// The grid profiles are as wide as the grid has levels, so a later
+// scan on a grid with another number of levels would not fit: its
+// values are cut or padded with missing, with one warning per column.
+
+void Identify::_storeGpropsExt(int64_t stormIndex,
+                               const vector<GpropsExtValues> &extValues)
+{
+
+  titan_dp::ExtColumnSet &ext = _dataset.gpropsExt();
+  for (const GpropsExtValues &ev : extValues) {
+
+    int found = ext.findColumn(ev.name);
+    size_t icol;
+    if (found >= 0) {
+      icol = (size_t) found;
+    } else if (ev.dimName.empty()) {
+      icol = ext.addColumn(ev.name, ev.units, ev.longName);
+    } else {
+      icol = ext.addColumn2D(ev.name, ev.values.size(), ev.dimName,
+                             ev.units, ev.longName);
+    }
+
+    size_t width = ext.column(icol).width;
+    if (ev.values.size() != width && _extWidthWarned.insert(ev.name).second) {
+      cerr << "WARNING - " << _progName << "Identify::_storeGpropsExt" << endl;
+      cerr << "  Column " << ev.name << " has " << width
+           << " values per storm in this day file, but this scan gives "
+           << ev.values.size() << " (another grid?)" << endl;
+      cerr << "  The values are cut or padded with missing." << endl;
+    }
+    for (size_t kk = 0; kk < width && kk < ev.values.size(); kk++) {
+      ext.value(icol, (size_t) stormIndex, kk) = ev.values[kk];
+    }
+
+  }
 
 }

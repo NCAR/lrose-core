@@ -61,6 +61,13 @@
 //        height, and the fractions of the storm volume with radar
 //        coverage and with the beam blocked (§5.11).
 //
+//   S3b  store_model_winds: the steering-layer mean wind, the shear
+//        over 6 km from the lowest available level, and the U and V
+//        profiles at every grid level, from the model winds in the
+//        input volume, in the column at the storm's projected-area
+//        centroid (§5.2). Done in finishWinds(), after Area has set
+//        the centroid; the profiles go in gprops extension columns.
+//
 // The per-column properties (the levels, precip, terrain and beam
 // height) are computed in finish(), from the list of projected-area
 // columns; the volume fractions are summed cell by cell as the
@@ -91,6 +98,19 @@
 class InputMdv;
 class ClumpProps;
 
+// Values for a storm's gprops extension columns: one value for a 1-D
+// column (dimName empty), or one per index along dimName for a 2-D
+// column. Props collects them per storm, and Identify stores them in
+// the Dataset once the storm's row exists.
+
+struct GpropsExtValues {
+  std::string name;
+  std::string dimName;
+  std::string units;
+  std::string longName;
+  std::vector<float> values;
+};
+
 class DpAccumulator {
 
 public:
@@ -114,6 +134,17 @@ public:
   // members of gprops that the first pass has set (top, base,
   // ht_of_dbz_max). stormNum is for debug printing only.
   void finish(int stormNum, titan_dp::GpropsRow &gprops) const;
+
+  // The model winds (store_model_winds), into gprops.dp and, for the
+  // profiles, ext. Called after the v5 properties are loaded into
+  // gprops, since it needs proj_area_centroid_x/y. Does not need
+  // initStorm() or addInterval().
+  void finishWinds(titan_dp::GpropsRow &gprops,
+                   std::vector<GpropsExtValues> &ext) const;
+
+  // the depth of the bulk shear layer, above the lowest level with a
+  // valid wind (km)
+  static constexpr double kShearDepthKm = 6.0;
 
 private:
 

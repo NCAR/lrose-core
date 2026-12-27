@@ -36,6 +36,7 @@
 /////////////////////////////////////////////////////////////
 
 #include "DpFields.hh"
+#include "DpAccumulator.hh"
 #include <Mdv/MdvxField.hh>
 #include <titan/dp/DpParams.hh>
 #include <cmath>
@@ -389,6 +390,18 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
     dpParams.setDouble("divergence_level_temp_c",
                        _params.divergence_level_temp_c,
                        "C", "divergence level temperature");
+  }
+  if (_params.store_model_winds) {
+    // the steering layer of model_u_mean and model_v_mean, and the
+    // depth of the shear layer (DpAccumulator::finishWinds)
+    dpParams.setDouble("model_winds_min_altitude_km",
+                       _params.model_winds_min_altitude_km,
+                       "km", "bottom of the steering layer");
+    dpParams.setDouble("model_winds_max_altitude_km",
+                       _params.model_winds_max_altitude_km,
+                       "km", "top of the steering layer");
+    dpParams.setDouble("shear_layer_depth_km", DpAccumulator::kShearDepthKm,
+                       "km", "shear layer depth above the lowest valid wind");
   }
   if (_params.compute_terrain_props) {
     dpParams.setDouble("blockage_extinction_threshold",

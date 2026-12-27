@@ -336,6 +336,14 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
  	      storm_num, _nLayers, _baseLayer, _nDbzIntvls,
  	      _rangeLimited, _topMissing,
  	      _hailPresent, _secondTrip);
+
+  // the model winds at the storm, from its projected-area centroid,
+  // which the area computations set
+
+  rows.gpropsExt.clear();
+  if (_dpAccum.active()) {
+    _dpAccum.finishWinds(*gprops, rows.gpropsExt);
+  }
   
   // load layer props structure, for each layer
   

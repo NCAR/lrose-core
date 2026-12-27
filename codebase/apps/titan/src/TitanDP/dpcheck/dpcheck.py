@@ -23,6 +23,10 @@
 #   terrain  (S4, compute_terrain_props) the terrain height under the
 #            storm, base and top above it, the lowest beam height, and
 #            the coverage and blocked volume fractions.
+#   winds    (S3b, store_model_winds) at the grid column nearest the
+#            projected-area centroid: the steering-layer mean wind, the
+#            shear from the lowest valid level to shear_layer_depth_km
+#            above it, and the U and V profiles at every level.
 #
 # Assumptions, checked where they can be: the storms were written with
 # store_storm_runs TRUE; the grid is flat (equal cell volumes and
@@ -316,6 +320,10 @@ def iter_scans(args, storms, report):
         zdim = sc.vol.read("z0").astype(np.float64)
         if not np.allclose(sc.zlev, zdim, atol=1e-3):
             raise RuntimeError(f"{path}: levels differ from the storm grid")
+        sc.minx = float(storms.read("scans/grid_minx")[iscan])
+        sc.miny = float(storms.read("scans/grid_miny")[iscan])
+        sc.dx = float(dx[iscan])
+        sc.dy = float(dy[iscan])
         sc.cell_area = float(dx[iscan] * dy[iscan])
         sc.cell_vol = sc.cell_area * sc.dz
         ncol = int(nx[iscan])
@@ -611,6 +619,72 @@ class TerrainCheck:
                 f" {self.threshold}")
 
 
+class WindCheck:
+
+    def __init__(self, args, storms):
+        self.u_field = dp_param(storms, "field_model_u")
+        self.v_field = dp_param(storms, "field_model_v")
+        self.min_ht = float(dp_param(storms, "model_winds_min_altitude_km"))
+        self.max_ht = float(dp_param(storms, "model_winds_max_altitude_km"))
+        self.depth = float(dp_param(storms, "shear_layer_depth_km"))
+        self.gp = gprops(storms, (
+            "proj_area_centroid_x", "proj_area_centroid_y",
+            "dp_model_u_mean", "dp_model_v_mean",
+            "dp_shear_0_6km_u", "dp_shear_0_6km_v",
+            "model_u_profile", "model_v_profile"))
+        self.nstorms = 0
+
+    def scan(self, sc, report):
+        gp = self.gp
+        u = read_field(sc.vol, self.u_field)[0]
+        v = read_field(sc.vol, self.v_field)[0]
+        nz, ny, nx = u.shape
+        zz = sc.zlev
+        in_layer = (zz >= self.min_ht) & (zz <= self.max_ht)
+        if not in_layer.any():
+            mid = 0.5 * (self.min_ht + self.max_ht)
+            in_layer[np.argmin(np.abs(zz - mid))] = True
+
+        for st in sc.storms:
+            ist, where = st.ist, st.where
+            ix = int(np.floor((gp["proj_area_centroid_x"][ist] - sc.minx) / sc.dx + 0.5))
+            iy = int(np.floor((gp["proj_area_centroid_y"][ist] - sc.miny) / sc.dy + 0.5))
+            exp = {"u": None, "v": None, "su": None, "sv": None}
+            prof_u = np.full(nz, np.nan)
+            prof_v = np.full(nz, np.nan)
+            if 0 <= ix < nx and 0 <= iy < ny:
+                cu, cv = u[:, iy, ix], v[:, iy, ix]
+                ok = ~np.isnan(cu) & ~np.isnan(cv)
+                prof_u[ok], prof_v[ok] = cu[ok], cv[ok]
+                sel = in_layer & ok
+                if sel.any():
+                    exp["u"], exp["v"] = float(cu[sel].mean()), float(cv[sel].mean())
+                if ok.any():
+                    zv, uv, vv = zz[ok], cu[ok], cv[ok]
+                    top = zv[0] + self.depth
+                    if top <= zv[-1] + 1e-6:
+                        exp["su"] = float(np.interp(top, zv, uv) - uv[0])
+                        exp["sv"] = float(np.interp(top, zv, vv) - vv[0])
+            for key, name in (("u", "dp_model_u_mean"), ("v", "dp_model_v_mean"),
+                              ("su", "dp_shear_0_6km_u"),
+                              ("sv", "dp_shear_0_6km_v")):
+                report.add(name, exp[key], float(gp[name][ist]), 1e-4, where)
+            for prof, name in ((prof_u, "model_u_profile"),
+                               (prof_v, "model_v_profile")):
+                got = gp[name][ist]
+                if len(got) != nz:
+                    raise RuntimeError(f"{where}: {name} has {len(got)} levels,"
+                                       f" the grid {nz}")
+                for kk in range(nz):
+                    report.add(name, None if np.isnan(prof[kk]) else float(prof[kk]),
+                               float(got[kk]), 1e-5, where)
+            self.nstorms += 1
+
+    def summary(self):
+        return (f"winds: {self.nstorms} storms, steering layer {self.min_ht}"
+                f"-{self.max_ht} km, shear depth {self.depth} km")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check TitanDP enhanced storm properties against an"
@@ -639,6 +713,8 @@ def main():
         checks.append(PrecipCheck(args, storms))
     if dp_param(storms, "compute_terrain_props", 0) == 1:
         checks.append(TerrainCheck(args, storms))
+    if dp_param(storms, "store_model_winds", 0) == 1:
+        checks.append(WindCheck(args, storms))
     if not checks:
         storms.close()
         print("dpcheck: no checked property group is on in this file")

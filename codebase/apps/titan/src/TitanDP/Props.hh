@@ -59,6 +59,7 @@ struct StormRows {
   std::vector<titan_dp::HistRow> hist;
   std::vector<titan_dp::RunRow> runs;
   std::vector<titan_dp::RunRow> projRuns;
+  std::vector<GpropsExtValues> gpropsExt;
 };
 
 // layer statistics

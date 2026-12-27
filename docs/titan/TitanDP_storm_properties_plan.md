@@ -5,7 +5,8 @@ Plan, 2026-12-23. Status: decisions D1 to D14 made by the user,
 is done (§9.1); S2 is in, and S2b fixed the header-read cost, with the
 field-decode cost still open (§9.2); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
-properties, is in for review (§9.5). The ECCO changes of D3 and D8 are done (§2.2). Open
+properties, is done (§9.5); S3b, the stored model winds, is done
+(§9.6). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
 
 This expands stage 2 of
@@ -476,6 +477,24 @@ Per storm, from `TempGrid` (§3.2):
   from the model data on its own levels, extrapolate down to the
   surface (flagged), or store the profile against AGL. Decide before
   the shear and profile columns are filled (S3).
+  **For now** (user, 2026-12-26, S3b): the shear is taken from the
+  lowest available level, the lowest grid level with a valid wind in
+  the column, to 6 km above it (`shear_layer_depth_km` in
+  `dp_params`). On KFTG the model winds are valid at every level, so
+  the layer is 2 to 8 km MSL, about 0.3 to 6.3 km above the radar.
+  **Future:** revisit with the low-level winds (one of the options
+  above), so that the shear is a true 0-6 km AGL shear; until then,
+  `shear_0_6km_u` and `shear_0_6km_v` are a practical stand-in, and
+  the profiles let the shear be computed again on retrack.
+- As built (S3b, §9.6): the profiles are 2-D gprops columns
+  `model_u_profile` and `model_v_profile` (n_storms, n_grid_levels).
+  Their level heights are the scan's grid levels (`grid_minz`,
+  `grid_dz` in the scans table), not in `dp_params` as first planned:
+  `dp_params` is set when the day file is opened, before the first
+  volume gives the grid, and the scans table already records each
+  scan's grid. The column's width is fixed by the first scan with a
+  storm; a later grid with another number of levels is cut or padded,
+  with a warning.
 - `rh_mean_mid` (%): model RH mean over the storm column in a layer
   (default 0 C to -20 C), as a measure of dry-air entrainment. Low
   priority.
@@ -1014,7 +1033,7 @@ Not in S3a: the other temperature sources (model data, column
 profile, standard atmosphere; S9), `rh_mean_mid`, and the model winds
 (S3b).
 
-### 9.5 S4, in for review 2026-12-26
+### 9.5 S4, done 2026-12-26
 
 `dp_precip_flux` (§5.1) and the terrain and data-quality properties
 (`compute_terrain_props`, §5.11):
@@ -1049,6 +1068,36 @@ profile, standard atmosphere; S9), `rh_mean_mid`, and the model winds
 
 Not in S4: `precip_flux` (v5) is unchanged; the precip and terrain
 properties per layer or per region come with the generic columns (S6).
+
+### 9.6 S3b, done 2026-12-26
+
+The stored model winds (`store_model_winds`, §5.2), from the model U
+and V in the input volume:
+
+- **`DpAccumulator::finishWinds`**, called by `Props` after the v5
+  properties are loaded, since it needs the projected-area centroid:
+  in the grid column nearest it, `model_u_mean` and `model_v_mean`
+  over the steering layer, by the rule tracking uses
+  (`ModelProfile::getLayerMeanWind`); `shear_0_6km_u` and
+  `shear_0_6km_v` from the lowest valid level to 6 km above it
+  (`kShearDepthKm`; user, 2026-12-26, §5.2); and the U and V profiles
+  at every grid level.
+- **Extension values**: `StormRows::gpropsExt` carries a storm's
+  extension column values from `Props` to `Identify`, which stores
+  them once `addStorm` has made the row (`_storeGpropsExt`), creating
+  each column at its first use. The first gprops extension columns
+  the app writes: `model_u_profile`, `model_v_profile` (n_storms,
+  n_grid_levels).
+- **`dp_params`**: `model_winds_min_altitude_km`,
+  `model_winds_max_altitude_km` and `shear_layer_depth_km`.
+- **Checks** (test log): parity exact with the winds only and with
+  every group on; `dpcheck` (winds check added) OK for all 315
+  storms; `PrintTitanDP` reads the profile columns back.
+
+Not in S3b: the true 0-6 km AGL shear (the low-level winds, §5.2),
+and winds from `model_data_url` (S9). The restart scenarios were not
+run with the winds on; the reading of 2-D extension columns on
+restart is covered by the library tests (T9, T10).
 
 ## 10. Decisions (user, 2026-12-23)
 

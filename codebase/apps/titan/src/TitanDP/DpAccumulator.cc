@@ -39,6 +39,7 @@
 #include "InputMdv.hh"
 #include "TempGrid.hh"
 #include <euclid/ClumpProps.hh>
+#include <cmath>
 #include <iostream>
 using namespace std;
 
@@ -513,5 +514,167 @@ void DpAccumulator::_finishTerrain(titan_dp::GpropsRow &gprops) const
       dp.blocked_frac = (float) (_volBlocked / _vol);
     }
   }
+
+}
+
+/////////////////////////////////////////////////////////////
+// Model winds (plan §5.2), from the model U and V in the input volume,
+// which DpFields reads on the reflectivity grid.
+//
+// The column is the grid column nearest the storm's projected-area
+// centroid, as for the model wind that tracking uses
+// (ModelProfile::getLayerMeanWind, TrForecast); and the mean is taken
+// as there: over the levels between model_winds_min_altitude_km and
+// model_winds_max_altitude_km, or if none, the level nearest the
+// middle of that layer, counting a level only if U and V are both
+// valid. So model_u_mean and model_v_mean are the steering wind that
+// tracking uses when its winds also come from the input volume.
+//
+// The shear: the grid does not reach the ground (the KFTG grid starts
+// at 2 km MSL), so for now (user, 2026-12-26) the bottom of the shear
+// layer is the lowest level with a valid wind, and the top is
+// kShearDepthKm above it, interpolated linearly between the valid
+// levels around it; missing if that height is above the highest valid
+// level. See the low-level winds note in plan §5.2.
+//
+// The profiles hold U and V at every grid level (D7), missing where
+// either is missing; the level heights are those of the scan's grid
+// (grid_minz, grid_dz in the scans table). A storm with no column (no
+// winds, or a centroid off the grid) still gets the profile columns,
+// all missing, so every storm has the same columns.
+
+void DpAccumulator::finishWinds(titan_dp::GpropsRow &gprops,
+                                std::vector<GpropsExtValues> &ext) const
+
+{
+
+  if (!_params.store_model_winds) {
+    return;
+  }
+
+  const InputMdv &mdv = _inputMdv;
+  int nz = mdv.grid.nz;
+  vector<float> uProf(nz, kMissingFloat);
+  vector<float> vProf(nz, kMissingFloat);
+
+  const DpFields &fields = mdv.dpFields;
+  const DpFields::Data &uData = fields.data(DpFields::kModelU);
+  const DpFields::Data &vData = fields.data(DpFields::kModelV);
+
+  // the column nearest the projected-area centroid
+  int ix = (int) floor((gprops.proj_area_centroid_x - mdv.grid.minx) /
+                       mdv.grid.dx + 0.5);
+  int iy = (int) floor((gprops.proj_area_centroid_y - mdv.grid.miny) /
+                       mdv.grid.dy + 0.5);
+  bool haveColumn = (uData.vol != nullptr && vData.vol != nullptr &&
+                     ix >= 0 && ix < mdv.grid.nx &&
+                     iy >= 0 && iy < mdv.grid.ny);
+
+  if (haveColumn) {
+
+    int64_t nptsPlane = (int64_t) mdv.grid.nx * mdv.grid.ny;
+    int64_t col = (int64_t) iy * mdv.grid.nx + ix;
+    vector<double> zz(nz);
+    vector<bool> valid(nz, false);
+    for (int iz = 0; iz < nz; iz++) {
+      zz[iz] = mdv.grid.minz + iz * mdv.grid.dz;
+      fl32 uu = uData.vol[iz * nptsPlane + col];
+      fl32 vv = vData.vol[iz * nptsPlane + col];
+      if (uData.valid(uu) && vData.valid(vv)) {
+        uProf[iz] = uu;
+        vProf[iz] = vv;
+        valid[iz] = true;
+      }
+    }
+
+    // steering-layer mean
+    double minHt = _params.model_winds_min_altitude_km;
+    double maxHt = _params.model_winds_max_altitude_km;
+    vector<int> layer;
+    for (int iz = 0; iz < nz; iz++) {
+      if (zz[iz] >= minHt && zz[iz] <= maxHt) {
+        layer.push_back(iz);
+      }
+    }
+    if (layer.empty()) {
+      double midHt = (minHt + maxHt) / 2.0;
+      int closest = 0;
+      for (int iz = 1; iz < nz; iz++) {
+        if (fabs(zz[iz] - midHt) < fabs(zz[closest] - midHt)) {
+          closest = iz;
+        }
+      }
+      layer.push_back(closest);
+    }
+    double sumU = 0.0, sumV = 0.0;
+    int count = 0;
+    for (int iz : layer) {
+      if (valid[iz]) {
+        sumU += uProf[iz];
+        sumV += vProf[iz];
+        count++;
+      }
+    }
+    if (count > 0) {
+      gprops.dp.model_u_mean = (float) (sumU / count);
+      gprops.dp.model_v_mean = (float) (sumV / count);
+    }
+
+    // shear, from the lowest valid level to kShearDepthKm above it
+    int bot = -1;
+    for (int iz = 0; iz < nz; iz++) {
+      if (valid[iz]) {
+        bot = iz;
+        break;
+      }
+    }
+    if (bot >= 0) {
+      double topHt = zz[bot] + kShearDepthKm;
+      // the valid levels at or below topHt and above it
+      int below = -1, above = -1;
+      for (int iz = bot; iz < nz; iz++) {
+        if (!valid[iz]) {
+          continue;
+        }
+        if (zz[iz] <= topHt + 1.0e-6) {
+          below = iz;
+        } else {
+          above = iz;
+          break;
+        }
+      }
+      double uTop = 0.0, vTop = 0.0;
+      bool haveTop = false;
+      if (below >= 0 && fabs(zz[below] - topHt) <= 1.0e-6) {
+        uTop = uProf[below];
+        vTop = vProf[below];
+        haveTop = true;
+      } else if (below >= 0 && above >= 0) {
+        double wt = (topHt - zz[below]) / (zz[above] - zz[below]);
+        uTop = uProf[below] + wt * (uProf[above] - uProf[below]);
+        vTop = vProf[below] + wt * (vProf[above] - vProf[below]);
+        haveTop = true;
+      }
+      if (haveTop) {
+        gprops.dp.shear_0_6km_u = (float) (uTop - uProf[bot]);
+        gprops.dp.shear_0_6km_v = (float) (vTop - vProf[bot]);
+      }
+    }
+
+  }
+
+  GpropsExtValues uExt;
+  uExt.name = "model_u_profile";
+  uExt.dimName = "n_grid_levels";
+  uExt.units = "m/s";
+  uExt.longName = "model U wind at each grid level, at the projected area centroid";
+  uExt.values = uProf;
+  ext.push_back(uExt);
+
+  GpropsExtValues vExt = uExt;
+  vExt.name = "model_v_profile";
+  vExt.longName = "model V wind at each grid level, at the projected area centroid";
+  vExt.values = vProf;
+  ext.push_back(vExt);
 
 }

@@ -24,6 +24,29 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S3b, stored model winds (before the commit)
+
+`DpAccumulator::finishWinds` and the first gprops extension columns
+written by the app (storm properties plan §9.6). Debug build, default
+parity window.
+
+- **Build**: 0 errors, no warnings in the changed files.
+  `TitanDPTest`: 11 tests, 306 checks, OK. `check_includes.sh`: OK.
+- **Parity, winds only** (`UVEL`, `VVEL` from the input volume,
+  `store_model_winds`): exact, 151 s.
+- **Parity, `TitanDP.dp_all_on`**: exact, 368 s.
+- **`dpcheck.py`** (winds check added) on both: OK for 45 scans and
+  315 storms; steering-layer means within 5e-7 m/s, shear within
+  1e-6 m/s, profiles exact (10710 values each); the other groups as
+  in S4.
+- **`PrintTitanDP -full`** reads the file: the `model_u_profile` and
+  `model_v_profile` columns and the new `dp_params` entries are shown.
+- The model winds are valid at every level of the KFTG volumes, so
+  the shear layer is 2 to 8 km MSL for every storm. Not run: the
+  restart scenarios with the winds on.
+
+---
+
 ## 2026-12-26: storm properties S4, precip flux and terrain properties (before the commit)
 
 `dp_precip_flux`, `precip_rate_mean` and `precip_rate_max`, and the

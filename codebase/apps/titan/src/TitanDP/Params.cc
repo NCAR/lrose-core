@@ -1620,7 +1620,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 17");
     tt->comment_hdr = tdrpStrDup("ENHANCED STORM PROPERTIES.");
-    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: only the temperature properties (compute_temp_props), the terrain and data quality properties (compute_terrain_props) and dp_precip_flux (see PRECIP FLUX, no switch) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
+    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: only the temperature properties (compute_temp_props), the terrain and data quality properties (compute_terrain_props), the model winds (store_model_winds) and dp_precip_flux (see PRECIP FLUX, no switch) are computed so far. Turning another group on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
     tt++;
     
     // Parameter 'compute_temp_props'
@@ -1730,7 +1730,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("store_model_winds");
     tt->descr = tdrpStrDup("Option to store the model winds at each storm.");
-    tt->help = tdrpStrDup("The mean wind in the steering layer, the 0-6 km shear and the wind profile, so that the storms can be retracked from the storms file alone. Needs the model winds (model_u_field_name, model_v_field_name) in the input volume (use_model_data_from_input_volume).");
+    tt->help = tdrpStrDup("So that the storms can be retracked from the storms file alone. All from the grid column nearest the storm's projected area centroid. model_u_mean, model_v_mean: the mean wind in the steering layer, model_winds_min_altitude_km to model_winds_max_altitude_km, as the early storm motion option computes it. shear_0_6km_u, shear_0_6km_v: the bulk shear over 6 km. Since the radar grid does not reach the ground, the bottom of the layer is for now the lowest grid level with a valid wind, and the top is 6 km above it. model_u_profile, model_v_profile: U and V at every grid level, 2-D columns of the gprops table; the level heights are the scan's grid levels. Needs the model winds (model_u_field_name, model_v_field_name) in the input volume (use_model_data_from_input_volume), on the reflectivity grid.");
     tt->val_offset = (char *) &store_model_winds - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
