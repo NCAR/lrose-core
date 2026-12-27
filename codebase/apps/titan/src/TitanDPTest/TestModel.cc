@@ -57,8 +57,8 @@ namespace tdtest {
 // the size here.
 static_assert(sizeof(StormParams) == 132, "StormParams size changed");
 static_assert(sizeof(ScanRow) == 208, "ScanRow size changed");
-static_assert(sizeof(DpProps) == 212, "DpProps size changed");
-static_assert(sizeof(GpropsRow) == 776, "GpropsRow size changed");
+static_assert(sizeof(DpProps) == 228, "DpProps size changed");
+static_assert(sizeof(GpropsRow) == 792, "GpropsRow size changed");
 static_assert(sizeof(LayerRow) == 48, "LayerRow size changed");
 static_assert(sizeof(HistRow) == 8, "HistRow size changed");
 static_assert(sizeof(RunRow) == 16, "RunRow size changed");
@@ -464,7 +464,7 @@ void testExtAndDpParams(const Options &)
   // DpProps start missing, so a property not computed is not zero
   GpropsRow gp;
   TDPT_CHECK(gp.dp.ltg_count == kMissingInt32 && gp.dp.freezing_level_ht == kMissingFloat &&
-             gp.dp.zdr_col_exists == kMissingInt32 && gp.vol_centroid_x == 0.0f);
+             gp.dp.zdr_col_n == kMissingInt32 && gp.vol_centroid_x == 0.0f);
 }
 
 } // namespace tdtest

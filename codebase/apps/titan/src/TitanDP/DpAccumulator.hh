@@ -74,6 +74,10 @@
 //        volume in the charging region (freezing to divergence level,
 //        from the TempGrid), and the top of the hail (§5.4).
 //
+//   S6a  compute_zdr_kdp_columns: the ZDR and KDP columns, the largest
+//        3-D clump of candidate cells within the storm, by DpColumns
+//        in finish() (§5.6).
+//
 // The per-column properties (the levels, precip, terrain and beam
 // height) are computed in finish(), from the list of projected-area
 // columns; the volume fractions are summed cell by cell as the
@@ -100,6 +104,7 @@
 #include <vector>
 #include "Params.hh"
 #include "DpFields.hh"
+#include "DpColumns.hh"
 
 class InputMdv;
 class ClumpProps;
@@ -139,9 +144,10 @@ public:
   // Fill the storm's enhanced properties, in gprops.dp, and its
   // extension column values, in ext. Reads the v5 members of gprops
   // that the first pass has set (top, base, ht_of_dbz_max). stormNum
-  // is for debug printing only.
+  // is for debug printing only. Not const: the columns reuse a work
+  // grid from storm to storm.
   void finish(int stormNum, titan_dp::GpropsRow &gprops,
-              std::vector<GpropsExtValues> &ext) const;
+              std::vector<GpropsExtValues> &ext);
 
   // The model winds (store_model_winds), into gprops.dp and, for the
   // profiles, ext. Called after the v5 properties are loaded into
@@ -201,6 +207,9 @@ private:
   double _volGraupelHailMixed;
   bool _pidTempKnown;
   int _hailTopIz;
+
+  // ZDR and KDP columns (S6a)
+  DpColumns _columns;
 
   // S2 skeleton, at DEBUG_EXTRA only: cells visited, and valid values
   // per role

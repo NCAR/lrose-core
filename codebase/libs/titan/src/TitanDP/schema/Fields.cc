@@ -67,6 +67,8 @@ const char *const kPercent = "%";
 const char *const kMm = "mm";
 const char *const kMmPerHr = "mm/hr";
 const char *const kPerMin = "/min";
+const char *const kDb = "dB";
+const char *const kDegPerKm = "deg/km";
 
 } // namespace
 
@@ -223,10 +225,16 @@ const std::vector<LeafField<DpProps>> &dpPropsFields()
       "volume fraction in the graupel PID classes" },
     { "pid_vol_frac_hail", &D::pid_vol_frac_hail, kNone,
       "volume fraction in the hail PID classes" },
-    { "zdr_col_ht", &D::zdr_col_ht, kKm, "ZDR column top" },
     { "zdr_col_vol", &D::zdr_col_vol, kKm3, "ZDR column volume" },
-    { "kdp_col_ht", &D::kdp_col_ht, kKm, "KDP column top" },
+    { "zdr_col_ht", &D::zdr_col_ht, kKm, "ZDR column top" },
+    { "zdr_col_depth", &D::zdr_col_depth, kKm,
+      "ZDR column top above the freezing level" },
+    { "zdr_col_max", &D::zdr_col_max, kDb, "max ZDR in the ZDR column" },
     { "kdp_col_vol", &D::kdp_col_vol, kKm3, "KDP column volume" },
+    { "kdp_col_ht", &D::kdp_col_ht, kKm, "KDP column top" },
+    { "kdp_col_depth", &D::kdp_col_depth, kKm,
+      "KDP column top above the freezing level" },
+    { "kdp_col_max", &D::kdp_col_max, kDegPerKm, "max KDP in the KDP column" },
     { "model_u_mean", &D::model_u_mean, kMPerSec, "model U, steering layer mean" },
     { "model_v_mean", &D::model_v_mean, kMPerSec, "model V, steering layer mean" },
     { "shear_0_6km_u", &D::shear_0_6km_u, kMPerSec, "model 0-6 km bulk shear, U" },
@@ -251,8 +259,10 @@ const std::vector<LeafField<DpProps>> &dpPropsFields()
     { "ltg_count", &D::ltg_count, kNone, "lightning strike count" },
     { "ltg_count_cg", &D::ltg_count_cg, kNone, "cloud-to-ground strike count" },
     { "ltg_count_ic", &D::ltg_count_ic, kNone, "intra-cloud strike count" },
-    { "zdr_col_exists", &D::zdr_col_exists, kNone, "flag: ZDR column present" },
-    { "kdp_col_exists", &D::kdp_col_exists, kNone, "flag: KDP column present" },
+    { "zdr_col_n", &D::zdr_col_n, kNone,
+      "number of ZDR column clumps (0: no column)" },
+    { "kdp_col_n", &D::kdp_col_n, kNone,
+      "number of KDP column clumps (0: no column)" },
     { "meso_present", &D::meso_present, kNone, "flag: mesocyclone present" },
     { "temp_source", &D::temp_source, kNone,
       "temperature source: 1 input volume, 2 model data, 3 model column, "

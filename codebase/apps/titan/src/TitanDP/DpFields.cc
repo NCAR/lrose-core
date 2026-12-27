@@ -339,8 +339,8 @@ void DpFields::setFields(const DsMdvx &mdvx, const MdvxField &dbzField)
       }
     }
 
-    double scale = 1.0;
-    if (!_unitsScale(role, fh.units, scale)) {
+    double scale = 1.0, offset = 0.0;
+    if (!_unitsScale(role, fh.units, scale, offset)) {
       _warnOnce(role, string("its units '") + fh.units +
                 "' are not acceptable for the role (heights: m or km;"
                 " precip rates: mm/hr)");
@@ -353,6 +353,7 @@ void DpFields::setFields(const DsMdvx &mdvx, const MdvxField &dbzField)
     data.missing = fh.missing_data_value;
     data.bad = fh.bad_data_value;
     data.scale = scale;
+    data.offset = offset;
     data.is2D = is2D;
 
   } // ii
@@ -413,6 +414,27 @@ void DpFields::loadSettings(titan_dp::DpParams &dpParams) const
                        "km", "top of the steering layer");
     dpParams.setDouble("shear_layer_depth_km", DpAccumulator::kShearDepthKm,
                        "km", "shear layer top above the terrain, or above its base");
+  }
+  if (_params.compute_zdr_kdp_columns) {
+    const struct {
+      const char *prefix;
+      const Params::dp_column_t &col;
+      const char *units;
+    } cols[] = {
+      { "zdr_col", _params.zdr_column, "dB" },
+      { "kdp_col", _params.kdp_column, "deg/km" },
+    };
+    for (const auto &cc : cols) {
+      string pre(cc.prefix);
+      dpParams.setDouble(pre + "_threshold", cc.col.threshold, cc.units,
+                         "column cells: value at or above this");
+      dpParams.setDouble(pre + "_max_temp_c", cc.col.max_temp_c, "C",
+                         "column cells: temperature below this");
+      dpParams.setInt(pre + "_min_overlap", cc.col.min_overlap, "",
+                      "grid overlap for joining column cells into clumps");
+      dpParams.setDouble(pre + "_min_vol_km3", cc.col.min_vol_km3, "km3",
+                         "min volume of a column clump");
+    }
   }
   if (_params.compute_terrain_props) {
     dpParams.setDouble("blockage_extinction_threshold",
@@ -482,12 +504,21 @@ void DpFields::_loadPidClasses(titan_dp::DpParams &dpParams) const
 
 /////////////////////////////////////////////////////////////
 // Units. A precip rate must be a rate, so that an accumulation field
-// given by mistake is rejected (plan §5.1).
+// given by mistake is rejected (plan §5.1). The model temperature is
+// in C unless its units say K, as ModelProfile reads it.
 
-bool DpFields::_unitsScale(Role role, const string &units, double &scale)
+bool DpFields::_unitsScale(Role role, const string &units,
+                           double &scale, double &offset)
 {
   scale = 1.0;
+  offset = 0.0;
   switch (role) {
+    case kModelTemp:
+      if (units == "K" || units == "degK" || units == "deg_K" ||
+          units == "Kelvin" || units == "kelvin") {
+        offset = -273.15;
+      }
+      return true;
     case kTerrainHt:
     case kBeamHt:
       if (units == "km") {

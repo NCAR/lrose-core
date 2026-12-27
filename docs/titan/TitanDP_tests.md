@@ -681,8 +681,10 @@ property groups that are on in the file (so far the temperature
 properties, `compute_temp_props`; `dp_precip_flux`, when
 `dp_params` records a `dp_precip_flux_source`; and the terrain and
 data-quality properties, `compute_terrain_props`; and the stored
-model winds, `store_model_winds`; and the PID properties,
-`compute_pid_props`), and needs only numpy:
+model winds, `store_model_winds`; the PID properties,
+`compute_pid_props`; and the ZDR and KDP columns,
+`compute_zdr_kdp_columns`, with its own clumping), and needs only
+numpy:
 
 ```
 dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \

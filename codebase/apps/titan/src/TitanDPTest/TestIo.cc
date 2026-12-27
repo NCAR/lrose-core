@@ -925,7 +925,7 @@ void testDpSettingsFile(const Options &opts)
     int gprops = groupByPath(ncid, "storms/gprops");
     int varid = -1;
     TDPT_CHECK(nc_inq_varid(gprops, "dp_ltg_count", &varid) == NC_NOERR &&
-               nc_inq_varid(gprops, "dp_zdr_col_exists", &varid) == NC_NOERR);
+               nc_inq_varid(gprops, "dp_zdr_col_n", &varid) == NC_NOERR);
     nc_close(ncid);
   }
 

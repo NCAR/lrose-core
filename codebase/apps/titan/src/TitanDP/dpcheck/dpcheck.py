@@ -28,6 +28,12 @@
 #            fractions (pid_vol_frac), the graupel and hail volume
 #            between the freezing and divergence levels, and the hail
 #            top, from the class table in dp_params.
+#   columns  (S6a, compute_zdr_kdp_columns) the ZDR and KDP columns:
+#            the storm's cells at or above the threshold with the
+#            temperature below the limit, clumped run by run with the
+#            ClumpingMgr overlap rule (written anew here); the number
+#            of clumps of the minimum volume, and the volume, top, max
+#            and depth above the freezing level of the largest.
 #   winds    (S3b, store_model_winds) at the grid column nearest the
 #            projected-area centroid: the steering-layer mean wind, the
 #            shear (with the terrain: from the lowest valid level at or
@@ -793,6 +799,145 @@ class PidCheck:
                 f" ({self.field}), divergence level {self.div_temp} C")
 
 
+def clump_runs(cand, min_overlap):
+    """Label the candidate cells (bool, nz x ny x nx) into clumps, as
+    ClumpingMgr::performClumping does: runs along x join if they are in
+    adjacent rows of a plane, or the same row of adjacent planes, and
+    overlap as EG_overlap decides. Written run by run with a union-find,
+    not from the C code. Returns the runs as (iz, iy, x0, x1) and a
+    clump label per run (0 to n-1)."""
+    nz, ny, nx = cand.shape
+    runs = []
+    row_runs = {}
+    padded = np.zeros((nz, ny, nx + 2), dtype=np.int8)
+    padded[:, :, 1:-1] = cand
+    edges = np.diff(padded, axis=2)
+    for iz, iy in zip(*np.nonzero(cand.any(axis=2))):
+        starts = np.nonzero(edges[iz, iy] == 1)[0]
+        ends = np.nonzero(edges[iz, iy] == -1)[0] - 1
+        idx = []
+        for x0, x1 in zip(starts, ends):
+            idx.append(len(runs))
+            runs.append((int(iz), int(iy), int(x0), int(x1)))
+        row_runs[(int(iz), int(iy))] = idx
+
+    parent = list(range(len(runs)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    delta = 1 - min_overlap
+
+    def overlap(a, b):
+        _, _, ab, ae = runs[a]
+        _, _, bb, be = runs[b]
+        if ab < bb:
+            return ae >= bb - delta
+        return be >= ab - delta
+
+    for (iz, iy), idx in row_runs.items():
+        for other in ((iz, iy + 1), (iz + 1, iy)):
+            for a in idx:
+                for b in row_runs.get(other, ()):
+                    if overlap(a, b):
+                        ra, rb = find(a), find(b)
+                        if ra != rb:
+                            parent[ra] = rb
+
+    roots = {}
+    labels = [roots.setdefault(find(i), len(roots)) for i in range(len(runs))]
+    return runs, labels
+
+
+class ColumnCheck:
+    """ZDR and KDP columns (S6a): the largest clump of the storm's
+    cells at or above the threshold with temperature below the limit."""
+
+    FIELDS = ("zdr", "kdp")
+
+    def __init__(self, args, storms):
+        self.args = args
+        self.cfg = {}
+        for f in self.FIELDS:
+            self.cfg[f] = {
+                "field": dp_param(storms, "field_" + f),
+                "threshold": float(dp_param(storms, f + "_col_threshold")),
+                "max_temp_c": float(dp_param(storms, f + "_col_max_temp_c")),
+                "min_overlap": int(dp_param(storms, f + "_col_min_overlap")),
+                "min_vol": float(dp_param(storms, f + "_col_min_vol_km3")),
+            }
+        names = []
+        for f in self.FIELDS:
+            names += ["dp_%s_col_%s" % (f, p) for p in ("n", "vol", "ht", "depth", "max")]
+        self.gp = gprops(storms, tuple(names))
+        self.nstorms = 0
+        self.ncols = {f: 0 for f in self.FIELDS}
+
+    def scan(self, sc, report):
+        gp = self.gp
+        temp = read_field(sc.vol, self.args.temp_field)[0]
+        if sc.vol.att_text(self.args.temp_field, "units") in ("K", "degK", "deg_K", "Kelvin", "kelvin"):
+            temp = temp - 273.15
+        frz_h, frz_s = highest_crossing(temp, 0.0, sc.zlev)
+
+        for f in self.FIELDS:
+            cfg = self.cfg[f]
+            # compare in float32, as TitanDP holds the field
+            data = read_field(sc.vol, cfg["field"])[0].astype(np.float32)
+            thr = np.float32(cfg["threshold"])
+            for st in sc.storms:
+                ist, where = st.ist, st.where
+                x0, y0, z0 = st.ix.min(), st.iy.min(), st.iz.min()
+                shape = (st.iz.max() - z0 + 1, st.iy.max() - y0 + 1, st.ix.max() - x0 + 1)
+                vals = data[st.iz, st.iy, st.ix]
+                tt = temp[st.iz, st.iy, st.ix]
+                ok = ~np.isnan(vals) & ~np.isnan(tt)
+                ok[ok] = (tt[ok] < cfg["max_temp_c"]) & (vals[ok] >= thr)
+                cand = np.zeros(shape, dtype=bool)
+                cand[st.iz[ok] - z0, st.iy[ok] - y0, st.ix[ok] - x0] = True
+                runs, labels = clump_runs(cand, cfg["min_overlap"])
+                nlab = max(labels) + 1 if labels else 0
+                size = np.zeros(nlab)
+                for r, lab in zip(runs, labels):
+                    size[lab] += r[3] - r[2] + 1
+                vol = size * sc.cell_vol
+                n = int((vol >= cfg["min_vol"]).sum())
+                pre = "dp_%s_col_" % f
+                report.add(pre + "n", n, float(gp[pre + "n"][ist]), 0.5, where)
+                if n == 0:
+                    report.add(pre + "vol", 0.0, float(gp[pre + "vol"][ist]), 1e-6, where)
+                    for p in ("ht", "depth", "max"):
+                        report.add(pre + p, None, float(gp[pre + p][ist]), 0.0, where)
+                    continue
+                self.ncols[f] += 1
+                big = int(np.argmax(vol))
+                report.add(pre + "vol", float(vol[big]), float(gp[pre + "vol"][ist]),
+                           1e-4 * vol[big], where)
+                mine = [r for r, lab in zip(runs, labels) if lab == big]
+                top = max(r[0] for r in mine) + z0
+                ht = float(sc.zlev[top])
+                report.add(pre + "ht", ht, float(gp[pre + "ht"][ist]), 1e-4, where)
+                vmax = max(float(data[r[0] + z0, r[1] + y0, r[2] + x0:r[3] + x0 + 1].max())
+                           for r in mine)
+                report.add(pre + "max", vmax, float(gp[pre + "max"][ist]), 1e-4, where)
+                cols = {(r[1] + y0, x) for r in mine for x in range(r[2] + x0, r[3] + x0 + 1)}
+                cy = np.array([c[0] for c in cols])
+                cx = np.array([c[1] for c in cols])
+                found = frz_s[cy, cx] == 1
+                depth = ht - float(frz_h[cy, cx][found].mean()) if found.any() else None
+                report.add(pre + "depth", depth, float(gp[pre + "depth"][ist]), 1e-4, where)
+            self.nstorms += 0 if f != self.FIELDS[0] else len(sc.storms)
+
+    def summary(self):
+        parts = ["%s %s (threshold %g, below %g C, overlap %d, min %g km3): %d with a column"
+                 % (f, c["field"], c["threshold"], c["max_temp_c"], c["min_overlap"],
+                    c["min_vol"], self.ncols[f]) for f, c in self.cfg.items()]
+        return f"columns: {self.nstorms} storms; " + "; ".join(parts)
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="Check TitanDP enhanced storm properties against an"
@@ -825,6 +970,8 @@ def main():
         checks.append(PidCheck(args, storms))
     if dp_param(storms, "store_model_winds", 0) == 1:
         checks.append(WindCheck(args, storms))
+    if dp_param(storms, "compute_zdr_kdp_columns", 0) == 1:
+        checks.append(ColumnCheck(args, storms))
     if not checks:
         storms.close()
         print("dpcheck: no checked property group is on in this file")

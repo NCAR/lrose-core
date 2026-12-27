@@ -45,13 +45,6 @@ TempGrid::TempGrid() :
   _thresholdC[kDivergence] = -25.0;
 }
 
-bool TempGrid::_isKelvin(const string &units)
-{
-  // as ModelProfile: C unless the field says K
-  return (units == "K" || units == "degK" || units == "deg_K" ||
-          units == "Kelvin" || units == "kelvin");
-}
-
 /////////////////////////////////////////////////////////////
 // Compute the levels for every column.
 //
@@ -61,7 +54,7 @@ bool TempGrid::_isKelvin(const string &units)
 // linearly in height between it and the valid level above it. Missing
 // levels in between are skipped, so the interpolation spans them.
 
-void TempGrid::compute(const DpFields::Data &temp, const MdvxField &tempField,
+void TempGrid::compute(const DpFields::Data &temp,
                        int nx, int ny, int nz, double minz, double dz)
 
 {
@@ -72,7 +65,7 @@ void TempGrid::compute(const DpFields::Data &temp, const MdvxField &tempField,
     _height[il].assign(nCols, 0.0f);
   }
 
-  double offsetC = _isKelvin(tempField.getFieldHeader().units) ? -273.15 : 0.0;
+  double offsetC = temp.offset;
 
   for (int64_t col = 0; col < nCols; col++) {
 

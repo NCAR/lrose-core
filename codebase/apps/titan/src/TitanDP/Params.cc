@@ -1901,9 +1901,93 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("compute_zdr_kdp_columns");
     tt->descr = tdrpStrDup("Option to compute the ZDR and KDP columns.");
-    tt->help = tdrpStrDup("The ZDR and KDP columns above the freezing level. Needs FIELD_ZDR, FIELD_KDP and the temperature.");
+    tt->help = tdrpStrDup("Candidate updraft (ZDR) and heavy-rain (KDP) columns, found by clumping within each storm (plan §5.6). The storm's cells whose field value is at or above the threshold, and whose temperature is below max_temp_c, are clumped in 3-D, as the storms themselves are, so a column that tilts with height stays in one clump; the largest clump by volume is the column. zdr_col_n: the number of clumps of at least min_vol_km3 (0: no column). zdr_col_vol: the volume of the largest clump (km3; 0 if none). zdr_col_ht: its top (km MSL). zdr_col_depth: its top minus the freezing level, the mean of the freezing level over the clump's grid columns (km). zdr_col_max: the largest ZDR in it. The same for KDP. All are missing for a scan without the field or the temperature. See zdr_column and kdp_column. Needs FIELD_ZDR, FIELD_KDP and the model temperature in the input volume.");
     tt->val_offset = (char *) &compute_zdr_kdp_columns - &_start_;
     tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'zdr_column'
+    // ctype is '_dp_column_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("zdr_column");
+    tt->descr = tdrpStrDup("ZDR column settings, for compute_zdr_kdp_columns.");
+    tt->help = tdrpStrDup("threshold: a cell is a candidate if its ZDR is at or above this (dB). max_temp_c: and its temperature is below this (C). The default, 20 C, keeps nearly all of the storm, so that good candidates are not left out while we gain experience (user, 2026-12-26); lowering it towards 0 C restricts the column to the cold part of the storm. min_overlap: as min_grid_overlap, for joining the runs of candidate cells into clumps: runs in adjacent rows of a level, or in the same row of adjacent levels, join if they overlap by at least this many cells. The default, 1, joins cells that share a face, the same in x, y and height: a column that tilts stays in one clump as long as it has some width and does not shift by its full width from one level to the next, which is not physically likely (user, 2026-12-26). 0 also joins runs whose corners touch, but only along x, so it is not symmetrical in x and y. min_vol_km3: a clump smaller than this is not counted as a column. Stored in the storms file.");
+    tt->val_offset = (char *) &zdr_column - &_start_;
+    tt->struct_def.name = tdrpStrDup("dp_column_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[0].fname = tdrpStrDup("threshold");
+      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &zdr_column.threshold - (char *) &zdr_column;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("max_temp_c");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &zdr_column.max_temp_c - (char *) &zdr_column;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[2].fname = tdrpStrDup("min_overlap");
+      tt->struct_def.fields[2].ptype = INT_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &zdr_column.min_overlap - (char *) &zdr_column;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[3].fname = tdrpStrDup("min_vol_km3");
+      tt->struct_def.fields[3].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &zdr_column.min_vol_km3 - (char *) &zdr_column;
+    tt->n_struct_vals = 4;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].d = 1;
+      tt->struct_vals[1].d = 20;
+      tt->struct_vals[2].i = 1;
+      tt->struct_vals[3].d = 1;
+    tt++;
+    
+    // Parameter 'kdp_column'
+    // ctype is '_dp_column_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("kdp_column");
+    tt->descr = tdrpStrDup("KDP column settings, for compute_zdr_kdp_columns.");
+    tt->help = tdrpStrDup("As zdr_column, with threshold in deg/km.");
+    tt->val_offset = (char *) &kdp_column - &_start_;
+    tt->struct_def.name = tdrpStrDup("dp_column_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[0].fname = tdrpStrDup("threshold");
+      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &kdp_column.threshold - (char *) &kdp_column;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("max_temp_c");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &kdp_column.max_temp_c - (char *) &kdp_column;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[2].fname = tdrpStrDup("min_overlap");
+      tt->struct_def.fields[2].ptype = INT_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &kdp_column.min_overlap - (char *) &kdp_column;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[3].fname = tdrpStrDup("min_vol_km3");
+      tt->struct_def.fields[3].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &kdp_column.min_vol_km3 - (char *) &kdp_column;
+    tt->n_struct_vals = 4;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].d = 1;
+      tt->struct_vals[1].d = 20;
+      tt->struct_vals[2].i = 1;
+      tt->struct_vals[3].d = 1;
     tt++;
     
     // Parameter 'compute_rotation'

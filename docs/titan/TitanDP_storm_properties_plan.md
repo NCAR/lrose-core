@@ -6,7 +6,8 @@ is done (§9.1); S2 is in, and S2b fixed the header-read cost, with the
 field-decode cost still open (§9.2); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
-(§9.6); S5a, the PID properties, is in for review (§9.7). The ECCO changes of D3 and D8 are done (§2.2). Open
+(§9.6); S5a, the PID properties, is done (§9.7); S6a, the ZDR and
+KDP columns, is in for review (§9.8). The ECCO changes of D3 and D8 are done (§2.2). Open
 items are marked **TBD**.
 
 This expands stage 2 of
@@ -634,13 +635,45 @@ dp_storm_stats = {
 - Regions: `ALL`, `BELOW_FREEZING`, `ABOVE_FREEZING`,
   `MIXED_PHASE_LAYER`, `CONVECTIVE` (echo type convective).
 - ZDR and KDP columns (user, 2026-12-23), as updraft and heavy-rain
-  proxies, compiled (`DpProps`): for each, a threshold param
-  (`zdr_col_threshold_db`, e.g. 1 dB; `kdp_col_threshold`, e.g.
-  1 deg/km; stored in `dp_params`) defines the column as the storm
-  cells above the freezing level where the field exceeds it. The
-  properties, as a start: `zdr_col_exists` (flag), `zdr_col_ht`
-  (km, the column top) and `zdr_col_vol` (km3); the same for KDP.
-  Supercell signatures (§5.8) build on these.
+  proxies, compiled (`DpProps`). Supercell signatures (§5.8) build on
+  these. As built in S6a (§9.8; user, 2026-12-26):
+  - **Clumping within the storm**, as the dual-threshold
+    identification finds sub-storms (`ClumpingDualThresh`): the
+    storm's cells with the field at or above `threshold` and the
+    temperature below `max_temp_c` are clumped in 3-D with
+    `ClumpingMgr`, and the largest clump by volume is the column.
+    Clumping in 3-D keeps a column that tilts with height in one
+    clump: storm motion during a bottom-up or top-down volume scan
+    often tilts it.
+  - **All levels, with a temperature limit**, not only the cells above
+    the freezing level: identifying meaningful columns is not easy,
+    and good candidates should not be thrown out to begin with.
+    `max_temp_c` defaults to 20 C, which keeps nearly all of the storm;
+    it is to be adjusted with experience. **TBD**: with the default,
+    the ZDR clump will often take in the rain below the freezing level,
+    so `zdr_col_vol` is the volume of the candidate region, not of the
+    column above 0 C; `zdr_col_ht` and `zdr_col_depth` are the measures
+    to look at first.
+  - **Params** `zdr_column`, `kdp_column` (`dp_column_t`):
+    `threshold` (1 dB; 1 deg/km), `max_temp_c` (20 C), `min_overlap`
+    (1: cells that share a face join) and `min_vol_km3` (1 km3: a
+    single noisy cell is not a column); stored in `dp_params` as
+    `zdr_col_threshold` etc.
+  - **Properties**, for ZDR and the same for KDP: `zdr_col_n` (the
+    number of clumps of at least `min_vol_km3`; 0: no column; replaces
+    the `zdr_col_exists` flag), `zdr_col_vol` (km3, 0 if none),
+    `zdr_col_ht` (top, km MSL), `zdr_col_depth` (top minus the mean
+    freezing level over the clump's grid columns, km; can be negative)
+    and `zdr_col_max`.
+  - **Overlap rule** (`ClumpingMgr`): runs join if they are in adjacent
+    rows of a level, or in the same row of adjacent levels, and overlap
+    by `min_overlap` cells. The default is 1 (user, 2026-12-26): cells
+    join if they share a face, symmetrically in x and y. A tilted
+    column still holds together if it has some width and does not
+    shift by its full width per level, which is not physically likely.
+    With 0, corners touching along x also join, but not along y (a run
+    joins the level above only in the same row), so 0 is not
+    symmetrical.
 
 ### 5.7 Lightning
 
@@ -1152,7 +1185,7 @@ and winds from `model_data_url` (S9). The restart scenarios were not
 run with the winds on; the reading of 2-D extension columns on
 restart is covered by the library tests (T9, T10).
 
-### 9.7 S5a, in for review 2026-12-26
+### 9.7 S5a, done 2026-12-26
 
 The PID properties (`compute_pid_props`, §5.4), from `FIELD_PID`; S5b
 (echo type and convectivity) waits for the regenerated volumes.
@@ -1180,6 +1213,29 @@ The PID properties (`compute_pid_props`, §5.4), from `FIELD_PID`; S5b
 
 Not in S5a: the class fractions above and below the freezing level,
 and the per-layer PID fractions (S6).
+
+### 9.8 S6a, in for review 2026-12-26
+
+S6 is split: S6a the ZDR and KDP columns, then the generic (field x
+statistic) columns, the layer properties (with the per-layer PID
+fractions) and the fixed-bin histograms. The columns come first, as
+they were the user's next interest.
+
+- **Params**: `zdr_column` and `kdp_column` (§5.6), stored in
+  `dp_params`; the `compute_zdr_kdp_columns` help rewritten.
+- **Library**: `DpProps` column members as in §5.6: `zdr_col_depth`,
+  `zdr_col_max` added, `zdr_col_exists` replaced by `zdr_col_n`; the
+  same for KDP (`GpropsRow` 792 bytes).
+- **`DpColumns`** (new): per storm and field, the work grid (the
+  storm's x/y box over its levels) holds the candidate values, is
+  clumped with `ClumpingMgr::performClumping`, and the largest clump
+  gives the properties. Called from `DpAccumulator::finish`, which is
+  no longer const (the work grid is reused).
+- **`DpFields`**: `Data.offset`, so that the model temperature is in C
+  cell by cell (K converted); `TempGrid` now uses it, in place of its
+  own Kelvin check. **`InputMdv`**: the `TempGrid` is computed for the
+  columns too, for the depth.
+- **Checks** (test log): see there.
 
 ## 10. Decisions (user, 2026-12-23)
 

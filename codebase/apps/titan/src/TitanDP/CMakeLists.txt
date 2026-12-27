@@ -20,6 +20,7 @@ set (SRCS
       Boundary.cc
       DataTimes.cc
       DpAccumulator.cc
+      DpColumns.cc
       DpFields.cc
       FileLock.cc
       Identify.cc

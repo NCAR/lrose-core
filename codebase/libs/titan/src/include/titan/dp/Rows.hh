@@ -224,13 +224,18 @@ struct DpProps {
   float pid_vol_frac_graupel = kMissingFloat;
   float pid_vol_frac_hail = kMissingFloat;
 
-  // ZDR and KDP columns: the region above the freezing level where
-  // the field exceeds a threshold (thresholds in dp_params; §5.6)
+  // ZDR and KDP columns (§5.6): the largest 3-D clump of the storm's
+  // cells at or above a threshold, below a temperature limit (settings
+  // in dp_params); the counts are below with the flags
 
+  float zdr_col_vol = kMissingFloat;             // km3, 0 if no column
   float zdr_col_ht = kMissingFloat;              // km, column top
-  float zdr_col_vol = kMissingFloat;             // km3
+  float zdr_col_depth = kMissingFloat;           // km, top above freezing
+  float zdr_col_max = kMissingFloat;             // dB
+  float kdp_col_vol = kMissingFloat;             // km3, 0 if no column
   float kdp_col_ht = kMissingFloat;              // km, column top
-  float kdp_col_vol = kMissingFloat;             // km3
+  float kdp_col_depth = kMissingFloat;           // km, top above freezing
+  float kdp_col_max = kMissingFloat;             // deg/km
 
   // model environment at the storm (§5.2)
 
@@ -270,10 +275,14 @@ struct DpProps {
   int32_t ltg_count_cg = kMissingInt32;
   int32_t ltg_count_ic = kMissingInt32;
 
+  // number of ZDR and KDP column clumps of at least the minimum
+  // volume (0: no column)
+
+  int32_t zdr_col_n = kMissingInt32;
+  int32_t kdp_col_n = kMissingInt32;
+
   // flags: 1 true, 0 false
 
-  int32_t zdr_col_exists = kMissingInt32;
-  int32_t kdp_col_exists = kMissingInt32;
   int32_t meso_present = kMissingInt32;
 
   int32_t temp_source = kMissingInt32;           // TempSource

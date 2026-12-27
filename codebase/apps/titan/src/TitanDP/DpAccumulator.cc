@@ -64,6 +64,7 @@ DpAccumulator::DpAccumulator(const string &progName, const Params &params,
         _volGraupelHailMixed(0.0),
         _pidTempKnown(false),
         _hailTopIz(-1),
+        _columns(params, inputMdv),
         _nCells(0)
 {
   for (int ii = 0; ii < DpFields::kNRoles; ii++) {
@@ -365,7 +366,7 @@ void DpAccumulator::_countValid(int iz, int64_t planeOffset, int len)
 }
 
 void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops,
-                           std::vector<GpropsExtValues> &ext) const
+                           std::vector<GpropsExtValues> &ext)
 
 {
 
@@ -378,6 +379,9 @@ void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops,
   _finishPrecip(gprops);
   if (_params.compute_terrain_props) {
     _finishTerrain(gprops);
+  }
+  if (_params.compute_zdr_kdp_columns) {
+    _columns.compute(*_cprops, gprops.dp);
   }
 
   if (_params.debug >= Params::DEBUG_EXTRA) {

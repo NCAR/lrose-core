@@ -24,6 +24,43 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-26: storm properties S6a, ZDR and KDP columns (before the commit)
+
+`compute_zdr_kdp_columns` (storm properties plan §5.6, §9.8): the
+largest 3-D clump, within each storm, of the cells at or above the
+threshold with the temperature below `max_temp_c`. Defaults: 1 dB,
+1 deg/km, 20 C, `min_overlap` 1 (first run with 0; changed to 1 on
+review, for a rule symmetrical in x and y), 1 km3. Debug build,
+default parity window.
+
+- **Build**: 0 errors. `TitanDPTest` (size asserts updated,
+  `GpropsRow` 792 bytes; `dp_zdr_col_n` in place of
+  `dp_zdr_col_exists`): 11 tests, 306 checks, OK (T7, the include
+  check, OK). The first print diff failed because the build tree's
+  `PrintTitanDP` was older than the row change; after a full
+  incremental build it passed. Rebuild every app that links libtitan
+  after a `DpProps` change.
+- **Parity, columns only** (`ZDR`, `KDP` and `TEMP`): exact, 154 s,
+  with `min_overlap` 0 and again with 1.
+- **Parity, `TitanDP.dp_all_on`** (with 0): exact, 385 s (365 s
+  before).
+- **`dpcheck.py`** (column check added, with its own run-by-run
+  clumping) on all three: OK for 315 storms; counts, volumes and tops
+  exact, max and depth within 6e-6; the other groups as before, so
+  the `TempGrid` change to `Data.offset` leaves the temperature
+  properties unchanged.
+- **Results** (`min_overlap` 1): ZDR column in 267 of 315 storms,
+  KDP in 182. ZDR: volume median 34 km3, top median 4.5 km (storm
+  top 11.25 km), depth above the freezing level p10/50/90 -1.4, -0.4,
+  3.3 km, negative in 148 storms. KDP: volume median 6 km3, depth
+  median -0.85 km, negative in 129. Against `min_overlap` 0: 272 and
+  185 columns; the top changed in 29 storms (ZDR) and 15 (KDP), the
+  volume in most, slightly (fewer corner-joined cells). With the 20 C limit the largest
+  clump is often the rain below the freezing level, not an updraft
+  column (plan §5.6 TBD).
+
+---
+
 ## 2026-12-26: storm properties S5a, PID properties (before the commit)
 
 `compute_pid_props` (storm properties plan §9.7): the PID class table

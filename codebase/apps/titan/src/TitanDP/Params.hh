@@ -156,6 +156,13 @@ public:
     tdrp_bool_t is_hail;
   } pid_class_t;
 
+  typedef struct {
+    double threshold;
+    double max_temp_c;
+    int min_overlap;
+    double min_vol_km3;
+  } dp_column_t;
+
   ///////////////////////////
   // Member functions
   //
@@ -570,6 +577,10 @@ public:
 
   tdrp_bool_t compute_zdr_kdp_columns;
 
+  dp_column_t zdr_column;
+
+  dp_column_t kdp_column;
+
   tdrp_bool_t compute_rotation;
 
   tdrp_bool_t compute_terrain_props;
@@ -686,7 +697,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[146];
+  mutable TDRPtable _table[148];
 
   const char *_className;
 

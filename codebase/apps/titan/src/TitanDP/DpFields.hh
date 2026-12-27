@@ -107,16 +107,18 @@ public:
   // indexed as the reflectivity volume; for a 2-D field by the
   // position in the plane.
 
-  // scale converts a value to the role's canonical units: km for the
-  // heights (FIELD_TERRAIN_HT, FIELD_BEAM_HT, which may be in m or km),
-  // mm/hr for the precip rates; 1 for the other roles, whose values
-  // are used as they are.
+  // value * scale + offset is in the role's canonical units: km for
+  // the heights (FIELD_TERRAIN_HT, FIELD_BEAM_HT, which may be in m or
+  // km), mm/hr for the precip rates, C for the model temperature
+  // (which may be in K: offset -273.15). For the other roles scale is
+  // 1 and offset 0, and the values are used as they are.
 
   struct Data {
     const fl32 *vol = nullptr;
     fl32 missing = 0;
     fl32 bad = 0;
     double scale = 1.0;
+    double offset = 0.0;
     bool is2D = false;
     bool valid(fl32 val) const { return val != missing && val != bad; }
   };
@@ -201,10 +203,10 @@ private:
   // store the PID weather classes and their groups in dp_params
   void _loadPidClasses(titan_dp::DpParams &dpParams) const;
 
-  // the scale to the role's canonical units, from the field's units;
-  // false if the units are not acceptable for the role
+  // the scale and offset to the role's canonical units, from the
+  // field's units; false if the units are not acceptable for the role
   static bool _unitsScale(Role role, const std::string &units,
-                          double &scale);
+                          double &scale, double &offset);
 
 };
 

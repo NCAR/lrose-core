@@ -74,7 +74,6 @@
 #include <cstdint>
 #include <string>
 #include <vector>
-#include <Mdv/MdvxField.hh>
 #include "DpFields.hh"
 
 class TempGrid {
@@ -93,9 +92,9 @@ public:
 
   // Compute the levels for every column, from the temperature field
   // (data from DpFields, on the reflectivity grid after the vertical
-  // remap; units from the field header). nx, ny, nz, minz and dz (km)
+  // remap; its offset converts to C). nx, ny, nz, minz and dz (km)
   // are those of the reflectivity grid.
-  void compute(const DpFields::Data &temp, const MdvxField &tempField,
+  void compute(const DpFields::Data &temp,
                int nx, int ny, int nz, double minz, double dz);
 
   // forget the scan, before the volume is read again
@@ -129,8 +128,6 @@ private:
   double _thresholdC[kNLevels];
   std::vector<uint8_t> _state[kNLevels];
   std::vector<float> _height[kNLevels];
-
-  static bool _isKelvin(const std::string &units);
 
 };
 
