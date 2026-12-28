@@ -40,6 +40,8 @@ set (SRCS
       TitanOptions.cc
       TitanReadThread.cc
       TitanRenderer.cc
+      TitanHistWindow.cc
+      TitanHistory.cc
       TitanSelection.cc
       TitanSnapshot.cc
       VlevelManager.cc

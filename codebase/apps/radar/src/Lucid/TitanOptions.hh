@@ -40,6 +40,7 @@
 #define TitanOptions_HH
 
 #include <string>
+#include <vector>
 #include <QColor>
 
 class Params;
@@ -109,6 +110,35 @@ struct TitanDisplayOptions {
   // name, with "[index]" for a 2-D column; and back.
   std::string annotationSpec(bool is2D) const;
   void setAnnotationSpec(const std::string &spec);
+
+};
+
+// The time-history window's panels and view settings (§7): from the
+// params at the start, then as its menus set them. Held by the window.
+
+struct TitanHistOptions {
+
+  enum class PanelType { kTimeSeries };
+  enum class Branches { kSimple, kTotal, kBoth };
+
+  struct Panel {
+    PanelType type = PanelType::kTimeSeries;
+    std::vector<std::string> columns;   // "name" or "name[k]"
+    bool logScale = false;
+  };
+
+  std::vector<Panel> panels;
+  Branches branches = Branches::kBoth;
+  bool forecast = true;
+  bool legend = true;
+  int width = 700;
+  int height = 800;
+
+  static TitanHistOptions fromParams(const Params &params);
+
+  // a comma-separated column list, as the params spell it, and back
+  static std::vector<std::string> splitColumns(const std::string &list);
+  static std::string joinColumns(const std::vector<std::string> &columns);
 
 };
 

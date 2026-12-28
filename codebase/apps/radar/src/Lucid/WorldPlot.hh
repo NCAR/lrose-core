@@ -403,6 +403,24 @@ public:
                    bool doGrid,
                    bool doTickLabels);
   
+  // time axis at the bottom: x world is seconds since startTime;
+  // ticks always, the HH:MM labels and UTC units only if doLabels
+  
+  void drawTimeAxisBottom(QPainter &painter,
+                          time_t startTime,
+                          bool doLabels,
+                          bool doGrid);
+
+  // the canonical time tick interval at least minIntervalSecs
+
+  static int timeTickIntervalSecs(double minIntervalSecs);
+
+  // left axis for a log10 scale: y world is log10 of the value
+
+  void drawAxisLeftLog10(QPainter &painter,
+                         const string &units,
+                         bool doGrid);
+
   // compute linear ticks
   
   static vector<double> linearTicks(double minVal,

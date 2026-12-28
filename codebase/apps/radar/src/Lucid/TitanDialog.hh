@@ -69,6 +69,11 @@ public:
 
   TitanDialog(TitanManager *manager, QWidget *parent);
 
+signals:
+
+  // the Time history menu bar action: open the time-history window
+  void timeHistoryRequested();
+
 private:
 
   TitanManager *_manager;

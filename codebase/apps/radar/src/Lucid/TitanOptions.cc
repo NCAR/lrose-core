@@ -127,3 +127,63 @@ void TitanDisplayOptions::setAnnotationSpec(const std::string &spec)
                                             nullptr, 10);
   }
 }
+
+TitanHistOptions TitanHistOptions::fromParams(const Params &params)
+{
+  TitanHistOptions opts;
+  for (int ii = 0; ii < params.titan_hist_panels_n; ii++) {
+    const Params::titan_hist_panel_t &pp = params._titan_hist_panels[ii];
+    Panel panel;
+    panel.type = PanelType::kTimeSeries;
+    panel.columns = splitColumns(pp.columns);
+    panel.logScale = pp.log_scale;
+    if (!panel.columns.empty()) {
+      opts.panels.push_back(panel);
+    }
+  }
+  switch (params.titan_hist_branches) {
+    case Params::TITAN_BRANCHES_SIMPLE: opts.branches = Branches::kSimple; break;
+    case Params::TITAN_BRANCHES_TOTAL: opts.branches = Branches::kTotal; break;
+    default: opts.branches = Branches::kBoth; break;
+  }
+  opts.forecast = params.titan_hist_forecast;
+  opts.legend = params.titan_hist_legend;
+  opts.width = params.titan_hist_width;
+  opts.height = params.titan_hist_height;
+  return opts;
+}
+
+std::vector<std::string> TitanHistOptions::splitColumns(const std::string &list)
+{
+  std::vector<std::string> columns;
+  std::string item;
+  auto flush = [&]() {
+    size_t aa = item.find_first_not_of(" \t");
+    size_t bb = item.find_last_not_of(" \t");
+    if (aa != std::string::npos) {
+      columns.push_back(item.substr(aa, bb - aa + 1));
+    }
+    item.clear();
+  };
+  for (char cc : list) {
+    if (cc == ',') {
+      flush();
+    } else {
+      item += cc;
+    }
+  }
+  flush();
+  return columns;
+}
+
+std::string TitanHistOptions::joinColumns(const std::vector<std::string> &columns)
+{
+  std::string list;
+  for (const auto &col : columns) {
+    if (!list.empty()) {
+      list += ", ";
+    }
+    list += col;
+  }
+  return list;
+}

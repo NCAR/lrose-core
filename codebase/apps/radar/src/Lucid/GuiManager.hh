@@ -86,6 +86,7 @@ class WindMenuItem;
 class ZoomMenuItem;
 class TimeControl;
 class TitanDialog;
+class TitanHistWindow;
 class TitanManager;
 class VlevelSelector;
 class ImageGenerationManager;
@@ -388,6 +389,7 @@ private:
   QAction *_titanAct = nullptr;        // the menu bar action, ditto
   TitanDialog *_titanDialog = nullptr;
   bool _titanDialogPlaced = false;
+  TitanHistWindow *_titanHist = nullptr;   // created on first use
   
   // zooms
 
@@ -447,6 +449,7 @@ private:
   void _populateMapsMenu();
   void _populateProductsMenu();
   void _showTitanDialog();
+  void _showTitanHistory();
   bool _titanSettled() const;
   void _populateWindsMenu();
   void _populateZoomsMenu();

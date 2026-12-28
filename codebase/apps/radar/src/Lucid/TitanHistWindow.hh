@@ -1,0 +1,214 @@
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+// ** Copyright UCAR (c) 1990 - 2026
+// ** University Corporation for Atmospheric Research (UCAR)
+// ** National Center for Atmospheric Research (NCAR)
+// ** Boulder, Colorado, USA
+// ** BSD licence applies - redistribution and use in source and binary
+// ** forms, with or without modification, are permitted provided that
+// ** the following conditions are met:
+// ** 1) If the software is modified to produce derivative works,
+// ** such modified software should be clearly marked, so as not
+// ** to confuse it with the version available from UCAR.
+// ** 2) Redistributions of source code must retain the above copyright
+// ** notice, this list of conditions and the following disclaimer.
+// ** 3) Redistributions in binary form must reproduce the above copyright
+// ** notice, this list of conditions and the following disclaimer in the
+// ** documentation and/or other materials provided with the distribution.
+// ** 4) Neither the name of UCAR nor the names of its contributors,
+// ** if any, may be used to endorse or promote products derived from
+// ** this software without specific prior written permission.
+// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS
+// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED
+// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
+// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*
+/////////////////////////////////////////////////////////////
+// TitanHistWindow.hh
+//
+// The TITAN time-history window (docs/titan_display_plan.md §7): the
+// selected track over its life, as a vertical stack of panels sharing
+// the time axis, with a full-height line at the current scan.
+//
+// TitanHistCanvas draws every panel on one widget: each panel has its
+// own WorldPlot, given its area of the canvas by setWindowGeom()'s
+// offsets (as SpriteWidget lays out its plots), so the panels line up
+// in time by construction, and an image grabbed from the canvas holds
+// them all.
+//
+// TitanHistWindow is the QMainWindow around it, with the menus: File
+// (save image), Panels (add, and per panel: columns, log scale, move,
+// remove; also on a right click in the panel) and View (forecast,
+// legend, branches). It follows TitanManager: a new snapshot, a new
+// selection, new options or a new scan rebuild the history. Key
+// presses are passed on, so the arrow keys still step time; a double
+// click asks for the scan clicked (timeSelected).
+//
+// EOL, NCAR, Boulder CO
+//
+// Dec 2026
+//
+/////////////////////////////////////////////////////////////
+
+#ifndef TitanHistWindow_HH
+#define TitanHistWindow_HH
+
+#include <ctime>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <QDialog>
+#include <QMainWindow>
+#include <QWidget>
+
+#include "TitanHistory.hh"
+#include "TitanOptions.hh"
+#include "WorldPlot.hh"
+
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QMenu;
+class TitanManager;
+class TitanSnapshot;
+
+/////////////////////////////////////////////////////////////
+// The canvas
+
+class TitanHistCanvas : public QWidget {
+
+  Q_OBJECT
+
+public:
+
+  explicit TitanHistCanvas(QWidget *parent);
+
+  // The track to show, and the options. The canvas keeps the snapshot
+  // alive while its history points into it.
+  void setHistory(std::shared_ptr<const TitanSnapshot> snap,
+                  const TitanTrackHistory &history,
+                  const std::string &title, time_t currentTime);
+  void setOptions(const TitanHistOptions &opts);
+
+  // the panel under a canvas position; -1 for none
+  int panelAt(const QPoint &pos) const;
+
+  // the canvas as an image, every panel included
+  QImage image();
+
+  QSize sizeHint() const override { return QSize(700, 800); }
+
+signals:
+
+  // double click: the scan of the track nearest the time clicked
+  void timeSelected(time_t scanTime);
+
+  // right click in panel index (or -1 outside the panels)
+  void panelMenuRequested(int index, const QPoint &globalPos);
+
+protected:
+
+  void paintEvent(QPaintEvent *event) override;
+  void resizeEvent(QResizeEvent *event) override;
+  void mouseDoubleClickEvent(QMouseEvent *event) override;
+  void contextMenuEvent(QContextMenuEvent *event) override;
+
+private:
+
+  std::shared_ptr<const TitanSnapshot> _snap;
+  TitanTrackHistory _history;
+  std::string _title;
+  time_t _currentTime = 0;
+  TitanHistOptions _opts;
+
+  // one plot per panel, laid out on the canvas by _layout()
+  std::vector<std::unique_ptr<WorldPlot>> _plots;
+  // x world coordinate: seconds since _t0
+  time_t _t0 = 0;
+
+  void _layout();
+  void _drawPanel(QPainter &painter, size_t index);
+  void _drawTrace(QPainter &painter, const WorldPlot &plot,
+                  const std::vector<time_t> &times,
+                  const std::vector<double> &values,
+                  bool logScale, const QPen &pen) const;
+  QColor _simpleColor(int simpleNum) const;
+  static QColor _paletteColor(size_t index);
+
+};
+
+/////////////////////////////////////////////////////////////
+// Choosing a panel's columns: the storm columns of the files, with
+// one entry per element of a 2-D column, filtered by name
+
+class TitanColumnChooser : public QDialog {
+
+  Q_OBJECT
+
+public:
+
+  TitanColumnChooser(const TitanSnapshot *snap,
+                     const std::vector<std::string> &chosen,
+                     QWidget *parent);
+
+  // the specs checked, in catalog order
+  std::vector<std::string> chosen() const;
+
+private:
+
+  QLineEdit *_filterEdit = nullptr;
+  QListWidget *_list = nullptr;
+
+  void _applyFilter(const QString &text);
+
+};
+
+/////////////////////////////////////////////////////////////
+// The window
+
+class TitanHistWindow : public QMainWindow {
+
+  Q_OBJECT
+
+public:
+
+  TitanHistWindow(TitanManager *manager, const TitanHistOptions &opts,
+                  QWidget *parent);
+
+  TitanHistCanvas *canvas() { return _canvas; }
+  const TitanHistOptions &options() const { return _opts; }
+
+signals:
+
+  void keyPressed(QKeyEvent *event);
+
+  // a double click: show this scan
+  void timeSelected(time_t scanTime);
+
+protected:
+
+  void keyPressEvent(QKeyEvent *event) override;
+
+private:
+
+  TitanManager *_manager;
+  TitanHistOptions _opts;
+  TitanHistCanvas *_canvas = nullptr;
+  QLabel *_statusLabel = nullptr;
+  QMenu *_panelsMenu = nullptr;
+  QAction *_forecastAct = nullptr;
+  QAction *_legendAct = nullptr;
+  std::vector<QAction *> _branchActs;
+
+  void _createMenus();
+  void _fillPanelsMenu();
+  void _fillPanelMenu(QMenu *menu, int index);
+  void _showPanelMenu(int index, const QPoint &globalPos);
+  void _addPanel();
+  void _choosePanelColumns(int index);
+  void _optionsChanged();
+  void _update();
+  void _saveImage();
+
+};
+
+#endif

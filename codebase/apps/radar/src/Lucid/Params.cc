@@ -4341,6 +4341,154 @@ Params *Params::_instance = (Params *) NULL;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 41");
+    tt->comment_hdr = tdrpStrDup("TITAN TIME HISTORY");
+    tt->comment_text = tdrpStrDup("The time-history window shows the selected track over its life: a vertical stack of panels sharing the time axis, opened from the TITAN dialog (Selection tab). The panels set here are the ones it starts with; its Panels menu changes them while Lucid runs.");
+    tt++;
+    
+    // Parameter 'titan_hist_panels'
+    // ctype is '_titan_hist_panel_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_panels");
+    tt->descr = tdrpStrDup("The panels of the time-history window, top to bottom.");
+    tt->help = tdrpStrDup("type: TITAN_PANEL_TIME_SERIES, the time series of one or more storm columns (the time-height and distribution panels are to come).\n\ncolumns: the storm columns, comma separated, as the TITAN dialog's Data tab lists them; element k of a 2-D column as name[k], for example pid_vol_frac[3].\n\nlog_scale: a log10 y axis.\n\nFor a track with more than one simple track (mergers and splits), each simple track is a trace, and the family combined another (titan_hist_branches). The family is combined at each scan by a rule per column: volumes, areas, masses, fluxes and counts summed; maxima (top, max dBZ, hail metrics, the *_max columns) maxed; minima (base, *_min) minned; everything else, such as fractions and means, volume-weighted.");
+    tt->array_offset = (char *) &_titan_hist_panels - &_start_;
+    tt->array_n_offset = (char *) &titan_hist_panels_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(titan_hist_panel_t);
+    tt->array_n = 4;
+    tt->struct_def.name = tdrpStrDup("titan_hist_panel_t");
+    tt->struct_def.nfields = 3;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("titan_panel_type_t");
+      tt->struct_def.fields[0].fname = tdrpStrDup("type");
+      tt->struct_def.fields[0].ptype = ENUM_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_titan_hist_panels->type - (char *) _titan_hist_panels;
+        tt->struct_def.fields[0].enum_def.name = tdrpStrDup("titan_panel_type_t");
+        tt->struct_def.fields[0].enum_def.nfields = 1;
+        tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[0].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[0].enum_def.fields[0].name = tdrpStrDup("TITAN_PANEL_TIME_SERIES");
+        tt->struct_def.fields[0].enum_def.fields[0].val = TITAN_PANEL_TIME_SERIES;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("columns");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_titan_hist_panels->columns - (char *) _titan_hist_panels;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[2].fname = tdrpStrDup("log_scale");
+      tt->struct_def.fields[2].ptype = BOOL_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_titan_hist_panels->log_scale - (char *) _titan_hist_panels;
+    tt->n_struct_vals = 12;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].e = TITAN_PANEL_TIME_SERIES;
+      tt->struct_vals[1].s = tdrpStrDup("volume");
+      tt->struct_vals[2].b = pFALSE;
+      tt->struct_vals[3].e = TITAN_PANEL_TIME_SERIES;
+      tt->struct_vals[4].s = tdrpStrDup("proj_area");
+      tt->struct_vals[5].b = pFALSE;
+      tt->struct_vals[6].e = TITAN_PANEL_TIME_SERIES;
+      tt->struct_vals[7].s = tdrpStrDup("precip_flux");
+      tt->struct_vals[8].b = pFALSE;
+      tt->struct_vals[9].e = TITAN_PANEL_TIME_SERIES;
+      tt->struct_vals[10].s = tdrpStrDup("mass");
+      tt->struct_vals[11].b = pFALSE;
+    tt++;
+    
+    // Parameter 'titan_hist_branches'
+    // ctype is '_titan_branches_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_branches");
+    tt->descr = tdrpStrDup("The traces of a track with more than one simple track.");
+    tt->help = tdrpStrDup("TITAN_BRANCHES_SIMPLE: one trace per simple track. TITAN_BRANCHES_TOTAL: the family combined only. TITAN_BRANCHES_BOTH: both. A track of one simple track has one trace.");
+    tt->val_offset = (char *) &titan_hist_branches - &_start_;
+    tt->enum_def.name = tdrpStrDup("titan_branches_t");
+    tt->enum_def.nfields = 3;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("TITAN_BRANCHES_SIMPLE");
+      tt->enum_def.fields[0].val = TITAN_BRANCHES_SIMPLE;
+      tt->enum_def.fields[1].name = tdrpStrDup("TITAN_BRANCHES_TOTAL");
+      tt->enum_def.fields[1].val = TITAN_BRANCHES_TOTAL;
+      tt->enum_def.fields[2].name = tdrpStrDup("TITAN_BRANCHES_BOTH");
+      tt->enum_def.fields[2].val = TITAN_BRANCHES_BOTH;
+    tt->single_val.e = TITAN_BRANCHES_BOTH;
+    tt++;
+    
+    // Parameter 'titan_hist_forecast'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_forecast");
+    tt->descr = tdrpStrDup("Show the forecast in the time-history window.");
+    tt->help = tdrpStrDup("From the current scan, titan_n_forecast_steps steps of titan_forecast_interval_secs, from the rates of change TITAN computes (dval_dt), for volume, proj_area, mass, precip_flux, top and dbz_max; dashed. Only for storms whose forecast is valid.");
+    tt->val_offset = (char *) &titan_hist_forecast - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'titan_hist_legend'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_legend");
+    tt->descr = tdrpStrDup("Show a legend in each time-history panel.");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_hist_legend - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'titan_hist_width'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_width");
+    tt->descr = tdrpStrDup("Initial width of the time-history window (pixels).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_hist_width - &_start_;
+    tt->has_min = TRUE;
+    tt->min_val.i = 300;
+    tt->single_val.i = 700;
+    tt++;
+    
+    // Parameter 'titan_hist_height'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_height");
+    tt->descr = tdrpStrDup("Initial height of the time-history window (pixels).");
+    tt->help = tdrpStrDup("");
+    tt->val_offset = (char *) &titan_hist_height - &_start_;
+    tt->has_min = TRUE;
+    tt->min_val.i = 300;
+    tt->single_val.i = 800;
+    tt++;
+    
+    // Parameter 'Comment 42'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 42");
+    tt->comment_hdr = tdrpStrDup("</TITAN>");
+    tt->comment_text = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'Comment 43'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 43");
     tt->comment_hdr = tdrpStrDup("<TERRAIN>");
     tt->comment_text = tdrpStrDup("Terrain heights, from a gridded field. In the vertical section the ground is drawn beneath the surface, and in the plan view of a 3-D field on height levels the cells where the ground reaches the selected height are masked. The terrain grid may be on any projection.");
     tt++;
@@ -4405,20 +4553,20 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.s = tdrpStrDup("red4");
     tt++;
     
-    // Parameter 'Comment 42'
+    // Parameter 'Comment 44'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 42");
+    tt->param_name = tdrpStrDup("Comment 44");
     tt->comment_hdr = tdrpStrDup("</TERRAIN>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 43'
+    // Parameter 'Comment 45'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 43");
+    tt->param_name = tdrpStrDup("Comment 45");
     tt->comment_hdr = tdrpStrDup("<BASEMAP>");
     tt->comment_text = tdrpStrDup("A basemap drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use. Not to be confused with the background colours of the windows.");
     tt++;
@@ -4459,20 +4607,20 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.s = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 44'
+    // Parameter 'Comment 46'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 44");
+    tt->param_name = tdrpStrDup("Comment 46");
     tt->comment_hdr = tdrpStrDup("</BASEMAP>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 45'
+    // Parameter 'Comment 47'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 45");
+    tt->param_name = tdrpStrDup("Comment 47");
     tt->comment_hdr = tdrpStrDup("<IMAGE_FIELDS>");
     tt->comment_text = tdrpStrDup("Image fields are fields stored as RGBA32 in MDV, such as a basemap, shaded relief or a satellite picture. These settings apply to all of them: basemap, main field or overlay.");
     tt++;
@@ -4517,20 +4665,20 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'Comment 46'
+    // Parameter 'Comment 48'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 46");
+    tt->param_name = tdrpStrDup("Comment 48");
     tt->comment_hdr = tdrpStrDup("</IMAGE_FIELDS>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 47'
+    // Parameter 'Comment 49'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 47");
+    tt->param_name = tdrpStrDup("Comment 49");
     tt->comment_hdr = tdrpStrDup("<WINDS>");
     tt->comment_text = tdrpStrDup("Plotting wind vector overlays on grids.");
     tt++;
@@ -4789,20 +4937,20 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.s = tdrpStrDup("m/sec");
     tt++;
     
-    // Parameter 'Comment 48'
+    // Parameter 'Comment 50'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 48");
+    tt->param_name = tdrpStrDup("Comment 50");
     tt->comment_hdr = tdrpStrDup("</WINDS>");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 49'
+    // Parameter 'Comment 51'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 49");
+    tt->param_name = tdrpStrDup("Comment 51");
     tt->comment_hdr = tdrpStrDup("<IMAGE_GENERATION>");
     tt->comment_text = tdrpStrDup("In creating files for the field catalog, the file name is of the form:\n\n\tcategory.platform.YYYYMMDDHHmm.product_name.ext.\n\nThe following parameters control the output directory, and the construction of the file name. The product_name comprises the field name followed by _HORIZ or _VERT.");
     tt++;
@@ -5227,11 +5375,11 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.e = IMAGE_DEBUG_OFF;
     tt++;
     
-    // Parameter 'Comment 50'
+    // Parameter 'Comment 52'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 50");
+    tt->param_name = tdrpStrDup("Comment 52");
     tt->comment_hdr = tdrpStrDup("GENERATE VSECTION IMAGES");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -5301,11 +5449,11 @@ Params *Params::_instance = (Params *) NULL;
       tt->struct_vals[2].s = tdrpStrDup("(0, 0) (0, 150)");
     tt++;
     
-    // Parameter 'Comment 51'
+    // Parameter 'Comment 53'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 51");
+    tt->param_name = tdrpStrDup("Comment 53");
     tt->comment_hdr = tdrpStrDup("</IMAGE_GENERATION>");
     tt->comment_text = tdrpStrDup("");
     tt++;

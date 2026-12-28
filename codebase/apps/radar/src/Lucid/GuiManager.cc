@@ -95,6 +95,7 @@
 
 #include "GuiManager.hh"
 #include "TitanDialog.hh"
+#include "TitanHistWindow.hh"
 #include "TitanManager.hh"
 #include "ImageGenerationManager.hh"
 #include "MovieManager.hh"
@@ -1779,6 +1780,8 @@ void GuiManager::_showTitanDialog()
   }
   if (!_titanDialog) {
     _titanDialog = new TitanDialog(_titanMgr, this);
+    connect(_titanDialog, &TitanDialog::timeHistoryRequested,
+            this, &GuiManager::_showTitanHistory);
   }
   if (!_titanDialogPlaced) {
     _titanDialog->move(x() + width() + 5, y());
@@ -1786,6 +1789,31 @@ void GuiManager::_showTitanDialog()
   }
   _titanDialog->show();
   _titanDialog->raise();
+}
+
+/////////////////////////////////////////////////////////////
+// show the TITAN time-history window, created on first use: it
+// follows the TITAN manager by itself; its double click selects a
+// time in the time controller, and its key presses step time as the
+// main window's do
+
+void GuiManager::_showTitanHistory()
+{
+  if (!_titanMgr) {
+    return;
+  }
+  if (!_titanHist) {
+    _titanHist = new TitanHistWindow(_titanMgr,
+                                     TitanHistOptions::fromParams(_params),
+                                     this);
+    connect(_titanHist, &TitanHistWindow::keyPressed,
+            this, &GuiManager::keyPressEvent);
+    connect(_titanHist, &TitanHistWindow::timeSelected, this,
+            [this](time_t scanTime) { _timeControl->selectTime(scanTime); });
+    _titanHist->move(x() + width() + 5, y() + 40);
+  }
+  _titanHist->show();
+  _titanHist->raise();
 }
 
 ////////////////////////////////////////////////////////////

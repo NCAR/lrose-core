@@ -173,6 +173,16 @@ public:
   } titan_tracks_shown_t;
 
   typedef enum {
+    TITAN_PANEL_TIME_SERIES = 0
+  } titan_panel_type_t;
+
+  typedef enum {
+    TITAN_BRANCHES_SIMPLE = 0,
+    TITAN_BRANCHES_TOTAL = 1,
+    TITAN_BRANCHES_BOTH = 2
+  } titan_branches_t;
+
+  typedef enum {
     WIND_ARROW = 0,
     WIND_VECTOR = 1,
     WIND_BARB = 2,
@@ -266,6 +276,12 @@ public:
     tdrp_bool_t request_data_on_zoom;
     tdrp_bool_t request_data_on_vert_change;
   } symprod_prod_info_t;
+
+  typedef struct {
+    titan_panel_type_t type;
+    char* columns;
+    tdrp_bool_t log_scale;
+  } titan_hist_panel_t;
 
   typedef struct {
     char* button_label;
@@ -1053,6 +1069,19 @@ public:
 
   int titan_selected_extra_width;
 
+  titan_hist_panel_t *_titan_hist_panels;
+  int titan_hist_panels_n;
+
+  titan_branches_t titan_hist_branches;
+
+  tdrp_bool_t titan_hist_forecast;
+
+  tdrp_bool_t titan_hist_legend;
+
+  int titan_hist_width;
+
+  int titan_hist_height;
+
   char* terrain_url;
 
   tdrp_bool_t terrain_active;
@@ -1180,7 +1209,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[337];
+  mutable TDRPtable _table[345];
 
   const char *_className;
 

@@ -1962,6 +1962,71 @@ paramdef int {
   p_help = "Added to the line widths of the selected track's storms and vectors.";
 } titan_selected_extra_width;
 
+commentdef {
+  p_header = "TITAN TIME HISTORY";
+  p_text = "The time-history window shows the selected track over its life: a vertical stack of panels sharing the time axis, opened from the TITAN dialog (Selection tab). The panels set here are the ones it starts with; its Panels menu changes them while Lucid runs.";
+}
+
+typedef enum {
+  TITAN_PANEL_TIME_SERIES
+} titan_panel_type_t;
+
+typedef struct {
+  titan_panel_type_t type;
+  string columns;
+  boolean log_scale;
+} titan_hist_panel_t;
+
+paramdef struct titan_hist_panel_t {
+  p_default = {
+    { TITAN_PANEL_TIME_SERIES, "volume", FALSE },
+    { TITAN_PANEL_TIME_SERIES, "proj_area", FALSE },
+    { TITAN_PANEL_TIME_SERIES, "precip_flux", FALSE },
+    { TITAN_PANEL_TIME_SERIES, "mass", FALSE }
+  };
+  p_descr = "The panels of the time-history window, top to bottom.";
+  p_help = "type: TITAN_PANEL_TIME_SERIES, the time series of one or more storm columns (the time-height and distribution panels are to come).\n\ncolumns: the storm columns, comma separated, as the TITAN dialog's Data tab lists them; element k of a 2-D column as name[k], for example pid_vol_frac[3].\n\nlog_scale: a log10 y axis.\n\nFor a track with more than one simple track (mergers and splits), each simple track is a trace, and the family combined another (titan_hist_branches). The family is combined at each scan by a rule per column: volumes, areas, masses, fluxes and counts summed; maxima (top, max dBZ, hail metrics, the *_max columns) maxed; minima (base, *_min) minned; everything else, such as fractions and means, volume-weighted.";
+} titan_hist_panels[];
+
+typedef enum {
+  TITAN_BRANCHES_SIMPLE,
+  TITAN_BRANCHES_TOTAL,
+  TITAN_BRANCHES_BOTH
+} titan_branches_t;
+
+paramdef enum titan_branches_t {
+  p_default = TITAN_BRANCHES_BOTH;
+  p_descr = "The traces of a track with more than one simple track.";
+  p_help = "TITAN_BRANCHES_SIMPLE: one trace per simple track. TITAN_BRANCHES_TOTAL: the family combined only. TITAN_BRANCHES_BOTH: both. A track of one simple track has one trace.";
+} titan_hist_branches;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Show the forecast in the time-history window.";
+  p_help = "From the current scan, titan_n_forecast_steps steps of titan_forecast_interval_secs, from the rates of change TITAN computes (dval_dt), for volume, proj_area, mass, precip_flux, top and dbz_max; dashed. Only for storms whose forecast is valid.";
+} titan_hist_forecast;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Show a legend in each time-history panel.";
+} titan_hist_legend;
+
+paramdef int {
+  p_default = 700;
+  p_min = 300;
+  p_descr = "Initial width of the time-history window (pixels).";
+} titan_hist_width;
+
+paramdef int {
+  p_default = 800;
+  p_min = 300;
+  p_descr = "Initial height of the time-history window (pixels).";
+} titan_hist_height;
+
+commentdef {
+  p_header = "</TITAN>";
+}
+
 //////////////////////////////////////////////////////////
 // Terrain Data
 

@@ -43,6 +43,7 @@
 #include <QGroupBox>
 #include <QSpinBox>
 #include <QHBoxLayout>
+#include <QMenuBar>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -71,6 +72,15 @@ TitanDialog::TitanDialog(TitanManager *manager, QWidget *parent) :
   _tabs->addTab(_createSelectionTab(), "Selection");
   _tabs->addTab(_createPlanViewTab(), "Plan view");
   layout->addWidget(_tabs);
+
+  // a menu bar, for the windows the dialog opens; at hand from any tab
+  QMenuBar *menuBar = new QMenuBar(this);
+  QAction *histAct = menuBar->addAction("Time history");
+  histAct->setStatusTip("Open the time-history window for the selected track");
+  histAct->setToolTip(histAct->statusTip());
+  connect(histAct, &QAction::triggered,
+          this, &TitanDialog::timeHistoryRequested);
+  layout->setMenuBar(menuBar);
 
   connect(_manager, &TitanManager::statusChanged, this,
           [this](const QString &, bool) { _updateStatus(); });
