@@ -164,7 +164,7 @@ int FmqTest::Run ()
                         _params.output_compress,
                         _params.output_n_slots,
                         _params.output_buf_size,
-                        -1, _msgLog)) {
+    -1, _msgLog)) {
     cerr << "ERROR - FmqTest::Run" << endl;
     cerr << "  Cannot open output FMQ at url: " << _params.output_fmq_url << endl;
     return -1;
@@ -201,7 +201,7 @@ int FmqTest::Run ()
       snprintf(text, 1999, "count: %d, time: %s\n",
                count, dtime.asString(3).c_str());
 
-      buf.add(text, strlen(text + 1));
+      buf.add(text, strlen(text));
       
     }
 

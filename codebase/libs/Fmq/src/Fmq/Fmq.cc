@@ -8,7 +8,7 @@
 // ** the following conditions are met:                                      
 // ** 1) If the software is modified to produce derivative works,            
 // ** such modified software should be clearly marked, so as not             
-// ** to confuse it with the version available from UCAR.                    
+// ** to confuse it with the version available from UCAR.
 // ** 2) Redistributions of source code must retain the above copyright      
 // ** notice, this list of conditions and the following disclaimer.          
 // ** 3) Redistributions in binary form must reproduce the above copyright   
@@ -32,7 +32,9 @@
 ////////////////////////////////////////////////////////////////////////////////
                                  
 #include <cassert>
+#include <cinttypes>
 #include <cstdarg>
+#include <vector>
 #include <dataport/bigend.h>
 #include <toolsa/MsgLog.hh>
 #include <toolsa/TaStr.hh>
@@ -47,12 +49,13 @@
 using namespace std;
 
 #define BOOL_STR(a) ((a)? "true" : "false")
+#define MSG_STR_LEN 8192
 
 // constructor
    
 Fmq::Fmq()   
 {
-
+  
   _debug = false;
   _openMode = READ_WRITE;
   _openPosition = END;
@@ -61,6 +64,8 @@ Fmq::Fmq()
   _bufSize = 0;
   _msecSleep = -1;
   _msecBlockingReadTimeout = -1;
+
+  _format = FmqFormat::UNKNOWN;
 
   _dev = NULL;
   _msgLog = NULL;
@@ -147,8 +152,8 @@ int Fmq::initCreate(const char* fmqPath,
 		    const char* procName, 
 		    bool debug /* = false*/,
 		    bool compress /* = false*/, 
-		    size_t numSlots /* = 1024*/, 
-		    size_t bufSize /* = 10000*/,
+		    int32_t numSlots /* = 1024*/,
+		    int64_t bufSize /* = 10000*/,
 		    MsgLog *msgLog /* = NULL */)
   
 {
@@ -172,8 +177,8 @@ int Fmq::initReadWrite(const char* fmqPath,
 		       bool debug /* = false*/,
 		       openPosition position /* = END*/,
 		       bool compress /* = false*/, 
-		       size_t numSlots /* = 1024*/, 
-		       size_t bufSize /* = 10000*/,
+		       int32_t numSlots /* = 1024*/,
+		       int64_t bufSize /* = 10000*/,
 		       int msecSleep /* = -1*/,
 		       MsgLog *msgLog /* = NULL */)
   
@@ -197,7 +202,7 @@ int Fmq::initReadOnly(const char* fmqPath,
 		      const char* procName, 
 		      bool debug /* = false*/,
 		      openPosition position /* = END*/,
-		      int msecSleep /* = -1*/,
+		      int32_t msecSleep /* = -1*/,
 		      MsgLog *msgLog /* = NULL */)
   
 {
@@ -233,7 +238,7 @@ Fmq::initReadBlocking(const char* fmqPath,
 		      const char* procName, 
 		      bool debug /* = false*/,
 		      openPosition position /* = END*/,
-		      int msecSleep /* = -1*/,
+		      int32_t msecSleep /* = -1*/,
 		      MsgLog *msgLog /* = NULL */)
   
 {
@@ -264,7 +269,7 @@ Fmq::initReadWriteBlocking(const char* fmqPath,
 			   const char* procName, 
 			   bool debug /* = false*/,
 			   openPosition position /* = END*/,
-			   int msecSleep /* = -1*/,
+			   int32_t msecSleep /* = -1*/,
 			   MsgLog *msgLog /* = NULL */)
   
 {
@@ -283,35 +288,31 @@ Fmq::init(const char* fmqPath,
 	  openMode mode, 
 	  openPosition position, 
 	  bool compress,
-	  size_t numSlots, 
-	  size_t bufSize,
-	  int msecSleep,
+	  int32_t numSlots,
+	  int64_t bufSize,
+	  int32_t msecSleep,
 	  MsgLog *msgLog)
 {
 
-  //
-  // Limit the value of bufSize.
-  //
-  // As of June 2011, using values larger than LONG_MAX-1 for
-  // bufSize is problematic. The problems arise because this value is
-  // represented as being of types size_t, int and (in the _stat
-  // structure) si32. Large values get mangled in type conversion.
-  // The resulting behavior can be *very* hard to debug.
-  //
-  // The long term solution is probably going to be to represent
-  // the value as a consistent type, probably si64 (and possibly
-  // do the same for the number of slots, too). For now, though,
-  // we apply this upper limit.
-  //
-  // Niles Oien working with Mike Dixon, June 2011.
-  //
-  if (bufSize > LONG_MAX-1){
-    cerr << "WARNING : Upper limit of FMQ buffer size exceeded, using "
-         << LONG_MAX-1 << " instead of " << bufSize << endl;
-    bufSize = LONG_MAX-1;
+  initErrStr();
+
+  // check bounds of arguments
+  if ((numSlots < 1) || (numSlots >= INT32_MAX)) {
+    _print_error("init", "number of slots (%d)  outside of valid bounds (0, INT32_MAX)", numSlots);
+    return -1;
   }
 
-  // initialize 
+  if ((bufSize < 1) || (bufSize >= INT64_MAX)) {
+    _print_error("init", "buffer size (%" PRId64 ")  outside of valid bounds (0, INT64_MAX)", bufSize);
+    return -1;
+  }
+
+  if ((msecSleep < -1) || (msecSleep >= INT32_MAX)) {
+    _print_error("init", "number of milli-seconds (%d) to sleep outside of valid bounds (-1, INT32_MAX)", msecSleep);
+    return -1;
+  }
+
+  // initialize
 
   _fmqPath = fmqPath;
   _progName = procName;
@@ -325,7 +326,7 @@ Fmq::init(const char* fmqPath,
   _msgLog = msgLog;
 
   _init_status(_numSlots, _bufSize);
-  initErrStr();
+  _format = FmqFormat::UNKNOWN;
 
   // create the device for low-level read/write
   
@@ -513,13 +514,13 @@ int Fmq::seek(Fmq::seekPosition position)
 //  Return value:
 //    0 on success, -1 on error.
 
-int Fmq::seekToId(int id)
+int Fmq::seekToId(int32_t id)
 
 {
 
   // get slot of requested ID
 
-  int slot;
+  int32_t slot;
   if (_find_slot_for_id (id, &slot)) {
     _print_error("_seek_to_id",
 		 "Cannot find slot for id: %d", _stat.youngest_id);
@@ -542,7 +543,7 @@ int Fmq::seekToId(int id)
 // Sets *gotOne if a message was read.
 // Returns 0 on success, -1 on error
 
-int Fmq::readMsg(bool *gotOne, int type /*= -1*/, int msecs_sleep /* = -1 */)
+int Fmq::readMsg(bool *gotOne, int32_t type /*= -1*/, int32_t msecs_sleep /* = -1 */)
 
 {
 
@@ -577,7 +578,7 @@ int Fmq::readMsg(bool *gotOne, int type /*= -1*/, int msecs_sleep /* = -1 */)
 // procmap if PMU module has been initialized.
 // Returns 0 on success, -1 on error
 
-int Fmq::readMsgBlocking(int type)
+int Fmq::readMsgBlocking(int32_t type)
 {
 
   initErrStr();
@@ -601,8 +602,8 @@ int Fmq::readMsgBlocking(int type)
 // Writes a message to the fmq
 // Returns 0 on success, -1 on error
   
-int Fmq::writeMsg(int type, int subType, 
-		  const void *msg, int msgLen)
+int Fmq::writeMsg(int32_t type, int32_t subType,
+		  const void *msg, int64_t msgLen)
 {
 
   initErrStr();
@@ -626,9 +627,9 @@ int Fmq::writeMsg(int type, int subType,
 // Writing precompressed msg
 // Returns 0 on success, -1 on error
 
-int Fmq::writeMsgPreCompressed(int type, int subType, 
-			       const void *msg, int msgLen,
-			       int uncompressedLen)
+int Fmq::writeMsgPreCompressed(int32_t type, int32_t subType,
+			       const void *msg, int64_t msgLen,
+			       int64_t uncompressedLen)
 {
 
   initErrStr();
@@ -725,10 +726,10 @@ void Fmq::print_stat(FILE *out) const
   fprintf(out, "  youngest_slot: %d\n", _stat.youngest_slot);
   fprintf(out, "  oldest_slot: %d\n", _stat.oldest_slot);
   fprintf(out, "  nslots: %d\n", _stat.nslots);
-  fprintf(out, "  buf_size: %d\n", _stat.buf_size);
-  fprintf(out, "  begin_insert: %d\n", _stat.begin_insert);
-  fprintf(out, "  end_insert: %d\n", _stat.end_insert);
-  fprintf(out, "  begin_append: %d\n", _stat.begin_append);
+  fprintf(out, "  buf_size: %" PRId64 "\n", _stat.buf_size);
+  fprintf(out, "  begin_insert: %" PRId64 "\n", _stat.begin_insert);
+  fprintf(out, "  end_insert: %" PRId64 "\n", _stat.end_insert);
+  fprintf(out, "  begin_append: %" PRId64 "\n", _stat.begin_append);
   fprintf(out, "  append_mode: %s\n", BOOL_STR(_stat.append_mode));
   fprintf(out, "  time_written: %s\n", utimstr(_stat.time_written));
   fprintf(out, "  blocking_write: %d\n", _stat.blocking_write);
@@ -820,7 +821,7 @@ int Fmq::print_debug(const char *fmqPath,
   if (qq._alloc_slots(qq._stat.nslots)) {
     return -1;
   }
-  
+
   if (qq._read_slots()) {
     qq._print_error("fmq_print_debug ",
 		     "Cannot read in slot structs array\n");
@@ -861,7 +862,7 @@ int Fmq::print_debug(const char *fmqPath,
 // initialize status
 //
 
-void Fmq::_init_status(int nslots, int buf_size)
+void Fmq::_init_status(int32_t nslots, int64_t buf_size)
 
 {
   
@@ -890,7 +891,7 @@ void Fmq::_init_status(int nslots, int buf_size)
 //
 ///
 
-int Fmq::_alloc_slots(int nslots)
+int Fmq::_alloc_slots(int32_t nslots)
      
 {
 
@@ -908,6 +909,7 @@ int Fmq::_alloc_slots(int nslots)
   return 0;
 
 }
+
 
 ////////////////////////////////////////////////////////////
 // Fmq::_free_slots()
@@ -941,7 +943,7 @@ int Fmq::_free_oldest_slot()
   
 {
 
-  int oldest_slot = _stat.oldest_slot;
+  int32_t oldest_slot = _stat.oldest_slot;
   q_slot_t *oldest_ptr = _slots + oldest_slot;
 
   // update oldest slot
@@ -955,8 +957,8 @@ int Fmq::_free_oldest_slot()
     fprintf(stderr, "===============================\n");
     fprintf(stderr,
 	    "free_oldest_slot: "
-	    "Offset mismatch: end_insert %d, "
-	    "oldset_slot offset %d\n",
+	    "Offset mismatch: end_insert %" PRId64 ", "
+	    "oldset_slot offset %" PRId64 "\n",
 	    _stat.end_insert, oldest_ptr->offset);
     fprintf(stderr, "\n");
     print_stat(stderr);
@@ -1008,12 +1010,12 @@ int Fmq::_free_oldest_slot()
 //
 ///
 
-void Fmq::_alloc_entry(int msg_len)
+void Fmq::_alloc_entry(int64_t msg_len)
      
 {
 
-  int nbytes_padded;
-  int nbytes_needed;
+  int64_t nbytes_padded;
+  int64_t nbytes_needed;
 
   // compute padded length, to keep the total length aligned to
   // 32-bit words
@@ -1064,7 +1066,7 @@ void Fmq::_free_entry()
 // called here will register with procmap.
 
 int
-  Fmq::_open(Fmq::openMode mode, size_t numSlots, size_t bufSize)
+  Fmq::_open(Fmq::openMode mode, int32_t numSlots, int64_t bufSize)
 {
   
   int status = 0;
@@ -1104,7 +1106,7 @@ int
 //    0 on success, -1 on failure
 ///
 
-int Fmq::_open_create(int nslots, int buf_size)
+int Fmq::_open_create(int32_t nslots, int64_t buf_size)
      
 {
 
@@ -1137,7 +1139,7 @@ int Fmq::_open_create(int nslots, int buf_size)
 //    0 on success, -1 on failure
 ///
 
-int Fmq::_open_rdwr(int nslots, int buf_size)
+int Fmq::_open_rdwr(int32_t nslots, int64_t buf_size)
      
 {
 
@@ -1158,6 +1160,7 @@ int Fmq::_open_rdwr(int nslots, int buf_size)
   if (_read_stat()) {
     return -1;
   }
+
   if (_read_slots()) {
     return -1;
   }
@@ -1208,6 +1211,7 @@ int Fmq::_open_rdonly ()
   if (_read_stat()) {
     return -1;
   }
+
   if (_read_slots()) {
     return -1;
   }
@@ -1251,6 +1255,7 @@ int Fmq::_open_rdwr_nocreate()
   if (_read_stat()) {
     return -1;
   }
+
   if (_read_slots()) {
     return -1;
   }
@@ -1430,7 +1435,7 @@ int Fmq::_seek_end ()
 
 {
 
-  int last_slot_read;
+  int32_t last_slot_read;
 
   if (_find_slot_for_id(_stat.youngest_id,
 			&last_slot_read)) {
@@ -1471,7 +1476,7 @@ int Fmq::_seek_last ()
 
 {
   
-  int last_slot_read;
+  int32_t last_slot_read;
 
   if (_find_slot_for_id (_stat.youngest_id,
 			 &last_slot_read)) {
@@ -1562,7 +1567,7 @@ int Fmq::_seek_back ()
 // Returns 0 on success, -1 on failure.
 ///
 
-int Fmq::_read(int *msg_read, int type)
+int Fmq::_read(int32_t*msg_read, int32_t type)
      
 {
 
@@ -1607,7 +1612,7 @@ int Fmq::_read(int *msg_read, int type)
 //    0 on success, -1 on failure.
 ///
 
-int Fmq::_read_blocking (int msecs_sleep, int type)
+int Fmq::_read_blocking (int msecs_sleep, int32_t type)
      
 {
 
@@ -1682,7 +1687,7 @@ int Fmq::_read_blocking (int msecs_sleep, int type)
 //    0 on success, -1 on failure.
 ///
 
-int Fmq::_read_non_blocking (int *msg_read, int type, int msecs_sleep)
+int Fmq::_read_non_blocking (int32_t*msg_read, int32_t type, int msecs_sleep)
      
 {
 
@@ -1692,7 +1697,7 @@ int Fmq::_read_non_blocking (int *msg_read, int type, int msecs_sleep)
   gettimeofday(&tv, NULL);
   double startTime = tv.tv_sec + (double) tv.tv_usec / 1.0e6;
   double endTime = startTime + msecs_sleep / 1.0e3;
-  int count = 0;
+  int32_t count = 0;
   
   while (true) {
     
@@ -1758,59 +1763,104 @@ int Fmq::_read_stat ()
 
 {
 
-  int ii;
-  
+  if (_format == FmqFormat::UNKNOWN && _detect_format()) {
+    return -1;
+  }
+
   // try 5 times to read the status struct, using the checksum to
   // ensure it is correctly read
 
   q_stat_t status;
+  MEM_zero(status);
+  int32_t storedChecksum = 0;
+  int32_t expectedChecksum = 0;
+  int32_t storedCookie = 0;
 
-  for (ii = 0; ii < 5; ii++) {
+  for (int ii = 0; ii < 5; ii++) {
 
     // seek to start of status file
-    
+
     if (_seek_device(FmqDevice::STAT_IDENT, 0)) {
       _print_error("_read_stat",
-		   "Cannot seek to start of status buffer");
+                   "Cannot seek to start of status buffer");
       return -1;
     }
 
-    // read in status struct
-    
-    if (_read_device(FmqDevice::STAT_IDENT, &status, sizeof(q_stat_t))) {
+    if (_format == FmqFormat::V32) {
+
+      // read the 32-bit struct, check it as stored, convert
+
+      q_stat_32_t status_32;
+      if (_read_device(FmqDevice::STAT_IDENT, &status_32, sizeof(status_32))) {
+        _print_error("_read_stat",
+                     "Cannot read 32-bit status struct");
+        return -1;
+      }
+      be_to_stat_32(&status_32);
+      storedCookie = status_32.magic_cookie;
+      storedChecksum = status_32.checksum;
+      expectedChecksum = _compute_stat_checksum(&status_32);
+      stat_32_to_64(&status_32, &status);
+      _add_stat_checksum(&status);
+
+    } else {
+
+      if (_read_device(FmqDevice::STAT_IDENT, &status, sizeof(status))) {
+        _print_error("_read_stat",
+                     "Cannot read status struct");
+        return -1;
+      }
+      be_to_stat_64(&status);
+      storedCookie = status.magic_cookie;
+      storedChecksum = status.checksum;
+      expectedChecksum = _compute_stat_checksum(&status);
+
+    }
+
+    // The layout is detected once per open, but a writer may
+    // re-create the queue in the other layout while we hold it open,
+    // e.g. a rebuilt writer replacing a legacy 32-bit queue. The
+    // struct would then be decoded with the wrong layout, giving
+    // garbage sizes and offsets. Fail instead, so that the caller
+    // re-opens the queue and the layout is detected again - the same
+    // policy as for a queue re-created with a different size.
+
+    int32_t expectedCookie =
+      (_format == FmqFormat::V32) ? Q_MAGIC_STAT_32 : Q_MAGIC_STAT_64;
+    if (storedCookie != expectedCookie) {
       _print_error("_read_stat",
-		   "Cannot read status struct");
+                   "Stat magic cookie %d does not match the %s layout "
+                   "the queue was opened with (cookie %d)\n"
+                   "The queue has probably been re-created - re-open it",
+                   storedCookie,
+                   (_format == FmqFormat::V32) ? "32-bit" : "64-bit",
+                   expectedCookie);
       return -1;
     }
-
-    // swap
-    
-    be_to_stat(&status);
 
     // copy to handle
 
     _stat = status;
-    
-    // checksum check
-    
-    if (_check_stat_checksum(&status) == 0) {
+
+    // checksum check - a stored 0 means the writer did not set one
+
+    if (storedChecksum == 0 || storedChecksum == expectedChecksum) {
       return 0;
     }
 
   } // ii
 
-  //  checksum error
-  
+  // checksum error
+
   fprintf(stderr,
 	  "WARNING - _read_stat, stat checksum error\n"
 	  "checksum is %d, should be %d\n",
-	  status.checksum,
-	  _compute_stat_checksum(&status));
+	  storedChecksum, expectedChecksum);
   fprintf(stderr, "  Could not resolve bad checksum, continuing anyway ...\n");
   print_stat(stderr);
 
   return 0;
-  
+
 }
 
 ////////////////////////////////////////////////////////////
@@ -1823,32 +1873,65 @@ int Fmq::_read_stat ()
 ///
 
 int Fmq::_read_slots ()
-
 {
 
-  int nbytes;
-
-  // seek to start of slots in status file
-
-  if (_seek_device(FmqDevice::STAT_IDENT, sizeof(q_stat_t))) {
-    _print_error("_read_slots",
-		 "Cannot seek to start of slots in status buffer");
+  if (_format == FmqFormat::UNKNOWN) {
+    _print_error("_read_slots", "Queue format not yet detected");
     return -1;
   }
-  
-  // read in slots, make sure there are enough slots allocated
+
+  // make sure there are enough slots allocated
 
   _alloc_slots(_stat.nslots);
-  
-  nbytes = sizeof(q_slot_t) * _stat.nslots;
-  if (_read_device(FmqDevice::STAT_IDENT, _slots, nbytes)) {
-    _print_error("_read_slots", "Cannot read slots");
-    return -1;
+
+  if (_format == FmqFormat::V32) {
+
+    // seek to start of slots in status file
+
+    if (_seek_device(FmqDevice::STAT_IDENT, sizeof(q_stat_32_t))) {
+      _print_error("_read_slots",
+		   "Cannot seek to start of slots in status buffer");
+      return -1;
+    }
+
+    // read the 32-bit slots, convert into the 64-bit array
+
+    std::vector<q_slot_32_t> slots_32(_stat.nslots);
+    int64_t nbytes = (int64_t) sizeof(q_slot_32_t) * _stat.nslots;
+    if (_read_device(FmqDevice::STAT_IDENT, slots_32.data(), nbytes)) {
+      _print_error("_read_slots", "Cannot read slots");
+      return -1;
+    }
+
+    for (int32_t ii = 0; ii < _stat.nslots; ii++) {
+      be_to_slot_32(&slots_32[ii]);
+      slot_32_to_64(&slots_32[ii], &_slots[ii]);
+      _add_slot_checksum(&_slots[ii]);
+    }
+
+  } else {
+
+    // seek to start of slots in status file
+
+    if (_seek_device(FmqDevice::STAT_IDENT, sizeof(q_stat_64_t))) {
+      _print_error("_read_slots",
+		   "Cannot seek to start of slots in status buffer");
+      return -1;
+    }
+
+    int64_t nbytes = (int64_t) sizeof(q_slot_64_t) * _stat.nslots;
+    if (_read_device(FmqDevice::STAT_IDENT, _slots, nbytes)) {
+      _print_error("_read_slots", "Cannot read slots");
+      return -1;
+    }
+
+    // swap slot byte order
+
+    for (int32_t ii = 0; ii < _stat.nslots; ii++) {
+      be_to_slot_64(&_slots[ii]);
+    }
+
   }
-
-  // swap slot byte order
-
-  BE_to_array_32(_slots, _stat.nslots * sizeof(q_slot_t));
 
   return 0;
 
@@ -1863,12 +1946,14 @@ int Fmq::_read_slots ()
 //    0 on success, -1 on failure.
 ///
 
-int Fmq::_read_slot ( int slot_num)
+int Fmq::_read_slot ( int32_t slot_num)
 
 {
 
-  int offset, ii;
-  q_slot_t *slot;
+  if (_format == FmqFormat::UNKNOWN) {
+    _print_error("_read_slot", "Queue format not yet detected");
+    return -1;
+  }
 
   // Make sure we have a valid slot number
 
@@ -1882,55 +1967,89 @@ int Fmq::_read_slot ( int slot_num)
   }
   
   _alloc_slots(_stat.nslots);
-  
+  q_slot_t *slot = _slots + slot_num;
+
   // try 5 times to read the slot struct, using the checksum to
   // ensure it is correctly read
 
-  for (ii = 0; ii < 5; ii++) {
-    
-    // seek to given slot
-    
-    offset = sizeof(q_stat_t) + slot_num * sizeof(q_slot_t);
-    if (_seek_device(FmqDevice::STAT_IDENT, offset)) {
-      _print_error("_read_slot",
-		   "Cannot seek to slot %d in status file",
-		   slot_num);
-      return -1;
-    }
-    slot = _slots + slot_num;
+  int32_t storedChecksum = 0;
+  int32_t expectedChecksum = 0;
 
-    // read in slot
-    
-    
-    if (_read_device(FmqDevice::STAT_IDENT, slot, sizeof(q_slot_t))) {
-      _print_error("_read_slot",
-		   "Cannot read slot %d in status file",
-		   slot_num);
-      return -1;
-    }
-    
-    // swap slot byte order
-    
-    be_to_slot(slot);
+  for (int ii = 0; ii < 5; ii++) {
 
-    if (slot->checksum == 0) {
+    if (_format == FmqFormat::V32) {
+
+      // seek to given slot
+
+      int64_t offset = sizeof(q_stat_32_t) + (int64_t) slot_num * sizeof(q_slot_32_t);
+      if (_seek_device(FmqDevice::STAT_IDENT, offset)) {
+        _print_error("_read_slot",
+                     "Cannot seek to slot %d in status file",
+                     slot_num);
+        return -1;
+      }
+
+      // read the 32-bit slot, check it as stored, convert
+
+      q_slot_32_t slot_32;
+      if (_read_device(FmqDevice::STAT_IDENT, &slot_32, sizeof(slot_32))) {
+        _print_error("_read_slot",
+                     "Cannot read slot %d in status file",
+                     slot_num);
+        return -1;
+      }
+      be_to_slot_32(&slot_32);
+      storedChecksum = slot_32.checksum;
+      expectedChecksum = _compute_slot_checksum(&slot_32);
+      slot_32_to_64(&slot_32, slot);
+      _add_slot_checksum(slot);
+
+    } else {
+
+      // seek to given slot
+
+      int64_t offset = sizeof(q_stat_64_t) + (int64_t) slot_num * sizeof(q_slot_64_t);
+      if (_seek_device(FmqDevice::STAT_IDENT, offset)) {
+        _print_error("_read_slot",
+                     "Cannot seek to slot %d in status file",
+                     slot_num);
+        return -1;
+      }
+
+      // read in slot
+
+      if (_read_device(FmqDevice::STAT_IDENT, slot, sizeof(q_slot_64_t))) {
+        _print_error("_read_slot",
+                     "Cannot read slot %d in status file",
+                     slot_num);
+        return -1;
+      }
+      be_to_slot_64(slot);
+      storedChecksum = slot->checksum;
+      expectedChecksum = _compute_slot_checksum(slot);
+
+    }
+
+    // a stored 0 means the slot is being written - retry
+
+    if (storedChecksum == 0) {
       continue;
     }
-    
+
     // checksum check
-    
-    if (_check_slot_checksum(slot) == 0) {
+
+    if (storedChecksum == expectedChecksum) {
       return 0;
     }
-    
+
   } // ii
 
   // checksum error
-  
+
   fprintf(stderr,
 	  "WARNING - _read_slot - slot checksum error\n"
 	  "checksum is %d, should be %d\n",
-	  slot->checksum, _compute_slot_checksum(slot));
+	  storedChecksum, expectedChecksum);
   fprintf(stderr, "  Could not resolve bad checksum, continuing anyway ...\n");
   _basic_print_slot(slot_num, slot, stderr);
 
@@ -1948,15 +2067,11 @@ int Fmq::_read_slot ( int slot_num)
 //  Returns 0 on success, -1 on failure.
 ///
 
-int Fmq::_read_next(int *msg_read)
+int Fmq::_read_next(int32_t *msg_read)
      
 {
-  static int num_calls = 0;
-  
-  int next_slot, slot_read;
+  int32_t next_slot, slot_read;
 
-  num_calls++;
-  
   *msg_read = false;
 
   if (_read_stat()) {
@@ -2003,7 +2118,7 @@ int Fmq::_read_next(int *msg_read)
   // In blocked mode, if we have skipped data tell the user about it.
 
   if (_stat.blocking_write && _slot.id >= 0) {
-    int prev_id = _prev_id(_slot.id);
+    int32_t prev_id = _prev_id(_slot.id);
     if (prev_id != _lastIdRead) {
       fprintf(stderr, "!!!!!!!!!!!!!!!!!!!! WARNING !!!!!!!!!!!!!!!!!!!!!!!\n"
 	      "Data was skipped even though the fmq is in blocking mode.\n"
@@ -2044,11 +2159,11 @@ int Fmq::_read_next(int *msg_read)
 //
 ///
 
-int Fmq::_read_msg_for_slot( int slot_num)
+int Fmq::_read_msg_for_slot( int32_t slot_num)
 
 {
 
-  int prev_id;
+  int32_t prev_id;
   q_slot_t *slot;
 
   if (_read_slot(slot_num)) {
@@ -2091,19 +2206,10 @@ int Fmq::_read_msg_for_slot( int slot_num)
 //    0 on success, -1 on failure.
 ///
 
-int Fmq::_read_msg (int slot_num)
+int Fmq::_read_msg (int32_t slot_num)
 
 {
 
-  q_slot_t *slot;
-  int id_posn;
-  ui64 nfull;
-  si32 magic_cookie;
-  si32 slot_num_check;
-  si32 id_check;
-  si32 *iptr;
-  void *compressed_msg;
-  
   // Make sure we have a valid slot number.
 
   if (slot_num >= _stat.nslots) {
@@ -2114,7 +2220,7 @@ int Fmq::_read_msg (int slot_num)
     return -1;
   }
   
-  slot = _slots + slot_num;
+  q_slot_t *slot = _slots + slot_num;
 
   // seek to start of message
 
@@ -2133,7 +2239,7 @@ int Fmq::_read_msg (int slot_num)
   if (_read_device(FmqDevice::BUF_IDENT, _entry, slot->stored_len)) {
     _print_error("read_msg",
 		 "Cannot read message from buf file, "
-		 "slot, len, offset: %d, %d, %d",
+		 "slot, len, offset: %d, %" PRId64 ", %" PRId64,
 		 slot_num, slot->stored_len, slot->offset);
     return -1;
   }
@@ -2150,15 +2256,15 @@ int Fmq::_read_msg (int slot_num)
 
   // check magic cookie
   
-  iptr = (si32 *) _entry;
+  si32 *iptr = (si32 *) _entry;
 
-  magic_cookie = BE_to_si32(iptr[0]);
+  si32 magic_cookie = BE_to_si32(iptr[0]);
 
   if (magic_cookie != Q_MAGIC_BUF) {
     _print_error("_read_msg",
 		 "Magic cookie not correct in message area, "
 		 "slot_num, len, offset, magic_cookie, desired magic_cookie: "
-		 "%d, %d, %d, %d, %d",
+		 "%d, %" PRId64 ", %" PRId64 ", %d, %d",
 		 slot_num, slot->stored_len, slot->offset,
 		 magic_cookie, Q_MAGIC_BUF);
     return -1;
@@ -2166,12 +2272,12 @@ int Fmq::_read_msg (int slot_num)
 
   // check slot_num
 
-  slot_num_check = BE_to_si32(iptr[1]);
+  si32 slot_num_check = BE_to_si32(iptr[1]);
 
   if (slot_num_check != slot_num) {
     _print_error("_read_msg",
 		 "Start check slot_num not correct in message area, "
-		 "len, offset: %d, %d, "
+		 "len, offset: %" PRId64 ", %" PRId64 ", "
 		 "expected slot_num %d, "
 		 "slot_num in file %d",
 		 slot->stored_len, slot->offset,
@@ -2182,13 +2288,13 @@ int Fmq::_read_msg (int slot_num)
 
   // check id
 
-  id_posn = (slot->stored_len / sizeof(si32)) - 1;
-  id_check = BE_to_si32(iptr[id_posn]);
+  int64_t id_posn = (slot->stored_len / sizeof(si32)) - 1;
+  si32 id_check = BE_to_si32(iptr[id_posn]);
   
   if (id_check != slot->id) {
     _print_error("_read_msg",
 		 "End check id not correct in message area, "
-		 "len, offset: %d, %d, "
+		 "len, offset: %" PRId64 ", %" PRId64 ", "
 		 "expected id %d, "
 		 "id in file %d",
 		 slot->stored_len, slot->offset,
@@ -2204,7 +2310,7 @@ int Fmq::_read_msg (int slot_num)
     if (_server) {
       // leave data compressed for server to pass on
       _msgBuf.free();
-      int msg_len = slot->stored_len - 2 * sizeof(si32);
+      int64_t msg_len = slot->stored_len - 2 * sizeof(si32);
       if (_add_read_msg(iptr + 2, msg_len)) {
         cerr << "ERROR - _read_msg" << endl;
         return -1;
@@ -2212,19 +2318,20 @@ int Fmq::_read_msg (int slot_num)
     } else {
       // uncompress the data
       _msgBuf.free();
-      compressed_msg = (void *) (iptr + 2);
+      void *compressed_msg = (void *) (iptr + 2);
+      ui64 nfull;
       void *umsg = ta_decompress(compressed_msg, &nfull);
-      if (umsg == NULL || (int) nfull != slot->msg_len) {
-	_print_error("read_msg",
-		     "Error on decompression, expected %d bytes, "
-		     "got %d bytes",
-		     (int) slot->msg_len, (int) nfull);
+      if (umsg == NULL || static_cast<int64_t>(nfull) != slot->msg_len) {
+        _print_error("read_msg",
+		     "Error on decompression, expected %" PRId64 " bytes, "
+		     "got %" PRIu64 " bytes",
+		     slot->msg_len, nfull);
 	if (umsg != NULL) {
 	  ta_compress_free(umsg);
 	}
 	return -1;
       }
-      int msg_len = slot->msg_len;
+      int64_t msg_len = slot->msg_len;
       if (_add_read_msg(umsg, msg_len)) {
         cerr << "ERROR - _read_msg" << endl;
         return -1;
@@ -2234,7 +2341,7 @@ int Fmq::_read_msg (int slot_num)
   } else {
     // data not compressed
     _msgBuf.free();
-    int msg_len = slot->msg_len;
+    int64_t msg_len = slot->msg_len;
     if (_add_read_msg(iptr + 2, msg_len)) {
       cerr << "ERROR - _read_msg" << endl;
       return -1;
@@ -2257,18 +2364,18 @@ int Fmq::_read_msg (int slot_num)
 //  reads from a socket and then loads up the handle.
 //
 
-int Fmq::_load_read_msg(int msg_type,
-			int msg_subtype,
-			int msg_id,
-			time_t msg_time,
+int Fmq::_load_read_msg(int32_t msg_type,
+			int32_t msg_subtype,
+			int32_t msg_id,
+			int64_t msg_time,
 			void *msg,
-			int stored_len,
-			int compressed,
-			int uncompressed_len)
+			int64_t stored_len,
+			int32_t compressed,
+			int64_t uncompressed_len)
      
 {
 
-  ui64 nfull;
+  uint64_t nfull;
 
   _slot.type    = msg_type;
   _slot.subtype = msg_subtype;
@@ -2279,13 +2386,13 @@ int Fmq::_load_read_msg(int msg_type,
 
     void *dmsg = ta_decompress(msg, &nfull);
     
-    if (dmsg == NULL || (int) nfull != uncompressed_len) {
+    if (dmsg == NULL || (int64_t) nfull != uncompressed_len) {
       _print_error("load_read_msg",
-		   "Error on decompression, expected %d bytes, "
-		   "got %d bytes",
-		   (int) uncompressed_len, (int) nfull);
+		   "Error on decompression, expected %" PRId64 " bytes, "
+		   "got %" PRIu64 " bytes",
+		   uncompressed_len, nfull);
       if (dmsg != NULL) {
-	ta_compress_free(dmsg);
+        ta_compress_free(dmsg);
       }
       return -1;
     }
@@ -2315,7 +2422,7 @@ int Fmq::_load_read_msg(int msg_type,
 //  Return value:
 //    0 on success, -1 on failure
 
-int Fmq::_add_read_msg(void *msg, int msg_size)
+int Fmq::_add_read_msg(void *msg, int64_t msg_size)
 {
   if (msg_size < 0 || msg_size > _bufSize) {
     cerr << "ERROR - Fmq::_add_to_msg" << endl;
@@ -2339,14 +2446,19 @@ int Fmq::_add_read_msg(void *msg, int msg_size)
 //    0 on success, -1 on failure
 ///
 
-int Fmq::_prepare_for_writing(int nslots, int buf_size)
+int Fmq::_prepare_for_writing(int32_t nslots, int64_t buf_size)
      
 
 {
 
   si08 last_byte;
-  int islot;
-  si32 magic_cookie;
+
+  // a new queue is written in the 64-bit layout; a queue being
+  // re-initialised keeps the layout it was opened in
+
+  if (_format == FmqFormat::UNKNOWN) {
+    _format = FmqFormat::V64;
+  }
 
   // allocate status and slots memory
 
@@ -2374,7 +2486,7 @@ int Fmq::_prepare_for_writing(int nslots, int buf_size)
 
   // write magic cookie
 
-  magic_cookie = BE_from_si32(Q_MAGIC_BUF);
+  int32_t magic_cookie = BE_from_si32(Q_MAGIC_BUF);
   if (_write_device(FmqDevice::BUF_IDENT, &magic_cookie, sizeof(si32))) {
     _print_error("init_files",
 		 "Cannot write magic cookie at start of buf file");
@@ -2400,7 +2512,7 @@ int Fmq::_prepare_for_writing(int nslots, int buf_size)
 
   // write out slots and status
 
-  for (islot = 0; islot < nslots; islot++) {
+  for (int32_t islot = 0; islot < nslots; islot++) {
     if (_write_slot(islot)) {
       _print_error("init_files",
 		   "Cannot write slot struct %d", islot);
@@ -2429,20 +2541,18 @@ int Fmq::_prepare_for_writing(int nslots, int buf_size)
 //    0 on success, -1 on error.
 //
 
-int Fmq::_write(void *msg, int msg_len,
-		int msg_type, int msg_subtype)
+int Fmq::_write(void *msg, int64_t msg_len,
+		int32_t msg_type, int32_t msg_subtype)
   
 {
 
-  int iret;
-  
+
   if (_lock_device() != 0) {
     _print_error("_write", "Error locking for read/write");
     return -1;
   }
   
-  iret = _write_msg(msg, msg_len, msg_type, msg_subtype,
-		    false, msg_len);
+  int iret = _write_msg(msg, msg_len, msg_type, msg_subtype, false, msg_len);
   _unlock_device();
   
   return (iret);
@@ -2460,13 +2570,11 @@ int Fmq::_write(void *msg, int msg_len,
 //    0 on success, -1 on error.
 ///
 
-int Fmq::_write_precompressed(void *msg, int msg_len,
-			      int msg_type, int msg_subtype,
-			      int uncompressed_len)
+int Fmq::_write_precompressed(void *msg, int64_t msg_len,
+			      int32_t msg_type, int32_t msg_subtype,
+			      int64_t uncompressed_len)
   
 {
-
-  int iret;
 
   if (_lock_device() != 0) {
     _print_error("_write_precompressed",
@@ -2474,7 +2582,7 @@ int Fmq::_write_precompressed(void *msg, int msg_len,
     return -1;
   }
   
-  iret = _write_msg(msg, msg_len, msg_type, msg_subtype,
+  int iret = _write_msg(msg, msg_len, msg_type, msg_subtype,
 		    true, uncompressed_len);
   _unlock_device();
   
@@ -2495,27 +2603,44 @@ int Fmq::_write_stat()
 
 {
 
-  q_stat_t stat;
-
-  // make local copy of stat struct
-  // set byte order to BigEnd
-  
-  stat = _stat;
-  stat.time_written = time(NULL);
-  _add_stat_checksum(&stat);
-  be_from_stat(&stat);
-
   // seek to start of stat file
   
   if (_seek_device(FmqDevice::STAT_IDENT, 0)) {
     return -1;
   }
-  
-  // write
-  
-  if (_write_device(FmqDevice::STAT_IDENT, &stat, sizeof(q_stat_t))) {
-    _print_error("_write_stat", "Cannot write stat info.");
-    return -1;
+    
+  if (_format != FmqFormat::V32) {
+    
+    // make local copy of stat struct
+    // set byte order to BigEnd
+    
+    q_stat_64_t stat = _stat;
+    stat.time_written = time(NULL);
+    _add_stat_checksum(&stat);
+    be_from_stat_64(&stat);
+    
+    // write
+    
+    if (_write_device(FmqDevice::STAT_IDENT, &stat, sizeof(stat))) {
+      _print_error("_write_stat", "Cannot write stat info.");
+      return -1;
+    }
+
+  } else {
+
+    // 32-bit writes for legacy fmqs
+    
+    q_stat_32_t stat32;
+    stat_64_to_32(&_stat, &stat32);
+    stat32.time_written = time(NULL);
+    _add_stat_checksum(&stat32);
+    be_from_stat_32(&stat32);
+    
+    if (_write_device(FmqDevice::STAT_IDENT, &stat32, sizeof(stat32))) {
+      _print_error("_write_stat", "Cannot write stat 32 info.");
+      return -1;
+    }
+    
   }
 
   return 0;
@@ -2531,12 +2656,9 @@ int Fmq::_write_stat()
 //    0 on success, -1 on failure.
 ///
 
-int Fmq::_write_slot ( int slot_num)
+int Fmq::_write_slot (int32_t slot_num)
 
 {
-
-  int offset;
-  q_slot_t slot;
 
   // Make sure we have a valid slot number
 
@@ -2551,33 +2673,65 @@ int Fmq::_write_slot ( int slot_num)
     _print_error("_write_slot",
 		 "Too few slots allocated.  "
 		 "allocated = %d, needed = %d",
-		 _nslotsAlloc, slot_num);
+		 _nslotsAlloc, slot_num + 1);
     return -1;
   }
   
-  // make local copy of slot struct
-  // set byte order to BigEnd
-  
-  slot = _slots[slot_num];
-  _add_slot_checksum(&slot);
-  be_from_slot(&slot);
+  if (_format != FmqFormat::V32) {
+    
+    // seek to slot
 
-  // seek to slot
+    int64_t offset = sizeof(q_stat_64_t) + slot_num * sizeof(q_slot_64_t);
+    if (_seek_device(FmqDevice::STAT_IDENT, offset)) {
+      _print_error("_write_slot",
+                   "Cannot seek to slot posn, offset %" PRId64 ".", offset);
+      return -1;
+    }
 
-  offset = sizeof(q_stat_t) + slot_num * sizeof(q_slot_t);
-  if (_seek_device(FmqDevice::STAT_IDENT, offset)) {
-    _print_error("_write_slot",
-		 "Cannot seek to slot posn, offset %d.", offset);
-    return -1;
-  }
+    // make local copy of slot struct
+    // set byte order to BigEnd
+    
+    q_slot_t slot = _slots[slot_num];
+    _add_slot_checksum(&slot);
+    be_from_slot_64(&slot);
+    
+    // write slot
+    
+    if (_write_device(FmqDevice::STAT_IDENT, &slot, sizeof(slot))) {
+      _print_error("_write_slot",
+                   "Cannot write slot info, slot num %d.",
+                   (int) slot_num);
+      return -1;
+    }
 
-  // write slot
+  } else {
 
-  if (_write_device(FmqDevice::STAT_IDENT, &slot, sizeof(q_slot_t))) {
-    _print_error("_write_slot",
-		 "Cannot write slot info, slot num %d.",
-		 (int) slot_num);
-    return -1;
+    // 32-bit writes for legacy fmqs
+    
+    // seek to slot
+    
+    int64_t offset = sizeof(q_stat_32_t) + slot_num * sizeof(q_slot_32_t);
+    if (_seek_device(FmqDevice::STAT_IDENT, offset)) {
+      _print_error("_write_slot",
+                   "Cannot seek to slot posn, offset %" PRId64 ".", offset);
+      return -1;
+    }
+
+    q_slot_32_t slot32;
+    slot_64_to_32(&_slots[slot_num], &slot32);
+    
+    _add_slot_checksum(&slot32);
+    be_from_slot_32(&slot32);
+    
+    // write slot
+    
+    if (_write_device(FmqDevice::STAT_IDENT, &slot32, sizeof(slot32))) {
+      _print_error("_write_slot",
+                   "Cannot write 32-bit slot info, slot num %d.",
+                   (int) slot_num);
+      return -1;
+    }
+
   }
   
   return 0;
@@ -2604,23 +2758,12 @@ int Fmq::_write_slot ( int slot_num)
 //    0 on success, -1 on error.
 ///
 
-int Fmq::_write_msg(void *msg, int msg_len, 
-		    int msg_type, int msg_subtype,
-		    int pre_compressed, int uncompressed_len)
+int Fmq::_write_msg(void *msg, int64_t msg_len,
+		    int32_t msg_type, int32_t msg_subtype,
+		    int64_t pre_compressed, int64_t uncompressed_len)
 
 {
 
-  int stored_len;
-  int write_slot;
-  int write_id;
-  int offset;
-  int nbytes_padded;
-  int iret;
-  int do_compress;
-  ui64 clen;
-  void *cmsg;
-  q_slot_t *slot;
-  
   // read in status struct 
   
   if (_read_stat()) {
@@ -2629,14 +2772,14 @@ int Fmq::_write_msg(void *msg, int msg_len,
 
   // compute the slot position for writing
   
-  write_slot = _next_slot (_stat.youngest_slot);
-  write_id = _next_id(_stat.youngest_id);
+  int32_t write_slot = _next_slot(_stat.youngest_slot);
+  int32_t write_id = _next_id(_stat.youngest_id);
   
   // in blocking write operation, wait if we have caught up
   
   if (_blockingWrite) {
   
-    int overwrite_id = write_id - _stat.nslots;
+    int32_t overwrite_id = write_id - _stat.nslots;
     if (overwrite_id < 0) {
       overwrite_id += Q_MAX_ID;
     }
@@ -2645,12 +2788,12 @@ int Fmq::_write_msg(void *msg, int msg_len,
 
       _unlock_device();
       if (_heartbeatFunc != NULL) {
-	_heartbeatFunc("_write - blocked ...");
+        _heartbeatFunc("_write - blocked ...");
       }
       umsleep(200);
       _lock_device();
       if (_read_stat()) {
-	return -1;
+        return -1;
       }
 
     } // while
@@ -2671,12 +2814,15 @@ int Fmq::_write_msg(void *msg, int msg_len,
 
   // compress if required
   
+  bool do_compress;
   if (_compress && !pre_compressed && (msg != NULL)) {
     do_compress = true;
   } else {
     do_compress = false;
   }
 
+  uint64_t clen = 0;
+  void *cmsg = nullptr;
   if (do_compress) {
     if ((cmsg = ta_compress(_compressMethod,
 			    msg, msg_len, &clen)) == NULL) {
@@ -2690,17 +2836,16 @@ int Fmq::_write_msg(void *msg, int msg_len,
   }
 
   // compute padded length, to keep the total length aligned to
-  // 32-bit words
+  // 64-bit words
   
-  nbytes_padded = (((clen - 1) / sizeof(si32)) + 1) * sizeof(si32);
-  stored_len = nbytes_padded + Q_NBYTES_EXTRA;
+  int64_t stored_len = (((clen + Q_NBYTES_EXTRA - 1) / sizeof(si64)) + 1) * sizeof(si64);
   
   // check that message will fit in buffer
   
   if (stored_len > _stat.buf_size) {
     _print_error("_write_msg",
-		 "Message size %d bytes too large for FMQ\n"
-		 "Max msg len %d",
+		 "Message size %" PRIu64 " bytes too large for FMQ\n"
+		 "Max msg len %" PRId64,
 		 clen, _stat.buf_size - Q_NBYTES_EXTRA);
     if (do_compress) {
       ta_compress_free(cmsg);
@@ -2711,7 +2856,7 @@ int Fmq::_write_msg(void *msg, int msg_len,
   // make space for message
 
   while (1) {
-    int avail = _space_avail(stored_len);
+    int64_t avail = _space_avail(stored_len);
     if (avail < 0) {
       return -1;
     }
@@ -2726,6 +2871,7 @@ int Fmq::_write_msg(void *msg, int msg_len,
 
   // write the message
 
+  int64_t offset = 0;
   if (_stat.append_mode) {
     offset = _stat.begin_append;
   } else {
@@ -2745,8 +2891,8 @@ int Fmq::_write_msg(void *msg, int msg_len,
           offset);
 #endif
   
-  iret = _write_msg_to_slot(write_slot, write_id, cmsg,
-			    clen, stored_len, offset);
+  int iret = _write_msg_to_slot(write_slot, write_id, cmsg, clen,
+                                stored_len, offset);
   if (do_compress) {
     ta_compress_free(cmsg);
   }
@@ -2755,11 +2901,11 @@ int Fmq::_write_msg(void *msg, int msg_len,
   }
   
   // load up slot info and write out
-  
-  slot = _slots + write_slot;
+
+  q_slot_t *slot = _slots + write_slot;
   slot->active = true;
   slot->id = write_id;
-  slot->time = time(NULL);
+  slot->time = (int64_t) time(NULL);
   slot->msg_len = uncompressed_len;
   slot->stored_len = stored_len;
   slot->offset = offset;
@@ -2809,16 +2955,11 @@ int Fmq::_write_msg(void *msg, int msg_len,
 //    0 on success, -1 on failure.
 ///
 
-int Fmq::_write_msg_to_slot(int write_slot, int write_id,
-			    void *msg, int msg_len, int stored_len, int offset)
+int Fmq::_write_msg_to_slot(int32_t write_slot, int32_t write_id,
+			    void *msg, int64_t msg_len,
+                            int64_t stored_len, int64_t offset)
      
 {
-
-  int id_posn;
-  si32 *iptr;
-  si32 magic_cookie;
-  si32 slot_num;
-  si32 id;
 
   // seek to start of message
   
@@ -2834,26 +2975,26 @@ int Fmq::_write_msg_to_slot(int write_slot, int write_id,
 
   // set values in entry
      
-  magic_cookie = BE_from_si32(Q_MAGIC_BUF);
-  slot_num = BE_from_si32(write_slot);
-  id = BE_from_si32(write_id);
+  int32_t magic_cookie = BE_from_si32(Q_MAGIC_BUF);
+  int32_t slot_num = BE_from_si32(write_slot);
+  int32_t id = BE_from_si32(write_id);
 
-  iptr = (si32 *) _entry;
+  int32_t *iptr = (si32 *) _entry;
   iptr[0] = magic_cookie;
   iptr[1] = slot_num;
-  id_posn = (stored_len / sizeof(si32)) - 1;
+  int64_t id_posn = (stored_len / sizeof(si32)) - 1;
   iptr[id_posn] = id;
 
   // copy the message in
 
-  memcpy(iptr + 2, msg, msg_len);
-
+  memcpy(iptr + 2, msg, static_cast<size_t>(msg_len));
+  
   // write out entry
   
   if (_write_device(FmqDevice::BUF_IDENT, _entry, stored_len)) {
     _print_error("write_msg",
 		 "Cannot write message to buf file, "
-		 "slot_num, len, offset: %d, %d, %d",
+		 "slot_num, len, offset: %d, %" PRId64 ", %" PRId64,
 		 write_slot, msg_len, offset);
     return -1;
   }
@@ -2907,7 +3048,6 @@ int Fmq::_seek_device(FmqDevice::ident_t id, off_t offset)
 {
   if (_dev == NULL) {
     _print_error("_seek_device", "Device object NULL");
-    cerr << "  Device object NULL" << endl;
     return 0;
   }
   
@@ -2923,13 +3063,13 @@ int Fmq::_seek_device(FmqDevice::ident_t id, off_t offset)
 // read at the device level
 // returns 0 on success, -1 on failure
 
-int Fmq::_read_device(FmqDevice::ident_t id, void *mess, size_t len)
+int Fmq::_read_device(FmqDevice::ident_t id, void *mess, int64_t len)
 {
   if (_dev == NULL) {
     _print_error("_read_device", "Device object NULL");
     return -1;
   }
-  size_t result = _dev->do_read(id, mess, len);
+  int64_t result = _dev->do_read(id, mess, len);
   if (result != len) {
     _print_error("_read_device", _dev->getErrStr().c_str());
     return -1;
@@ -2941,7 +3081,7 @@ int Fmq::_read_device(FmqDevice::ident_t id, void *mess, size_t len)
 // write at the device level
 // returns 0 on success, -1 on failure
 
-int Fmq::_write_device(FmqDevice::ident_t id, const void *mess, size_t len)
+int Fmq::_write_device(FmqDevice::ident_t id, const void *mess, int64_t len)
 {
 
   if (_dev == NULL) {
@@ -2949,7 +3089,7 @@ int Fmq::_write_device(FmqDevice::ident_t id, const void *mess, size_t len)
     return -1;
   }
 
-  size_t result = _dev->do_write(id, mess, len);
+  int64_t result = _dev->do_write(id, mess, len);
   if (result != len) {
     _print_error("_write_device", _dev->getErrStr().c_str());
     return -1;
@@ -3026,9 +3166,12 @@ int Fmq::_check_buffer_sizes()
     return -1;
   }
   
-  int nslots = _stat.nslots;
-  size_t expectedStatSize = sizeof(q_stat_t) + nslots * sizeof(q_slot_t);
-  size_t expectedBufSize = _stat.buf_size;
+  int32_t nslots = _stat.nslots;
+  int64_t expectedStatSize = sizeof(q_stat_64_t) + nslots * sizeof(q_slot_64_t);
+  if (_format == FmqFormat::V32) {
+    expectedStatSize = sizeof(q_stat_32_t) + nslots * sizeof(q_slot_32_t);
+  }
+  int64_t expectedBufSize = _stat.buf_size;
 
   if (_dev->check_size(FmqDevice::STAT_IDENT, expectedStatSize)) {
     _errStr += _dev->getErrStr();
@@ -3054,7 +3197,14 @@ int Fmq::_update_last_id_read()
     return -1;
   }
   
-  return _dev->update_last_id_read(_lastIdRead);
+  // the field sits at a different offset in the two stat layouts
+
+  int64_t offsetInStat = offsetof(q_stat_64_t, last_id_read);
+  if (_format == FmqFormat::V32) {
+    offsetInStat = offsetof(q_stat_32_t, last_id_read);
+  }
+
+  return _dev->update_last_id_read(offsetInStat, _lastIdRead);
 
 }
 
@@ -3072,9 +3222,7 @@ int Fmq::_check()
 
 {
 
-  int islot;
-  int slot_num;
-  q_slot_t *slot;
+  int32_t slot_num;
 
   // are the buffers the correct size?
 
@@ -3101,12 +3249,12 @@ int Fmq::_check()
     return -1;
   }
 
-  slot = _slots;
-  for (islot = 0; islot < _stat.nslots; islot++, slot++) {
+  q_slot_t *slot = _slots;
+  for (int32_t islot = 0; islot < _stat.nslots; islot++, slot++) {
 
     // Check whether this slot should be active or not.
     
-    int should_be_active = _slot_in_active_region(islot);
+    bool should_be_active = _slot_in_active_region(islot);
     
     if (slot->active && !should_be_active) {
       _print_error("_check",
@@ -3203,6 +3351,29 @@ int Fmq::_compute_stat_checksum(const q_stat_t *stat)
 
 }
 
+int Fmq::_compute_stat_checksum(const q_stat_32_t *stat)
+
+{
+
+  int sum = 0;
+  
+  sum += stat->magic_cookie;
+  sum += ~stat->youngest_id;
+  sum += stat->youngest_slot;
+  sum += ~stat->oldest_slot;
+  sum += stat->nslots;
+  sum += stat->buf_size;
+  sum += ~stat->begin_insert;
+  sum += stat->end_insert;
+  sum += ~stat->begin_append;
+  sum += stat->append_mode;
+  sum += stat->time_written;
+  sum += ~stat->blocking_write;
+
+  return sum;
+
+}
+
 ////////////////////////////////////////////////////////////
 //  Compute checksum for slot struct
 //
@@ -3229,17 +3400,40 @@ int Fmq::_compute_slot_checksum(const q_slot_t *slot)
 
 }
 
+int Fmq::_compute_slot_checksum(const q_slot_32_t *slot)
+
+{
+
+  int sum = 0;
+  
+  sum += slot->active;
+  sum += ~slot->id;
+  sum += slot->time;
+  sum += ~slot->msg_len;
+  sum += slot->stored_len;
+  sum += slot->offset;
+  sum += ~slot->type;
+  sum += slot->subtype;
+  sum += ~slot->compress;
+
+  return sum;
+
+}
+
 ////////////////////////////////////////////////////////////
 //  Add a checksum to stat struct
 ///
 
 void Fmq::_add_stat_checksum(q_stat_t *stat)
-
 {
-
-  int sum = _compute_stat_checksum(stat);
+  int32_t sum = _compute_stat_checksum(stat);
   stat->checksum = sum;
+}
 
+void Fmq::_add_stat_checksum(q_stat_32_t *stat)
+{
+  int32_t sum = _compute_stat_checksum(stat);
+  stat->checksum = sum;
 }
 
 ////////////////////////////////////////////////////////////
@@ -3247,12 +3441,15 @@ void Fmq::_add_stat_checksum(q_stat_t *stat)
 ///
 
 void Fmq::_add_slot_checksum(q_slot_t *slot)
-
 {
-
-  int sum = _compute_slot_checksum(slot);
+  int32_t sum = _compute_slot_checksum(slot);
   slot->checksum = sum;
+}
 
+void Fmq::_add_slot_checksum(q_slot_32_t *slot)
+{
+  int32_t sum = _compute_slot_checksum(slot);
+  slot->checksum = sum;
 }
 
 ////////////////////////////////////////////////////////////
@@ -3263,24 +3460,29 @@ void Fmq::_add_slot_checksum(q_slot_t *slot)
 ///
 
 int Fmq::_check_stat_checksum(const q_stat_t *stat)
-
 {
-
-  int sum;
-
   if (stat->checksum == 0) {
     // backward compatibility
     return 0;
   }
-
-  sum = _compute_stat_checksum(stat);
-
+  int32_t sum = _compute_stat_checksum(stat);
   if (sum != stat->checksum) {
     return -1;
   }
-
   return 0;
+}
 
+int Fmq::_check_stat_checksum(const q_stat_32_t *stat)
+{
+  if (stat->checksum == 0) {
+    // backward compatibility
+    return 0;
+  }
+  int32_t sum = _compute_stat_checksum(stat);
+  if (sum != stat->checksum) {
+    return -1;
+  }
+  return 0;
 }
 
 ////////////////////////////////////////////////////////////
@@ -3291,25 +3493,105 @@ int Fmq::_check_stat_checksum(const q_stat_t *stat)
 ///
 
 int Fmq::_check_slot_checksum(const q_slot_t *slot)
-
 {
-
-  int sum;
-
   if (slot->checksum == 0) {
     // backward compatibility
     return 0;
   }
-
-  sum = _compute_slot_checksum(slot);
-
+  int32_t sum = _compute_slot_checksum(slot);
   if (sum != slot->checksum) {
+    return -1;
+  }
+  return 0;
+}
+
+int Fmq::_check_slot_checksum(const q_slot_32_t *slot)
+{
+  if (slot->checksum == 0) {
+    // backward compatibility
+    return 0;
+  }
+  int32_t sum = _compute_slot_checksum(slot);
+  if (sum != slot->checksum) {
+    return -1;
+  }
+  return 0;
+}
+
+////////////////////////////////////////////////////////////
+//  Get the magic cookie
+//
+//  Return value:
+//    0 for success and -1 for failure
+///
+
+int Fmq::_get_magic_cookie(int32_t& cookie)
+
+{
+  // seek to start of status file
+    
+  if (_seek_device(FmqDevice::STAT_IDENT, 0)) {
+    _print_error("_get_magic_cookie", "Cannot seek to start of status buffer");
+    return -1;
+  }
+
+  // read magic cookie to see if the stat struct is 64-bit or 32-bit
+
+  int32_t magic_cookie;
+  if (_read_device(FmqDevice::STAT_IDENT, &magic_cookie, sizeof(int32_t))) {
+    _print_error("_get_magic_cookie", "Cannot read magic cookie");
+    return -1;
+  }
+
+  // swap magic cookie
+  magic_cookie = BE_to_si32(magic_cookie);
+
+  // seek start again
+  if (_seek_device(FmqDevice::STAT_IDENT, 0)) {
+    _print_error("_get_magic_cookie",
+		 "Cannot seek to start of status buffer");
+    return -1;
+  }
+
+  cookie = magic_cookie;
+  return 0;
+}
+
+////////////////////////////////////////////////////////////
+//  Detect the layout of an existing queue from its stat magic
+//  cookie, and record it in _format. Done once per open; the
+//  layout of a queue does not change while it is open.
+//
+//  Return value:
+//    0 on success, -1 if the cookie is not a known FMQ format
+///
+
+int Fmq::_detect_format()
+
+{
+
+  int32_t magic_cookie;
+  if (_get_magic_cookie(magic_cookie)) {
+    return -1;
+  }
+
+  if (magic_cookie == Q_MAGIC_STAT_64) {
+    _format = FmqFormat::V64;
+  } else if (magic_cookie == Q_MAGIC_STAT_32) {
+    _format = FmqFormat::V32;
+  } else {
+    _print_error("_detect_format",
+                 "Stat magic cookie %d is neither the 64-bit (%d) "
+                 "nor the 32-bit (%d) FMQ format",
+                 magic_cookie, Q_MAGIC_STAT_64, Q_MAGIC_STAT_32);
     return -1;
   }
 
   return 0;
 
 }
+
+
 
 ////////////////////////////////////////////////////////////
 // SEARCH
@@ -3322,16 +3604,14 @@ int Fmq::_check_slot_checksum(const q_slot_t *slot)
 //
 ///
 
-int Fmq::_prev_slot ( int slot_num)
-
+int32_t Fmq::_prev_slot (int32_t slot_num)
+  
 {
-
   if (slot_num == 0) {
     return (_stat.nslots - 1);
   } else {
     return (slot_num - 1);
   }
-
 }
 
 ////////////////////////////////////////////////////////////
@@ -3341,16 +3621,14 @@ int Fmq::_prev_slot ( int slot_num)
 //
 ///
 
-int Fmq::_next_slot ( int slot_num)
+int32_t Fmq::_next_slot(int32_t slot_num)
 
 {
-
   if (slot_num >= _stat.nslots - 1) {
     return 0;
   } else {
     return (slot_num + 1);
   }
-
 }
 
 ////////////////////////////////////////////////////////////
@@ -3360,7 +3638,7 @@ int Fmq::_next_slot ( int slot_num)
 //
 ///
 
-int Fmq::_prev_id (int id)
+int32_t Fmq::_prev_id(int32_t id)
 
 {
   if (id == 0) {
@@ -3377,16 +3655,14 @@ int Fmq::_prev_id (int id)
 //
 ///
 
-int Fmq::_next_id (int id)
+int32_t Fmq::_next_id(int32_t id)
 
 {
-
   if (id == Q_MAX_ID - 1) {
     return 0;
   } else {
     return (id + 1);
   }
-
 }
 
 ////////////////////////////////////////////////////////////
@@ -3398,12 +3674,9 @@ int Fmq::_next_id (int id)
 //
 ///
 
-int Fmq::_find_slot_for_id(int search_id, int *slot_p)
-     
+int32_t Fmq::_find_slot_for_id(int32_t search_id, int32_t *slot_p)
+  
 {
-
-  int islot;
-  q_slot_t *slot;
 
   // special case - search_id is -1, no messages yet.
   // return slot num of -1.
@@ -3417,8 +3690,8 @@ int Fmq::_find_slot_for_id(int search_id, int *slot_p)
     return -1;
   }
 
-  slot = _slots;
-  for (islot = 0; islot < _stat.nslots; islot++, slot++) {
+  q_slot_t *slot = _slots;
+  for (int32_t islot = 0; islot < _stat.nslots; islot++, slot++) {
     
     if (search_id == slot->id) {
       *slot_p = islot;
@@ -3447,7 +3720,7 @@ int Fmq::_find_slot_for_id(int search_id, int *slot_p)
 //   true if YES, false if NO.
 ///
 
-int Fmq::_slot_in_active_region (int slot_num)
+bool Fmq::_slot_in_active_region (int32_t slot_num)
 
 {
 
@@ -3461,8 +3734,7 @@ int Fmq::_slot_in_active_region (int slot_num)
 
   if (_stat.youngest_slot >= _stat.oldest_slot) {
     
-    if (slot_num >= _stat.oldest_slot &&
-	slot_num <= _stat.youngest_slot) {
+    if (slot_num >= _stat.oldest_slot && slot_num <= _stat.youngest_slot) {
       return true;
     } else {
       return false;
@@ -3470,8 +3742,7 @@ int Fmq::_slot_in_active_region (int slot_num)
     
   } else {
     
-    if (slot_num >= _stat.oldest_slot ||
-	slot_num <= _stat.youngest_slot) {
+    if (slot_num >= _stat.oldest_slot || slot_num <= _stat.youngest_slot) {
       return true;
     } else {
       return false;
@@ -3498,15 +3769,13 @@ int Fmq::_slot_in_active_region (int slot_num)
 // offsets.
 ///
 
-int Fmq::_space_avail( int stored_len)
+int64_t Fmq::_space_avail(int64_t stored_len)
 
 {
 
-  int space;
-
   if (_stat.append_mode) {
 
-    space = _stat.buf_size - _stat.begin_append;
+    int64_t space = _stat.buf_size - _stat.begin_append;
 
     if (space >= stored_len) {
       return true;
@@ -3517,13 +3786,13 @@ int Fmq::_space_avail( int stored_len)
 
   } else {
 
-    space = _stat.end_insert - _stat.begin_insert;
+    int64_t space = _stat.end_insert - _stat.begin_insert;
 
     if (space >= stored_len) {
       return true;
     } else {
       if (_free_oldest_slot()) {
-	return -1;
+        return -1;
       }
       return false;
     }
@@ -3546,41 +3815,34 @@ int Fmq::_fraction_used(double *slot_fraction_p,
 
 {
 
-  int islot;
-  int nslots_active;
-  int nbytes_active;
-  double slot_fraction;
-  double buffer_fraction;
-  q_slot_t *slot;
-
-  // read in status struct 
+  // read in status struct
   
   if (_read_stat()) {
     return -1;
   }
 
   // read in slots array
-  
+
   if (_read_slots()) {
     return -1;
   }
 
   // count the active slots
 
-  nslots_active = 0;
-  nbytes_active = 0;
-  slot = _slots;
-  for (islot = 0; islot < _stat.nslots; islot++, slot++) {
+  int32_t nslots_active = 0;
+  int64_t nbytes_active = 0;
+  q_slot_t *slot = _slots;
+  for (int32_t islot = 0; islot < _stat.nslots; islot++, slot++) {
     if (slot->active) {
       nslots_active++;
       nbytes_active += slot->stored_len;
     }
   } 
 
-  slot_fraction =
+  double slot_fraction =
     (double) nslots_active / (double) _stat.nslots;
 
-  buffer_fraction =
+  double buffer_fraction =
     (double) nbytes_active / (double) _stat.buf_size;
 
   *slot_fraction_p = slot_fraction;
@@ -3605,8 +3867,8 @@ void Fmq::_print_slot(FILE *out, const char *label, int num) const
 {
   
   fprintf(out,
-	  "%s - %d: active %d, id %d, time %s, msg_len %d, "
-	  "stored_len %d, offset %d, type %d, subtype %d, "
+	  "%s - %d: active %d, id %d, time %s, msg_len %" PRId64 ", "
+	  "stored_len %" PRId64 ", offset %" PRId64 ", type %d, subtype %d, "
           "compress %s, checksum %d\n",
 	  label, num,
 	  _slot.active, 
@@ -3630,8 +3892,7 @@ void Fmq::_print_slots(FILE *out) const
      
 {
   q_slot_t *slot = _slots;
-  int islot;
-  for (islot = 0; islot < _stat.nslots; islot++, slot++) { 
+  for (int32_t islot = 0; islot < _stat.nslots; islot++, slot++) {
     _basic_print_slot(islot, slot, out);
   }
 }
@@ -3640,12 +3901,11 @@ void Fmq::_print_slots(FILE *out) const
 //  Print slots
 ///
 
-void Fmq::_print_active_slots( FILE *out) const
+void Fmq::_print_active_slots(FILE *out) const
      
 {
   q_slot_t *slot = _slots;
-  int islot;
-  for (islot = 0; islot < _stat.nslots; islot++, slot++) { 
+  for (int32_t islot = 0; islot < _stat.nslots; islot++, slot++) {
     if (slot->active) {
       _basic_print_slot(islot, slot, out);
     }
@@ -3656,7 +3916,7 @@ void Fmq::_print_active_slots( FILE *out) const
 //  Print slot
 ///
 
-void Fmq::_basic_print_slot(int slot_num, q_slot_t *slot, FILE *out) const
+void Fmq::_basic_print_slot(int32_t slot_num, q_slot_t *slot, FILE *out) const
      
 {
 
@@ -3664,9 +3924,9 @@ void Fmq::_basic_print_slot(int slot_num, q_slot_t *slot, FILE *out) const
   fprintf(out, "%d ", slot->active);
   fprintf(out, "%d ", slot->id);
   fprintf(out, "%s ", utimstr(slot->time));
-  fprintf(out, "%d ", slot->msg_len);
-  fprintf(out, "%d ", slot->stored_len);
-  fprintf(out, "%d ", slot->offset);
+  fprintf(out, "%" PRId64 " ", slot->msg_len);
+  fprintf(out, "%" PRId64 " ", slot->stored_len);
+  fprintf(out, "%" PRId64 " ", slot->offset);
   fprintf(out, "%d ", slot->type);
   fprintf(out, "%d ", slot->subtype);
   fprintf(out, "%d ", slot->compress);
@@ -3675,7 +3935,7 @@ void Fmq::_basic_print_slot(int slot_num, q_slot_t *slot, FILE *out) const
     
 }
 
-void Fmq::_pretty_print_slot(int slot_num, q_slot_t *slot, FILE *out) const
+void Fmq::_pretty_print_slot(int32_t slot_num, q_slot_t *slot, FILE *out) const
      
 {
 
@@ -3683,9 +3943,9 @@ void Fmq::_pretty_print_slot(int slot_num, q_slot_t *slot, FILE *out) const
   fprintf(out, "  active: %d \n", slot->active);
   fprintf(out, "  id: %d \n", slot->id);
   fprintf(out, "  time: %s \n", utimstr(slot->time));
-  fprintf(out, "  msg_len: %d \n", slot->msg_len);
-  fprintf(out, "  stored_len: %d \n", slot->stored_len);
-  fprintf(out, "  offset: %d \n", slot->offset);
+  fprintf(out, "  msg_len: %" PRId64 " \n", slot->msg_len);
+  fprintf(out, "  stored_len: %" PRId64 " \n", slot->stored_len);
+  fprintf(out, "  offset: %" PRId64 " \n", slot->offset);
   fprintf(out, "  type: %d \n", slot->type);
   fprintf(out, "  subtype: %d \n", slot->subtype);
   fprintf(out, "  compress: %d \n", slot->compress);
@@ -3707,7 +3967,7 @@ void Fmq::initErrStr() const
 
   _errStr.clear();
 
-  char errTxt[8192];
+  char errTxt[MSG_STR_LEN];
 
   safe_snprintf(errTxt, "ERROR - FMQ, fmq path: %s\n", _fmqPath.c_str());
   _errStr += errTxt;
@@ -3725,7 +3985,7 @@ void Fmq::_print_error(const char *routine, const char *format, ...) const
 {
 
   va_list args;
-  char errTxt[8192];
+  char errTxt[MSG_STR_LEN];
 
   if (routine != NULL) {
     safe_snprintf(errTxt, "ERROR - %s:Fmq::%s\n", _progName.c_str(), routine);
@@ -3781,7 +4041,7 @@ void Fmq::_print_info(const char *routine, const char *format, ...) const
   }
 
   va_list args;
-  char infoTxt[8192];
+  char infoTxt[MSG_STR_LEN];
   
   if (format != NULL) {
     va_start (args, format);
@@ -3805,36 +4065,149 @@ void Fmq::_print_info(const char *routine, const char *format, ...) const
 // BE to host for Fmq::_stat
 ///
 
-void Fmq::be_to_stat(q_stat_t *stat)
+void Fmq::be_to_stat_32(q_stat_32_t *stat)
 {
-  BE_to_array_32(stat, sizeof(q_stat_t));
+  BE_to_array_32((ui08 *) stat, sizeof(q_stat_32_t));
 }
+
+
+void Fmq::be_to_stat_64(q_stat_64_t *stat)
+{
+  BE_to_array_32((ui08 *) stat, Q_NUM_INT_STAT_64*sizeof(si32));
+  BE_to_array_64((ui08 *) &(stat->buf_size) , Q_NUM_LONG_STAT_64*sizeof(si64));
+}
+
 
 ////////////////////////////////////////////////////////////
 // BE from host for Fmq::_stat
 ///
 
-void Fmq::be_from_stat(q_stat_t *stat)
+void Fmq::be_from_stat_32(q_stat_32_t *stat)
 {
-  BE_from_array_32(stat, sizeof(q_stat_t));
+  BE_from_array_32((ui08 *) stat, sizeof(q_stat_32_t));
 }
+
+void Fmq::be_from_stat_64(q_stat_64_t *stat)
+{
+  BE_from_array_32(stat, Q_NUM_INT_STAT_64*sizeof(si32));
+  BE_from_array_64(&(stat->buf_size), Q_NUM_LONG_STAT_64*sizeof(si64));
+}
+
 
 ////////////////////////////////////////////////////////////
 // BE to host for Fmq::_slot
 ///
 
-void Fmq::be_to_slot(q_slot_t *slot)
+void Fmq::be_to_slot_32(q_slot_32_t *slot)
 {
-  BE_to_array_32(slot, sizeof(q_slot_t));
+  BE_to_array_32((ui08 *) slot, sizeof(q_slot_32_t));
+}
+
+void Fmq::be_to_slot_64(q_slot_64_t *slot)
+{
+  BE_to_array_32(slot, Q_NUM_INT_SLOT_64*sizeof(si32));
+  BE_to_array_64(&slot->time, Q_NUM_LONG_SLOT_64*sizeof(si64));
 }
 
 ////////////////////////////////////////////////////////////
 // BE from host for Fmq::_slot
 ///
 
-void Fmq::be_from_slot(q_slot_t *slot)
+void Fmq::be_from_slot_32(q_slot_32_t *slot)
 {
-  BE_from_array_32(slot, sizeof(q_slot_t));
+  BE_from_array_32((ui08 *) slot, sizeof(q_slot_32_t));
+}
+
+void Fmq::be_from_slot_64(q_slot_64_t *slot)
+{
+  BE_from_array_32((ui08 *) slot, Q_NUM_INT_SLOT_64*sizeof(si32));
+  BE_from_array_64((ui08 *) &(slot->time), Q_NUM_LONG_SLOT_64*sizeof(si64));
+}
+
+////////////////////////////////////////////////////////////
+// Convert 64-bit to 32-bit structs
+///
+
+void Fmq::stat_64_to_32(q_stat_64_t *stat64, q_stat_32_t *stat32)
+{
+
+  stat32->magic_cookie = Q_MAGIC_STAT_32;
+  
+  stat32->youngest_id = stat64->youngest_id;
+  stat32->youngest_slot = stat64->youngest_slot;
+  stat32->oldest_slot = stat64->oldest_slot;
+  stat32->nslots = stat64->nslots;
+  stat32->buf_size = static_cast<int32_t>(stat64->buf_size);
+  stat32->begin_insert = static_cast<int32_t>(stat64->begin_insert);
+  stat32->end_insert = static_cast<int32_t>(stat64->end_insert);
+  stat32->begin_append = static_cast<int32_t>(stat64->begin_append);
+  stat32->append_mode = stat64->append_mode;
+  stat32->time_written = static_cast<int32_t>(stat64->time_written);
+  stat32->blocking_write = stat64->blocking_write;
+  stat32->last_id_read = stat64->last_id_read;
+  stat32->checksum = stat64->checksum;
+
+}
+
+void Fmq::slot_64_to_32(q_slot_64_t *slot64, q_slot_32_t *slot32)
+{
+
+  slot32->active = slot64->active;
+  slot32->id = slot64->id;
+  slot32->time = static_cast<int32_t>(slot64->time);
+  slot32->msg_len = static_cast<int32_t>(slot64->msg_len);
+  slot32->stored_len = static_cast<int32_t>(slot64->stored_len);
+  slot32->offset = static_cast<int32_t>(slot64->offset);
+  slot32->type = slot64->type;
+  slot32->subtype = slot64->subtype;
+  slot32->compress = slot64->compress;
+  slot32->checksum = slot64->checksum;
+
+}
+
+////////////////////////////////////////////////////////////
+// Convert 32-bit to 64-bit structs
+// The checksum is not carried over: it is recomputed for the
+// 64-bit struct by the caller.
+///
+
+void Fmq::stat_32_to_64(const q_stat_32_t *stat32, q_stat_64_t *stat64)
+{
+
+  MEM_zero(*stat64);
+
+  stat64->magic_cookie = Q_MAGIC_STAT_64;
+
+  stat64->youngest_id = stat32->youngest_id;
+  stat64->youngest_slot = stat32->youngest_slot;
+  stat64->oldest_slot = stat32->oldest_slot;
+  stat64->nslots = stat32->nslots;
+  stat64->buf_size = stat32->buf_size;
+  stat64->begin_insert = stat32->begin_insert;
+  stat64->end_insert = stat32->end_insert;
+  stat64->begin_append = stat32->begin_append;
+  stat64->append_mode = stat32->append_mode;
+  stat64->time_written = stat32->time_written;
+  stat64->blocking_write = stat32->blocking_write;
+  stat64->last_id_read = stat32->last_id_read;
+
+}
+
+void Fmq::slot_32_to_64(const q_slot_32_t *slot32, q_slot_64_t *slot64)
+{
+
+  MEM_zero(*slot64);
+
+  slot64->active = slot32->active;
+  slot64->id = slot32->id;
+  slot64->time = slot32->time;
+  slot64->msg_len = slot32->msg_len;
+  slot64->stored_len = slot32->stored_len;
+  slot64->offset = slot32->offset;
+  slot64->type = slot32->type;
+  slot64->subtype = slot32->subtype;
+  slot64->compress = slot32->compress;
+
 }
 
 ////////////////////////////////////////////////////////////
@@ -3928,30 +4301,28 @@ int Fmq::_recover ()
 
 {
 
-  int islot;
-  int done;
-  int append_mode;
-  int ids_wrap = false;
-  int zero_present;
-  int max_present;
-  int maxId;
+  int32_t done;
+  int32_t append_mode;
+  int32_t ids_wrap = false;
+  int32_t zero_present;
+  int32_t max_present;
+  int32_t maxId;
 
-  int nslots = _stat.nslots;
-  int youngest_id = 0, oldest_id = 0;
-  int youngest_slot_num = 0, oldest_slot_num = 0;
-  int begin_insert = 0, end_insert = 0, begin_append = 0;
+  int32_t nslots = _stat.nslots;
+  int32_t youngest_id = 0, oldest_id = 0;
+  int32_t youngest_slot_num = 0, oldest_slot_num = 0;
+  int64_t begin_insert = 0, end_insert = 0, begin_append = 0;
 
   q_slot_t *slot = NULL;
   
-  _print_info("_recover",
-	      "Recovering Fmq: %s", _fmqPath.c_str());
+  _print_info("_recover", "Recovering Fmq: %s", _fmqPath.c_str());
   
   // do the ID's wrap?
   // They do if both 0 and MAX are present.
 
   zero_present = false;
   max_present = false;
-  for (islot = 0; islot < nslots; islot++, slot++) {
+  for (int32_t islot = 0; islot < nslots; islot++, slot++) {
     if (slot->id == 0) {
       zero_present = true;
     }
@@ -3972,7 +4343,7 @@ int Fmq::_recover ()
   }
   youngest_id = -1;
   slot = _slots;
-  for (islot = 0; islot < nslots; islot++, slot++) {
+  for (int32_t islot = 0; islot < nslots; islot++, slot++) {
     if (slot->active && slot->id > youngest_id && slot->id < maxId) {
       youngest_id = slot->id;
       youngest_slot_num = islot;
@@ -3991,8 +4362,8 @@ int Fmq::_recover ()
   done = false;
 
   while (!done) {
-    int prev_slot_num = _prev_slot(oldest_slot_num);
-    int prev_id = _prev_id(oldest_id);
+    int32_t prev_slot_num = _prev_slot(oldest_slot_num);
+    int32_t prev_id = _prev_id(oldest_id);
     q_slot_t *prev_slot = _slots + prev_slot_num;
     if (prev_slot->id != prev_id) {
       done = true;
@@ -4015,13 +4386,13 @@ int Fmq::_recover ()
   // set all other messages inactive
 
   slot = _slots;
-  for (islot = 0; islot < nslots; islot++, slot++) {
+  for (int32_t islot = 0; islot < nslots; islot++, slot++) {
     if (!_slot_in_active_region(islot) && slot->active) {
       _print_error("_recover",
 		   "Setting slot %d inactive", islot);
       MEM_zero(*slot);
       if (_write_slot(islot)) {
-	return -1;
+        return -1;
       }
     }
   }
@@ -4056,11 +4427,11 @@ int Fmq::_recover ()
   {
     q_slot_t *youngest_slot = _slots + youngest_slot_num;
     q_slot_t *oldest_slot = _slots + oldest_slot_num;
-    int youngest_end = youngest_slot->offset + youngest_slot->stored_len;
+    int64_t youngest_end = youngest_slot->offset + youngest_slot->stored_len;
     slot = _slots;
-    for (islot = 0; islot < nslots; islot++, slot++) {
+    for (int32_t islot = 0; islot < nslots; islot++, slot++) {
       if(slot->active) {
-        int end = slot->offset + slot->stored_len;
+        int64_t end = slot->offset + slot->stored_len;
         if (begin_append > end) {
           begin_append = end;
         }
@@ -4076,10 +4447,10 @@ int Fmq::_recover ()
     end_insert = oldest_slot->offset;
   }
   
-  _print_info(NULL, "--> Original BI, EI, BA, AM: %d, %d, %d, %d",
+  _print_info(NULL, "--> Original BI, EI, BA, AM: %" PRId64 ", %" PRId64 ", %" PRId64 ", %d",
 	      _stat.begin_insert, _stat.end_insert,
 	      _stat.begin_append, _stat.append_mode);
-  _print_info(NULL, "--> Recovered BI, EI, BA, AM: %d, %d, %d, %d",
+  _print_info(NULL, "--> Recovered BI, EI, BA, AM: %" PRId64 ", %" PRId64 ", %" PRId64 ", %d",
 	      begin_insert, end_insert, begin_append, append_mode);
 
   _stat.begin_insert = begin_insert;
