@@ -101,7 +101,7 @@ struct TitanDisplayOptions {
   int partialFutureSecs = 1800;
   bool clickToSelect = true;
   TracksShown tracksShown = TracksShown::kAll;
-  double unselectedOpacity = 0.45;
+  double unselectedOpacity = 0.6;
   int selectedExtraWidth = 1;
 
   static TitanDisplayOptions fromParams(const Params &params);

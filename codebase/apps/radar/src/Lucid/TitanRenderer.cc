@@ -143,6 +143,7 @@ private:
   void _drawTrackVectors(int complexNum, time_t tStart, time_t tEnd,
                          bool selectedPass, int lineWidth);
   void _drawForecastVectors(const StormRef &storm, int lineWidth);
+  void _drawAnnotation(const Pass &pass);
   void _drawPass(const Pass &pass, int extraWidth, bool selectedPass,
                  time_t tStart, time_t tEnd);
   QString _annotationText(const StormRef &storm) const;
@@ -623,8 +624,8 @@ void LayerPainter::_drawOutlinedText(const QPointF &centre,
 
 /////////////////////////////////////////////////////////////
 // One pass: past and future shapes, forecasts (the furthest step
-// first, so the nearer ones are on top), current shapes, vectors,
-// annotation. Line widths are increased by extraWidth.
+// first, so the nearer ones are on top), current shapes, vectors.
+// Line widths are increased by extraWidth.
 
 void LayerPainter::_drawPass(const Pass &pass, int extraWidth,
                              bool selectedPass, time_t tStart, time_t tEnd)
@@ -670,15 +671,24 @@ void LayerPainter::_drawPass(const Pass &pass, int extraWidth,
     }
   }
 
-  if (!_opts.annotation.empty()) {
-    QFont font(_painter.font());
-    font.setPointSize(_opts.annotationFontSize);
-    _painter.setFont(font);
-    for (const StormRef &storm : pass.current) {
-      QString text = _annotationText(storm);
-      if (!text.isEmpty()) {
-        _drawOutlinedText(_centroidPixel(storm.stormIndex), text);
-      }
+}
+
+// The annotation of a pass's current storms. Drawn apart from the
+// pass, so that it is never dimmed: the text of the other tracks stays
+// readable while a track is selected.
+
+void LayerPainter::_drawAnnotation(const Pass &pass)
+{
+  if (_opts.annotation.empty()) {
+    return;
+  }
+  QFont font(_painter.font());
+  font.setPointSize(_opts.annotationFontSize);
+  _painter.setFont(font);
+  for (const StormRef &storm : pass.current) {
+    QString text = _annotationText(storm);
+    if (!text.isEmpty()) {
+      _drawOutlinedText(_centroidPixel(storm.stormIndex), text);
     }
   }
 }
@@ -688,7 +698,8 @@ void LayerPainter::_drawPass(const Pass &pass, int extraWidth,
 // storms over [tStart, tEnd] set by the past and future options.
 // The storms are split between two passes: the selected track's,
 // drawn last with wider lines; and the others, dimmed while a track
-// is selected, or left out if only the selected track is shown.
+// is selected (their annotation is not), or left out if only the
+// selected track is shown.
 
 TitanRenderer::Result LayerPainter::draw()
 {
@@ -763,9 +774,11 @@ TitanRenderer::Result LayerPainter::draw()
     _painter.setOpacity(_sel.active() ? _opts.unselectedOpacity : 1.0);
     _drawPass(others, 0, false, tStart, tEnd);
     _painter.setOpacity(1.0);
+    _drawAnnotation(others);
   }
   if (!selected.empty()) {
     _drawPass(selected, _opts.selectedExtraWidth, true, tStart, tEnd);
+    _drawAnnotation(selected);
   }
 
   return result;

@@ -1947,11 +1947,11 @@ paramdef enum titan_tracks_shown_t {
 } titan_tracks_shown;
 
 paramdef double {
-  p_default = 0.45;
+  p_default = 0.6;
   p_min = 0.0;
   p_max = 1.0;
   p_descr = "Opacity of the other tracks while a track is selected (0 to 1).";
-  p_help = "1 for no dimming.";
+  p_help = "1 for no dimming. Their annotation is not dimmed.";
 } titan_unselected_opacity;
 
 paramdef int {

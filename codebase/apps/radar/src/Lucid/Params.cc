@@ -4311,13 +4311,13 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("titan_unselected_opacity");
     tt->descr = tdrpStrDup("Opacity of the other tracks while a track is selected (0 to 1).");
-    tt->help = tdrpStrDup("1 for no dimming.");
+    tt->help = tdrpStrDup("1 for no dimming. Their annotation is not dimmed.");
     tt->val_offset = (char *) &titan_unselected_opacity - &_start_;
     tt->has_min = TRUE;
     tt->has_max = TRUE;
     tt->min_val.d = 0;
     tt->max_val.d = 1;
-    tt->single_val.d = 0.45;
+    tt->single_val.d = 0.6;
     tt++;
     
     // Parameter 'titan_selected_extra_width'
