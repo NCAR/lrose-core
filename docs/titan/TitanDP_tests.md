@@ -745,7 +745,7 @@ Tstorms2NetCDF fix below:
 | Case | Scans | Storms | Simple / complex tracks | Values compared | Result |
 |---|---|---|---|---|---|
 | 1: 26 Jun 00-01, no restart | 11 | 62 | 27 / 10 | 0.4 M | equal |
-| window: 25 Jun 22:00 to 26 Jun 02:00, no restart (2026-12-26) | 45 | 315 | 98 / 36 | | equal |
+| window: 25 Jun 22:00 to 26 Jun 02:00, no restart (2026-12-26) | 45 | 315 | 98 / 36 | 1.4 M | equal |
 | 25 Jun, daily restart | 228 | 595 | 167 / 99 | 1.3 M | equal |
 | 26 Jun, daily restart (12 overlap scans) | 326 | 967 | 341 / 131 | 3.1 M | equal |
 
@@ -762,6 +762,14 @@ TITANDP_PARITY_OUT=~/data/TitanDP/titan/v5_days \
 PARITY_START="2015 06 25 00 00 00" PARITY_END="2015 06 27 00 00 00" \
 PARITY_AUTO_RESTART=1 run_titandp_parity.sh
 ```
+
+Rerun from scratch on 2026-12-28 (commit c4a6b4a0f, after the file
+rename to `YYYYMMDD.titandp.storms.nc` and `.titandp.tracks.nc`): a new
+v5 baseline, then the window case, plain and with `TitanDP.dp_all_on`.
+Both were equal (1,431,512 values, none differing even within the
+tolerance; print diffs only the expected differences),
+`compare_tserver.sh` passed every request and the mixed-format checks,
+and `dpcheck.py` passed on the dp_all_on storms file.
 
 Found on the way:
 
