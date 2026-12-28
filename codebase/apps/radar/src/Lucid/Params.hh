@@ -985,6 +985,8 @@ public:
 
   int titan_scan_search_secs;
 
+  tdrp_bool_t titan_frames_from_scans;
+
   titan_shape_t titan_shape;
 
   tdrp_bool_t titan_fill_shapes;
@@ -1178,7 +1180,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[336];
+  mutable TDRPtable _table[337];
 
   const char *_className;
 

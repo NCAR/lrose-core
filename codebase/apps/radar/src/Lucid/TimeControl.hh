@@ -128,7 +128,12 @@ class DLL_EXPORT TimeControl : public QDialog {
   DateTime getSelectedFrameMid() const;
   const DateTime &getStartTime() const { return _startTime; }
   DateTime getEndTime() const;
+  // The movie definition's frame count; with scan frames the actual
+  // frames differ (getFrameCount).
   int getNFramesMovie() const { return _nFramesMovie; }
+  // The number of frames in the timeline in use (the movie's while a
+  // movie is active).
+  int getFrameCount() const;
   double getFrameIntervalSecs() const { return _frameIntervalSecs; }
   int getFrameIndex() const { return _frameIndex; }
   const TimelineFrame *getFrame(int frameIndex) const;
@@ -166,6 +171,31 @@ class DLL_EXPORT TimeControl : public QDialog {
 
   // Move the accepted realtime window and selection to the current live edge.
   bool advanceRealtimeToNow();
+
+  // Frames from scan times (docs/titan_display_plan.md §6, the TITAN
+  // scans). The movie definition (start, frames x interval) still sets
+  // the time span; when scan frames are on, the frames are the scans
+  // within the span instead of regular intervals: each frame centred
+  // on its scan, its edges halfway to the neighbouring scans, the
+  // first and last frames reaching the span's ends, so the timeline
+  // range is unchanged. A span with no scans keeps regular frames, as
+  // do the climatology modes and the single frame of automatic images.
+  //
+  // enableScanFrames() shows the on/off control, with its title;
+  // without it scan frames are never used. setScanTimes() replaces the
+  // scan times (any order); the selection stays on the frame holding
+  // the selected time, or on the latest frame in realtime.
+  void enableScanFrames(const QString &title, bool on);
+  void setScanTimes(std::vector<time_t> times);
+  bool scanFramesActive() const;
+
+  // Select the frame holding time t, in archive mode; if t is outside
+  // the timeline, the span is moved to centre on t first. For a
+  // double click in a time-history plot.
+  void selectTime(time_t t);
+
+  // the frame of the timeline in use with this mid time; null if none
+  const TimelineFrame *frameWithMid(time_t mid) const;
 
   // convert between Qt and Radx date/time objects
   
@@ -251,6 +281,9 @@ class DLL_EXPORT TimeControl : public QDialog {
   
   QCheckBox *_realtimeSelector;
   QCheckBox *_sweepSelector;
+  QFrame *_scanFramesFrame = nullptr;
+  QLabel *_scanFramesTitle = nullptr;
+  QCheckBox *_scanFramesSelector = nullptr;
   
   QSpinBox *_loopDwellSelector;
   QSpinBox *_loopDelaySelector;
@@ -294,6 +327,13 @@ class DLL_EXPORT TimeControl : public QDialog {
   bool _isSweep;
   bool _outputAfterBuild;
 
+  // scan frames: offered (enableScanFrames), switched on, suspended
+  // for automatic images; the scan times, ascending
+  bool _scanFramesEnabled = false;
+  bool _useScanFrames = false;
+  bool _scanFramesSuspended = false;
+  vector<time_t> _scanTimes;
+
   OperatingState _operatingState;
   // Realtime is inactive while a frozen movie owns the display, but Stop can
   // restore the user's prior live-tracking choice without making it a second
@@ -331,6 +371,14 @@ class DLL_EXPORT TimeControl : public QDialog {
   void _setMovieDefinitionControlsEnabled(bool enabled);
                                      
   void _computeFrameTimes();
+  vector<TimelineFrame> _framesFor(const DateTime &startTime, int nFrames,
+                                   double frameIntervalSecs) const;
+  vector<TimelineFrame> _guiFrames() const;
+  int _guiFrameCount() const;
+  static int _frameIndexForTime(const vector<TimelineFrame> &frames,
+                                time_t t);
+  void _scanFramesChanged(time_t keepTime);
+  void _updateScanFramesControl();
   void _publishTimelineRange();
   void _publishSelectedFrame();
   void _transitionTo(OperatingState state);
@@ -385,6 +433,7 @@ class DLL_EXPORT TimeControl : public QDialog {
   void _setSweep(int val);
 #endif
 
+  void _setScanFrames(bool on);
   void _setLoopDwellMsecs(int val);
   void _setLoopDelayMsecs(int val);
 

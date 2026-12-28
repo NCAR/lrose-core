@@ -3852,6 +3852,18 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.i = 600;
     tt++;
     
+    // Parameter 'titan_frames_from_scans'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("titan_frames_from_scans");
+    tt->descr = tdrpStrDup("Make the time controller's frames from the TITAN scans.");
+    tt->help = tdrpStrDup("With titan_active, the time controller has a 'TITAN scans?' switch. When on, the movie start, number of frames and interval still set the time span, but the frames are the TITAN scans within it: each frame is centred on its scan, with its edges halfway to the neighbouring scans. The step buttons, arrow keys, slider and movie then go scan by scan, and the radar data are read at the scan time, whatever gather_data_mode, so the volume shown is the one TITAN used. A span with no scans keeps regular frames, as do the climatology modes and automatic images.");
+    tt->val_offset = (char *) &titan_frames_from_scans - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
     // Parameter 'titan_shape'
     // ctype is '_titan_shape_t'
     

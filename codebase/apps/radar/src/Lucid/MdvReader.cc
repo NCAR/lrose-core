@@ -743,6 +743,16 @@ void MdvReader::_computeReqTime(const DateTime &midTime,
   if (tc != nullptr) {
     frameIntervalSecs = TimeControl::getInstance()->getFrameIntervalSecs();
   }
+
+  // With scan frames (TITAN), the data are read at the scan time, the
+  // frame's mid, whatever the gather mode: the frames are irregular,
+  // the first and last stretch to the span's ends, and the aim is the
+  // volume TITAN used for the scan.
+  if (tc != nullptr && tc->scanFramesActive() &&
+      tc->frameWithMid(midTime.utime()) != nullptr) {
+    reqTime = midTime;
+    return;
+  }
   
   // compute requested time
   

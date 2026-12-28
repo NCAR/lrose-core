@@ -1746,6 +1746,12 @@ paramdef int {
   p_help = "The storms drawn are those of the scan nearest the frame centre, within the frame. If no scan falls within the frame, the latest scan before the frame end is used, if it is no more than this long before the frame start. Otherwise no storms are drawn.";
 } titan_scan_search_secs;
 
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Make the time controller's frames from the TITAN scans.";
+  p_help = "With titan_active, the time controller has a 'TITAN scans?' switch. When on, the movie start, number of frames and interval still set the time span, but the frames are the TITAN scans within it: each frame is centred on its scan, with its edges halfway to the neighbouring scans. The step buttons, arrow keys, slider and movie then go scan by scan, and the radar data are read at the scan time, whatever gather_data_mode, so the volume shown is the one TITAN used. A span with no scans keeps regular frames, as do the climatology modes and automatic images.";
+} titan_frames_from_scans;
+
 typedef enum {
   TITAN_SHAPE_ELLIPSE,
   TITAN_SHAPE_POLYGON,

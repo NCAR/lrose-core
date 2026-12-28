@@ -576,7 +576,7 @@ void GuiManager::beginMovieFrameBuild(uint64_t buildId, int frameIndex)
 {
   _movieManager->beginFrameBuild(
     buildId, frameIndex,
-    _timeControl ? _timeControl->getNFramesMovie() : 0);
+    _timeControl ? _timeControl->getFrameCount() : 0);
 }
 
 void GuiManager::cancelMovieBuild()
@@ -597,7 +597,7 @@ bool GuiManager::exportMovieLoop(QString &message)
     return false;
   }
   return _movieManager->exportLoop(
-    _timeControl->getNFramesMovie(), _timeControl->getStartTime(), message);
+    _timeControl->getFrameCount(), _timeControl->getStartTime(), message);
 }
 
 void GuiManager::stopMoviePlayback()
@@ -1153,6 +1153,20 @@ void GuiManager::_setupWindows()
                 _titanMgr->selectStorm(iday, stormIndex);
               });
     }
+    // Frames from the TITAN scans (§6): the time controller offers the
+    // switch, and takes the scan times of each new snapshot.
+    _timeControl->enableScanFrames(tr("TITAN scans?"),
+                                   _params.titan_frames_from_scans);
+    connect(_titanMgr, &TitanManager::dataChanged, this, [this]() {
+      std::vector<time_t> times;
+      if (auto snap = _titanMgr->snapshot()) {
+        times.reserve(snap->nScans());
+        for (int ii = 0; ii < snap->nScans(); ii++) {
+          times.push_back(snap->scan(ii).time);
+        }
+      }
+      _timeControl->setScanTimes(std::move(times));
+    });
     // a read that finishes or fails may be what a movie frame or an
     // automatic image is waiting for
     connect(_titanMgr, &TitanManager::readFinished, this,
