@@ -39,6 +39,7 @@
 #include <toolsa/Path.hh>
 #include <toolsa/TaStr.hh>
 #include <Fmq/FmqDeviceShmem.hh>
+#include <string>
 #include <Fmq/Fmq.hh>
 #include <semaphore.h>
 #include <sys/sem.h>
@@ -49,8 +50,8 @@
 using namespace std;
 
 FmqDeviceShmem::FmqDeviceShmem(const string &fmqPath,
-			       size_t numSlots, 
-			       size_t bufSize,
+			       int32_t numSlots,
+			       int64_t bufSize,
 			       TA_heartbeat_t heartbeatFunc) :
 	FmqDevice(fmqPath, numSlots, bufSize, heartbeatFunc)
   
@@ -279,22 +280,47 @@ int FmqDeviceShmem::_set_sizes_from_existing_queue()
     return -1;
   }
 
-  // read the status struct, to get the sizes
-  
-  Fmq::q_stat_t stat;
+  // attach the status segment, asking for the smallest valid stat
+  // struct; the attachment maps the whole segment whatever size is
+  // requested, and the magic cookie says which layout it holds
+
   void *statPtr = NULL;
-  if ((statPtr = _ushmGet(_statKey, sizeof(Fmq::q_stat_t))) == NULL) {
+  if ((statPtr = _ushmGet(_statKey, sizeof(Fmq::q_stat_32_t))) == NULL) {
     return -1;
   }
-  memcpy(&stat, statPtr, sizeof(Fmq::q_stat_t));
-  Fmq::be_to_stat(&stat);
-  
-  // set the sizes
-  
-  _nbytes[STAT_IDENT] =
-    sizeof(Fmq::q_stat_t) + stat.nslots * sizeof(Fmq::q_slot_t);
-  _nbytes[BUF_IDENT] = stat.buf_size;
-  
+
+  si32 magic_cookie;
+  memcpy(&magic_cookie, statPtr, sizeof(si32));
+  magic_cookie = BE_to_si32(magic_cookie);
+
+  if (magic_cookie == Fmq::Q_MAGIC_STAT_32) {
+
+    Fmq::q_stat_32_t stat;
+    memcpy(&stat, statPtr, sizeof(stat));
+    Fmq::be_to_stat_32(&stat);
+    _nbytes[STAT_IDENT] =
+      sizeof(Fmq::q_stat_32_t) + (int64_t) stat.nslots * sizeof(Fmq::q_slot_32_t);
+    _nbytes[BUF_IDENT] = stat.buf_size;
+
+  } else if (magic_cookie == Fmq::Q_MAGIC_STAT_64) {
+
+    Fmq::q_stat_64_t stat;
+    memcpy(&stat, statPtr, sizeof(stat));
+    Fmq::be_to_stat_64(&stat);
+    _nbytes[STAT_IDENT] =
+      sizeof(Fmq::q_stat_64_t) + (int64_t) stat.nslots * sizeof(Fmq::q_slot_64_t);
+    _nbytes[BUF_IDENT] = stat.buf_size;
+
+  } else {
+
+    _errStr += "ERROR - FmqDeviceShmem::_set_sizes_from_existing_queue\n";
+    _errStr += "  Stat magic cookie " + std::to_string(magic_cookie) +
+      " is not a known FMQ format\n";
+    _ushmDetach(statPtr);
+    return -1;
+
+  }
+
   // release the segment
 
   _ushmDetach(statPtr);
@@ -412,13 +438,13 @@ int FmqDeviceShmem::unlock()
 //
 // Returns nbytes actually read, -1 on error
 
-int FmqDeviceShmem::do_read(ident_t id, void *mess, size_t len)
+int64_t FmqDeviceShmem::do_read(ident_t id, void *mess, int64_t len)
 
 {
 
   off_t offset = _offset[id];
   char *start = _ptr[id] + offset;
-  size_t nbytesAvail = _nbytes[id] - offset;
+  int64_t nbytesAvail = _nbytes[id] - offset;
 
   if (nbytesAvail < len) {
     _errStr += "ERROR - FmqDeviceShmem::do_read\n";
@@ -439,13 +465,13 @@ int FmqDeviceShmem::do_read(ident_t id, void *mess, size_t len)
 //
 // returns number of bytes written, -1 on error
 
-int FmqDeviceShmem::do_write(ident_t id, const void *mess, size_t len)
+int64_t FmqDeviceShmem::do_write(ident_t id, const void *mess, int64_t len)
 
 {
 
   off_t offset = _offset[id];
   char *start = _ptr[id] + offset;
-  size_t nbytesAvail = _nbytes[id] - offset;
+  int64_t nbytesAvail = _nbytes[id] - offset;
 
   if (nbytesAvail < len) {
     _errStr += "ERROR - FmqDeviceShmem::do_write\n";
@@ -498,7 +524,7 @@ int FmqDeviceShmem::check_exists()
 //  Return value:
 //    true on 0, -1 on failure
 
-int FmqDeviceShmem::check_size(ident_t id, size_t expectedSize)
+int FmqDeviceShmem::check_size(ident_t id, int64_t expectedSize)
 
 {
 
@@ -517,7 +543,7 @@ int FmqDeviceShmem::check_size(ident_t id, size_t expectedSize)
 ////////////////////////////////////////////////////
 //  Get device buffer size
 
-int FmqDeviceShmem::get_size(ident_t id)
+int64_t FmqDeviceShmem::get_size(ident_t id)
 
 {
   return _nbytes[id];
@@ -531,12 +557,11 @@ int FmqDeviceShmem::get_size(ident_t id)
 //    0 on success, -1 on failure.
 ///
 
-int FmqDeviceShmem::update_last_id_read(int lastIdRead)
+int FmqDeviceShmem::update_last_id_read(int64_t offsetInStat, int32_t lastIdRead)
 
 {
   
-  Fmq::q_stat_t stat;
-  off_t offset = (char *) &stat.last_id_read - (char *) &stat.magic_cookie;
+  off_t offset = offsetInStat;
 
   si32 last_id_read = lastIdRead;
   BE_from_array_32(&last_id_read, sizeof(si32));
@@ -571,7 +596,7 @@ const char *FmqDeviceShmem::_getSegName(ident_t id)
 // creates and attaches shared memory
 // returns memory location on success, NULL on error
 
-void *FmqDeviceShmem::_ushmCreate(key_t key, size_t size, int permissions)
+void *FmqDeviceShmem::_ushmCreate(key_t key, int64_t size, int permissions)
 {
 
   // create the shared memory 
@@ -606,7 +631,7 @@ void *FmqDeviceShmem::_ushmCreate(key_t key, size_t size, int permissions)
 // gets and attaches shared memory
 // returns memory location on success, NULL on error
 
-void *FmqDeviceShmem::_ushmGet(key_t key, size_t size)
+void *FmqDeviceShmem::_ushmGet(key_t key, int64_t size)
 {
   
   // get the shared memory 
@@ -637,7 +662,7 @@ void *FmqDeviceShmem::_ushmGet(key_t key, size_t size)
 // Return TRUE if the segment currently exists, and is big enough
 //        FALSE otherwise
 
-bool FmqDeviceShmem::_ushmCheck(key_t key, size_t size)
+bool FmqDeviceShmem::_ushmCheck(key_t key, int64_t size)
 {
 
   int iret = shmget(key, size, 0666);

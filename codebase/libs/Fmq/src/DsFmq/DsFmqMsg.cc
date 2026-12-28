@@ -37,6 +37,8 @@
 #include <Fmq/DsFmqMsg.hh>
 #include <toolsa/MsgLog.hh>
 #include <toolsa/mem.h>
+#include <cstdint>
+#include <cstring>
 
 using namespace std;
    
@@ -77,8 +79,8 @@ void DsFmqMsg::assembleRequestInit(const string &url,
 				   Fmq::openMode openMode,
 				   Fmq::openPosition openPosition,
 				   bool compress,
-				   size_t numSlots,
-				   size_t bufSize)
+				   int32_t numSlots,
+				   int64_t bufSize)
 {
 
   clearAll();
@@ -87,20 +89,19 @@ void DsFmqMsg::assembleRequestInit(const string &url,
 
   clearInitInfo();
   STRncopy(_initInfo.procName, procName.c_str(), PROC_NAME_LEN);
-  _initInfo.debug = (si32) debug;
-  _initInfo.openMode = (si32) openMode;
-  _initInfo.openPosition = (si32) openPosition;
-  _initInfo.compress = (si32) compress;
-  _initInfo.numSlots = (si32) numSlots;
-  _initInfo.bufSize = (si32) bufSize;
+  _initInfo.debug = debug;
+  _initInfo.openMode = openMode;
+  _initInfo.openPosition = openPosition;
+  _initInfo.compress = compress;
+  _initInfo.numSlots = numSlots;
+  _initInfo.bufSize = bufSize;
 
   if (_debug) {
     cerr << "==>> DsFmqMsg::assembleRequestInit" << endl;
     printInitInfo(cerr, "  ", _initInfo);
   }
 
-  BEfromInitInfo();
-  addPart(DS_FMQ_INIT_PART, sizeof(initInfo_t), &_initInfo);
+  addInitInfoPart(_initInfo);
   addURL(url);
   assemble();
 
@@ -162,8 +163,7 @@ void DsFmqMsg::assembleSetSingleWriter()
 ///////////////////////////////////////////////
 // assemble set register with data mapper
    
-void DsFmqMsg::assembleSetRegisterWithDmap(bool doReg,
-					   int regIntervalSecs)
+void DsFmqMsg::assembleSetRegisterWithDmap(bool doReg, int regIntervalSecs)
 {
 
   clearAll();
@@ -203,7 +203,7 @@ void DsFmqMsg::assembleRequestSeek(Fmq::seekPosition pos)
 ///////////////////////////////////////////////
 // assemble request seek-to-id message
    
-void DsFmqMsg::assembleRequestSeekToId(int id)
+void DsFmqMsg::assembleRequestSeekToId(int32_t id)
 {
 
   clearAll();
@@ -222,7 +222,7 @@ void DsFmqMsg::assembleRequestSeekToId(int id)
 ///////////////////////////////////////////////
 // assemble request read message
    
-void DsFmqMsg::assembleRequestRead(int requestedType, int msecsSleep)
+void DsFmqMsg::assembleRequestRead(int32_t requestedType, int32_t msecsSleep)
 {
 
   clearAll();
@@ -277,8 +277,7 @@ void DsFmqMsg::addReadData(const Fmq &fmq)
 
   // add it to the message
   
-  BEfromInfo(&info);
-  addPart(DS_FMQ_INFO_PART, sizeof(msgInfo_t), &info);
+  addMsgInfoPart(info);
   addPart(DS_FMQ_DATA_PART,
 	  fmq.getMsgLen(), fmq.getMsg());
 
@@ -289,7 +288,7 @@ void DsFmqMsg::addReadData(const Fmq &fmq)
 // Assumes clearAll() was called, and data was
 // added with a series of calls to addReadData()
 
-void DsFmqMsg::assembleReadReply(int msgType, const Fmq &fmq)
+void DsFmqMsg::assembleReadReply(int32_t msgType, const Fmq &fmq)
   
 {
   
@@ -309,8 +308,8 @@ void DsFmqMsg::assembleReadReply(int msgType, const Fmq &fmq)
 // for calling assembleRequestWrite.
 // You need to call clearAll() before the first add.
 
-void DsFmqMsg::addWriteData(int msgType, int msgSubtype, 
-			    const void *msg, int msgLen,
+void DsFmqMsg::addWriteData(int32_t msgType, int32_t msgSubtype,
+			    const void *msg, int64_t msgLen,
 			    bool compress,
 			    ta_compression_method_t cmethod)
 
@@ -336,8 +335,7 @@ void DsFmqMsg::addWriteData(int msgType, int msgSubtype,
     info.msgLen = 0;
     info.msgPreCompressed = false;
     info.msgUncompressedLen = 0;
-    BEfromInfo(&info);
-    addPart(DS_FMQ_INFO_PART, sizeof(msgInfo_t), &info);
+    addMsgInfoPart(info);
 
     // add part with no length
     char dummy;
@@ -350,17 +348,16 @@ void DsFmqMsg::addWriteData(int msgType, int msgSubtype,
 
     if (compress) {
       if ((cmsg = ta_compress(cmethod, msg, msgLen, &clen)) == NULL) {
-	cerr << "WARNING - DsFmqMsg::addWriteData" << endl;
-	cerr << "  Compression failed - cannot compress message" << endl;
-	compress = false;
+        cerr << "WARNING - DsFmqMsg::addWriteData" << endl;
+        cerr << "  Compression failed - cannot compress message" << endl;
+        compress = false;
       } else {
-	info.msgPreCompressed = true;
-	info.msgLen = clen;
-	info.msgUncompressedLen = msgLen;
+        info.msgPreCompressed = true;
+        info.msgLen = clen;
+        info.msgUncompressedLen = msgLen;
       }
     }
-    BEfromInfo(&info);
-    addPart(DS_FMQ_INFO_PART, sizeof(msgInfo_t), &info);
+    addMsgInfoPart(info);
     addPart(DS_FMQ_DATA_PART, clen, cmsg);
 
     if (compress) {
@@ -392,8 +389,8 @@ void DsFmqMsg::assembleRequestWrite()
 ///////////////////////////////////////////////
 // assemble write request for single message
    
-void DsFmqMsg::assembleRequestWrite(int msgType, int msgSubtype, 
-				    const void *msg, int msgLen,
+void DsFmqMsg::assembleRequestWrite(int32_t msgType, int32_t msgSubtype,
+				    const void *msg, int64_t msgLen,
 				    bool compress,
 				    ta_compression_method_t cmethod)
 {
@@ -424,7 +421,7 @@ void DsFmqMsg::assembleRequestClose()
 ///////////////////////////////////////////////
 // assemble reply to successful request
 
-void DsFmqMsg::assembleSuccessReply(int msgType)
+void DsFmqMsg::assembleSuccessReply(int32_t msgType)
 
 {
 
@@ -445,7 +442,7 @@ void DsFmqMsg::assembleSuccessReply(int msgType)
 ///////////////////////////////////////////////
 // assemble error reply
 
-void DsFmqMsg::assembleErrorReply(int msgType,
+void DsFmqMsg::assembleErrorReply(int32_t msgType,
 				  const string &errorStr)
 
 {
@@ -471,9 +468,7 @@ void DsFmqMsg::assembleErrorReply(int msgType,
 // disassemble the message
 // returns 0 on success, -1 on error
 
-int DsFmqMsg::disassemble(const void *msg,
-			  const int msgLen,
-			  Fmq &fmq)
+int DsFmqMsg::disassemble(const void *msg, int64_t msgLen, Fmq &fmq)
   
 {
   
@@ -503,11 +498,9 @@ int DsFmqMsg::disassemble(const void *msg,
 
   _initInfoSet = false;
   if (partExists(DS_FMQ_INIT_PART)) {
-    clearInitInfo();
-    memcpy(&_initInfo,
-	   (initInfo_t *)getPartByType(DS_FMQ_INIT_PART)->getBuf(),
-	   sizeof(initInfo_t));
-    BEtoInitInfo();
+    if (loadInitInfoPart(*getPartByType(DS_FMQ_INIT_PART), fmq)) {
+      return -1;
+    }
     fmq._progName = _initInfo.procName;
     fmq._debug = _initInfo.debug;
     fmq._compress = _initInfo.compress;
@@ -544,8 +537,9 @@ int DsFmqMsg::disassemble(const void *msg,
     for (int i = 0; i < nInfoParts; i++) {
       DsMsgPart *part = getPartByType(DS_FMQ_INFO_PART, i);
       msgInfo_t info;
-      memcpy(&info, (msgInfo_t *)part->getBuf(), sizeof(info));
-      BEtoInfo(&info);
+      if (loadMsgInfoPart(*part, info, fmq)) {
+        return -1;
+      }
       _msgInfo.push_back(info);
     }
   }
@@ -570,32 +564,216 @@ void DsFmqMsg::clearInitInfo()
 }
 
 /////////////////////////////////////////////////////
+// Wire format
+//
+// A part is sent in the legacy 32-bit layout when its values fit, and in
+// the 64-bit layout otherwise, so servers and clients from before the
+// 64-bit FMQ keep working for everything they could handle anyway. On
+// receipt the layout is identified by the part length.
+
+bool DsFmqMsg::fitsInSi32(int64_t value)
+{
+  return (value >= INT32_MIN && value <= INT32_MAX);
+}
+
+bool DsFmqMsg::initInfoFitsLegacyLayout(const initInfo_t &info)
+{
+  return fitsInSi32(info.bufSize);
+}
+
+bool DsFmqMsg::msgInfoFitsLegacyLayout(const msgInfo_t &info)
+{
+  return (fitsInSi32(info.msgLen) &&
+          fitsInSi32(info.msgUncompressedLen) &&
+          fitsInSi32(info.msgTime));
+}
+
+void DsFmqMsg::initInfoFromLegacy(const initInfo_32_t &legacy, initInfo_t &info)
+{
+  MEM_zero(info);
+  info.debug = legacy.debug;
+  info.compress = legacy.compress;
+  info.openMode = legacy.openMode;
+  info.openPosition = legacy.openPosition;
+  info.numSlots = legacy.numSlots;
+  info.bufSize = legacy.bufSize;
+  memcpy(info.procName, legacy.procName, PROC_NAME_LEN);
+}
+
+void DsFmqMsg::initInfoToLegacy(const initInfo_t &info, initInfo_32_t &legacy)
+{
+  MEM_zero(legacy);
+  legacy.debug = info.debug;
+  legacy.compress = info.compress;
+  legacy.openMode = info.openMode;
+  legacy.openPosition = info.openPosition;
+  legacy.numSlots = info.numSlots;
+  legacy.bufSize = (si32) info.bufSize;
+  memcpy(legacy.procName, info.procName, PROC_NAME_LEN);
+}
+
+void DsFmqMsg::msgInfoFromLegacy(const msgInfo_32_t &legacy, msgInfo_t &info)
+{
+  MEM_zero(info);
+  info.msgType = legacy.msgType;
+  info.msgSubtype = legacy.msgSubtype;
+  info.msgPreCompressed = legacy.msgPreCompressed;
+  info.msgId = legacy.msgId;
+  info.msgTime = legacy.msgTime;
+  info.msgLen = legacy.msgLen;
+  info.msgUncompressedLen = legacy.msgUncompressedLen;
+}
+
+void DsFmqMsg::msgInfoToLegacy(const msgInfo_t &info, msgInfo_32_t &legacy)
+{
+  MEM_zero(legacy);
+  legacy.msgType = info.msgType;
+  legacy.msgSubtype = info.msgSubtype;
+  legacy.msgPreCompressed = info.msgPreCompressed;
+  legacy.msgId = info.msgId;
+  legacy.msgTime = (ti32) info.msgTime;
+  legacy.msgLen = (si32) info.msgLen;
+  legacy.msgUncompressedLen = (si32) info.msgUncompressedLen;
+}
+
+// add the init info part, in the smallest layout that holds the values
+
+void DsFmqMsg::addInitInfoPart(const initInfo_t &info)
+{
+  if (initInfoFitsLegacyLayout(info)) {
+    initInfo_32_t legacy;
+    initInfoToLegacy(info, legacy);
+    BEfromInitInfo_32(&legacy);
+    addPart(DS_FMQ_INIT_PART, sizeof(legacy), &legacy);
+  } else {
+    initInfo_64_t wide = info;
+    BEfromInitInfo_64(&wide);
+    addPart(DS_FMQ_INIT_PART, sizeof(wide), &wide);
+  }
+}
+
+// add a msg info part, in the smallest layout that holds the values
+
+void DsFmqMsg::addMsgInfoPart(const msgInfo_t &info)
+{
+  if (msgInfoFitsLegacyLayout(info)) {
+    msgInfo_32_t legacy;
+    msgInfoToLegacy(info, legacy);
+    BEfromMsgInfo_32(&legacy);
+    addPart(DS_FMQ_INFO_PART, sizeof(legacy), &legacy);
+  } else {
+    msgInfo_64_t wide = info;
+    BEfromMsgInfo_64(&wide);
+    addPart(DS_FMQ_INFO_PART, sizeof(wide), &wide);
+  }
+}
+
+// load _initInfo from an init part in either layout
+// returns 0 on success, -1 if the part is neither layout
+
+int DsFmqMsg::loadInitInfoPart(const DsMsgPart &part, Fmq &fmq)
+{
+  clearInitInfo();
+  if (part.getLength() == (ssize_t) sizeof(initInfo_32_t)) {
+    initInfo_32_t legacy;
+    memcpy(&legacy, part.getBuf(), sizeof(legacy));
+    BEtoInitInfo_32(&legacy);
+    initInfoFromLegacy(legacy, _initInfo);
+  } else if (part.getLength() == (ssize_t) sizeof(initInfo_64_t)) {
+    memcpy(&_initInfo, part.getBuf(), sizeof(_initInfo));
+    BEtoInitInfo_64(&_initInfo);
+  } else {
+    fmq._print_error("DsFmqMsg::disassemble",
+                     "Init part has unexpected length: %ld bytes, "
+                     "expected %ld (legacy) or %ld (64-bit)",
+                     (long) part.getLength(),
+                     (long) sizeof(initInfo_32_t),
+                     (long) sizeof(initInfo_64_t));
+    return -1;
+  }
+  return 0;
+}
+
+// load a msg info struct from an info part in either layout
+// returns 0 on success, -1 if the part is neither layout
+
+int DsFmqMsg::loadMsgInfoPart(const DsMsgPart &part, msgInfo_t &info, Fmq &fmq)
+{
+  if (part.getLength() == (ssize_t) sizeof(msgInfo_32_t)) {
+    msgInfo_32_t legacy;
+    memcpy(&legacy, part.getBuf(), sizeof(legacy));
+    BEtoMsgInfo_32(&legacy);
+    msgInfoFromLegacy(legacy, info);
+  } else if (part.getLength() == (ssize_t) sizeof(msgInfo_64_t)) {
+    memcpy(&info, part.getBuf(), sizeof(info));
+    BEtoMsgInfo_64(&info);
+  } else {
+    fmq._print_error("DsFmqMsg::disassemble",
+                     "Msg info part has unexpected length: %ld bytes, "
+                     "expected %ld (legacy) or %ld (64-bit)",
+                     (long) part.getLength(),
+                     (long) sizeof(msgInfo_32_t),
+                     (long) sizeof(msgInfo_64_t));
+    return -1;
+  }
+  return 0;
+}
+
+/////////////////////////////////////////////////////
 // Byte swapping
+//
+// The 64-bit layouts hold all si32 fields first, then all si64 fields,
+// then procName, so each is swapped as two blocks. The static_asserts in
+// the header tie the block sizes to the struct layouts.
 
-void DsFmqMsg::BEfromInitInfo()
+void DsFmqMsg::BEfromInitInfo_32(initInfo_32_t *info)
 {
-  BE_from_array_32(&_initInfo, sizeof(initInfo_t) - PROC_NAME_LEN);
+  BE_from_array_32(info, sizeof(initInfo_32_t) - PROC_NAME_LEN);
 }
 
-void DsFmqMsg::BEtoInitInfo()
+void DsFmqMsg::BEtoInitInfo_32(initInfo_32_t *info)
 {
-  BE_to_array_32(&_initInfo, sizeof(initInfo_t) - PROC_NAME_LEN);
+  BE_to_array_32(info, sizeof(initInfo_32_t) - PROC_NAME_LEN);
 }
 
-void DsFmqMsg::BEfromInfo(msgInfo_t *info)
+void DsFmqMsg::BEfromInitInfo_64(initInfo_64_t *info)
 {
-  BE_from_array_32(info, sizeof(msgInfo_t));
+  BE_from_array_32(info, INIT_INFO_64_NUM_SI32 * sizeof(si32));
+  BE_from_array_64(&info->bufSize, INIT_INFO_64_NUM_SI64 * sizeof(si64));
 }
 
-void DsFmqMsg::BEtoInfo(msgInfo_t *info)
+void DsFmqMsg::BEtoInitInfo_64(initInfo_64_t *info)
 {
-  BE_to_array_32(info, sizeof(msgInfo_t));
+  BE_to_array_32(info, INIT_INFO_64_NUM_SI32 * sizeof(si32));
+  BE_to_array_64(&info->bufSize, INIT_INFO_64_NUM_SI64 * sizeof(si64));
+}
+
+void DsFmqMsg::BEfromMsgInfo_32(msgInfo_32_t *info)
+{
+  BE_from_array_32(info, sizeof(msgInfo_32_t));
+}
+
+void DsFmqMsg::BEtoMsgInfo_32(msgInfo_32_t *info)
+{
+  BE_to_array_32(info, sizeof(msgInfo_32_t));
+}
+
+void DsFmqMsg::BEfromMsgInfo_64(msgInfo_64_t *info)
+{
+  BE_from_array_32(info, MSG_INFO_64_NUM_SI32 * sizeof(si32));
+  BE_from_array_64(&info->msgTime, MSG_INFO_64_NUM_SI64 * sizeof(si64));
+}
+
+void DsFmqMsg::BEtoMsgInfo_64(msgInfo_64_t *info)
+{
+  BE_to_array_32(info, MSG_INFO_64_NUM_SI32 * sizeof(si32));
+  BE_to_array_64(&info->msgTime, MSG_INFO_64_NUM_SI64 * sizeof(si64));
 }
 
 /////////////////////////////////////////////////////
 // String representation
 
-string DsFmqMsg::msgType2Str(int msgType)
+string DsFmqMsg::msgType2Str(int32_t msgType)
 
 {
 
