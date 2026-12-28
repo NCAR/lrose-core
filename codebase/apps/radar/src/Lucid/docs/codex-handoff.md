@@ -1,9 +1,12 @@
 # Lucid Codex handoff
 
-Snapshot: 2026-11-14. Source and test changes through native polar RHI
-rendering and returned-route display are committed and pushed in `421c363fc`
-(`implementing polar RHIs`). The current worktree contains only the three
-documentation updates described here.
+Snapshot: 2026-11-21. The realtime/archive/movie state refactor remains the
+baseline. Subsequent parameter, help, formatting, and display cleanup is
+committed, followed by the horizontal recent-field cache cleanup in
+`65f56cb0c` and the matching vertical-section cache in `5c8d1a43c`. The
+multi-chevron time-range shift workflow is committed in `5e4319f1a`. Before
+this handoff update, the only worktree item was the unrelated untracked
+`images/root.png`.
 
 ## Architecture
 
@@ -30,17 +33,21 @@ transitional and retains some CIDD-style shared structures.
   filled and line contours, range rings, and symbolic-product composition.
 - `HorizView` renders the plan view and handles zoom, live-preview pan, cursor
   values, click reports, vertical-section selection, Product hover picking,
-  and immutable movie composites.
+  and immutable movie composites. It owns immutable snapshots of recently
+  selected horizontal fields for cursor and click sampling.
 - `VertManager` owns the vertical-section window and configuration menu;
   `VertView` renders Cartesian sections and native polar RHIs, cursor/click
   values, terrain and wind overlays, and the selected horizontal height or
-  radar beam-height curve.
-- `TimeControl` owns the accepted timeline, pending time edits, and playback
-  controls. `TimePlotWidget` renders the time axis, availability, build
-  progress, and interval gestures.
-- `MovieManager` owns movie build/capture/playback state, immutable-cache
-  export, and the per-frame dependency timeout. `GuiManager` supplies narrow
-  callbacks for requests and view capture.
+  radar beam-height curve. `VertView` owns the corresponding recent-field
+  snapshots for section sampling while rendering continues to use the live
+  current `MdvReader`.
+- `TimeControl` owns the mutually exclusive Archive, Realtime, movie-building,
+  and movie-playing state; the accepted and pending timelines; immutable build
+  snapshots; sequencing; and playback controls. `TimePlotWidget` renders the
+  time axis, availability, build progress, and pending interval gestures.
+- `MovieManager` owns per-frame readiness and exact request-generation gates,
+  capture delivery, immutable-cache export, and the dependency timeout.
+  `GuiManager` supplies narrow callbacks for requests and view capture.
 - `ProductMgr` captures display state and starts independent SPDB workers. It
   uses request generations and request keys to reject stale completions and
   installs decoded Product snapshots on the GUI thread.
@@ -75,8 +82,29 @@ transitional and retains some CIDD-style shared structures.
 - Map layers are cached independently from MDV grids. Global and per-map menu
   changes rebuild that cache immediately without issuing a field request. The
   global Maps toggle now controls painting as intended.
+- Horizontal legends are painted after maps and symbolic products so those
+  layers cannot overwrite them. Legends in both views use opaque backgrounds;
+  multiline legend rows advance by their complete text/background height and
+  therefore do not overlap.
+- Vertical-section route legends use compact signed latitude/longitude text
+  with hemisphere suffixes. Preserve the current formatting in `VertView.cc`;
+  it includes a later manual adjustment after the initial implementation.
+- The field menu remains in its established column to the right of HorizView
+  and follows the decorated bottom edge of VertView. Geometry updates are
+  deferred by one Qt event-loop pass because some window managers publish
+  frame decorations after the move/resize notification.
+- Realtime refreshes update an open VertView without showing, raising, or
+  activating its window. VertView activation is reserved for explicit user
+  actions, preventing the update cadence from stealing keyboard focus from
+  other applications.
+- Main-window status-bar creation and messages are currently commented out in
+  `GuiManager.cc` and `TimeControl.cc`, with the old calls retained for now.
 - Mouse input is normalized at the event boundary. Left drag zooms, middle or
   Option-left drag pans, and right click selects a vertical section.
+- Shift-right-click opens context help in the plan view, vertical-section
+  view, and time canvas. Help -> How To consolidates those gestures with the
+  height selector, value/click display, keyboard shortcuts, and the Field menu
+  right-click rendering controls.
 - Vertical sections support single-segment and multi-segment selection. The
   vertical window refreshes immediately on field and render-configuration
   changes.
@@ -97,8 +125,20 @@ transitional and retains some CIDD-style shared structures.
 - For polar fields, the selected elevation is converted to a radar beam-height
   curve using radar location and altitude. Invalid radar metadata suppresses
   the curve.
-- Cursor values and click reports work in both views. Filled-contour cursor
-  values are sampled from the underlying grid without regenerating contours.
+- Cursor values and click reports in both views use independent immutable MRU
+  caches of recently selected fields, bounded by
+  `field_data_queue_max_size` and keyed by configured field index. Selecting
+  an existing field moves its replacement snapshot to the front. Values are
+  sampled directly from the retained grids, so filled contours are never
+  regenerated for cursor motion.
+- The horizontal cache is valid for one requested time and level. The vertical
+  cache is valid for one requested time and route; it supports both Cartesian
+  sections and native polar RHIs. Compatible height/RHI fields can coexist,
+  while incompatible vertical coordinates or returned routes are omitted from
+  a report. Field and presentation changes retain the cache; data-context
+  changes and Reload clear it. A vertical click is retained across time or
+  compatible field changes, but not across a route or vertical-coordinate
+  change that would reinterpret its location.
 - Model U/V winds can be rendered over horizontal and vertical fields using
   vectors or weather-map barbs. Vertical symbols retain their true-north
   orientation rather than representing along-section or vertical velocity.
@@ -114,8 +154,9 @@ transitional and retains some CIDD-style shared structures.
 - SPDB requests run independently of MDV reads. Per-product generations reject
   stale completions, and bounded retry prevents tight loops against failed
   servers.
-- Product toggles, global enable, display changes, reload, and DataMapper
-  expiry participate in request or repaint decisions.
+- Product toggles, global enable, display changes, manual reload, and the
+  unconditional realtime refresh cadence participate in request or repaint
+  decisions. Realtime refresh does not depend on DataMapper availability.
 - Retrieval or decode failure retains the previous valid interactive snapshot.
 - Qt renderers cover text, polylines, icon lines, stroked icons, named and
   bitmap icons, arcs, rectangles, and station-report chunks.
@@ -138,11 +179,31 @@ carrying a live hover selection into cached playback.
 
 ## Movie construction and playback
 
+- `TimeControl` now represents live Archive, live Realtime, movie building,
+  and movie playback as one mutually exclusive operating state. Starting a
+  movie freezes the accepted range, switches visibly to Archive, and stops the
+  realtime cadence. If the movie was started from Realtime, Stop restores
+  Realtime and immediately advances to the live edge; an Archive movie stops
+  back in Archive.
+- All operating-state changes pass through one transition function which
+  synchronizes the Realtime checkbox, external runtime mode, sequence
+  notification, and update timer. Movie stop callers select an explicit
+  restore-previous-mode or stay-in-Archive policy rather than independently
+  manipulating those side effects.
+- Historical frame selection, slider navigation, range expansion, and explicit
+  start-time shifts also switch to Archive instead of leaving a hidden
+  "Realtime but paused" state.
 - Start builds sequentially from frame zero, independent of the selected frame
   at the time Start is pressed.
+- Each Start creates a uniquely identified build session and copies the
+  accepted timeline into an immutable snapshot used through construction and
+  playback. Stop or a replacement build invalidates deferred callbacks from
+  the previous session, even when both were working on the same frame index.
 - Horizontal frames are captured only after the grid and exact symbolic-
-  product request keys are ready. If a vertical window has a valid route,
-  matching vertical composites are captured at the same frame index.
+  product request keys are ready. The primary grid must complete the exact MDV
+  generation issued for that frame; frame number alone is not sufficient. If
+  a vertical window has a valid route, matching vertical composites are
+  captured at the same frame index.
 - Playback uses immutable `QImage` caches rather than mutable live layers.
 - The time plot shows the frame being built in orange and completed frames in
   green. During playback, the displayed frame is gray.
@@ -156,17 +217,39 @@ carrying a live hover selection into cached playback.
   naming the outstanding layers instead of leaving the UI in Building state.
 - A capture failure follows the same stop path, so movie construction cannot
   remain permanently active after an image-capture error.
-- Right-drag interval expansion requires Accept and updates the movie start and
-  end widgets. Editing the frame interval no longer starts a build implicitly.
+- Left-drag zoom, middle-drag pan, and right-drag expansion all create the same
+  pending, frame-aligned movie definition. They update the start, end, frame
+  count, selection, and plot together, but do not publish or retrieve data
+  until Accept; Cancel restores the accepted definition.
+- The `<<` and `>>` buttons shift the complete pending range by one movie
+  duration; `<<<` and `>>>` shift it by three. Repeated presses accumulate
+  against one reset snapshot, retain the selected frame's relative index, and
+  require Accept before publishing new request times. Cancel restores the
+  accepted definition and prior mode. The single-chevron `<` and `>` buttons
+  remain immediate frame navigation.
+- The Reset snapshot also retains the pre-edit Archive/Realtime mode. A time
+  edit made from Realtime enters Archive, while Reset or Cancel restores
+  Realtime and resumes its live cadence.
+- Editing the frame interval no longer starts a build implicitly.
+- Reset is enabled after a movie-definition change and restores the pre-edit
+  definition. The former double-click-to-fit gesture is disabled.
 - A field selected after stopping a movie immediately returns to the normal
   non-movie request/render path.
+- Delayed resize events from the hidden vertical window no longer cancel a
+  horizontal-only movie. A vertical resize invalidates the movie only when the
+  visible vertical view is part of its captured cache.
+- Closing the vertical window hides its route overlay in the horizontal view
+  without discarding the retained route. Reopening shows it again, and a late
+  vertical completion cannot reopen a window the user closed. Closing during
+  playback stops the movie first because cached horizontal frames already
+  contain that route overlay.
 
 ## Interactive image output
 
 - File -> Save-Image captures the horizontal view and, when visible, the
   vertical view. Names contain the view, sanitized field, selected UTC time,
   and a collision suffix so existing files are not replaced.
-- Time controller Output Loop writes the immutable movie caches. From idle it
+- Time controller Export writes the immutable movie caches. From idle it
   first builds the complete loop; during playback it exports the existing
   cache.
 - Loop output can launch `movie_convert_script` asynchronously with the
@@ -243,10 +326,21 @@ sidecars, transparency, multiple heights/zooms, and vertical images.
   uses CIDD parameter files through `LegacyParams`; checked-in Lucid parameter
   files under `testing/` may lag the generated schema.
 - `tdrp_gen` regenerates `Params.hh` and `Params.cc` automatically when
-  `paramdef.Lucid` changes and `make` runs.
+  `paramdef.Lucid` changes and the CMake build runs.
 
 ## Recent reliability and cleanup work
 
+- Recent-field sampling state now belongs to `HorizView` and `VertView`, not
+  `MdvReader`. The snapshots copy the grid and metadata needed for sampling;
+  the current reader remains the rendering source. This makes ownership and
+  invalidation explicit and prevents later asynchronous reads from changing a
+  cached value under the cursor.
+- Horizontal and vertical value/click reports use the same MRU policy and the
+  same configured capacity. The vertical implementation additionally checks
+  route and coordinate compatibility before combining fields.
+- Obsolete HawkEye How To content has been replaced with Lucid-wide control
+  help, and the vertical view now has context help consistent with the plan
+  and time views.
 - The original CIDD movie structure in `GlobalData` has been replaced by the
   timeline owned by `TimeControl`.
 - Horizontal MDV cache reuse is active, and a request arriving during a worker
@@ -301,6 +395,12 @@ sidecars, transparency, multiple heights/zooms, and vertical images.
 - Preserve the user's selected vertical route as the request definition, but
   display server-returned geometry when an MDV service adjusts the route.
   Response geometry must not cause a recursive primary-data request.
+- Keep recent-field value caches view-owned and immutable. Their identity is
+  the configured field index, not the returned MDV field name, and their
+  lifetime is tied to the requested data context rather than presentation
+  settings. Populate them from normal completed field reads rather than
+  issuing extra MDV requests; rendering itself continues to use the live
+  current reader.
 - Missing/bad grid values remain holes unless explicit mapping says otherwise.
   Invalid contour topology falls back to polygon rendering.
 - Automatic image work is serialized through the GUI display state; fixed
@@ -342,37 +442,63 @@ sidecars, transparency, multiple heights/zooms, and vertical images.
 
 ## Build and test
 
-From `codebase/apps/radar/src/Lucid`, with the LROSE environment and Qt 6:
+Build out of source with CMake, from the top of lrose-core (see the
+top-level `CLAUDE.md`; run `cmake --preset default` once first), then run
+from `codebase/apps/radar/src/Lucid`:
 
 ```bash
-make -j4
+cmake --build build/default --target Lucid -j8
 git diff --check
-./Lucid -p testing/CIDD.precip.test -debug
+../../../../../build/default/codebase/apps/radar/src/Lucid/Lucid \
+  -p testing/CIDD.precip.test -debug
 ```
+
+Do not build in the source directory. `Makefile.legacy` is only for
+the legacy fall-back build; it runs qmake and moc in place, leaving
+`Makefile.qmake`, `.qmake.stash` and `moc_*.cpp` here (ignored by git,
+but stale copies can be picked up by mistake). Remove them after using it.
 
 Suggested interactive smoke test:
 
 1. Verify field, height, zoom, pan, render-method, contour, color-scale, and
    column-max changes in the horizontal view.
 2. Select single- and multi-segment vertical sections; change fields and render
-   settings while the vertical window is open.
+   settings while the vertical window is open. Close it and verify the route
+   disappears from the horizontal view; reopen it and verify the route returns.
 3. Request a measured polar RHI and compare it with
    `RHI_polar_rendering.png` and CIDD. Verify polygon geometry, km axes, RHI
    title azimuth, cursor/click values, the full-range line in `HorizView`, and
    fallback to a Cartesian section when no measured RHI is suitable.
-4. Exercise horizontal and vertical cursor values and click reports.
+4. Exercise horizontal and vertical cursor values and click reports. Select
+   more than one field, revisit an earlier field, and verify MRU order and the
+   configured queue limit. Confirm render-only changes retain the values,
+   while Reload clears both caches, horizontal time/level changes clear the
+   horizontal cache, and vertical time/route changes clear the vertical cache.
+   For vertical sections, also test compatible Cartesian fields, native RHIs,
+   and an incompatible vertical coordinate if one is available.
 5. Toggle Products globally and individually, then compare METAR placement and
    timing with CIDD.
-6. Build and play horizontal-only and horizontal-plus-vertical movies. Verify
-   progress colors, displayed-frame gray, Stop, field selection after Stop,
-   dwell, endpoint delay, and sweep playback.
-7. Test time-canvas selection, zoom, pan, automatic extension, right-drag plus
-   Accept, and interval editing.
+6. Build and play horizontal-only and horizontal-plus-vertical movies from
+   both Archive and Realtime. Verify progress colors, displayed-frame gray,
+   Stop and prior-mode restoration, field selection after Stop, dwell,
+   endpoint delay, sweep playback, rapid Stop/Start, and request timeouts.
+7. Test time-canvas selection and left-drag zoom, middle-drag pan, and
+   right-drag expansion. Verify each produces one pending definition and that
+   Accept, Cancel, and Reset update the complete range consistently; Reset and
+   Cancel must also restore a pre-edit Realtime mode. Exercise all four
+   multi-chevron range-shift buttons, including repeated shifts before Accept
+   or Cancel, and confirm single-chevron frame navigation remains immediate.
 8. Exercise Reload with an open vertical section and enabled Products.
-9. Test interactive Save-Image and Output Loop without overwriting prior files.
-10. Run automatic create-once, archive schedule, and realtime schedule modes;
+9. Leave Realtime running with VertView open, switch focus to another
+   application, and verify repeated refreshes neither steal focus nor change
+   window stacking.
+10. Verify the field menu remains directly below VertView after VertView is
+    moved or resized. Exercise multi-segment routes and confirm all opaque
+    legend rows remain distinct and above other rendered layers.
+11. Test interactive Save-Image and Export without overwriting prior files.
+12. Run automatic create-once, archive schedule, and realtime schedule modes;
    inspect image names, summaries, optional sidecars, and exit status.
-11. Press Ctrl-C during active MDV/SPDB/image requests and verify orderly
+13. Press Ctrl-C during active MDV/SPDB/image requests and verify orderly
     shutdown.
 
 Before committing, run `git status --short`. Preserve unrelated worktree files
@@ -390,7 +516,8 @@ this directory. A useful opening request is:
 Read AGENTS.md, docs/codex-handoff.md,
 docs/lrose-process-data-management.md, docs/bug_status.txt, and
 docs/cleanup_status.txt. Review the current worktree and recent Lucid history,
-then help design and build the isolated realtime/archive simulator described
-in the handoff. Do not modify Lucid display code unless simulator testing
-identifies a concrete need.
+then design and build the isolated realtime/archive simulator described in the
+handoff. Treat the merged movie state model as the current baseline and modify
+Lucid display code only when simulator or regression testing identifies a
+concrete defect.
 ```

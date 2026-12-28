@@ -230,6 +230,10 @@ public:
   const static char *mdv_proj_type;
   const static char *mdv_proj_origin_lat;
   const static char *mdv_proj_origin_lon;
+  // marks a field stored as packed RGBA (Mdvx::ENCODING_RGBA32),
+  // value mdv_encoding_rgba32
+  const static char *mdv_encoding_type;
+  const static char *mdv_encoding_rgba32;
   const static char *vertical_section;
   const static char *id;
   const static char *size;

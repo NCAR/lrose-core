@@ -467,7 +467,7 @@ public:
       return _asciiBulletin.text;
     }
     else {
-      return 0;
+      return "";
     }
   }
 

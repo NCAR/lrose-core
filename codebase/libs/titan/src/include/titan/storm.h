@@ -39,7 +39,6 @@ extern "C" {
 #include <rapformats/titan_grid.h>
 #include <titan/titan_hail.h>
 #include <titan/storm_v5.h>
-#include <titan/storm_v6.h>
 
 #define STORM_HEADER_FILE_TYPE STORM_HEADER_FILE_TYPE_V5
 #define STORM_DATA_FILE_TYPE STORM_DATA_FILE_TYPE_V5

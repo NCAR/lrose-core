@@ -21,85 +21,83 @@
 // ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
 // ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
-#ifndef _Image2Mdv_INC
-#define _Image2Mdv_INC
+/////////////////////////////////////////////////////////////
+// Image2Mdv.hh
+//
+// EOL, NCAR, P.O.Box 3000, Boulder, CO, 80307-3000, USA
+//
+// Dec 2026
+//
+/////////////////////////////////////////////////////////////
+//
+// Image2Mdv converts image files into MDV files holding one RGBA
+// field (Mdvx::ENCODING_RGBA32), as used for background images
+// such as relief maps in Lucid and CIDD.
+//
+// The image is read with Qt's QImage (QtCore and QtGui only, so it
+// runs without a display). It replaces the earlier Imlib2 version,
+// now in deprecated/apps/ingest/src/Image2Mdv.
+//
+/////////////////////////////////////////////////////////////
 
-#include <string>
-#include <toolsa/Path.hh>
-#include <toolsa/MsgLog.hh> 
+#ifndef Image2Mdv_HH
+#define Image2Mdv_HH
 
-#include <X11/Xlib.h>
-// Imlib version 2
-#include <Imlib2.h>
-
+#include "Args.hh"
 #include "Params.hh"
+#include <Mdv/MdvxProj.hh>
+#include <string>
+#include <ctime>
+using namespace std;
 
-class Image2Mdv
-{
+class QImage;
+
+class Image2Mdv {
+
 public:
-   // Basic Constructor
-   Image2Mdv() {};
 
-  // Basic Destructor
-  ~Image2Mdv() {};
+  Image2Mdv(int argc, char **argv);
+  ~Image2Mdv();
 
-   // Initialization
-   int init(int argc, char **argv );
+  // run - returns 0 on success, -1 on failure
 
-   // Convienience/ Convention
-   static const string version;
-   const string&  getProgramName(){ return program.getFile(); }
+  int Run();
 
-   // Functional Entry - After Init and Parameter loading
-   void run();   // Complete the Application's task
+  // data members
 
-   // Process one file
-   void process_file(const char *fname);
+  bool OK;
 
-   // Message logger
-   MsgLog   msgLog;
+  // grid of an image: centre of the first pixel, and pixel size,
+  // as in a world file; units are deg (latlon) or km
+
+  class ImageGrid {
+  public:
+    double startX, startY, dx, dy;
+  };
 
 private:
 
-   //  	Argument Processing
-   Path  program;   // The Name of the  Application We're running
-   void  usage();
-   int   processArgs( int argc, char **argv, char **paramPath);
+  string _progName;
+  char *_paramsPath;
+  Args _args;
+  Params _params;
 
-   // Parameter objects and  processing
-   Params params;
-   int  checkParamPath( const string &path );
-   int  processParams( const string &paramPath );
+  int _runFileList();
+  int _runRealtime();
+  int _processFile(const string &imagePath);
 
-   string Input_url;  // Pulled from the Arguments
-   string Output_fname;  // Pulled from the Arguments
+  int _initProj(MdvxProj &proj) const;
+  int _getGeoreference(const string &imagePath, ImageGrid &grid,
+                       MdvxProj &proj) const;
+  int _readWorldFile(const string &worldPath, ImageGrid &grid) const;
+  void _worldUnitsToMdv(ImageGrid &grid) const;
+  static int _checkGrid(const ImageGrid &grid);
+  static string _findWorldFile(const string &imagePath);
+  time_t _getDataTime(const string &imagePath) const;
+  int _writeMdv(const string &imagePath, const QImage &image,
+                const ImageGrid &grid, const MdvxProj &proj,
+                time_t dataTime);
+
 };
-
-//
-// Make one instance global
-//
-#ifdef _MAIN_
-   Image2Mdv    *worker;
-#else
-   extern Image2Mdv  *worker;
-#endif
-
-//
-// Macro for easy access to application name
-//
-//#define PROGRAM_NAME worker->getProgramName().c_str()
-#define PROGRAM_NAME "Image2Mdv"
-
-//
-// Macros for message logging
-//
-#define POSTMSG       worker->msgLog.postMsg
-#define DEBUG_ENABLED worker->msgLog.isEnabled( DEBUG )
-#define INFO_ENABLED  worker->msgLog.isEnabled( INFO )
-          
-//
-// Prototypes for asynchronous handlers
-//
-void   dieGracefully( int signal );
 
 #endif

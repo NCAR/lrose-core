@@ -1,26 +1,26 @@
-// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
-// ** Copyright UCAR (c) 1990 - 2016                                         
-// ** University Corporation for Atmospheric Research (UCAR)                 
-// ** National Center for Atmospheric Research (NCAR)                        
-// ** Boulder, Colorado, USA                                                 
-// ** BSD licence applies - redistribution and use in source and binary      
-// ** forms, with or without modification, are permitted provided that       
-// ** the following conditions are met:                                      
-// ** 1) If the software is modified to produce derivative works,            
-// ** such modified software should be clearly marked, so as not             
-// ** to confuse it with the version available from UCAR.                    
-// ** 2) Redistributions of source code must retain the above copyright      
-// ** notice, this list of conditions and the following disclaimer.          
-// ** 3) Redistributions in binary form must reproduce the above copyright   
-// ** notice, this list of conditions and the following disclaimer in the    
-// ** documentation and/or other materials provided with the distribution.   
-// ** 4) Neither the name of UCAR nor the names of its contributors,         
-// ** if any, may be used to endorse or promote products derived from        
-// ** this software without specific prior written permission.               
-// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS  
-// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
-// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
-// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
+/* ** Copyright UCAR                                                         */
+/* ** University Corporation for Atmospheric Research (UCAR)                 */
+/* ** National Center for Atmospheric Research (NCAR)                        */
+/* ** Boulder, Colorado, USA                                                 */
+/* ** BSD licence applies - redistribution and use in source and binary      */
+/* ** forms, with or without modification, are permitted provided that       */
+/* ** the following conditions are met:                                      */
+/* ** 1) If the software is modified to produce derivative works,            */
+/* ** such modified software should be clearly marked, so as not             */
+/* ** to confuse it with the version available from UCAR.                    */
+/* ** 2) Redistributions of source code must retain the above copyright      */
+/* ** notice, this list of conditions and the following disclaimer.          */
+/* ** 3) Redistributions in binary form must reproduce the above copyright   */
+/* ** notice, this list of conditions and the following disclaimer in the    */
+/* ** documentation and/or other materials provided with the distribution.   */
+/* ** 4) Neither the name of UCAR nor the names of its contributors,         */
+/* ** if any, may be used to endorse or promote products derived from        */
+/* ** this software without specific prior written permission.               */
+/* ** DISCLAIMER: THIS SOFTWARE IS PROVIDED 'AS IS' AND WITHOUT ANY EXPRESS  */
+/* ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      */
+/* ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    */
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
 ////////////////////////////////////////////
 // Params.cc
 //
@@ -50,8 +50,6 @@
  * @author Automatically generated
  *
  */
-using namespace std;
-
 #include "Params.hh"
 #include <cstring>
 
@@ -95,10 +93,6 @@ using namespace std;
 
   {
 
-    // sync the source object
-
-    source.sync();
-
     // zero out table
 
     memset(_table, 0, sizeof(_table));
@@ -114,6 +108,13 @@ using namespace std;
     // copy table
 
     tdrpCopyTable((TDRPtable *) source._table, _table);
+
+    // load the copied table from the source object's members, so
+    // changes made to them since loading are kept. This is what
+    // source.sync() used to do, but without writing to source, so
+    // several threads can copy the same object safely.
+
+    tdrpUser2Table(_table, (char *) &source._start_);
 
     // set members
 
@@ -145,10 +146,6 @@ using namespace std;
 
   {
 
-    // sync the other object
-
-    other.sync();
-
     // free up any existing memory
 
     freeAll();
@@ -164,6 +161,13 @@ using namespace std;
     // copy table
 
     tdrpCopyTable((TDRPtable *) other._table, _table);
+
+    // load the copied table from the other object's members, so
+    // changes made to them since loading are kept. This is what
+    // other.sync() used to do, but without writing to other, so
+    // several threads can copy the same object safely.
+
+    tdrpUser2Table(_table, (char *) &other._start_);
 
     // set members
 
@@ -277,6 +281,18 @@ using namespace std;
   bool Params::isArgValid(const char *arg)
   {
     return (tdrpIsArgValid(arg));
+  }
+
+  ////////////////////////////////////////////
+  // isArgValid()
+  // 
+  // Check if a command line arg is a valid TDRP arg.
+  // return number of args consumed.
+  //
+
+  int Params::isArgValidN(const char *arg)
+  {
+    return (tdrpIsArgValidN(arg));
   }
 
   ////////////////////////////////////////////
@@ -470,9 +486,9 @@ using namespace std;
   void Params::usage(ostream &out)
   {
     out << "TDRP args: [options as below]\n"
-        << "   [ -params path ] specify params file path\n"
-        << "   [ -check_params] check which params are not set\n"
-        << "   [ -print_params [mode]] print parameters\n"
+        << "   [ -params/--params path ] specify params file path\n"
+        << "   [ -check_params/--check_params] check which params are not set\n"
+        << "   [ -print_params/--print_params [mode]] print parameters\n"
         << "     using following modes, default mode is 'norm'\n"
         << "       short:   main comments only, no help or descr\n"
         << "                structs and arrays on a single line\n"
@@ -550,7 +566,7 @@ using namespace std;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("Image2Mdv");
-    tt->comment_text = tdrpStrDup(" This program Converts all image formats supported by gdk_imlib images into MDV encapsulated TIFF Mdv (RGBA MDV files) files.");
+    tt->comment_text = tdrpStrDup("Converts an image file into an MDV file holding one RGBA image field. The image is read with Qt (QImage): PNG, JPEG, BMP, GIF and the other formats of the installed Qt image plugins; TIFF needs the Qt imageformats package. The grid comes from GeoTIFF tags, from a world file next to the image, or from the 'grid' parameter.");
     tt++;
     
     // Parameter 'Comment 1'
@@ -558,32 +574,30 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 1");
-    tt->comment_hdr = tdrpStrDup("Image2Mdv Runtime Parameters");
+    tt->comment_hdr = tdrpStrDup("DEBUGGING AND PROCESS CONTROL");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
     // Parameter 'debug'
-    // ctype is 'tdrp_bool_t'
+    // ctype is '_debug_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
+    tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("debug");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("Set to TRUE for diagnostic output");
+    tt->descr = tdrpStrDup("Debug option");
+    tt->help = tdrpStrDup("If set, debug messages will be printed appropriately.");
     tt->val_offset = (char *) &debug - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'log_dir'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("log_dir");
-    tt->descr = tdrpStrDup("Directory to leave log files in");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &log_dir - &_start_;
-    tt->single_val.s = tdrpStrDup("");
+    tt->enum_def.name = tdrpStrDup("debug_t");
+    tt->enum_def.nfields = 3;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("DEBUG_OFF");
+      tt->enum_def.fields[0].val = DEBUG_OFF;
+      tt->enum_def.fields[1].name = tdrpStrDup("DEBUG_NORM");
+      tt->enum_def.fields[1].val = DEBUG_NORM;
+      tt->enum_def.fields[2].name = tdrpStrDup("DEBUG_VERBOSE");
+      tt->enum_def.fields[2].val = DEBUG_VERBOSE;
+    tt->single_val.e = DEBUG_OFF;
     tt++;
     
     // Parameter 'instance'
@@ -592,10 +606,10 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("instance");
-    tt->descr = tdrpStrDup("Process instance");
-    tt->help = tdrpStrDup("This is used by the process mapper, procmap");
+    tt->descr = tdrpStrDup("Program instance for process registration.");
+    tt->help = tdrpStrDup("In realtime mode the program registers with procmap under this instance.");
     tt->val_offset = (char *) &instance - &_start_;
-    tt->single_val.s = tdrpStrDup("generic");
+    tt->single_val.s = tdrpStrDup("test");
     tt++;
     
     // Parameter 'Comment 2'
@@ -603,7 +617,7 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 2");
-    tt->comment_hdr = tdrpStrDup("Input Parameters");
+    tt->comment_hdr = tdrpStrDup("INPUT");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
@@ -613,8 +627,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("realtime_mode");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("Set to TRUE for continuous real-time operation");
+    tt->descr = tdrpStrDup("Run in realtime mode.");
+    tt->help = tdrpStrDup("If FALSE, the images named on the command line (-f, or -i for one) are converted and the program exits. If TRUE, the program watches 'input_dir' and converts each new image file that appears there.");
     tt->val_offset = (char *) &realtime_mode - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -625,7 +639,7 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("input_dir");
-    tt->descr = tdrpStrDup("Input Dir - Only used when realtime_mode is set to TRUE ");
+    tt->descr = tdrpStrDup("Input directory, for realtime mode.");
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &input_dir - &_start_;
     tt->single_val.s = tdrpStrDup("./");
@@ -637,8 +651,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("file_extension");
-    tt->descr = tdrpStrDup("Files must have this  file name extension to be processed");
-    tt->help = tdrpStrDup("Leave blank to process all files");
+    tt->descr = tdrpStrDup("File name extension, for realtime mode.");
+    tt->help = tdrpStrDup("If set, only files with this extension are processed. Leave blank to process all files.");
     tt->val_offset = (char *) &file_extension - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;
@@ -649,8 +663,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("max_realtime_valid_age");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("");
+    tt->descr = tdrpStrDup("Maximum file age for realtime mode (secs).");
+    tt->help = tdrpStrDup("Only files newer than this are processed.");
     tt->val_offset = (char *) &max_realtime_valid_age - &_start_;
     tt->single_val.i = 900;
     tt++;
@@ -661,8 +675,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("erase_files");
-    tt->descr = tdrpStrDup("Erase input file after processing");
-    tt->help = tdrpStrDup("");
+    tt->descr = tdrpStrDup("Erase each input file after processing, in realtime mode.");
+    tt->help = tdrpStrDup("Ignored outside realtime mode: the files named on the command line are never erased.");
     tt->val_offset = (char *) &erase_files - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -672,7 +686,60 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 3");
-    tt->comment_hdr = tdrpStrDup("Mdv Output Parameters");
+    tt->comment_hdr = tdrpStrDup("DATA TIME");
+    tt->comment_text = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'data_time_source'
+    // ctype is '_data_time_source_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("data_time_source");
+    tt->descr = tdrpStrDup("Source of the data time in the MDV file.");
+    tt->help = tdrpStrDup("FILE_MODIFY_TIME: the modification time of the image file, as in the earlier Image2Mdv.\nSPECIFIED_TIME: 'specified_time' (or -time on the command line), useful for fixed backgrounds whose file times are not meaningful.");
+    tt->val_offset = (char *) &data_time_source - &_start_;
+    tt->enum_def.name = tdrpStrDup("data_time_source_t");
+    tt->enum_def.nfields = 2;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("FILE_MODIFY_TIME");
+      tt->enum_def.fields[0].val = FILE_MODIFY_TIME;
+      tt->enum_def.fields[1].name = tdrpStrDup("SPECIFIED_TIME");
+      tt->enum_def.fields[1].val = SPECIFIED_TIME;
+    tt->single_val.e = FILE_MODIFY_TIME;
+    tt++;
+    
+    // Parameter 'specified_time'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("specified_time");
+    tt->descr = tdrpStrDup("Data time for SPECIFIED_TIME.");
+    tt->help = tdrpStrDup("Format is 'yyyy mm dd hh mm ss', UTC.");
+    tt->val_offset = (char *) &specified_time - &_start_;
+    tt->single_val.s = tdrpStrDup("2000 01 01 00 00 00");
+    tt++;
+    
+    // Parameter 'valid_period_secs'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("valid_period_secs");
+    tt->descr = tdrpStrDup("Valid period of the image (secs).");
+    tt->help = tdrpStrDup("Sets the expire time in the master header to the data time plus this. The default, 1000 days, suits backgrounds such as relief maps.");
+    tt->val_offset = (char *) &valid_period_secs - &_start_;
+    tt->single_val.i = 86400000;
+    tt++;
+    
+    // Parameter 'Comment 4'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 4");
+    tt->comment_hdr = tdrpStrDup("OUTPUT");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
@@ -682,10 +749,30 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("output_dir");
-    tt->descr = tdrpStrDup("Directory Base to leave Output into");
-    tt->help = tdrpStrDup("Note: The file will appear in a  time stamped dirunder the base dir. Named:  YYYYMMDD/HHMMSS.mdv");
+    tt->descr = tdrpStrDup("Output directory or URL.");
+    tt->help = tdrpStrDup("The file is written in a dated subdirectory, as yyyymmdd/hhmmss.mdv. Ignored if an output path is given with -o.");
     tt->val_offset = (char *) &output_dir - &_start_;
     tt->single_val.s = tdrpStrDup("./");
+    tt++;
+    
+    // Parameter 'output_format'
+    // ctype is '_output_format_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("output_format");
+    tt->descr = tdrpStrDup("Output file format.");
+    tt->help = tdrpStrDup("OUTPUT_MDV: native MDV, read by CIDD and older LROSE builds.\nOUTPUT_NCF: MDV NetCDF (CF). The RGBA field is stored as a 32-bit int variable with the attribute mdv_encoding_type = \"RGBA32\", and read back as RGBA by LROSE builds from December 2026 on; older builds read it as numbers, not colours.\nMdvx writes NetCDF regardless for files of 2 GB or more and for data times from 2038 on.");
+    tt->val_offset = (char *) &output_format - &_start_;
+    tt->enum_def.name = tdrpStrDup("output_format_t");
+    tt->enum_def.nfields = 2;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("OUTPUT_MDV");
+      tt->enum_def.fields[0].val = OUTPUT_MDV;
+      tt->enum_def.fields[1].name = tdrpStrDup("OUTPUT_NCF");
+      tt->enum_def.fields[1].val = OUTPUT_NCF;
+    tt->single_val.e = OUTPUT_MDV;
     tt++;
     
     // Parameter 'write_compressed_images'
@@ -694,8 +781,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("write_compressed_images");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("Set to TRUE to enable Internal Compression");
+    tt->descr = tdrpStrDup("Compress the image field (gzip).");
+    tt->help = tdrpStrDup("Recommended for large images: an RGBA cell takes 4 bytes.");
     tt->val_offset = (char *) &write_compressed_images - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -706,31 +793,31 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("write_ldata_info");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("Set to TRUE to enable LdataInfo");
+    tt->descr = tdrpStrDup("Write a latest_data_info file with each output file.");
+    tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &write_ldata_info - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'Comment 4'
+    // Parameter 'Comment 5'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 4");
-    tt->comment_hdr = tdrpStrDup("Image Definition  Parameters");
+    tt->param_name = tdrpStrDup("Comment 5");
+    tt->comment_hdr = tdrpStrDup("IMAGE FIELD");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'missing_data_color'
-    // ctype is 'int'
+    // Parameter 'use_image_alpha'
+    // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
-    tt->param_name = tdrpStrDup("missing_data_color");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("");
-    tt->val_offset = (char *) &missing_data_color - &_start_;
-    tt->single_val.i = 0;
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("use_image_alpha");
+    tt->descr = tdrpStrDup("Use the alpha channel of the image, if it has one.");
+    tt->help = tdrpStrDup("If TRUE, each pixel's alpha comes from the image (opaque for images without alpha), times 'default_alpha'. If FALSE, every pixel gets 'default_alpha'. The earlier Image2Mdv ignored the image's alpha.");
+    tt->val_offset = (char *) &use_image_alpha - &_start_;
+    tt->single_val.b = pTRUE;
     tt++;
     
     // Parameter 'default_alpha'
@@ -739,10 +826,26 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("default_alpha");
-    tt->descr = tdrpStrDup("Transparency value to assign to image");
-    tt->help = tdrpStrDup("1.0 = opaque - 0.0 =  transparent");
+    tt->descr = tdrpStrDup("Alpha applied to the whole image.");
+    tt->help = tdrpStrDup("1.0 = opaque, 0.0 = transparent. Multiplies the image alpha if 'use_image_alpha' is TRUE. Note: CIDD and, by default, Lucid draw any pixel with non-zero alpha as opaque.");
     tt->val_offset = (char *) &default_alpha - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.d = 0;
+    tt->max_val.d = 1;
     tt->single_val.d = 1;
+    tt++;
+    
+    // Parameter 'set_RGB_transparent'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("set_RGB_transparent");
+    tt->descr = tdrpStrDup("Make pixels of one colour transparent.");
+    tt->help = tdrpStrDup("If TRUE, pixels whose RGB equals 'RGB_transparent_value' get alpha 0. TRUE matches the earlier Image2Mdv, which always did this.");
+    tt->val_offset = (char *) &set_RGB_transparent - &_start_;
+    tt->single_val.b = pTRUE;
     tt++;
     
     // Parameter 'RGB_transparent_value'
@@ -751,8 +854,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("RGB_transparent_value");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("Usually set to 0,0,0 (black) or white (255,255,255)");
+    tt->descr = tdrpStrDup("RGB value made transparent, if 'set_RGB_transparent' is TRUE.");
+    tt->help = tdrpStrDup("Usually black (0,0,0) or white (255,255,255).");
     tt->val_offset = (char *) &RGB_transparent_value - &_start_;
     tt->struct_def.name = tdrpStrDup("rgb_val_t");
     tt->struct_def.nfields = 3;
@@ -781,13 +884,25 @@ using namespace std;
       tt->struct_vals[2].i = 0;
     tt++;
     
+    // Parameter 'missing_data_color'
+    // ctype is 'int'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = INT_TYPE;
+    tt->param_name = tdrpStrDup("missing_data_color");
+    tt->descr = tdrpStrDup("Missing and bad data value stored in the field header.");
+    tt->help = tdrpStrDup("Kept from the earlier Image2Mdv. Displays use alpha 0, not this value, to leave a pixel undrawn.");
+    tt->val_offset = (char *) &missing_data_color - &_start_;
+    tt->single_val.i = 0;
+    tt++;
+    
     // Parameter 'field_name'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("field_name");
-    tt->descr = tdrpStrDup("Short Name of image - For requests");
+    tt->descr = tdrpStrDup("Short field name, used in requests (e.g. url&RGBA).");
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &field_name - &_start_;
     tt->single_val.s = tdrpStrDup("RGBA");
@@ -799,7 +914,7 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("field_name_long");
-    tt->descr = tdrpStrDup("Long Name of image - For Legends, Info, etc");
+    tt->descr = tdrpStrDup("Long field name, for legends and information.");
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &field_name_long - &_start_;
     tt->single_val.s = tdrpStrDup("RGBA Image");
@@ -811,18 +926,18 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("field_units");
-    tt->descr = tdrpStrDup("Image Units");
+    tt->descr = tdrpStrDup("Field units.");
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &field_units - &_start_;
     tt->single_val.s = tdrpStrDup("RGBA");
     tt++;
     
-    // Parameter 'Comment 5'
+    // Parameter 'Comment 6'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 5");
-    tt->comment_hdr = tdrpStrDup("Image Projection Parameters");
+    tt->param_name = tdrpStrDup("Comment 6");
+    tt->comment_hdr = tdrpStrDup("PROJECTION");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
@@ -832,33 +947,31 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("in_projection");
-    tt->descr = tdrpStrDup("Enumerated Projection ID");
-    tt->help = tdrpStrDup("Set this to the projection of the incoming image ");
+    tt->descr = tdrpStrDup("Projection of the image.");
+    tt->help = tdrpStrDup("The image must be on a regular grid in this projection. Use of 'proj':\n  PROJ_LATLON: none; grid in degrees.\n  PROJ_FLAT: origin_lat, origin_lon; param1 = rotation (deg).\n  PROJ_LAMBERT_CONF: origin_lat, origin_lon; param1 = lat1, param2 = lat2.\n  PROJ_MERCATOR: origin_lat, origin_lon.\n  PROJ_POLAR_STEREO: param1 = tangent_lon; param2 = pole (>= 0 north, < 0 south); param3 = central scale (0 means 1.0); origin_lat, origin_lon = grid origin (if both are 0, the pole).\n  PROJ_STEREOGRAPHIC (oblique): origin_lat, origin_lon = tangent point; param1 = central scale (0 means 1.0).\n  PROJ_TRANS_MERCATOR: origin_lat, origin_lon; param1 = central scale (0 means 1.0).\n  PROJ_ALBERS: origin_lat, origin_lon; param1 = lat1, param2 = lat2.\n  PROJ_LAMBERT_AZIM: origin_lat, origin_lon.\nFor all but PROJ_LATLON the grid is in km.\nThe earlier Image2Mdv also listed ARTCC, POLAR_ST_ELLIP, CYL_EQUIDIST and POLAR_RADAR, which it did not handle correctly; they are no longer accepted.");
     tt->val_offset = (char *) &in_projection - &_start_;
     tt->enum_def.name = tdrpStrDup("proj_t");
-    tt->enum_def.nfields = 10;
+    tt->enum_def.nfields = 9;
     tt->enum_def.fields = (enum_field_t *)
         tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
       tt->enum_def.fields[0].name = tdrpStrDup("PROJ_LATLON");
       tt->enum_def.fields[0].val = PROJ_LATLON;
-      tt->enum_def.fields[1].name = tdrpStrDup("PROJ_ARTCC");
-      tt->enum_def.fields[1].val = PROJ_ARTCC;
-      tt->enum_def.fields[2].name = tdrpStrDup("PROJ_STEREOGRAPHIC");
-      tt->enum_def.fields[2].val = PROJ_STEREOGRAPHIC;
-      tt->enum_def.fields[3].name = tdrpStrDup("PROJ_LAMBERT_CONF");
-      tt->enum_def.fields[3].val = PROJ_LAMBERT_CONF;
-      tt->enum_def.fields[4].name = tdrpStrDup("PROJ_MERCATOR");
-      tt->enum_def.fields[4].val = PROJ_MERCATOR;
-      tt->enum_def.fields[5].name = tdrpStrDup("PROJ_POLAR_STEREO");
-      tt->enum_def.fields[5].val = PROJ_POLAR_STEREO;
-      tt->enum_def.fields[6].name = tdrpStrDup("PROJ_POLAR_ST_ELLIP");
-      tt->enum_def.fields[6].val = PROJ_POLAR_ST_ELLIP;
-      tt->enum_def.fields[7].name = tdrpStrDup("PROJ_CYL_EQUIDIST");
-      tt->enum_def.fields[7].val = PROJ_CYL_EQUIDIST;
-      tt->enum_def.fields[8].name = tdrpStrDup("PROJ_FLAT");
-      tt->enum_def.fields[8].val = PROJ_FLAT;
-      tt->enum_def.fields[9].name = tdrpStrDup("PROJ_POLAR_RADAR");
-      tt->enum_def.fields[9].val = PROJ_POLAR_RADAR;
+      tt->enum_def.fields[1].name = tdrpStrDup("PROJ_FLAT");
+      tt->enum_def.fields[1].val = PROJ_FLAT;
+      tt->enum_def.fields[2].name = tdrpStrDup("PROJ_LAMBERT_CONF");
+      tt->enum_def.fields[2].val = PROJ_LAMBERT_CONF;
+      tt->enum_def.fields[3].name = tdrpStrDup("PROJ_MERCATOR");
+      tt->enum_def.fields[3].val = PROJ_MERCATOR;
+      tt->enum_def.fields[4].name = tdrpStrDup("PROJ_POLAR_STEREO");
+      tt->enum_def.fields[4].val = PROJ_POLAR_STEREO;
+      tt->enum_def.fields[5].name = tdrpStrDup("PROJ_STEREOGRAPHIC");
+      tt->enum_def.fields[5].val = PROJ_STEREOGRAPHIC;
+      tt->enum_def.fields[6].name = tdrpStrDup("PROJ_TRANS_MERCATOR");
+      tt->enum_def.fields[6].val = PROJ_TRANS_MERCATOR;
+      tt->enum_def.fields[7].name = tdrpStrDup("PROJ_ALBERS");
+      tt->enum_def.fields[7].val = PROJ_ALBERS;
+      tt->enum_def.fields[8].name = tdrpStrDup("PROJ_LAMBERT_AZIM");
+      tt->enum_def.fields[8].val = PROJ_LAMBERT_AZIM;
     tt->single_val.e = PROJ_LATLON;
     tt++;
     
@@ -868,8 +981,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("proj");
-    tt->descr = tdrpStrDup("Projection Information");
-    tt->help = tdrpStrDup(" The fields in the structure are as follows:\n\n  origin_lat: Projection Center - Latitude\n  origin_lat: Projection Center - Longitude\n  param1: \n  param2: \n  param3: \n  param4: \n");
+    tt->descr = tdrpStrDup("Projection details.");
+    tt->help = tdrpStrDup("See 'in_projection' for the meaning of each member in each projection.");
     tt->val_offset = (char *) &proj - &_start_;
     tt->struct_def.name = tdrpStrDup("proj_param_t");
     tt->struct_def.nfields = 6;
@@ -916,13 +1029,49 @@ using namespace std;
       tt->struct_vals[5].d = 0;
     tt++;
     
-    // Parameter 'Comment 6'
+    // Parameter 'Comment 7'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 6");
-    tt->comment_hdr = tdrpStrDup("Image Grid Parameters");
-    tt->comment_text = tdrpStrDup("");
+    tt->param_name = tdrpStrDup("Comment 7");
+    tt->comment_hdr = tdrpStrDup("GRID");
+    tt->comment_text = tdrpStrDup("The grid and projection come from the first of: the GeoTIFF tags of the image (use_geotiff_tags), a world file next to the image (use_world_file), and the 'grid' parameter. Only GeoTIFF tags can give the projection; otherwise it comes from in_projection and proj.");
+    tt++;
+    
+    // Parameter 'use_geotiff_tags'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("use_geotiff_tags");
+    tt->descr = tdrpStrDup("Take the grid and projection from GeoTIFF tags, if the image has them.");
+    tt->help = tdrpStrDup("GIS tools such as QGIS and GDAL export GeoTIFFs: TIFF images whose tags give the grid (ModelPixelScale and ModelTiepoint, or ModelTransformation) and the projection (GeoKeys). Only geographic lat/lon GeoTIFFs (EPSG:4326 and similar) are supported; they map exactly. Projected GeoTIFFs (UTM, Lambert, Web Mercator, ...) are rejected, because MDV projections use a spherical earth and would misplace them by up to tens of km: reproject them first with 'gdalwarp -t_srs EPSG:4326 in.tif out.tif'. A GeoTIFF with grid tags but no GeoKeys takes its projection from in_projection and proj, with units as for a world file. If the tags are present but cannot be used, the image is not converted. Needs a build with libtiff.");
+    tt->val_offset = (char *) &use_geotiff_tags - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'use_world_file'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("use_world_file");
+    tt->descr = tdrpStrDup("Take the grid from a world file next to the image, if there is one.");
+    tt->help = tdrpStrDup("A world file has the image path with its extension replaced by the first and last letters of the extension plus 'w' (front_range.png -> front_range.pgw; .jgw, .tfw, .bpw), or with 'w' appended to the extension (.pngw), or '.wld'. It holds six numbers: pixel size in x, two rotation terms (must be 0), pixel size in y (negative when the first row is the northernmost), and x and y of the centre of the upper-left pixel. If a world file is used it replaces 'grid'; if none is found, 'grid' is used. GeoTIFF tags, if used, come first (see use_geotiff_tags).");
+    tt->val_offset = (char *) &use_world_file - &_start_;
+    tt->single_val.b = pTRUE;
+    tt++;
+    
+    // Parameter 'world_file_in_meters'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("world_file_in_meters");
+    tt->descr = tdrpStrDup("World file coordinates are in metres.");
+    tt->help = tdrpStrDup("GIS world files for projected images are usually in metres; MDV grids are in km. If TRUE, world file values are divided by 1000. Ignored for PROJ_LATLON, where the world file is in degrees. Also applies to GeoTIFF grid tags without GeoKeys.");
+    tt->val_offset = (char *) &world_file_in_meters - &_start_;
+    tt->single_val.b = pTRUE;
     tt++;
     
     // Parameter 'grid'
@@ -931,8 +1080,8 @@ using namespace std;
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("grid");
-    tt->descr = tdrpStrDup("Grid Information");
-    tt->help = tdrpStrDup(" The fields in the structure are as follows:\n\n  grid_start_x: Longitude or Km \n  grid_start_y: Latitude or Km \n  grid_dx: Size of grid cell in Degrees or Km \n  grid_dy: Size of grid cell in Degrees or Km \n");
+    tt->descr = tdrpStrDup("Grid of the image, used if no world file is used.");
+    tt->help = tdrpStrDup("start_x, start_y: centre of the upper-left pixel (the first pixel of the image), in degrees for PROJ_LATLON, km otherwise.\ndx, dy: pixel size, same units. dy is normally negative, since images are stored from the top row down; a positive dy means the first row is the southernmost. A negative dx means the first column is the easternmost.\nThese are the values of a world file (see 'use_world_file').");
     tt->val_offset = (char *) &grid - &_start_;
     tt->struct_def.name = tdrpStrDup("grid_param_t");
     tt->struct_def.nfields = 4;
@@ -965,18 +1114,6 @@ using namespace std;
       tt->struct_vals[1].d = 49.3796;
       tt->struct_vals[2].d = 0.00416667;
       tt->struct_vals[3].d = -0.00416667;
-    tt++;
-    
-    // Parameter 'create_image_mdv_file'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("create_image_mdv_file");
-    tt->descr = tdrpStrDup("");
-    tt->help = tdrpStrDup("Set to FALSE for output mdv file with data. Otherwise mdv file is RGBA format");
-    tt->val_offset = (char *) &create_image_mdv_file - &_start_;
-    tt->single_val.b = pTRUE;
     tt++;
     
     // trailing entry has param_name set to NULL

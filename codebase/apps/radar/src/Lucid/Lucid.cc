@@ -47,6 +47,7 @@
 #include <toolsa/utim.h>
 #include <toolsa/umisc.h>
 #include <toolsa/str.h>
+#include <toolsa/file_io.h>
 #include <toolsa/TaStr.hh>
 #include <toolsa/http.h>
 #include <toolsa/HttpURL.hh>
@@ -64,42 +65,11 @@
 #include <cctype>
 #include <QApplication>
 #include <QErrorMessage>
+#include <QDir>
 
 using namespace std;
 
-namespace {
-
-double windDataScaleToMps(string units, double legacyFallback)
-{
-  transform(units.begin(), units.end(), units.begin(),
-            [](unsigned char ch) { return static_cast<char>(tolower(ch)); });
-  units.erase(remove_if(units.begin(), units.end(),
-                        [](unsigned char ch) { return isspace(ch); }),
-              units.end());
-  if (units == "m/s" || units == "m/sec" || units == "mps" ||
-      units == "ms-1" || units == "m.s-1") {
-    return 1.0;
-  }
-  if (units == "km/h" || units == "km/hr" || units == "kph") {
-    return 1.0 / 3.6;
-  }
-  if (units == "kt" || units == "kts" || units == "knot" ||
-      units == "knots") {
-    return 0.514444444444;
-  }
-  if (units == "mph") {
-    return 0.44704;
-  }
-
-  // Legacy configurations used the global factor for sources whose unit
-  // spelling was site-specific. Preserve that behavior when the explicit
-  // per-layer units cannot be recognized.
-  return legacyFallback;
-
-}
-
-} // namespace
-
+///////////////////////////////////////////////////////////////////////
 // Constructor
 
 Lucid::Lucid(int argc, char **argv) :
@@ -114,18 +84,26 @@ Lucid::Lucid(int argc, char **argv) :
 
   // set programe name
 
-  _progName = strdup("Lucid");
+  _progName = "Lucid";
+
+  // make tmp dir for params file
+  
+  QString tmpDir = QDir::tempPath();
+  string lucidTmpDir = tmpDir.toStdString() + PATH_DELIM + "Lucid";
+  ta_makedir(lucidTmpDir.c_str());
 
   // check for legacy params file
   // if found create a temporary tdrp file based on the legacy file
 
   string legacyParamsPath;
-  char tdrpParamsPath[5000];
   bool usingLegacyParams = false;
+  char tdrpParamsPath[MAX_PATH_LEN];
   if (_args.getLegacyParamsPath(argc, (const char **) argv, legacyParamsPath) == 0) {
     Path lpPath(legacyParamsPath);
-    snprintf(tdrpParamsPath, 4999,
-             "/tmp/Lucid.%s.%d.tdrp", lpPath.getFile().c_str(), getpid());
+    snprintf(tdrpParamsPath, MAX_PATH_LEN,
+             "%s%sLucid_%s_%d.tdrp",
+             lucidTmpDir.c_str(), PATH_DELIM,
+             lpPath.getFile().c_str(), getpid());
     LegacyParams lParams;
     lParams.translateToTdrp(legacyParamsPath, tdrpParamsPath);
     usingLegacyParams = true;
@@ -139,7 +117,14 @@ Lucid::Lucid(int argc, char **argv) :
     OK = false;
     return;
   }
-  
+
+  // copyright etc
+
+  if (!_gd.quiet_mode) {
+    ucopyright((char *) _progName.c_str());
+    cout << "Lucid version: " << Constants::LUCID_VERSION << endl;
+  }
+
   // load TDRP params from command line
 
   char *paramsPath = (char *) "unknown";
@@ -162,6 +147,10 @@ Lucid::Lucid(int argc, char **argv) :
       cerr << "Problem with TDRP parameters." << endl;
       OK = false;
       return;
+    }
+    // TDRP sets paramsPath to NULL when no params file is given
+    if (paramsPath == NULL) {
+      paramsPath = (char *) "";
     }
     _paramsPathRequested = paramsPath;
     _paramsPathUsed = paramsPath;
@@ -198,6 +187,7 @@ Lucid::Lucid(int argc, char **argv) :
 
 }
 
+///////////////////////////////////////////////////////////////////////
 // destructor
 
 Lucid::~Lucid()
@@ -241,11 +231,6 @@ int Lucid::RunApp(QApplication &app)
 
 int Lucid::_initDataSpace()
 {
-
-  if(!_gd.quiet_mode) {
-    fprintf(stderr,"Lucid: Version %s\n", Constants::LUCID_VERSION);
-    fprintf(stderr,"Copyright: %s\n\n", Constants::LUCID_COPYRIGHT);
-  }
 
   // debugging level
   
@@ -292,29 +277,9 @@ int Lucid::_initDataSpace()
   
   _gd.h_win.zoom_level = 0;
   
-  // image generation
-
-  snprintf(_gd.h_win.image_dir, MAX_PATH_LEN, "%s%s%s",
-           _params.images_output_dir, PATH_DELIM, _params.images_horiz_subdir);
-  snprintf(_gd.v_win.image_dir, MAX_PATH_LEN, "%s%s%s",
-           _params.images_output_dir, PATH_DELIM, _params.images_vsect_subdir);
-  
   if(_params.idle_reset_seconds <= 0) {
     _params.idle_reset_seconds = 1000000000; // 30+ years
   }
-
-  // layers
-  
-  _gd.layers.layer_legends_on = _params.layer_legends_on;
-  _gd.layers.cont_legends_on = _params.cont_legends_on;
-  _gd.layers.wind_legends_on = _params.wind_legends_on;
-  _gd.layers.contour_line_width = _params.contour_line_width;
-  _gd.layers.smooth_contours = _params.smooth_contours;
-  _gd.layers.use_alt_contours = _params.use_alt_contours;
-  _gd.layers.add_noise = _params.add_noise;
-  _gd.layers.special_contour_value = _params.special_contour_value;
-  _gd.layers.map_bad_to_min_value = _params.map_bad_to_min_value;
-  _gd.layers.map_missing_to_min_value = _params.map_missing_to_min_value;
 
   // products
   
@@ -342,9 +307,6 @@ int Lucid::_initDataSpace()
   _gd.h_win.origin_lon = _params.proj_origin_lon;
 
   // click location on reset
-  
-  _gd.h_win.reset_click_lat = _params.proj_origin_lat;
-  _gd.h_win.reset_click_lon = _params.proj_origin_lon;
 
   // projection
 
@@ -588,22 +550,6 @@ int Lucid::_initDataSpace()
 
   _gd.h_win.route.total_length = _gd.h_win.route.seg_length[0];
 
-  // vertical section
-  
-  _gd.v_win.origin_lat = _params.proj_origin_lat;
-  _gd.v_win.origin_lon = _params.proj_origin_lon;
-  _gd.v_win.min_x = _gd.h_win.min_x;
-  _gd.v_win.max_x = _gd.h_win.max_x;
-  _gd.v_win.min_y = _gd.h_win.min_y;
-  _gd.v_win.max_y = _gd.h_win.max_y;
-
-  // Set Vertical window route  params
-
-  _gd.v_win.cmin_x = _gd.h_win.route.x_world[0];
-  _gd.v_win.cmin_y = _gd.h_win.route.y_world[0];
-  _gd.v_win.cmax_x = _gd.h_win.route.x_world[1];
-  _gd.v_win.cmax_y = _gd.h_win.route.y_world[1];
-
   // Load the GRIDDED DATA FIELD parameters
 
   int iret = 0;
@@ -614,10 +560,6 @@ int Lucid::_initDataSpace()
   // initialize wind Rendering
 
   _gd.layers.wind_vectors = _params.winds_on_at_startup;
-  _gd.layers.init_state_wind_vectors = _gd.layers.wind_vectors;
-  _gd.layers.wind_mode = WIND_MODE_ON;
-  _gd.layers.wind_time_scale_interval = _params.wind_time_scale_interval;
-  _gd.layers.wind_scaler = _params.wind_scaler;
 
   _initWinds();
 
@@ -630,10 +572,6 @@ int Lucid::_initDataSpace()
   if (_initMaps()) {
     iret = -1;
   }
-  
-  // initialize contours
-
-  _initContours();
   
   // initialize overlay fields
 
@@ -718,49 +656,23 @@ int Lucid::_initGrids()
       mread->composite_mode = TRUE;
     }
 
-    if (fld.auto_scale) {
-      mread->auto_scale = TRUE;
-    }
-
-    if (fld.display_in_menu) {
-      mread->currently_displayed = 1;
-    } else {
-      mread->currently_displayed = 0;
-    }
-    
-    if(_params.images_creation_mode == Params::CREATE_IMAGES_THEN_EXIT) {
-      mread->auto_render = 1;
-    } else {
-      mread->auto_render = fld.auto_render;
-    }
-    
     mread->plane = 0;
-    mread->h_data_valid = 0;
-    mread->v_data_valid = 0;
-    mread->h_last_scale  = -1.0;
-    mread->h_last_bias  = -1.0;
-    mread->h_last_missing  = -1.0;
-    mread->h_last_bad  = -1.0;
-    mread->h_last_transform  = -1;
-    mread->v_last_scale  = -1.0;
-    mread->v_last_bias  = -1.0;
-    mread->v_last_missing  = -1.0;
-    mread->v_last_bad  = -1.0;
-    mread->v_last_transform  = -1;
     mread->h_fhdr.proj_origin_lat  = 0.0;
     mread->h_fhdr.proj_origin_lon  = 0.0;
-    
-    mread->units_label_cols = "KM";
-    mread->units_label_rows = "KM";
     mread->units_label_sects = "KM";
     
     mread->color_file = fld.color_map;
-    string colorscaleCachePath;
-    if (_getColorscaleCachePath(mread->color_file, colorscaleCachePath)) {
-      iret = -1;
-    }
     mread->colorMap.setDebug(_params.debug >= Params::DEBUG_EXTRA);
-    mread->colorMap.readMap(colorscaleCachePath);
+    // Image (RGBA) fields need no colour scale: allow "" or "none".
+    if (mread->color_file.empty() || mread->color_file == "none") {
+      mread->color_file.clear();
+    } else {
+      string colorscaleCachePath;
+      if (_getColorscaleCachePath(mread->color_file, colorscaleCachePath)) {
+        iret = -1;
+      }
+      mread->colorMap.readMap(colorscaleCachePath);
+    }
 
     // Interactive range edits are session state.  Retain the range loaded
     // from the configured color map so the field menu can restore it exactly.
@@ -771,10 +683,6 @@ int Lucid::_initGrids()
     
   } // ifld
   
-  /* Make sure the first field is always on */
-
-  _gd.mread[0]->currently_displayed = 1;
-
   return iret;
 
 }
@@ -859,7 +767,7 @@ void Lucid::_initWinds()
 
     lwind.units_scale_factor = _params.wind_units_scale_factor;
     lwind.data_units_scale_to_mps =
-      windDataScaleToMps(windp.units, _params.wind_units_scale_factor);
+      _windDataScaleToMps(windp.units, _params.wind_units_scale_factor);
     lwind.reference_speed = _params.wind_reference_speed;
     lwind.units_label = _params.wind_units_label;
 
@@ -877,12 +785,7 @@ void Lucid::_initWindComponent(MdvReader *wrec,
                                bool isU, bool isV, bool isW)
   
 {
-  
-  wrec->h_data_valid = 0;
-  wrec->v_data_valid = 0;
   wrec->h_fhdr.scale = -1.0;
-  wrec->h_last_scale = 0.0;
-  
   wrec->legend_name = windp.legend_label;
   if (isW) {
     char text[Constants::NAME_LENGTH];
@@ -896,14 +799,9 @@ void Lucid::_initWindComponent(MdvReader *wrec,
   /* Replace Underscores with spaces in names */
 
   if(_params.create_images_automatically == 0 && _params.replace_underscores) {
-    for(int jj = (int) wrec->button_name.size() - 1; jj >= 0; jj--) {
-      if(wrec->button_name[jj] == '_') {
-        wrec->button_name[jj] = ' ';
-      }
-      if(wrec->legend_name[jj] == '_') {
-        wrec->legend_name[jj] = ' ';
-      }
-    } // jj
+    // each name separately: the labels differ in length
+    std::replace(wrec->button_name.begin(), wrec->button_name.end(), '_', ' ');
+    std::replace(wrec->legend_name.begin(), wrec->legend_name.end(), '_', ' ');
   }
   
   // Set the field name for this component
@@ -918,8 +816,6 @@ void Lucid::_initWindComponent(MdvReader *wrec,
   // units
   
   wrec->field_units = windp.units;
-  wrec->currently_displayed = 1;
-  
   wrec->time_allowance = _params.time_search_stretch_factor *
     _params.frame_interval_secs / 60.0;
   wrec->h_fhdr.proj_origin_lon = 0.0;
@@ -927,83 +823,116 @@ void Lucid::_initWindComponent(MdvReader *wrec,
   
 }
 
+///////////////////////////////////////////////////////////////////////
+// scale wind data to MPS
+
+double Lucid::_windDataScaleToMps(string units, double legacyFallback)
+{
+  transform(units.begin(), units.end(), units.begin(),
+            [](unsigned char ch) { return static_cast<char>(tolower(ch)); });
+  units.erase(remove_if(units.begin(), units.end(),
+                        [](unsigned char ch) { return isspace(ch); }),
+              units.end());
+  if (units == "m/s" || units == "m/sec" || units == "mps" ||
+      units == "ms-1" || units == "m.s-1") {
+    return 1.0;
+  }
+  if (units == "km/h" || units == "km/hr" || units == "kph") {
+    return 1.0 / 3.6;
+  }
+  if (units == "kt" || units == "kts" || units == "knot" ||
+      units == "knots") {
+    return 0.514444444444;
+  }
+  if (units == "mph") {
+    return 0.44704;
+  }
+
+  // Legacy configurations used the global factor for sources whose unit
+  // spelling was site-specific. Preserve that behavior when the explicit
+  // per-layer units cannot be recognized.
+  return legacyFallback;
+
+}
+
 ////////////////////////////////////////////////////////////////
-// initialize terrain
+// Make a reader for a static layer (terrain or background) from its
+// "URL&field" parameter. MdvReader keeps the URL and field apart, as
+// for normal fields, so the parameter is split at the last '&'.
+// Returns nullptr if the parameter is malformed.
+
+MdvReader *Lucid::_initStaticLayer(const string &spec,
+                                   const string &label)
+{
+
+  const size_t fieldSep = spec.rfind('&');
+  if (fieldSep == string::npos || fieldSep == 0 ||
+      fieldSep + 1 >= spec.size()) {
+    cerr << "ERROR - " << label << ": invalid URL, expected URL&field: "
+         << spec << endl;
+    return nullptr;
+  }
+
+  MdvReader *reader = new MdvReader(this);
+  reader->url = spec.substr(0, fieldSep);
+  reader->field_label = spec.substr(fieldSep + 1);
+  reader->button_name = label;
+  reader->legend_name = label;
+
+  // Static layers commonly predate the weather archive by decades.
+  // Keep a broad search window, but below the signed-integer seconds
+  // limit used when MdvReader packages an asynchronous request (the
+  // allowance is in minutes and multiplied by 60 into an int).
+  reader->time_allowance = 35000000; // about 66 years
+  reader->staticLayer = true;
+
+  return reader;
+
+}
+
+////////////////////////////////////////////////////////////////
+// initialize terrain and the basemap
 
 void Lucid::_initTerrain()
 {
 
+  // Terrain: keep a configured source even when it starts hidden, so
+  // the vertical-window menu can enable it without making a reader.
+
   if (strlen(_params.terrain_url) > 0) {
-
-    // Legacy terrain parameters combine the MDV URL and field after the last
-    // ampersand. MdvReader deliberately stores those separately, as normal
-    // Lucid fields do, so split the compatibility syntax at initialization.
-
-    const string terrainSpec(_params.terrain_url);
-    const size_t fieldSep = terrainSpec.rfind('&');
-
-    if (fieldSep == string::npos || fieldSep == 0 ||
-        fieldSep + 1 >= terrainSpec.size()) {
-      cerr << "ERROR - invalid terrain_url, expected URL&field: "
-           << terrainSpec << endl;
-    } else {
-
-      // Keep a configured source available even when it starts hidden so the
-      // vertical-window menu can enable it without reconstructing a reader.
-
-      _gd.layers.earth.terrain_active =
-        _params.terrain_active ? 1 : 0;
-      _gd.layers.earth.terr = new MdvReader(this);
-      if(_gd.layers.earth.terr == NULL) {
-        fprintf(stderr,"Cannot allocate space for terrain data\n");
-        exit(-1);
-      }
-
-      // Static terrain commonly predates the weather archive by decades.
-      // Keep a broad search window, but below the signed-integer seconds
-      // limit used when MdvReader packages an asynchronous request.
-
-      _gd.layers.earth.terr->time_allowance = 35000000; // about 66 years
-      _gd.layers.earth.terr->color_file = _params.landuse_colorscale;
-      _gd.layers.earth.terr->button_name = _params.terrain_id_label;
-      _gd.layers.earth.terr->legend_name = _params.terrain_id_label;
-      _gd.layers.earth.terr->url = terrainSpec.substr(0, fieldSep);
-      _gd.layers.earth.terr->field_label = terrainSpec.substr(fieldSep + 1);
-
-    }
-
+    _gd.layers.earth.terr = _initStaticLayer(_params.terrain_url, "Terrain");
+    _gd.layers.earth.terrain_active =
+      (_gd.layers.earth.terr != nullptr && _params.terrain_active) ? 1 : 0;
   }
-  
-  if (strlen(_params.landuse_url) > 0) {
 
-    _gd.layers.earth.landuse_active = (_params.landuse_active == true)? 1: 0;
-    _gd.layers.earth.land_use = new MdvReader(this);
-    if(_gd.layers.earth.land_use == NULL) {
-      fprintf(stderr,"Cannot allocate space for land_use data\n");
-      exit(-1);
+  // Basemap: drawn beneath all other fields. As for terrain, the reader
+  // is made even when it starts hidden, so the Overlays menu can show it.
+
+  if (strlen(_params.basemap_url) > 0) {
+
+    MdvReader *basemap = _initStaticLayer(_params.basemap_url, "Basemap");
+    _gd.layers.earth.basemap = basemap;
+    if (basemap == nullptr) {
+      return;
     }
-    
-    _gd.layers.earth.land_use->time_allowance = 1000000000; // 30+ years
-    _gd.layers.earth.land_use->color_file = _params.landuse_colorscale;
-    _gd.layers.earth.land_use->button_name = _params.terrain_id_label;
-    _gd.layers.earth.land_use->legend_name = _params.terrain_id_label;
-    _gd.layers.earth.land_use->url = _params.landuse_url;
-    
-    switch(_params.landuse_render_method) {
-      default:
-      case Params::TERRAIN_RENDER_RECTANGLES:
-        _gd.layers.earth.land_use->render_method = POLYGONS;
-        break;
-        
-      case Params::TERRAIN_RENDER_FILLED_CONT:
-        _gd.layers.earth.land_use->render_method = FILLED_CONTOURS;
-        break;
-        
-      case Params::TERRAIN_RENDER_DYNAMIC_CONTOURS:
-        _gd.layers.earth.land_use->render_method = DYNAMIC_CONTOURS;
-        break;
+    _gd.layers.earth.basemap_active = _params.basemap_active ? 1 : 0;
+
+    // The colour scale is only for a basemap that is a data field;
+    // an image carries its own colours. A data field is drawn as cells.
+    basemap->render_method = POLYGONS;
+    basemap->color_file = _params.basemap_colorscale;
+    string colorscaleCachePath;
+    if (basemap->color_file.empty() ||
+        basemap->color_file == "none") {
+      // an image: no colour scale
+    } else if (_getColorscaleCachePath(basemap->color_file,
+                                       colorscaleCachePath)) {
+      cerr << "WARNING - cannot find basemap_colorscale: "
+           << basemap->color_file << endl;
+    } else {
+      basemap->colorMap.readMap(colorscaleCachePath);
     }
-    
+
   }
 
 }
@@ -1140,7 +1069,8 @@ int Lucid::_loadRapMap(MapOverlay_t *ov, const string &mapFilePath)
         continue;
       }
 
-      if(strncasecmp(str_ptr,"ICONDEF",7) == 0) {        /* describes an icon's coordinates in pixels */
+      if(strncasecmp(str_ptr,"ICONDEF",7) == 0) {
+        /* describes an icon's coordinates in pixels */
         index = ov->num_icondefs;
         if(index >= ov->num_alloc_icondefs) {
           if(ov->num_alloc_icondefs == 0) { /* start with space for 2 */
@@ -1178,7 +1108,9 @@ int Lucid::_loadRapMap(MapOverlay_t *ov, const string &mapFilePath)
         ov->geo_icondef[index]->y = (short *) calloc(1,num_points * sizeof(short));
 
         if(ov->geo_icondef[index]->x == NULL || ov->geo_icondef[index]->y == NULL) {
-          fprintf(stderr,"Error!: Unable to allocate space for icon points in file %s, num points: %d\n",
+          fprintf(stderr,
+                  "Error!: Unable to allocate space for icon points in file %s, "
+                  "num points: %d\n",
                   ov->map_file_name.c_str(),num_points);
           exit(-1);
         }
@@ -1243,7 +1175,8 @@ int Lucid::_loadRapMap(MapOverlay_t *ov, const string &mapFilePath)
         }
 
         if(found == 0) {    
-          fprintf(stderr,"No Icon definition: %s found in file %s!\n",cfield[1],ov->map_file_name.c_str());
+          fprintf(stderr,"No Icon definition: %s found in file %s!\n",
+                  cfield[1],ov->map_file_name.c_str());
           str_ptr = strtok_r(NULL,"\n",&lasts); // grab next line
           continue;
         }
@@ -1314,7 +1247,9 @@ int Lucid::_loadRapMap(MapOverlay_t *ov, const string &mapFilePath)
         STRcopy(ov->geo_polyline[index]->label,cfield[1],Constants::LABEL_LENGTH);
         num_points = atoi(cfield[2]);
         if(num_points <=0 ) {
-          fprintf(stderr,"Warning!: Bad POLYLINE Definition. File: %s, Line: %s\n",name_buf,str_ptr);
+          fprintf(stderr,
+                  "Warning!: Bad POLYLINE Definition. File: %s, Line: %s\n",
+                  name_buf,str_ptr);
           fprintf(stderr,"        : Format should be:    POLYLINE Label #points\n");
           fprintf(stderr,"        : Skipping \n");
           str_ptr = strtok_r(NULL,"\n",&lasts); // move to next line
@@ -1328,7 +1263,9 @@ int Lucid::_loadRapMap(MapOverlay_t *ov, const string &mapFilePath)
         ov->geo_polyline[index]->proj_y = (double *) calloc(1,num_points * sizeof(double));
 
         if(ov->geo_polyline[index]->lat == NULL || ov->geo_polyline[index]->lon == NULL) {
-          fprintf(stderr,"Error!: Unable to allocate space for polyline points in file %s, num points: %d\n",
+          fprintf(stderr,
+                  "Error!: Unable to allocate space for polyline points in file %s, "
+                  "num points: %d\n",
                   ov->map_file_name.c_str(),num_points);
           exit(-1);
         }
@@ -1503,7 +1440,8 @@ int Lucid::_loadShapeMap(MapOverlay_t *ov, const string &shpFilePath, const stri
   SHPGetInfo(SH, &n_objects, &shape_type, NULL, NULL);
 
   if(_gd.debug) {
-    fprintf(stderr,"Found %d objects, type %d  in %s\n",n_objects, shape_type, ov->map_file_name.c_str());
+    fprintf(stderr,"Found %d objects, type %d  in %s\n",
+            n_objects, shape_type, ov->map_file_name.c_str());
   }
 
   for(i=0; i < n_objects; i++ ) {  // Loop through each object
@@ -1544,13 +1482,19 @@ int Lucid::_loadShapeMap(MapOverlay_t *ov, const string &shpFilePath, const stri
         STRcopy(ov->geo_polyline[index]->label,"Shape",Constants::LABEL_LENGTH);
 
         /* Get space for points in the polyline */
-        ov->geo_polyline[index]->lat = (double *) calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
-        ov->geo_polyline[index]->lon = (double *) calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
-        ov->geo_polyline[index]->proj_x = (double *) calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
-        ov->geo_polyline[index]->proj_y = (double *) calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
+        ov->geo_polyline[index]->lat = (double *)
+          calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
+        ov->geo_polyline[index]->lon = (double *)
+          calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
+        ov->geo_polyline[index]->proj_x = (double *)
+          calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
+        ov->geo_polyline[index]->proj_y = (double *)
+          calloc(1,(SO->nVertices + SO->nParts) * sizeof(double));
 
         if(ov->geo_polyline[index]->lat == NULL || ov->geo_polyline[index]->lon == NULL) {
-          fprintf(stderr,"Error!: Unable to allocate space for polyline points in file %s, num points: %d\n",
+          fprintf(stderr,
+                  "Error!: Unable to allocate space for polyline points in file %s, "
+                  "num points: %d\n",
                   ov->map_file_name.c_str(),SO->nVertices);
           exit(-1);
         }
@@ -1603,7 +1547,9 @@ int Lucid::_loadShapeMap(MapOverlay_t *ov, const string &shpFilePath, const stri
           ov->geo_icondef[0]->y = (short *) calloc(1,num_points * sizeof(short));
 
           if(ov->geo_icondef[0]->x == NULL || ov->geo_icondef[0]->y == NULL) {
-            fprintf(stderr,"Error!: Unable to allocate space for icon points in file %s, num points: %d\n",
+            fprintf(stderr,
+                    "Error!: Unable to allocate space for icon points in file %s, "
+                    "num points: %d\n",
                     ov->map_file_name.c_str(),num_points);
             exit(-1);
           }
@@ -1996,7 +1942,6 @@ int Lucid::_initZooms()
     }
   } // if (!_params.create_images_automatically)
   _gd.h_win.zoom_level = _gd.h_win.start_zoom_level;
-  _gd.h_win.prev_zoom_level = _gd.h_win.zoom_level;
   
   if (_gd.display_projection == Mdvx::PROJ_LATLON) {
     _gd.h_win.min_x = max(_params.domain_limit_min_x, -360.0);
@@ -2104,71 +2049,6 @@ int Lucid::_initZooms()
   } // izoom
 
   return 0;
-
-}
-
-/////////////////////////////
-// initialize contours
-
-void Lucid::_initContours()
-
-{
-
-  for(int ii = 0; ii < Constants::NUM_CONT_LAYERS; ii++) {
-    _gd.layers.cont[ii].field = 0;
-    _gd.layers.cont[ii].min = _gd.mread[0]->cont_low;
-    _gd.layers.cont[ii].max = _gd.mread[0]->cont_high;
-    _gd.layers.cont[ii].interval = _gd.mread[0]->cont_interv;
-    _gd.layers.cont[ii].labels_on  = _params.label_contours;
-  }
-  for(int ii = 0; ii < Constants::NUM_GRID_LAYERS; ii++) {
-    _gd.layers.overlay_field[ii] = 0;
-  }
-
-  // The retained CIDD contour store has a fixed capacity. Ignore excess
-  // legacy entries rather than allowing a parameter file to corrupt the
-  // adjacent layer state during startup.
-  if (_params.contour_fields_n > Constants::NUM_CONT_LAYERS) {
-    cerr << "WARNING - contour_fields contains "
-         << _params.contour_fields_n << " entries; only the first "
-         << Constants::NUM_CONT_LAYERS << " are supported" << endl;
-  }
-  const int numContourFields =
-    min(_params.contour_fields_n, Constants::NUM_CONT_LAYERS);
-  for(int ii = 0; ii < numContourFields; ii++ ) {
-    
-    Params::contour_field_t &cfield = _params._contour_fields[ii];
-    
-    strncpy(_gd.layers.cont[ii].color_name, cfield.color, Constants::NAME_LENGTH);
-    
-    /* Replace underscores with spaces in contour field names */
-    char *contourFieldName = cfield.field_name;
-    if(_params.create_images_automatically == 0 && _params.replace_underscores) {
-      for(int jj = strlen(contourFieldName) - 1; jj >= 0; jj--) {
-        if (contourFieldName[jj] == '_') {
-          contourFieldName[jj] = ' ';
-        }
-      } // jj
-    }
-    
-    for (int jj = 0; jj < _gd.num_datafields; jj++) {
-      if (_gd.mread[jj]->button_name.compare(contourFieldName) == 0) {
-        _gd.layers.cont[ii].field = jj;
-        if(cfield.on_at_startup) {
-          _gd.layers.cont[ii].active = 1;
-        } else {
-          _gd.layers.cont[ii].active = 0;
-        }
-        _gd.layers.cont[ii].min = _gd.mread[jj]->cont_low;
-        _gd.layers.cont[ii].max = _gd.mread[jj]->cont_high;
-        _gd.layers.cont[ii].interval = _gd.mread[jj]->cont_interv;
-        strncpy(_gd.layers.cont[ii].color_name, cfield.color, Constants::NAME_LENGTH);
-        break;
-      }
-      
-    } // jj
-
-  } // ii
 
 }
 
@@ -2415,7 +2295,9 @@ int Lucid::_getResourceCachePath(const string &cacheDir,
     
     char *cs_buf;
     int cs_len;
-    int ret_stat = HTTPgetURL(remoteUrl.c_str(), _params.data_timeout_secs * 1000, &cs_buf, &cs_len);
+    int ret_stat = HTTPgetURL(remoteUrl.c_str(),
+                              _params.data_timeout_secs * 1000,
+                              &cs_buf, &cs_len);
     if(ret_stat <= 0) {
       cerr << "ERROR - cidd_init::_getResourceCachePath" << endl;
       cerr << "  Cannot get remote resource, url: " << remoteUrl << endl;
@@ -2468,7 +2350,8 @@ int Lucid::_getColorscaleCachePath(const string &colorscaleName,
   vector<string> urlList;
   TaStr::tokenize(_params.color_scale_urls, ",", urlList);
   for (size_t ii = 0; ii < urlList.size(); ii++) {
-    if (_getResourceCachePath(_gd.colorscaleCacheDir, urlList[ii], colorscaleName, cachePath) == 0) {
+    if (_getResourceCachePath(_gd.colorscaleCacheDir, urlList[ii],
+                              colorscaleName, cachePath) == 0) {
       return 0;
     }
   }

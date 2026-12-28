@@ -24,61 +24,55 @@
 /////////////////////////////////////////////////////////////
 // Mdv2Image.hh
 //
-// Mdv2Image object
+// EOL, NCAR, P.O.Box 3000, Boulder, CO, 80307-3000, USA
 //
-// Original : Mike Dixon's PrintMdv 
-// F. Hage December 2006.
-///////////////////////////////////////////////////////////////
+// Dec 2026
+//
+/////////////////////////////////////////////////////////////
+//
+// Mdv2Image writes each plane of each field of an MDV file as an
+// image. RGBA image fields (Mdvx::ENCODING_RGBA32) keep their own
+// colours; data fields are coloured through a colour scale.
+// A world file can be written with each image, so Image2Mdv can
+// read it back on the same grid.
+//
+// Images are written with Qt's QImage (QtCore and QtGui only, so it
+// runs without a display); TIFFs with libtiff, if the build has it,
+// with GeoTIFF tags for lat/lon grids (TiffWriter). It replaces the earlier Imlib2 version,
+// now in deprecated/apps/mdv_utils/src/Mdv2Image.
+//
+/////////////////////////////////////////////////////////////
 
-#ifndef Mdv2Image_H
-#define Mdv2Image_H
+#ifndef Mdv2Image_HH
+#define Mdv2Image_HH
 
-#include <Mdv/DsMdvxThreaded.hh>
 #include "Args.hh"
 #include "Params.hh"
+#include <Mdv/Mdvx.hh>
+#include <qtplot/ColorMap.hh>
+#include <map>
 #include <string>
-
-#include <X11/Xlib.h>
-#include <Imlib2.h>
-
+#include <ctime>
 using namespace std;
+
+class DsMdvx;
+class MdvxField;
+class QImage;
 
 class Mdv2Image {
   
 public:
 
-  // constructor
-
-  Mdv2Image (int argc, char **argv);
-
-  // destructor
-  
+  Mdv2Image(int argc, char **argv);
   ~Mdv2Image();
 
-  // run 
+  // run - returns 0 on success, -1 on failure
 
   int Run();
 
   // data members
 
-  int OK;
-
-protected:
-
-  time_t _readSearchTime;
-  time_t _latestValidModTime;
-  time_t _dataTime;
-  
-  int _getVolume(DsMdvx *mdvx);
-  int _getAllHeaders(DsMdvx *mdvx);
-  int _getVsection(DsMdvx *mdvx);
-  int _getTimeHeight(DsMdvx *mdvx);
-  
-  void _output_image(MdvxField *field);
-  void _output_image_rgba(MdvxField *field);
-  void _output_image_values(MdvxField *field);
-  void _output_mdv_obj(const DsMdvx *mdvx);
-  string _build_fname(MdvxField *field, int plane);
+  bool OK;
 
 private:
 
@@ -86,6 +80,28 @@ private:
   char *_paramsPath;
   Args _args;
   Params _params;
+
+  time_t _readSearchTime;
+  time_t _dataTime;
+
+  // colour maps, by field name, loaded on first use
+  map<string, ColorMap> _colorMaps;
+
+  void _setupRead(DsMdvx &mdvx) const;
+  int _processVolume(DsMdvx &mdvx);
+  int _writeField(MdvxField &field);
+  void _fillRgba(const MdvxField &field, int plane, QImage &image) const;
+  void _fillData(const MdvxField &field, int plane,
+                 const ColorMap &cmap, QImage &image) const;
+  const ColorMap &_getColorMap(const MdvxField &field);
+  int _writeImage(const MdvxField &field, int plane, QImage &image) const;
+  int _writeWorldFile(const MdvxField &field, const string &imagePath,
+                      int width, int height) const;
+  static void _imageGrid(const Mdvx::field_header_t &fhdr,
+                         int width, int height,
+                         double &dx, double &dy, double &ulx, double &uly);
+  bool _useTiffWriter() const;
+  string _buildFileName(const MdvxField &field, int plane) const;
 
 };
 

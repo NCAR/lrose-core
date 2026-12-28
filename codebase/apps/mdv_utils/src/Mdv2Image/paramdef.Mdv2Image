@@ -21,13 +21,22 @@
 /* ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      */
 /* ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    */
 /* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
-/*********************************************************
- * parameter definitions for Mdv2Image
- * From PrintMdv Template by Mike Dixon Aug 1999.
- * Author F. Hage Oct. 2006
- */
+//////////////////////////////////////////////////////////////////////
+// parameter definitions for Mdv2Image
+//
+// Mdv2Image writes each plane of each field of an MDV file as an
+// image: RGBA image fields with their own colours, data fields
+// through a colour scale.
+//
+// Parameter names follow the earlier Imlib2-based Mdv2Image where
+// the meaning is unchanged; see the README for the differences.
+//
+//////////////////////////////////////////////////////////////////////
 
-//////////////////////////////////////////////////////////
+commentdef {
+  p_header = "Mdv2Image";
+  p_text = "Writes MDV fields as images, one per field and plane. RGBA image fields (ENCODING_RGBA32) are written with their own colours. Data fields are coloured with a colour scale (CIDD/Lucid .colors files); missing data, and data outside the scale, are transparent. Images are written with Qt (QImage): PNG, JPEG, BMP; TIFF with libtiff, or else the Qt imageformats plugins. A world file can be written alongside, and TIFFs of lat/lon grids get GeoTIFF tags, so that Image2Mdv and GIS tools can place the image.";
+}
 
 commentdef {
   p_header = "DEBUGGING";
@@ -37,77 +46,31 @@ typedef enum {
   DEBUG_OFF, DEBUG_NORM, DEBUG_VERBOSE
 } debug_t;
 
-paramdef enum debug_t
-{
+paramdef enum debug_t {
   p_default = DEBUG_OFF;
   p_descr = "Debug option";
-  p_help = "If set, debug messages will be printed appropriately";
+  p_help = "If set, debug messages will be printed appropriately.";
 } debug;
 
 commentdef {
-  p_header = "IMAGE OUTPUT CONTROL";
-}
-
-paramdef string {
-  p_default = "png";
-  p_descr = "Type of output images.";
-  p_help = "Supported formats: png, jpeg, gif, bmp, tif ";
-} image_type;
-
-paramdef string {
-  p_default = "./";
-  p_descr = "Directory to output images into";
-} output_dir;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to include the data time in the output file names.";
-} include_time_in_fname;
-
-paramdef int {
-  p_default = "0";
-  p_descr = "Height of output image .";
-  p_help = "Perserves aspect Ratio - Set to 0 to leave unchanged.";
-} height;
-
-commentdef {
-  p_header = "DATA RETRIEVAL CONTROL";
+  p_header = "DATA INPUT";
 }
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Option to specify file by time.";
-  p_help = "If true, paths for reads and writes are based on time and the data directory. If false, reads and writes use the specified path.";
+  p_descr = "Option to specify the file by time.";
+  p_help = "If TRUE, the file is found in 'url' using the read search parameters below (or -url and -time on the command line). If FALSE, the file at 'path' is read (or the files given with -f).";
 } specify_file_by_time;
 
 paramdef string {
   p_default = ".";
-  p_descr = "Url string - for timed read/write.";
-  p_help = "On read, files will be searched for in this url. On write, files will be written to this url.";
+  p_descr = "URL or directory, for reads by time.";
 } url;
 
 paramdef string {
   p_default = ".";
-  p_descr = "Path string - full path specified.";
-  p_help = "File will be read from this path.";
+  p_descr = "File path, for reads by path.";
 } path;
-
-typedef enum {
-  GET_VOLUME             = 0,
-  GET_VSECTION           = 1,
-} get_mode_t;
-
-paramdef enum get_mode_t {
-  p_default = GET_VOLUME;
-  p_descr = "Mode for get request.";
-  p_help = "For GET_VSECTION, you must fill out the waypoint array. A single waypoint yields a column of data.";
-} get_mode;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to use threaded calls.";
-  p_help = "If true, a DsMdvxThreaded object is used. If false, a DsMdvx object is used.";
-} threaded;
 
 typedef enum {
   READ_LATEST             = 0,
@@ -120,76 +83,52 @@ typedef enum {
 
 paramdef enum read_search_mode_t {
   p_default = READ_CLOSEST;
-  p_descr = "Mode for searching for data in time domain.";
-  p_help = "For all except LATEST, you must specify the search time and the search margin. For SPECIFIED_FORECAST you must also specify the lead time.";
+  p_descr = "Mode for searching for data in time, for reads by time.";
+  p_help = "For all except LATEST, set the search time and margin. For SPECIFIED_FORECAST also set the lead time.";
 } read_search_mode;
 
 paramdef string {
   p_default = "1970 01 01 00 00 00";
-  p_descr = "Data time string.";
-  p_help = "Time for data requested. Format is YYYY MM DD HH MM SS";
+  p_descr = "Search time, for reads by time.";
+  p_help = "Format is 'yyyy mm dd hh mm ss'.";
 } read_search_time;
 
 paramdef int {
-  p_default = "3600";
-  p_descr = "Margin around search time (secs).";
+  p_default = 3600;
+  p_descr = "Margin around the search time (secs).";
   p_help = "Applies to all search modes except LATEST.";
 } read_search_margin;
 
 paramdef int {
-  p_default = "0";
-  p_descr = "Forecast lead time - uses search_time as the model gen time.";
-  p_help = "Applies to READ_SPECIFIED_FORECAST search mode only.";
+  p_default = 0;
+  p_descr = "Forecast lead time (secs); the search time is the generate time.";
+  p_help = "READ_SPECIFIED_FORECAST only.";
 } read_forecast_lead_time;
 
+commentdef {
+  p_header = "READ CONTROL";
+}
+
 paramdef boolean {
   p_default = false;
-  p_descr = "Option to only consider files written before a specified time.";
-  p_help = "Setting this TRUE causes Mdvx to ignore files written AFTER the specified modify time.";
-} set_latest_valid_mod_time;
+  p_descr = "Option to read only the fields named in 'read_field_names'.";
+} read_set_field_names;
 
 paramdef string {
-  p_default = "1970 01 01 00 00 00";
-  p_descr = "Latest valid modify time for file retrieval.";
-  p_help = "See 'read_set_latest_valid_mod_time'.";
-} latest_valid_mod_time;
+  p_default = {"DBZ"};
+  p_descr = "Fields to read.";
+} read_field_names[];
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Option to set valid time search weight.";
-  p_help = " Set the weight given to valid time differences, over gen time differences, when searching for the best forecast for a specified time. Finding the best forecast for a given time is tricky. Do you care more about differences between the valid time and the requested time, or do you want to give more weight to the closest gen time. The default value is 2.5. This works well for most situations. If the time between model runs is long (say 6 hours) as compared to the time between model output times (say 30 mins) then you need to increase the weight to say 25. Setting it to 100 will weight the decision very heavily in favor of the diff between the valid and requested time, and put very little weight on which model run to use.";
-} set_valid_time_search_wt;
+  p_descr = "Option to read only the fields numbered in 'read_field_nums'.";
+  p_help = "Ignored if read_set_field_names is TRUE.";
+} read_set_field_nums;
 
-paramdef double {
-  p_default = 2.5;
-  p_descr = "See 'set_valid_time_search_wt.'";
-} valid_time_search_wt;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to constrain the lead times to be considered.";
-  p_help = "If true, only forecast lead times within the specified limits will be considerd. Also, you can specify to request the data by generate time rather than valid time. The valid time will be computed as the request_time plus the mean of the min and max lead times.";
-} constrain_forecast_lead_times;
-
-typedef struct {
-  int min_lead_time;
-  int max_lead_time;
-  boolean request_by_gen_time;
-} forecast_constraints_t;
-
-paramdef struct forecast_constraints_t {
-  p_default = {
-    min_lead_time = 0,
-    max_lead_time = 0,
-    request_by_gen_time = false
-  };
-  p_descr = "Set constraints for forecast lead times.";
-  p_help = "See constrain_forecast_lead_times. Only forecast lead times within the specified limits will be considerd. If request_by_gen_time is true, the search_time specified will be interpreted as the generate time rather than the valid time. The valid time will be computed as the search_time plus the mean of the min and max lead times specified.";
-} forecast_constraints;
-
-commentdef {
-  p_header = "READ CONTROL OPTIONS";
-}
+paramdef int {
+  p_default = {0};
+  p_descr = "Field numbers to read.";
+} read_field_nums[];
 
 paramdef boolean {
   p_default = false;
@@ -205,170 +144,127 @@ typedef struct {
 
 paramdef struct horiz_limits_t {
   p_default = {-90.0, -180.0, 90.0, 180.0};
-  p_descr = "Horizontal limits for read.";
+  p_descr = "Horizontal limits for the read.";
 } read_horiz_limits;
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Option to set plane vlevel limits";
+  p_descr = "Option to set vlevel limits.";
   p_help = "Mutually exclusive with read_set_plane_num_limits.";
 } read_set_vlevel_limits;
 
 paramdef float {
   p_default = 0;
-  p_descr = "Lower plane vlevel limit.";
+  p_descr = "Lower vlevel limit.";
 } read_lower_vlevel;
 
 paramdef float {
   p_default = 0;
-  p_descr = "Upper plane vlevel limit.";
+  p_descr = "Upper vlevel limit.";
 } read_upper_vlevel;
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Option to set plane number limits";
+  p_descr = "Option to set plane number limits.";
   p_help = "Mutually exclusive with read_set_vlevel_limits.";
 } read_set_plane_num_limits;
 
 paramdef int {
   p_default = 0;
-  p_descr = "Lower plane num limit.";
+  p_descr = "Lower plane number limit.";
 } read_lower_plane_num;
 
 paramdef int {
   p_default = 0;
-  p_descr = "Upper plane num limit.";
+  p_descr = "Upper plane number limit.";
 } read_upper_plane_num;
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Set vlevel type for return data";
-} read_set_vlevel_type;
-
-typedef enum {
-  VERT_TYPE_PRESSURE =  3,
-  VERT_TYPE_Z        =  4,
-  VERT_FLIGHT_LEVEL  =  15
-} vlevel_type_t;
-
-paramdef enum vlevel_type_t {
-  p_default = VERT_TYPE_Z;
-  p_descr = "Read vlevel type.";
-} read_vlevel_type;
-
-typedef enum {
-  ENCODING_ASIS =      0,
-  ENCODING_INT8 =      1,
-  ENCODING_INT16 =     2,
-  ENCODING_FLOAT32 =   5
-} encoding_type_t;
-
-paramdef enum encoding_type_t {
-  p_default = ENCODING_ASIS;
-  p_descr = "Read encoding type.";
-} read_encoding_type;
-
-typedef enum {
-  COMPRESSION_ASIS = -1,
-  COMPRESSION_NONE =  0,
-  COMPRESSION_RLE =   1,
-  COMPRESSION_LZO =   2,
-  COMPRESSION_ZLIB =  3,
-  COMPRESSION_BZIP =  4,
-  COMPRESSION_GZIP =  5,
-  COMPRESSION_GZIP_VOL =  6
-} compression_type_t;
-
-paramdef enum compression_type_t {
-  p_default = COMPRESSION_ASIS;
-  p_descr = "Read compression type.";
-} read_compression_type;
-
-typedef enum {
-  SCALING_NONE =       0,
-  SCALING_ROUNDED =    1,
-  SCALING_INTEGRAL =   2,
-  SCALING_DYNAMIC =    3,
-  SCALING_SPECIFIED =  4
-} scaling_type_t;
-
-paramdef enum scaling_type_t {
-  p_default = SCALING_ROUNDED;
-  p_descr = "Read scaling type.";
-} read_scaling_type;
-
-paramdef float {
-  p_default = 1.0;
-  p_descr = "Read scaling scale.";
-  p_help = "For SCALING_SPECIFIED only.";
-} read_scale;
-
-paramdef float {
-  p_default = 0.0;
-  p_descr = "Read scaling bias.";
-  p_help = "For SCALING_SPECIFIED only.";
-} read_bias;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option for creating composite in the read operation.";
+  p_descr = "Option to composite the planes (column maximum) in the read.";
+  p_help = "Not for RGBA fields: the composite of colours is not meaningful.";
 } read_composite;
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Option to set fill_missing flag for read";
-} read_set_fill_missing;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to force a transform to linear on read.";
-} read_transform_to_linear;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to set field numbers";
-} read_set_field_nums;
-
-paramdef int {
-  p_default = {0};
-  p_descr = "Field number list.";
-} read_field_nums[];
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to set field names";
-} read_set_field_names;
-
-paramdef string {
-  p_default = {"DBZ"};
-  p_descr = "Field name list.";
-} read_field_names[];
-
-typedef struct {
-  float lat;
-  float lon;
-} vsect_waypt_t;
-
-paramdef struct vsect_waypt_t {
-  p_default = {{0.0, 0.0}};
-  p_descr = "Waypts for vertical section.";
-  p_help = "For READ_VSECTION mode only.";
-} read_vsect_waypts[];
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to disable interpolation for a vert section.";
-  p_help = "By default, data in a vertical section will be interpolated from the grid. If this is set to true, nearest neighbor will be used.";
-} disable_vsection_interp;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Option to decimate data on return.";
-  p_help = "This allows you to request that the data is returned to you decimated, so that the number of points in a plane does not exceed 'decimation_max_nxy'.";
+  p_descr = "Option to decimate the data in the read.";
+  p_help = "The number of points in a plane will not exceed 'decimation_max_nxy'.";
 } read_set_decimation;
 
 paramdef int {
   p_default = 10000000;
-  p_descr = "Max number of points in plane, when decimation is on.";
-  p_help = "See 'read_set_decimation'";
+  p_descr = "Maximum number of points in a plane, when decimating.";
 } decimation_max_nxy;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to convert log-transformed fields to linear.";
+} read_transform_to_linear;
+
+commentdef {
+  p_header = "COLOUR SCALES";
+  p_text = "Used for data fields; RGBA image fields keep their own colours.";
+}
+
+paramdef string {
+  p_default = ".";
+  p_descr = "Directory of the colour scale files.";
+} color_scale_dir;
+
+typedef struct {
+  string field_name;
+  string color_file;
+} color_scale_t;
+
+paramdef struct color_scale_t {
+  p_default = {
+    { "DBZ", "dbz.colors" }
+  };
+  p_descr = "Colour scale file for each field.";
+  p_help = "Files are in 'color_scale_dir', in the CIDD/Lucid .colors format (lines of 'min max colour') or the XML format read by Lucid. A field with no entry, or whose file cannot be read, is coloured with a rainbow scale over the field's data range.";
+} color_scales[];
+
+commentdef {
+  p_header = "IMAGE OUTPUT";
+}
+
+paramdef string {
+  p_default = "png";
+  p_descr = "Type of output images, also the file extension.";
+  p_help = "png, jpg, bmp, tif. JPEG has no transparency: transparent pixels come out black. TIFFs are written with libtiff, as deflate-compressed RGBA, if the build has it, and otherwise with the Qt imageformats plugins.";
+} image_type;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "Write GeoTIFF tags in TIFF images of lat/lon grids.";
+  p_help = "The tags give the grid (ModelPixelScale, ModelTiepoint) and the projection (WGS84 lat/lon, EPSG:4326), so GIS tools and Image2Mdv place the image without a world file. Only for lat/lon grids: MDV projections use a spherical earth, which GIS tools would misread as the WGS84 ellipsoid, so projected grids get no tags; use their world file. Needs a build with libtiff.";
+} write_geotiff_tags;
+
+paramdef string {
+  p_default = "./";
+  p_descr = "Directory for the output images.";
+} output_dir;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Option to include the data time in the output file names.";
+  p_help = "Names are field[_yyyymmddhhmmss][_plane].type; the plane number is added if the field has more than one plane.";
+} include_time_in_fname;
+
+paramdef int {
+  p_default = 0;
+  p_descr = "Height of the output images (pixels).";
+  p_help = "The width is scaled to keep the aspect ratio of the grid. 0 keeps one pixel per grid cell.";
+} height;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "Write a world file next to each image.";
+  p_help = "Same name with extension 'first and last letters of the image type, plus w' (.pgw for png). Gives the centre of the upper-left pixel and the pixel size, so Image2Mdv can read the image back on the same grid. Not written for radar polar or vertical-section grids.";
+} write_world_file;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "World file coordinates in metres, for projected grids.";
+  p_help = "GIS world files for projected images are usually in metres; MDV grids are in km. Ignored for lat/lon grids, where the world file is in degrees. Matches Image2Mdv's world_file_in_meters.";
+} world_file_in_meters;

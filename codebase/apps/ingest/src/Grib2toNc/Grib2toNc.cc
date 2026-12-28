@@ -159,13 +159,13 @@ void Grib2toNc::_ucopyright(const char *prog_name)
   time_t now = time(NULL);
   UTIMstruct timeStruct;
   UTIMunix_to_date(now, &timeStruct);  
-  sprintf(whenChar, "%4d/%02d/%02d %02d:%02d:%02d",
+  sprintf(whenChar, "%4ld/%02ld/%02ld %02ld:%02ld:%02ld",
 	  timeStruct.year, timeStruct.month, timeStruct.day,
 	  timeStruct.hour, timeStruct.min, timeStruct.sec);
 
   fprintf(stderr, "\n");
   fprintf(stderr, "** Program '%s'  Version '%1.2f'\n", prog_name, Grib2toNc_VERSION);
-  fprintf(stderr, "** Copyright (c) 1992-%.4d UCAR\n",  timeStruct.year);
+  fprintf(stderr, "** Copyright (c) 1992-%.4ld UCAR\n",  timeStruct.year);
   fprintf(stderr,
 	  "** University Corporation for Atmospheric Research - UCAR.\n");
   fprintf(stderr, "** National Center for Atmospheric Research - NCAR.\n");

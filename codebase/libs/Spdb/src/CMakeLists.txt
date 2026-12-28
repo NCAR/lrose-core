@@ -45,7 +45,6 @@ include_directories (../../shapelib/src/include)
 include_directories (../../tdrp/src/include)
 include_directories (../../titan/src/include)
 include_directories (../../toolsa/src/include)
-include_directories (${CMAKE_INSTALL_PREFIX}/include)
 if (DEFINED MAMBA_BUILD)
 # MAMBA builds ignore system libs, use mamba libs
   include_directories (${MAMBA_INCLUDE_PATH})
@@ -111,6 +110,9 @@ else(APPLE)
 # build shared library
   add_library (Spdb SHARED ${SRCS})
 endif(APPLE)
+
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (Spdb PRIVATE dataport didss dsserver euclid rapformats rapmath toolsa)
 
 # install
 

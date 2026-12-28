@@ -34,9 +34,9 @@ class Constants {
 
 public:
 
-  static constexpr const char *LUCID_VERSION = "0.5 2026/11/11";
+  static constexpr const char *LUCID_VERSION = "v0.5(Nov-2026)";
   static constexpr const char *LUCID_COPYRIGHT =
-    "(c) 1991-2026,  National Center for Atmospheric Research";
+    "(c) 1991-2026,  National Center for Atmospheric Research, Colorado, USA";
 
   // return codes
   
@@ -55,7 +55,6 @@ public:
   static constexpr int MAX_CACHE_PIXMAPS = 64;
 
   static constexpr int NUM_GRID_LAYERS = 16;
-  static constexpr int NUM_CONT_LAYERS = 16;
   static constexpr int NUM_PRODUCT_DETAIL_THRESHOLDS = 3;
   static constexpr int NUM_CUSTOM_ZOOMS = 3;
 
@@ -74,7 +73,6 @@ public:
 
   // default params
 
-  static constexpr int REDRAW_INTERVAL = 1000;
   static constexpr int UPDATE_INTERVAL = 120;
 
   // math and physical constants

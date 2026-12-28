@@ -1,0 +1,3 @@
+sleep 5 ; import -window root root.png
+convert root.png -crop 600x300+0+0 selected_menu.png
+

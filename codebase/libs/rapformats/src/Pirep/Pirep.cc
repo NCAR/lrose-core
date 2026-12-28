@@ -123,7 +123,6 @@ Pirep::Pirep()
 
 
   memset(&_raw, '0', PIREP_TEXT_LEN1);
-  memset(&_memBuf, 0, sizeof(MemBuf));
   
 }
 

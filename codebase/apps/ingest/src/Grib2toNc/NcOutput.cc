@@ -637,8 +637,8 @@ int NcOutput::_addDimensions()
 	}
       } else {
 	if(_fieldInfo[i].gridInfo.ncfGridName.compare(NcOutput::rotated_latitude_longitude) == 0) {
-	  sprintf(xDimName, "rlat", gridNum);
-	  sprintf(yDimName, "rlon", gridNum);
+	  sprintf(xDimName, "rlat");
+	  sprintf(yDimName, "rlon");
 	} else {
 	  sprintf(xDimName, "x");
 	  sprintf(yDimName, "y");
@@ -1429,7 +1429,7 @@ int NcOutput::_addFieldDataVariables()
 	  cerr << "This variable has already been the subject of a nc_enddef call." << endl;
 	if(iret == NC_ENOTINDEFINE)
 	  cerr << "Not in define mode. This is returned for netCDF classic or 64-bit offset files, or for netCDF-4 files, when they were been created with NC_STRICT_NC3 flag. (see nc_create). " << endl;
-	if(iret = NC_ESTRICTNC3)
+	if(iret == NC_ESTRICTNC3)
 	  cerr << "Unable to set requested chunk size, may be too big. Try reducing max_chunk_size parameter. " << endl;
 	if(iret == NC_EPERM)
 	  cerr << "Attempt to create object in read-only file. " << endl;

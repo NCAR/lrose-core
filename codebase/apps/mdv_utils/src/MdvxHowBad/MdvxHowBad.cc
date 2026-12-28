@@ -141,9 +141,9 @@ int main(int argc, char *argv[])
     // after this point pertains to MDV data reading.
     //
 
-    fprintf(stdout,"Field %d : %s (Units %s ) %ld by %ld by %ld\n",
+    fprintf(stdout,"Field %d : %s (Units %s ) %lld by %lld by %lld\n",
 	    i+1,InFhdr.field_name,InFhdr.units,
-	    InFhdr.nx,InFhdr.ny,InFhdr.nz);
+	    (long long) InFhdr.nx,(long long) InFhdr.ny,(long long) InFhdr.nz);
 
     // Look at the actual data. MDV data is stored as
     //  a series of two dimensional planes (very often there

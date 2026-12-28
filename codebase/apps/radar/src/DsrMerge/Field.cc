@@ -42,7 +42,7 @@ using namespace std;
 
 Field::Field(const string &inputName,
              const string &outputName,
-             const DsRadarParams radarParams,
+             const DsRadarParams &radarParams,
              source_t source) :
         _inputName(inputName),
         _outputName(outputName),

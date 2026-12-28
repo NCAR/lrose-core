@@ -25,29 +25,30 @@
 //
 // main for Mdv2Image
 //
-// Mike Dixon, RAP, NCAR, P.O.Box 3000, Boulder, CO, 80307-3000, USA
+// EOL, NCAR, P.O.Box 3000, Boulder, CO, 80307-3000, USA
 //
-// Jan 1999
+// Dec 2026
 //
 ///////////////////////////////////////////////////////////////
 //
-// Tests out the DsMdv
+// Mdv2Image writes MDV fields as images:
+// one image per field and plane.
 //
-////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
 
 #include "Mdv2Image.hh"
-#include <toolsa/str.h>
-#include <toolsa/port.h>
-#include <signal.h>
+#include <QCoreApplication>
+#include <csignal>
+#include <cstdlib>
 #include <new>
 #include <iostream>
 using namespace std;
 
 // file scope
 
-static void tidy_and_exit (int sig);
+static void tidy_and_exit(int sig);
 static void out_of_store();
-static Mdv2Image *Prog;
+static Mdv2Image *Prog = NULL;
 
 // main
 
@@ -55,20 +56,28 @@ int main(int argc, char **argv)
 
 {
 
+  // A QCoreApplication lets Qt find its image-format plugins
+  // (JPEG, GIF, TIFF). Core only, not QGuiApplication, so no
+  // display is needed. Qt keeps a reference to argc, so it must
+  // outlive the application object.
+
+  static int qtArgc = 1;
+  QCoreApplication app(qtArgc, argv);
+
   // create program object
 
   Prog = new Mdv2Image(argc, argv);
   if (!Prog->OK) {
     cerr << "Error: Could not create Mdv2Image object." << endl;
-    return(-1);
+    return -1;
   }
 
   // set signal handling
-  
-  PORTsignal(SIGINT, tidy_and_exit);
-  PORTsignal(SIGHUP, tidy_and_exit);
-  PORTsignal(SIGTERM, tidy_and_exit);
-  PORTsignal(SIGPIPE, (PORTsigfunc)SIG_IGN);
+
+  signal(SIGINT, tidy_and_exit);
+  signal(SIGHUP, tidy_and_exit);
+  signal(SIGTERM, tidy_and_exit);
+  signal(SIGPIPE, SIG_IGN);
 
   // set new() memory failure handler function
 
@@ -78,22 +87,25 @@ int main(int argc, char **argv)
 
   int iret = Prog->Run();
   if (iret < 0) {
-    cerr << "Error: Could not run Mdv2Image." << endl;
+    cerr << "ERROR - running Mdv2Image" << endl;
   }
-  
+
   // clean up
 
   tidy_and_exit(iret);
-  return (iret);
-  
+  return iret;
+
 }
 
 // tidy up on exit
 
-static void tidy_and_exit (int sig)
+static void tidy_and_exit(int sig)
 
 {
-  delete(Prog);
+  if (Prog) {
+    delete Prog;
+    Prog = NULL;
+  }
   exit(sig);
 }
 
@@ -106,9 +118,7 @@ static void tidy_and_exit (int sig)
 static void out_of_store()
 
 {
-
   cerr << "FATAL ERROR - program Mdv2Image" << endl;
   cerr << "  Operator new failed - out of store" << endl;
   exit(-1);
-
 }

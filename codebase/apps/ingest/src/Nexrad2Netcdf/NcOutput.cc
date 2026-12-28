@@ -637,7 +637,7 @@ status_t NcOutput::writeFile( SweepData* currentSweep )
                                  PHI_UNITS.c_str(), 
                                  currentSweep->getPhiScale(), 
                                  currentSweep->getPhiBias(),
-                                 -999.99, 
+                                 -999, 
 				 currentSweep->getRangeToFirstVelGate(),
 				 currentSweep->getCellSpacingVel(),
                                  _phi, 

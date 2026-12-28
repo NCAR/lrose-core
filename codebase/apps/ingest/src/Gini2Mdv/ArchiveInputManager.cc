@@ -312,7 +312,7 @@ string ArchiveInputManager::findMandatoryDataDirectory(map<string, InputManager:
       {
       cerr << "ERROR: " << methodName << endl;
       cerr << "Mandatory data set not found - Returning non-mandatory data directory." << endl;
-      inputDataMap.begin()->second.baseDirectory;
+      return inputDataMap.begin()->second.baseDirectory;
       }
 
    return baseDirectory;
@@ -376,7 +376,7 @@ string ArchiveInputManager::findMandatoryFileTemplate(map<string, InputManager::
       {
       cerr << "ERROR: " << methodName << endl;
       cerr << "Mandatory data set not found - Returning non-mandatory data directory." << endl;
-      inputDataMap.begin()->second.fileTemplate;
+      return inputDataMap.begin()->second.fileTemplate;
       }
 
    return fileTemplate;
@@ -438,7 +438,7 @@ bool ArchiveInputManager::findMandatoryAppendDateSubDirectory(map<string, InputM
       {
       cerr << "ERROR: " << methodName << endl;
       cerr << "Mandatory data set not found - Returning non-mandatory data directory." << endl;
-      inputDataMap.begin()->second.appendDateSubDirectory;
+      return inputDataMap.begin()->second.appendDateSubDirectory;
       }
 
    return appendDateSubDirectory;

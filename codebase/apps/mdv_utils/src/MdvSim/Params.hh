@@ -84,6 +84,11 @@ public:
   } input_data_type_t;
 
   typedef enum {
+    WALL_CLOCK = 0,
+    ARCHIVE_TIMES = 1
+  } output_time_mode_t;
+
+  typedef enum {
     PRESERVE_INPUT = 0,
     OUTPUT_MDV = 1,
     OUTPUT_NCF = 2
@@ -402,6 +407,8 @@ public:
 
   tdrp_bool_t continue_on_input_error;
 
+  output_time_mode_t output_time_mode;
+
   double replay_rate;
 
   int time_offset_secs;
@@ -420,6 +427,8 @@ public:
 
   tdrp_bool_t append_year_dir_to_output_dir;
 
+  tdrp_bool_t copy_ncf_inputs;
+
   char _end_; // end of data region
               // needed for zeroing out data
 
@@ -427,7 +436,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[24];
+  mutable TDRPtable _table[26];
 
   const char *_className;
 

@@ -1,13 +1,45 @@
 # .gitignore at top level
 
-# build files
-
-*.so
-*.o 
+# Compiled object files
+*.o
 *.o.tmp
+*.obj
+*.lo
+
+# Compiled libraries
 *.a
 *.la
-*.lo
+*.so
+*.so.*
+*.dylib
+*.dll
+
+# Precompiled headers
+
+*.gch
+*.pch
+
+# Debug and profiling files
+
+*.dSYM/
+*.gcno
+*.gcda
+*.gcov
+gmon.out
+
+# Conventional out-of-source build directories
+
+_build/
+/build/
+cmake-build-*/
+
+# Legacy Makefiles. These are stored in git as Makefile.legacy,
+# under deprecated/build/legacy_makefiles, and are restored into
+# the source tree for the legacy build by
+# tools/restoreLegacyMakefiles.py
+
+/codebase/**/Makefile
+/deprecated/**/Makefile
 
 # emacs
 
@@ -27,13 +59,6 @@ Entries.static
 .project
 .settings
 .codex
-
-# Ignore bin, include, and lib directories which are created if
-# an install is done to the local directory
-
-#bin
-#include
-#lib
 
 # qt
 
@@ -75,12 +100,28 @@ codebase/build*
 
 .qmake*
 
-# cmake
+# CMake-generated files and directories
 
 CMakeCache.txt
-CMakeFiles
-codebase/build
-build.cmake
+CMakeFiles/
+CMakeScripts/
+cmake_install.cmake
+cmake_uninstall.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+CTestConfiguration.ini
+DartConfiguration.tcl
+Testing/
+_deps/
+CMakeUserPresets.json
+
+# CMake-generated Ninja build files
+
+build.ninja
+rules.ninja
+.ninja_deps
+.ninja_log
 
 # distro makefiles
 
@@ -121,6 +162,7 @@ codebase/apps/awc/src/LtgSpdb2Mdv/LtgSpdb2Mdv
 codebase/apps/awc/src/combine_ltg_radar/combine_ltg_radar
 
 codebase/apps/didss/src/Binet2Dsr/Binet2Dsr
+codebase/apps/didss/src/DataFileName/DataFileName
 codebase/apps/didss/src/DsFmq2Tape/DsFmq2Tape
 codebase/apps/didss/src/DsFmq2Tape/DsFmq2Tape  
 codebase/apps/didss/src/Dsr2File/Dsr2File
@@ -185,7 +227,8 @@ codebase/apps/dsserver/src/GenPt2Symprod/GenPt2Symprod
 codebase/apps/dsserver/src/GenPtField2Symprod/GenPtField2Symprod
 codebase/apps/dsserver/src/GetPortNumber/GetPortNumber
 codebase/apps/dsserver/src/HydroStation2Symprod/HydroStation2Symprod
-codebase/apps/dsserver/src/Ltg2Symprod/Ltg2Symprod
+codebase/apps/dsserver/src/Ltg2Symprod/Ltg2Symprod  
+codebase/apps/dsserver/src/IcingAirmet2Symprod/IcingAirmet2Symprod  
 codebase/apps/dsserver/src/Mad2Symprod/Mad2Symprod
 codebase/apps/dsserver/src/Metar2Symprod/Metar2Symprod
 codebase/apps/dsserver/src/NcMdvServer/NcMdvServer
@@ -200,7 +243,8 @@ codebase/apps/dsserver/src/SpdbXml2Table/SpdbXml2Table
 codebase/apps/dsserver/src/StnAscii2Symprod/StnAscii2Symprod
 codebase/apps/dsserver/src/SunCal2Symprod/SunCal2Symprod
 codebase/apps/dsserver/src/SyncDataMap/SyncDataMap
-codebase/apps/dsserver/src/TestDataMap/TestDataMap
+codebase/apps/dsserver/src/TestDataMap/TestDataMap  
+codebase/apps/dsserver/src/TrecGauge2Symprod/TrecGauge2Symprod  
 codebase/apps/dsserver/src/Tstorms2Symprod/Tstorms2Symprod
 codebase/apps/dsserver/src/Vergrid2Symprod/Vergrid2Symprod
 codebase/apps/dsserver/src/WxHazards2Symprod/WxHazards2Symprod
@@ -255,6 +299,8 @@ codebase/apps/ingest/src/Grib2Mdv/Grib2Mdv
 codebase/apps/ingest/src/Grib2toMdv/Grib2toMdv
 codebase/apps/ingest/src/Grib2toNc/Grib2toNc
 codebase/apps/ingest/src/GtsSockIngest/GtsSockIngest
+codebase/apps/ingest/src/Hrrr15minNcf2Mdv/Hrrr15minNcf2Mdv
+codebase/apps/ingest/src/KSMesonet2Spdb/KSMesonet2Spdb
 codebase/apps/ingest/src/LdmDynamic2Static/LdmDynamic2Static
 codebase/apps/ingest/src/LdmMetars2File/LdmMetars2File
 codebase/apps/ingest/src/Ltg2Spdb/Ltg2Spdb
@@ -271,12 +317,16 @@ codebase/apps/ingest/src/NcRadarSplit/NcRadarSplit
 codebase/apps/ingest/src/NcarAcPosn2Spdb/NcarAcPosn2Spdb
 codebase/apps/ingest/src/NewNidsRadial2Mdv/NewNidsRadial2Mdv
 codebase/apps/ingest/src/NexradBzipDecompress/NexradBzipDecompress
+codebase/apps/ingest/src/Nexrad2Netcdf/Nexrad2Netcdf
 codebase/apps/ingest/src/Nids2Mdv/Nids2Mdv
 codebase/apps/ingest/src/NidsRadial2Mdv/NidsRadial2Mdv
 codebase/apps/ingest/src/NidsRaster2Mdv/NidsRaster2Mdv
 codebase/apps/ingest/src/NidsVad2Spdb/NidsVad2Spdb
 codebase/apps/ingest/src/OdimHdf5ToMdv/OdimHdf5ToMdv
 codebase/apps/ingest/src/PrintNids/PrintNids
+codebase/apps/ingest/src/PirepCsv2Spdb/PirepCsv2Spdb
+codebase/apps/ingest/src/Precip2Spdb/Precip2Spdb
+codebase/apps/ingest/src/RawIQ2NetCDF/RawIQ2NetCDF
 codebase/apps/ingest/src/Rdas2Dsr/Rdas2Dsr
 codebase/apps/ingest/src/SatOrbit2AcPosn/SatOrbit2AcPosn
 codebase/apps/ingest/src/SawsUm2Mdv/SawsUm2Mdv
@@ -286,6 +336,7 @@ codebase/apps/ingest/src/SigAirMet2Spdb/SigAirMet2Spdb
 codebase/apps/ingest/src/Sigmet2Dsr/Sigmet2Dsr
 codebase/apps/ingest/src/SigmetRaw2Dsr/SigmetRaw2Dsr
 codebase/apps/ingest/src/SigmetUdp2Dsr/SigmetUdp2Dsr
+codebase/apps/ingest/src/SnoTel/SnoTel
 codebase/apps/ingest/src/SynopObsIngest/SynopObsIngest
 codebase/apps/ingest/src/Taf2Spdb/Taf2Spdb
 codebase/apps/ingest/src/UAEMesonet2Spdb/UAEMesonet2Spdb
@@ -313,6 +364,7 @@ codebase/apps/interp/src/surf_interp/surf_interp
 codebase/apps/mdv_utils/src/Affirm/Affirm
 codebase/apps/mdv_utils/src/Binary2Mdv/Binary2Mdv
 codebase/apps/mdv_utils/src/CreateTestMdv/CreateTestMdv
+codebase/apps/mdv_utils/src/MdvCreateConstantFile/MdvCreateConstantFile
 codebase/apps/mdv_utils/src/CwbRadar2Mdv/CwbRadar2Mdv
 codebase/apps/mdv_utils/src/Egm2Mdv/Egm2Mdv
 codebase/apps/mdv_utils/src/GribNc2Mdv/GribNc2Mdv
@@ -374,7 +426,10 @@ codebase/apps/mdv_utils/src/MdvOffsetField/MdvOffsetField
 codebase/apps/mdv_utils/src/MdvPatch/MdvPatch
 codebase/apps/mdv_utils/src/MdvPointExtract/MdvPointExtract
 codebase/apps/mdv_utils/src/MdvPull/MdvPull
+codebase/apps/mdv_utils/src/MdvRepeatDay/MdvRepeatDay
+codebase/apps/mdv_utils/src/MdvRepeatOne/MdvRepeatOne
 codebase/apps/mdv_utils/src/MdvScatterPlot/MdvScatterPlot
+codebase/apps/mdv_utils/src/MdvSim/MdvSim
 codebase/apps/mdv_utils/src/MdvSmooth/MdvSmooth
 codebase/apps/mdv_utils/src/MdvSpdDir2UV/MdvSpdDir2UV
 codebase/apps/mdv_utils/src/MdvStats/MdvStats
@@ -389,6 +444,7 @@ codebase/apps/mdv_utils/src/Mdvx2Vil/Mdvx2Vil
 codebase/apps/mdv_utils/src/MdvxHowBad/MdvxHowBad
 codebase/apps/mdv_utils/src/NcGeneric2Mdv/NcGeneric2Mdv
 codebase/apps/mdv_utils/src/NetCDF2Mdv/NetCDF2Mdv
+codebase/apps/mdv_utils/src/Nimrod2Mdv/Nimrod2Mdv
 codebase/apps/mdv_utils/src/NsslNetCDF2Mdv/NsslNetCDF2Mdv
 codebase/apps/mdv_utils/src/Plain2Mdv/Plain2Mdv
 codebase/apps/mdv_utils/src/PrintMdv/PrintMdv
@@ -409,8 +465,11 @@ codebase/apps/mdv_utils/src/mdv_bin_data/mdv_bin_data
 codebase/apps/mdv_utils/src/mdv_constant_data/mdv_constant_data
 codebase/apps/mdv_utils/src/mdv_le2be/mdv_le2be
 codebase/apps/mdv_utils/src/mdv_repeat_day/mdv_repeat_day
+codebase/apps/mdv_utils/src/mdvWindRose/mdvWindRose
 codebase/apps/mdv_utils/src/print_mdv/print_mdv
 codebase/apps/mdv_utils/src/update_mdv_times/update_mdv_times
+codebase/apps/mdv_utils/src/wrfFreezingLevel/wrfFreezingLevel
+codebase/apps/mdv_utils/src/wrfLtgPotential/wrfLtgPotential
 
 codebase/apps/mm5/src/MM52Spdb/MM52Spdb
 codebase/apps/mm5/src/MM5Ingest/MM5Ingest
@@ -542,6 +601,8 @@ codebase/apps/radar/src/SunCal/testing/sunscan_ael_code
 codebase/apps/radar/src/SunCpCompute/SunCpCompute
 codebase/apps/radar/src/SweepInfo2Spdb/SweepInfo2Spdb
 
+codebase/apps/radar/src/TrmmClimo2Mdv/TrmmClimo2Mdv
+codebase/apps/radar/src/TsAscope/TsAscope
 codebase/apps/radar/src/TsAscope/TsAscope
 codebase/apps/radar/src/TsAscope/Makefile.qmake
 codebase/apps/radar/src/TsAscope/moc_*cpp
@@ -571,6 +632,7 @@ codebase/apps/radar/src/VertCompute/VertCompute
 codebase/apps/radar/src/ZdrCalSimHv/ZdrCalSimHv
 codebase/apps/radar/src/TerrainHtServer/TerrainHtServer
 codebase/apps/radar/src/TerrainHtServer/TestClientTerrainHt
+codebase/apps/radar/src/TerrainHtServer/WorldTerrain
 
 codebase/apps/refractt/src/CalcMoisture/CalcMoisture
 codebase/apps/refractt/src/Chill2netCDFSweep/Chill2netCDFSweep
@@ -588,10 +650,13 @@ codebase/apps/refractt/src/RefractParams2Tdrp/RefractParams2Tdrp
 codebase/apps/satApps/src/IR2Height/IR2Height
 
 codebase/apps/spdb_utils/src/AcPolygonStats/AcPolygonStats
+codebase/apps/spdb_utils/src/Airep2Spdb/Airep2Spdb
 codebase/apps/spdb_utils/src/AdvectPolygon/AdvectPolygon
+codebase/apps/spdb_utils/src/ASCII2Sounding/ASCII2Sounding
 codebase/apps/spdb_utils/src/AverageSpdbSndg/AverageSpdbSndg
 codebase/apps/spdb_utils/src/FixStationAltitudes/FixStationAltitudes
 codebase/apps/spdb_utils/src/GenPoly2Mdv/GenPoly2Mdv
+codebase/apps/spdb_utils/src/GenPolyStats2Ascii/GenPolyStats2Ascii
 codebase/apps/spdb_utils/src/Hash/Hash
 codebase/apps/spdb_utils/src/NetCDF2Spdb/NetCDF2Spdb
 codebase/apps/spdb_utils/src/PrintGenPt1D/PrintGenPt1D
@@ -613,6 +678,7 @@ codebase/apps/spdb_utils/src/spdbIntervalCount/spdbIntervalCount
 codebase/apps/spdb_utils/src/spdbLatencies/spdbLatencies
 codebase/apps/spdb_utils/src/spdb_merge/spdb_merge
 codebase/apps/spdb_utils/src/station2ascii/station2ascii
+codebase/apps/spdb_utils/src/simStations/simStations
 
 codebase/apps/spol/src/SpolAngles2Fmq/SpolAngles2Fmq
 codebase/apps/spol/src/SpolCal2Xml/SpolCal2Xml
@@ -621,6 +687,7 @@ codebase/apps/spol/src/SpolTs2Fmq/SpolTs2Fmq
 codebase/apps/spol/src/SpolTsMonitor/SpolTsMonitor
 codebase/apps/spol/src/SpolDishTemp2Spdb/SpolDishTemp2Spdb
 codebase/apps/spol/src/SpolWarnSms/SpolWarnSms
+codebase/apps/spol/src/SpolS2DAngles/SpolS2DAngles
 
 codebase/apps/titan/src/AcPosnAscii2Spdb/AcPosnAscii2Spdb
 codebase/apps/titan/src/Alenia2Mom/Alenia2Mom
@@ -636,8 +703,11 @@ codebase/apps/titan/src/OpticalFlow/OpticalFlow
 codebase/apps/titan/src/PrintTitanFiles/PrintTitanFiles
 codebase/apps/titan/src/PrintTitanServer/PrintTitanServer
 codebase/apps/titan/src/RdasSim/RdasSim
+codebase/apps/titan/src/RdasSimTest/RdasSimTest
+codebase/apps/titan/src/RdasTest/RdasTest
 codebase/apps/titan/src/Rview/Rview
 codebase/apps/titan/src/ScaleSep/ScaleSep
+codebase/apps/titan/src/SeedTable2CaseTracks/SeedTable2CaseTracks
 codebase/apps/titan/src/StormInit2Field/StormInit2Field
 codebase/apps/titan/src/StormInitBdry/StormInitBdry
 codebase/apps/titan/src/StormInitClimatology/StormInitClimatology
@@ -661,7 +731,6 @@ codebase/apps/titan/src/Tstorms2Xml/Tstorms2Xml
 codebase/apps/titan/src/UpdateStormFields/UpdateStormFields
 codebase/apps/titan/src/UpdateStormSpeeds/UpdateStormSpeeds
 codebase/apps/titan/src/acmg_acpos_filter/acmg_acpos_filter
-codebase/apps/titan/src/bearing2latlon/bearing2latlon
 codebase/apps/titan/src/forecast_monitor/forecast_monitor
 codebase/apps/titan/src/suncal/suncal
 codebase/apps/titan/src/titan_print/titan_print
@@ -681,6 +750,7 @@ codebase/apps/titan/src/VerifyTracks/VerifyTracks
 codebase/apps/titan/src/ascii_to_xgraph/ascii_to_xgraph
 codebase/apps/titan/src/cart_convert/cart_convert
 codebase/apps/titan/src/grid_forecast/grid_forecast
+codebase/apps/titan/src/latlon2xy/latlon2xy
 codebase/apps/titan/src/rtiming/rtiming
 codebase/apps/titan/src/storms_to_ascii/storms_to_ascii
 codebase/apps/titan/src/storms_to_tifs/storms_to_tifs
@@ -689,7 +759,6 @@ codebase/apps/titan/src/track_grid_stats/track_grid_stats
 codebase/apps/titan/src/track_print/track_print
 codebase/apps/titan/src/tracks_to_ascii/tracks_to_ascii
 codebase/apps/titan/src/verify_day/verify_day
-codebase/apps/titan/src/verify_grid/verify_grid
 codebase/apps/titan/src/verify_tracks/verify_tracks
 
 codebase/apps/trec/src/GridForecast/GridForecast
@@ -745,8 +814,9 @@ codebase/apps/Radx/src/TestRadxMsg/TestRadxMsg
 
 codebase/apps/tdrp/src/TdrpTest/TdrpTest
 codebase/apps/tdrp/src/TdrpSingleton/TdrpSingleton
+codebase/apps/tdrp/src/TdrpRecurse/TdrpRecurse
+codebase/apps/tdrp/src/TdrpThreaded/TdrpThreaded
 codebase/apps/tdrp/src/tdrp_gen/tdrp_gen
-codebase/apps/tdrp/src/tdrp_test/tdrp_test
 
 codebase/apps/cidd/src/AsciiSelect/AsciiSelect
 codebase/apps/cidd/src/CIDD/CIDD
@@ -798,3 +868,8 @@ codebase/libtool
 codebase/ltmain.sh
 codebase/m4/
 /Build (GNU)/
+
+# Python bytecode
+
+__pycache__/
+*.py[cod]

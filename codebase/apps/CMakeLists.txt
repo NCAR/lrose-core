@@ -13,7 +13,7 @@ project (lrose-core)
 # subdirectories
 
 add_subdirectory (tdrp)
-add_subdirectory (scripts)
+lrose_add_app(scripts)
 add_subdirectory (procmap)
 add_subdirectory (titan)
 add_subdirectory (trec)

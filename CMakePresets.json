@@ -1,0 +1,70 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "default",
+      "inherits": "base",
+      "displayName": "Full build",
+      "description": "Every library and app whose dependencies are found"
+    },
+    {
+      "name": "debug",
+      "inherits": "base",
+      "displayName": "Debug build",
+      "description": "Full build with -g -O0, for development and gdb. Run programs from build/debug; installs into ~/lrose-debug, apart from a Release install.",
+      "installDir": "$env{HOME}/lrose-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "release",
+      "inherits": "base",
+      "displayName": "Release build",
+      "description": "Full build, fully optimized (-O3 -DNDEBUG), no debug symbols. The same settings as default, named for the build type."
+    },
+    {
+      "name": "debug_release",
+      "inherits": "base",
+      "displayName": "Optimized build with debug symbols",
+      "description": "Full build with -O2 -g -DNDEBUG (RelWithDebInfo): near-release speed, with symbols for gdb and profilers. Installs into ~/lrose-debug-release, apart from a Release install.",
+      "installDir": "$env{HOME}/lrose-debug-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      }
+    },
+    {
+      "name": "samurai",
+      "inherits": "base",
+      "displayName": "samurai",
+      "description": "Libraries samurai links, plus tdrp_gen. Needs only netCDF, HDF5, zlib and bzip2.",
+      "cacheVariables": {
+        "LROSE_LIBS": "Ncxx;Radx;dataport;euclid;kd;physics;rapmath;tdrp;toolsa",
+        "LROSE_APPS": "tdrp_gen;TdrpTest",
+        "LROSE_ENABLE_QT": "OFF",
+        "LROSE_ENABLE_X11": "OFF"
+      }
+    },
+    {
+      "name": "mamba-macos",
+      "inherits": "base",
+      "displayName": "mamba on macOS",
+      "description": "Build against a miniforge environment, without X11",
+      "cacheVariables": {
+        "MAMBA_BUILD": "1",
+        "LROSE_ENABLE_X11": "OFF"
+      }
+    }
+  ]
+}

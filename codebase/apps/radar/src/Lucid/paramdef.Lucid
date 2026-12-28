@@ -31,11 +31,11 @@ commentdef {
     "\t<OVERLAYS> - range rings, labels, and other plot overlays\n"
     "\t<RENDERING> - contours, overlay fields, and rendering details\n"
     "\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n"
-    "\t<TERRAIN> - terrain and land-use data\n"
+    "\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n"
+    "\t<BASEMAP> - the basemap beneath all fields (CIDD's land use)\n"
+    "\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n"
     "\t<WINDS> - gridded wind fields and rendering\n"
     "\t<IMAGE_GENERATION> - automatic image output and vertical-section specifications\n"
-    "\t<PLUGINS> - communication with external applications\n"
-    "\t<HELP> - user-help configuration\n"
     "\n";    
 }
 
@@ -52,24 +52,6 @@ paramdef enum debug_t {
   p_descr = "Debug option";
   p_help = "If set, debug messages will be printed appropriately";
 } debug;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Basic debug flag.";
-  p_help = "General informational messages - Initialization messages.";
-} debug_flag;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "More verbose debug flag.";
-  p_help = "Data flow related messages.";
-} debug1_flag;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Verbose diagnostics.";
-  p_help = "Developer debugging information.";
-} debug2_flag;
 
 commentdef {
   p_header = "</DEBUGGING>";
@@ -92,7 +74,7 @@ paramdef string {
 } instance;
 
 paramdef string {
-  p_default = "/tmp/cache";
+  p_default = "$(HOME)/cache";
   p_descr = "Directory for storing temporary files as a cache.";
   p_help = "The temporary files we cache are for the maps and color scales. Below this top level directory Lucid will create subdirectories as follows:\n\t(maps) 'top_level_cache_dir/Lucid/params_file_name/maps'\n\t(color_scales) 'top_level_cache_dir/Lucid/params_file_name/color_scales'";
 } top_level_cache_dir;
@@ -120,12 +102,6 @@ paramdef int {
   p_descr = "Key for coordinate in shared memory.";
   p_help = "Store clicked locations in shmem. Other apps can watch for those clicks, and respond approppriately.";
 } coord_key;
-
-paramdef int {
-  p_default = 61600;
-  p_descr = "Key for titan clicks in shared memory.";
-  p_help = "Store clicked locations in shmem. Rview and TimeHist can watch for those clicks, and respond approppriately.";
-} titan_key;
 
 commentdef {
   p_header = "STARTUP MODE and TIME parameters";
@@ -238,12 +214,12 @@ paramdef struct field_t {
     "/nlegend_label: appears in the plot. "
     "/nurl: location of data or data server. "
     "/nfield_name: name in the file. "
-    "/ncolor_map: name of color map in color_scale_dir. "
+    "/ncolor_map: name of color map in color_scale_dir. For an image field (RGBA32 in MDV, such as a satellite picture or shaded relief), which carries its own colours, use \"none\" or leave it empty; no color scale is drawn. "
     "/nunits: units to appear on the display. "
     "/ncontour_low: contour rendering lower limit. "
     "/ncontour_high: contour rendering upper limit. "
     "/ncontour_interval: contour rendering interval. "
-    "/nrender_mode:"
+    "/nrender_mode: ignored for image fields, which are always drawn as images."
     "/n  POLYGONS: Rectangle/polygon fills of gridded data."
     "/n  FILLED_CONTOURS: false color filled contours."
     "/n  NONE: do not render filled grid data."
@@ -273,12 +249,6 @@ commentdef {
   p_header = "<DATA_RETRIEVAL>";
 }
 
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Used to reject 'out of date' data.";
-  p_help = "Set this param to TRUE to check and reject for rendering any data that falls outside the movie frame interval + the slop/stretch_factor.";
-} check_data_times;
-
 paramdef double {
   p_default = 6.0;
   p_descr = "Sets the allowable time error for data to appear in movie frames.";
@@ -300,17 +270,11 @@ paramdef enum gather_data_mode_t {
 paramdef int {
   p_default = 120;
   p_descr = "Number of seconds between data update requests.";
-  p_help = "The display will check the Data Mapper for new data every interval in real-time mode. At every interval we will check for updates to each grid and product. If no datamap_host is set, the data is assumed to be old and will be reloaded every interval. Set this wisely. Values of 10-900 are typical. Default=120 Setting this below 3 seconds is not advised.  interacts with the Data Mapper Host parameter: cidd.datamap_host:";
+  p_help = "In real-time mode, the live display unconditionally reloads its active grid, products, winds, and visible vertical section at this interval. The timeline is advanced to the current time before each reload. Selecting an older frame pauses automatic updates until the live frame is selected again. Values of 10-900 are typical. Default=120. Setting this below 3 seconds is not advised.";
 } update_interval;
 
-paramdef string {
-  p_default = "localhost";
-  p_descr = "DataMapper Host";
-  p_help = "Host on which the DataMapper app is running.";
-} datamap_host;
-
 paramdef int {
-  p_default = 30;
+  p_default = 20;
   p_descr = "Number of seconds to wait for data to come in before giving up.";
   p_help = "On very slow networks this may need to go as high as 180 seconds.";
 } data_timeout_secs;
@@ -326,24 +290,6 @@ paramdef boolean {
   p_descr = "Use gzip-style compression for remote data access.";
   p_help = "See 'request_compressed_data'.";
 } request_gzip_vol_compression;
-
-paramdef int {
-  p_default = 24;
-  p_descr = "Gather model run times within these number of hours from the end of the movie loop.";
-  p_help = "More hours means more Model runs will appear in the menu.";
-} model_run_list_hours;
-
-paramdef double {
-  p_default = 24;
-  p_descr = "This parameter sets the maximum number of hours in the future a user can select from the quick forecast menu";
-  p_help = "See SHOW_FORECAST_MENU menu bar button";
-} forecast_interval_hours;
-
-paramdef double {
-  p_default = 0;
-  p_descr = "The maximum number of hours in the PAST a user can selectfrom the quick forecast menu";
-  p_help = "See SHOW_PAST_MENU menu bar button.";
-} past_interval_hours;
 
 // paramdef boolean {
 //   p_default = FALSE;
@@ -369,11 +315,11 @@ paramdef boolean {
   p_help = "If TRUE, this will reduce the volume of data retrieved, for efficiency. But this does mean that a new request is made with every zoom change. If FALSE, the entire data domain is returned on the first request, which means that the data does not need to be requested after each zoom change.";
 } clip_to_current_zoom_on_symprod_request;
 
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Set this parameter to TRUE when displaying data on dissimilar grid projection and stripes or other artifacts are rendered.";
-  p_help = "Each polygon will be checked to make sure it will render correctly. This slows down the rendering a bit so it is FALSE by default.";
-} check_clipping;
+// paramdef boolean {
+//   p_default = FALSE;
+//   p_descr = "Set this parameter to TRUE when displaying data on dissimilar grid projection and stripes or other artifacts are rendered.";
+//   p_help = "Each polygon will be checked to make sure it will render correctly. This slows down the rendering a bit so it is FALSE by default.";
+// } check_clipping;
 
 paramdef string {
   p_default = "http://www.rap.ucar.edu/DsServerTunnel.";
@@ -392,17 +338,11 @@ commentdef {
   p_text = "All Local - No Firewalls - Standard Setup\n--------- Local Lan --------------\nLucid<--- MDVP --->DsMdvServer\n\nData Services Behind a firewall\n----- Internet ----|Firewall|------ Local Lan ----------------\nLucid<---HTTP--->DsServer Tunnel<---MDVP--->DsMdvServer\n\nBoth Client and Data Services behind Firewalls\n---Local Lan ---|Firewall|--Internet----|Firewall|--------Local Lan ----------\nLucid<---HTTP--->Http Proxy<---HTTP--->DsServer Tunnel<---MDVP--->DsMdvServer";
 }
 
-paramdef double {
-  p_default = 50;
-  p_descr = "Station locator features.";
-  p_help = "Maximum allowed  Distance in km between request point and station.";
-} locator_margin_km;
-
-paramdef string {
-  p_default = "http://www.rap.ucar.edu/maps/Taiwan_stations.dat";
-  p_descr = "Full Path File name or http URL to a station data file.";
-  p_help = "The format of each line is:  ID, LAT, LON, ALT(m), TYPE.";
-} station_loc_url;
+// paramdef double {
+//   p_default = 50;
+//   p_descr = "Station locator features.";
+//   p_help = "Maximum allowed  Distance in km between request point and station.";
+// } locator_margin_km;
 
 paramdef int {
   p_default = 10;
@@ -583,60 +523,12 @@ paramdef boolean {
   p_help = "This applies to POLAR_STEREO. If false, the projection is over the south pole.";
 } proj_pole_is_north;
 
-paramdef double {
-  p_default = 35786;
-  p_descr = "Radius of perspective point (km).";
-  p_help = "This applies to VERT_PERSP.";
-} proj_persp_radius;
-
-paramdef double {
-  p_default = 0.0;
-  p_descr = "Projection false northing correction.";
-  p_help = "Occasionally, this is added to the Y coordinate so that all coordinates are positive. Normally 0. As an alternative to false_northing and false_easting, you can set the offset_latitude and offset_longitude";
-} proj_false_northing;
-
-paramdef double {
-  p_default = 0.0;
-  p_descr = "Projection false easting correction.";
-  p_help = "Occasionally, this is added to the X coordinate so that all coordinates are positive. Normally 0.";
-} proj_false_easting;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Do you want to specify an offset origin using lat/lon instead of false_northing and false_easting?";
-  p_help = "If true, set proj_offset_origin_latitude and proj_offset_origin_longitude.";
-} proj_set_offset_origin;
-
-paramdef double {
-  p_default = 0;
-  p_descr = "Latitude of offset origin.";
-  p_help = "See proj_set_offset_origin.";
-} proj_offset_origin_latitude;
-
-paramdef double {
-  p_default = 0;
-  p_descr = "Longitude of offset origin.";
-  p_help = "See proj_set_offset_origin.";
-} proj_offset_origin_longitude;
-
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Diagnostic mode used to ignore the Elevation angle on polar data (radars, etc).";
   p_help = "Set to FALSE to display all polar grids as if the elevation were always 0.0 degrees. This allows one to view radial data near 90 degrees elevation.";
 
 } use_cosine_correction;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Report click position in degrees magnetic and nautical miles.";
-  p_help = "By default distance are in km and bearings in deg T.";
-} report_clicks_in_degM_and_nm;
-
-paramdef double {
-  p_default = 0;
-  p_descr = "Set the magnetic variation for the display location.";
-  p_help = "Variation is true minus magnetic.";
-} magnetic_variation_deg;
 
 commentdef {
   p_header = "</PROJECTION>";
@@ -699,7 +591,7 @@ paramdef int {
 } movie_dwell_msecs;
 
 paramdef int {
-  p_default = 120;
+  p_default = 20;
   p_min = 1;
   p_descr = "Maximum time to wait for all data layers needed by one movie frame (secs).";
   p_help = "If the horizontal grid or an enabled overlay does not become ready within this interval, Lucid stops building the movie and reports the outstanding layers. This prevents an unavailable data server from leaving the movie permanently in the Building state.";
@@ -716,24 +608,6 @@ paramdef int {
   p_descr = "Maximum dwell of the movie loop (msec per frame).";
   p_help = "This yields the slowest movie rate.";
 } movie_max_dwell_msecs;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Forces reload of all data every time the movie frames rotate one old frame out and generate a new frame.";
-  p_help = "If TRUE, this will slow down data gathering for movie rendering.";
-} reset_frames;
-
-paramdef double {
-  p_default = 1;
-  p_descr = "When a Forecast hour is chosen, magnify the time interval by this factor.";
-  p_help = "This adjusts the frame time_interval to be more appropriate for forecast (model) data, which is often output on a more coarse time interval. When 'Now' is selected the magnification is undone.";
-} movie_magnify_factor;
-
-paramdef string {
-  p_default = "%Y/%m/%d %H:%M:%S";
-  p_descr = "Set the format for the time string in the movie start time text field of the movie pop-up window.";
-  p_help = "This is set separately from the general time string because you generally don't want any extra text and want to display things in an order that allows for easier entry.";
-} moviestart_time_format;
 
 typedef enum {
   CLIMO_REGULAR_INTERVAL = 0,
@@ -758,12 +632,6 @@ paramdef double {
   p_descr = "Span in minutes a frame covers in Climo mode.";
   p_help = "The time_interval will be either '1 day' or '1 year'";
 } climo_frame_span_mins;
-
-paramdef int {
-  p_default = 100;
-  p_descr = "Number of milliseconds between checks for images needing redrawn.";
-  p_help = "Set this lower on faster hardware - Recommended 50-250. This sets the ultimate speed of the movie looping.";
-} redraw_interval;
 
 commentdef {
   p_header = "</MOVIE_LOOPS>";
@@ -846,12 +714,6 @@ paramdef int {
   p_help = "";
 } num_cache_zooms;
 
-paramdef double {
-  p_default = 5;
-  p_descr = "Minimum distance to zoom into to in KM.";
-  p_help = "Won't allow the user to define custom zooms small than this size (along the longest edge).";
-} min_zoom_threshold;
-
 commentdef {
   p_header = "Zoom domain limits.";
   p_text = "Overlays are clipped to this domain and pan/moves cannot exceed these edge limits. Note: Lucid does not pan on the outermost domain.\n\nNote: for Lat/Lon Domains, Choose 0-360, -90+90. to get whole earth.\n\nOne can also choose Longitude range -180 to 180, -90 to 270, etc.\nFor whole earth views, aspect ration 1.0,  set the outer most domain to -180 to 180 and -180 to 180. Otherwise, set the aspect ratio to 2.0 and use -180 to 180 and -90 to 90.";
@@ -906,82 +768,10 @@ paramdef int {
 } num_field_menu_cols;
 
 paramdef boolean {
-  p_default = FALSE;
-  p_descr = "This parameter allows the user to define a route/rhi with one mouse click and drag.";
-  p_help = "When set to TRUE, disallows multi way point cross sections. RHI are defined by clicking right mouse near the radar origin and dragging away from the radar along the desired  azimuth and releasing.";
-} one_click_rhi;
-
-paramdef double {
-  p_default = 6;
-  p_descr = "Lucid uses the number pad keys 7,9,4,6,1,3 to rotate the RHI by +/- these amounts (deg).";
-  p_help = "7-9 is coarse, 4-6 is medium, and 1-3 is fine.";
-} rotate_coarse_adjust;
-
-paramdef double {
-  p_default = 2;
-  p_descr = "Adjust RHI azimuth in medium mode.";
-  p_help = "Keys 4-6.";
-} rotate_medium_adjust;
-
-paramdef double {
-  p_default = 0.5;
-  p_descr = "Adjust RHI azimuth in fine mode.";
-  p_help = "Keys 1-3.";
-} rotate_fine_adjust;
-
-paramdef boolean {
   p_default = TRUE;
   p_descr = "Disable pick feature.";
   p_help = "";
 } disable_pick_mode;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Close Lucid's pop ups When the main window is closed.";
-  p_help = "Set this to FALSE if you don't want Lucid to close its pop ups when switching between virtual desktops";
-} close_popups;
-
-paramdef string {
-  p_default = "";
-  p_descr = "System NO-Data Status/Info File.";
-  p_help = "Will check for updates to this file, if it exists, and will replace the no_data_message with the text from this file. Leave blank if no file is to be checked.";
-} status_info_file;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Enable the status window.";
-  p_help = "If FALSE, no status window is displayed.";
-} enable_status_window;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Report clicks in the status window.";
-  p_help = "By default distance are in km and bearings in deg T.";
-} report_clicks_in_status_window;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Set TRUE for displaying an analog clock in the upper right hand corner of the image.";
-  p_help = "";
-} show_clock;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Set TRUE for clock in local time.";
-  p_help = "Otherwise UTC.";
-} draw_clock_local;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "TRUE: time stamps are local. FALSE: time stamps are UTC.";
-  p_help = "All Input time widgets expect UTC when FALSE, local times when set TRUE.";
-} use_local_timestamps;
-
-paramdef int {
-  p_default = 12;
-  p_descr = "Basic font size for labels (pixels).";
-  p_help = "Some of the labels are scaled relative to this size.";
-} label_font_size;
 
 paramdef int {
   p_default = 8;
@@ -1069,11 +859,6 @@ paramdef string {
 } vlevel_selector_axis_color;
 
 paramdef string {
-  p_default = "white";
-  p_descr = "Color of labels in vlevel_selector.";
-} vlevel_selector_labels_color;
-
-paramdef string {
   p_default = "orange";
   p_descr = "Color of selection marker in vlevel selector.";
 } vlevel_selector_marker_color;
@@ -1143,35 +928,11 @@ paramdef string {
   p_help = "See 'man strftime' for format options. Can add additional text as part of the Time string.";
 } label_time_format;
 
-paramdef string {
-  p_default = "%H:%M";
-  p_descr = "Set the format for the time strings in the frame range text fields.";
-  p_help = "";
-} frame_range_time_format;
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Plot a Legend for each Grid overlay.";
-  p_help = "";
-} layer_legends_on;
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Plot a Legend for each Contour overlay.";
-  p_help = "";
-} cont_legends_on;
-
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Plot a Legend for each Wind overlay.";
   p_help = "";
 } wind_legends_on;
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Switch to turn off all data labels on the display.";
-  p_help = "";
-} display_labels;
 
 paramdef boolean {
   p_default = TRUE;
@@ -1189,7 +950,7 @@ paramdef int {
   p_default = 20;
   p_descr = "Height of bottom margin (pixels).";
   p_help = "Size of bottom margin for horiz window.";
-} horiz_bot_margin;
+} horiz_bottom_margin;
 
 paramdef int {
   p_default = 20;
@@ -1208,17 +969,6 @@ paramdef int {
   p_descr = "Width of title text margin (pixels).";
   p_help = "Size of title test margin for horiz window.";
 } horiz_title_text_margin;
-
-paramdef int {
-  p_default = 5;
-  p_descr = "Width of legend text margin (pixels).";
-  p_help = "Size of legend test margin for horiz window.";
-} horiz_legend_text_margin;
-
-paramdef string {
-  p_default = "white";
-  p_descr = "Color for legends in horizontal plot.";
-} horiz_legend_color;
 
 paramdef int {
   p_default = 5;
@@ -1283,7 +1033,7 @@ paramdef boolean {
 } horiz_grids_on_at_startup;
 
 typedef enum {
-  LEGEND_TOP_LEFT, LEGEND_TOP_RIGHT, LEGEND_BOTTOM_LEFT, LEGEND_BOTTOM_RIGHT
+  LEGEND_TOP_LEFT, LEGEND_TOP_RIGHT, LEGEND_BOTTOM_LEFT, LEGEND_BOTTOM_RIGHT, LEGEND_NONE
 } legend_pos_t;
 
 paramdef enum legend_pos_t {
@@ -1291,6 +1041,17 @@ paramdef enum legend_pos_t {
   p_descr = "Position of main legend in the HORIZ plot window";
   p_help = "This include time, field name and elevation angle.";
 } horiz_main_legend_pos;
+
+paramdef int {
+  p_default = 5;
+  p_descr = "Width of legend text margin (pixels).";
+  p_help = "Size of legend test margin for horiz window.";
+} horiz_legend_text_margin;
+
+paramdef string {
+  p_default = "white";
+  p_descr = "Color for legends in horizontal plot.";
+} horiz_legend_color;
 
 commentdef {
   p_header = "</HORIZ_VIEW>";
@@ -1376,9 +1137,9 @@ paramdef int {
 
 paramdef int {
   p_default = 20;
-  p_descr = "Height of bottom margin (pixels).";
-  p_help = "Size of bottom margin for vert section window.";
-} vsection_bot_margin;
+  p_descr = "Height of bottom margin in VERT mode (pixels).";
+  p_help = "Time scale goes in the bottom margin.";
+} vsection_bottom_margin;
 
 paramdef int {
   p_default = 20;
@@ -1462,26 +1223,9 @@ paramdef string {
 } vsection_grid_color;
 
 paramdef int {
-  p_default = 20;
-  p_descr = "Height of top margin in VERT mode (pixels).";
-  p_help = "Titles go in the top margin.";
-} vsection_top_margin2;
-
-paramdef int {
-  p_default = 20;
-  p_descr = "Height of bottom margin in VERT mode (pixels).";
-  p_help = "Time scale goes in the bottom margin.";
-} vsection_bottom_margin;
-
-paramdef int {
   p_default = 8;
   p_descr = "Font size for labels on range rings (pixels).";
 } vsection_label_font_size;
-
-paramdef int {
-  p_default = 5;
-  p_descr = "Margin around some text (pixels).";
-} vsection_text_margin;
 
 paramdef boolean {
   p_default = false;
@@ -1504,12 +1248,6 @@ paramdef enum legend_pos_t {
   p_help = "This include time, field name and elevation angle.";
 } vsection_main_legend_pos;
 
-paramdef int {
-  p_default = 360;
-  p_descr = "Size of the queue for VERT beams.";
-  p_help = "After the queue reaches this size, older beams are discarded.";
-} vsection_beam_queue_size;
-
 commentdef {
   p_header = "</VSECTION_VIEW>";
 }
@@ -1531,11 +1269,6 @@ paramdef string {
 } background_color;
 
 paramdef string {
-  p_default = "black";
-  p_descr = "Color of main display background.";
-} background_color2;
-
-paramdef string {
   p_default = "white";
   p_descr = "Color of text annotation in main display.";
 } text_color;
@@ -1550,12 +1283,6 @@ paramdef string {
   p_descr = "Background of margins.";
   p_help = "";
 } margin_color;
-
-paramdef string {
-  p_default = "transparent";
-  p_descr = "Render values outside the data range of the color scale.";
-  p_help = "";
-} out_of_range_color;
 
 paramdef string {
   p_default = "yellow";
@@ -1576,18 +1303,6 @@ paramdef string {
 } time_frame_color;
 
 paramdef string {
-  p_default = "pink";
-  p_descr = "The text in the height selector margin.";
-  p_help = "";
-} height_axis_color;
-
-paramdef string {
-  p_default = "gray50";
-  p_descr = "A solid rectangle showing the height extent of the data plane.";
-  p_help = "";
-} height_indicator_color;
-
-paramdef string {
   p_default = "grey";
   p_descr = "Range rings and azimuth lines.";
   p_help = "";
@@ -1598,12 +1313,6 @@ paramdef string {
   p_descr = "Set to 'transparent' to avoid having these plotted. ";
   p_help = "Otherwise, these data will be plotted in the indicated color.";
 } missing_data_color;
-
-paramdef string {
-  p_default = "transparent";
-  p_descr = "Set to 'transparent' to avoid having these plotted. ";
-  p_help = "Otherwise, these data will be plotted in the indicated color.";
-} bad_data_color;
 
 paramdef string {
   p_default = "orange";
@@ -1711,53 +1420,17 @@ paramdef int {
   p_help = "If there are fewer than this number of pixels per ring, the rings are not shown.";
 } min_pixels_per_range_ring;
 
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Plot range rings relative to radar location.";
-  p_help = "We get the location from the data. If FALSE, rings are relative to plot origin.";
-} range_ring_follows_data;
-
-paramdef int {
-  p_default = 50;
-  p_descr = "Spacing in x for range ring labels (pixels).";
-  p_help = "";
-} range_ring_x_space;
-
-paramdef int {
-  p_default = 15;
-  p_descr = "Spacing in y for range ring labels (pixels).";
-  p_help = "";
-} range_ring_y_space;
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Plot range ring labels.";
-  p_help = "Label the range for each ring.";
-} range_ring_labels;
-
 paramdef double {
   p_default = 30;
   p_descr = "Spacing for azimuth lines plotted with range rings (deg).";
   p_help = "The azimuth lines start at 0, and rotate clockwise from there.";
 } azimuth_lines_spacing_deg;
 
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "The default behavior is to render the overlay fields using the same render method as the primary field.";
-  p_help = "Lucid can Render Overlay fields using filled polygons, and clip the data between some minimum and maximum. This is useful, for example, if one wants to show Radar data over +40dB overlaid on satellite imagery.";
-} clip_overlay_fields;
-
 paramdef string {
   p_default = "Lucid";
   p_descr = "Label in top bar of main window.";
   p_help = "";
 } horiz_frame_label;
-
-paramdef string {
-  p_default = "NO DATA FOUND (in this area at the selected time)";
-  p_descr = "Message to display when no data is found.";
-  p_help = "";
-} no_data_message;
 
 commentdef {
   p_header = "</OVERLAYS>";
@@ -1772,81 +1445,11 @@ commentdef {
   p_text = "In the FIELDS section you can select contour plotting.";
 }
 
-typedef struct {
-  string field_name;
-  string color;
-  boolean on_at_startup;
-} contour_field_t;
-
-paramdef struct contour_field_t {
-  p_default = {
-    {
-      field_name = "FzLevel",
-      color = "red",
-      on_at_startup = false
-    }
-    ,
-    {
-      field_name = "SURF_T",
-      color = "white",
-      on_at_startup = true
-    }
-  };
-  p_descr = "Fields to be contoured.";
-  p_help =
-    "/nfield_name: name of field in GRIDS list. "
-    "/ncolor: color for contour lines. "
-    "/non_at_startup: field on when app starts."
-    "/n";
-} contour_fields[];
-
-paramdef boolean {
-  p_default = TRUE;
-  p_descr = "Set to TRUE to have numeric labels on line contours.";
-  p_help = "";
-} label_contours;
-
 paramdef int {
   p_default = 1;
   p_descr = "Width of contour lines.";
   p_help = "";
 } contour_line_width;
-
-paramdef int {
-  p_default = 0;
-  p_descr = "Apply smoothing to data grids before contouring.";
-  p_help = "0 = Off, 1 = single pass, 2 = double pass.";
-} smooth_contours;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Use Alternate (Mdvx) Contouring Routines.";
-  p_help = "Slower - Nicer labeling - Less smooth. Warning - Does not work correctly when data and display origins are different. Works fine in lat/lon projections";
-} use_alt_contours;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Add 1 part in 250 Noise to help smooth contours.";
-  p_help = "";
-} add_noise;
-
-paramdef double {
-  p_default = 0;
-  p_descr = "Specify special contour value.";
-  p_help = "Contours at this value will have a wider line.";
-} special_contour_value;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Contour the bad value, by setting bad cells to have min value in data.";
-  p_help = "Sometimes, for CONTOURING it is useful to make the assumption that the bad and/or missing values should be considered at the minimum of the dynamic range of the data. i.e. if you want bad contoured, set this to TRUE.";
-} map_bad_to_min_value;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Contour the missing value, by setting missing cells to have min value in data.";
-  p_help = "Sometimes, for CONTOURING it is useful to make the assumption that the missing and/or missing values should be considered at the minimum of the dynamic range of the data. i.e. if you want missing contoured, set this to TRUE.";
-} map_missing_to_min_value;
 
 commentdef {
   p_header = "Overlain fields as layers.";
@@ -1902,65 +1505,6 @@ paramdef boolean {
   p_descr = "TRUE: render main field first, then layers.";
   p_help = "FALSE: render main field on top of layers.";
 } draw_main_on_top;
-
-commentdef {
-  p_header = "Marking click location from separate app.";
-  p_text = "Lucid can cooperate with a secondary app, receiving click details via shared memo";
-}
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Option to mark latest click location from client app.";
-  p_help = "";
-} mark_latest_click_location;
-
-paramdef int {
-  p_default = 11;
-  p_descr = "Size of marker at latest click location (pixels).";
-  p_help = "Location clicked in client app.";
-} latest_click_mark_size;
-
-paramdef double {
-  p_default = 0.8;
-  p_descr = "Sets the relative intensity of images, relative to the overlays.";
-  p_help = "Set between 0.2 and 1.0.";
-} image_inten;
-
-paramdef int {
-  p_default = 32;
-  p_descr = "The number of selectable intensity levels in the slider control.";
-  p_help = "";
-} inten_levels;
-
-paramdef double {
-  p_default = 1;
-  p_descr = "Sets the relative intensity of data grid colors, relative to the overlays.";
-  p_help = "";
-} data_inten;
-
-paramdef int {
-  p_default = 120000;
-  p_descr = "Sets the threshold in drawable grid points where image rendering is done by a filling method on the client, rather than by rectangles on the Xserver.";
-  p_help = "Set this high if the X server is fast or the comm link to the server is slow. Set this low if the X server is slow. Typical values range from 10,000 to 100,000  Used for 'cart' style rendering.";
-} image_fill_threshold;
-
-paramdef int {
-  p_default = 160000;
-  p_descr = "Sets the grid-cell threshold used by dynamic terrain rendering.";
-  p_help = "Terrain grids smaller than this threshold use filled contours; larger grids use polygon filling.";
-} dynamic_contour_threshold;
-
-paramdef double {
-  p_default = 0.5395932;
-  p_descr = "Set the scale factor and label for Range rings and Distance scales.";
-  p_help = "";
-} scale_units_per_km;
-
-paramdef string {
-  p_default = "km";
-  p_descr = "Set the units labels.";
-  p_help = "km, nm, deg";
-} scale_units_label;
 
 commentdef {
   p_header = "</RENDERING>";
@@ -2157,81 +1701,101 @@ commentdef {
 
 commentdef {
   p_header = "<TERRAIN>";
-  p_text = "Note: Terrain Fields must be on the same projection as the Display";
+  p_text = "Terrain heights, from a gridded field. In the vertical section the ground is drawn beneath the surface, and in the plan view of a 3-D field on height levels the cells where the ground reaches the selected height are masked. The terrain grid may be on any projection.";
 }
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Is the terrain section active?";
-} terrain_active;
-
-paramdef string {
-  p_default = "Terrain";
-  p_descr = "Label used for legends";
-} terrain_id_label ;
 
 paramdef string {
   p_default = "";
-  p_descr = "Used to located gridded terrain data. Set to empty string for no terrain.";
-  p_help = "Terrain_URL \n"
-  " Note example URL:\n"
-  "  mdvp::static//venus::mdv/terrain&Elevation\n"
-  " Field name follows the Ampersand. Use #N for field number override "
-  "  Use caret: ^ as a substitute for spaces in field names";
-  "\n";
+  p_descr = "URL and field of the terrain heights. Empty for no terrain.";
+  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/terrain&Elevation'. It is read once, from the file closest in time to the first time displayed, however far away, and kept as the time changes, so a single file serves for any time.";
 } terrain_url;
-
-paramdef double {
-  p_default = 0.03280834;
-  p_descr = "Conversion from terrain units to local coords";
-  p_help = "Choose a scaler which converts plane height values\n"
-    "Default is Hecto-feet (FL) per meter";
-} terrain_height_scaler;
-
-paramdef string {
-  p_default = "mdvp:://tempest:0:topo/relief/mdv&RGBA";
-  p_descr = "Used to located gridded land use data";
-  p_help = "Land Use URL \n"
-  " Note URL is of the form mdvp::[param_file]//host.dom::dir/dir&field_name\n"
-  " Field name follows the Ampersand. Use #N for field number override "
-  "  Use caret: ^ as a substitute for spaces in field names";
-  "\n";
-} landuse_url;
-
-paramdef string {
-  p_default = "terrain.colors";
-  p_descr = "Color lookup table for Land use";
-  p_help = "Land Use colorscale file name\n"
-  " Note: Lucid looks in the colorscale dir, then in the current dir for this file"; 
-} landuse_colorscale;
-
-typedef enum {
-  TERRAIN_RENDER_FILLED_CONT = 1, TERRAIN_RENDER_RECTANGLES, TERRAIN_RENDER_DYNAMIC_CONTOURS
-} terrain_render_type_t;
-
-paramdef enum terrain_render_type_t {
-  p_default = TERRAIN_RENDER_RECTANGLES;
-  p_descr = "Land Use rendering style";
-  p_help = "Use Contours only for continious data like elevation";
-} landuse_render_method;
 
 paramdef boolean {
   p_default = false;
-  p_descr = "Default Display state of Land Use/ Basemap";
-} landuse_active;
+  p_descr = "Show terrain at startup.";
+  p_help = "Terrain can be switched on and off in the vertical section window; this sets its state at startup. Ignored if terrain_url is empty.";
+} terrain_active;
+
+paramdef double {
+  p_default = 0.001;
+  p_descr = "Factor converting terrain values to the units of the data's height levels.";
+  p_help = "MDV height levels are normally in km, and terrain heights in m, so the default, 0.001, converts m to km.";
+} terrain_height_scaler;
 
 paramdef string {
   p_default = "sienna";
-  p_descr = "Earth's skin color";
-} terrain_earth_color1;
+  p_descr = "Colour of the ground surface line in the vertical section.";
+} terrain_surface_color;
 
 paramdef string {
   p_default = "red4";
-  p_descr = "Earth's core color";
-} terrain_earth_color2;
+  p_descr = "Colour of the ground: the fill below the surface in the vertical section, and the mask in the plan view.";
+} terrain_fill_color;
 
 commentdef {
-  p_header = "</TERRAIN>.";
+  p_header = "</TERRAIN>";
+}
+
+//////////////////////////////////////////////////////////
+// Basemap
+
+commentdef {
+  p_header = "<BASEMAP>";
+  p_text = "A basemap drawn beneath all other fields: usually an image (RGBA32 in MDV), such as shaded relief or a map, made with Image2Mdv. CIDD called this land use. Not to be confused with the background colours of the windows.";
+}
+
+paramdef string {
+  p_default = "";
+  p_descr = "URL and field of the basemap. Empty for no basemap.";
+  p_help = "The MDV URL, then the field name after the last '&', e.g. 'mdvp:://localhost::mdv/relief&RGBA'. The grid may be on any projection. It is read once, from the file closest in time to the first time displayed, however far away, and kept as the time changes, so a single file serves for any time.";
+} basemap_url;
+
+paramdef boolean {
+  p_default = true;
+  p_descr = "Show the basemap at startup.";
+  p_help = "The basemap can be switched on and off in the Overlays menu; this sets its state at startup. Ignored if basemap_url is empty.";
+} basemap_active;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Colour scale for a basemap that is a data field.";
+  p_help = "Not needed for an image, which carries its own colours: leave empty, or 'none'. A data field is drawn as filled grid cells with this scale. Lucid looks in the colour scale dir, then in the current dir.";
+} basemap_colorscale;
+
+commentdef {
+  p_header = "</BASEMAP>";
+}
+
+//////////////////////////////////////////////////////////
+// Image fields
+
+commentdef {
+  p_header = "<IMAGE_FIELDS>";
+  p_text = "Image fields are fields stored as RGBA32 in MDV, such as a basemap, shaded relief or a satellite picture. These settings apply to all of them: basemap, main field or overlay.";
+}
+
+paramdef double {
+  p_default = 0.8;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Intensity of image fields, 0 to 1.";
+  p_help = "The red, green and blue of each cell are multiplied by this factor, so a value below 1 darkens the image and lets the data drawn over it stand out. The CIDD default was 0.8 (cidd.image_inten).";
+} image_intensity;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Blend image cells with the layers beneath, using their alpha.";
+  p_help = "If FALSE (as CIDD), a cell with alpha 0 is transparent and any other cell is drawn opaque. If TRUE, the alpha of each cell is used, so partly transparent cells are blended with the layers beneath.";
+} image_alpha_blending;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Report the RGBA values of image cells under the cursor.";
+  p_help = "If TRUE, the cursor value report and the click report show the red, green, blue and alpha of an image field's cell. If FALSE, image fields are left out of these reports, as their colours are rarely of use.";
+} image_report_rgba_values;
+
+commentdef {
+  p_header = "</IMAGE_FIELDS>";
 }
 
 commentdef {
@@ -2370,18 +1934,6 @@ paramdef double {
   p_help = "Wind vector length = wind_scaler * wind_time_scale_interval *  wind velocity";
 } wind_time_scale_interval;
 
-paramdef enum wind_marker_t {
-  p_default = WIND_ARROW;
-  p_descr = "Wind marker rendering style.";
-  p_help = "See WIND section for details on rendering style.";
-} wind_marker_type;
-
-paramdef double {
-  p_default = 10;
-  p_descr = "Scale the vertical velocity by this factor, relative to the U/V. ";
-  p_help = "W tends to be small compared to U/V. Scaling it up makes the rendering more meaningful.";
-} wind_w_scale_factor;
-
 paramdef double {
   p_default = 1;
   p_descr = "Value to convert from the your reference speed units to m/sec. ";
@@ -2467,7 +2019,7 @@ paramdef int {
 } images_schedule_delay_secs;
 
 paramdef int {
-  p_default = 120;
+  p_default = 20;
   p_descr = "Maximum time to wait for the data layers for one automatically generated image (secs).";
   p_help = "A bounded wait prevents unattended image generation from hanging indefinitely when an MDV or symbolic product server is unavailable.";
 } images_request_timeout_secs;
@@ -2662,114 +2214,5 @@ paramdef struct images_vsection_spec_t {
 
 commentdef {
   p_header = "</IMAGE_GENERATION>";
-}
-
-//////////////////////////////////////////////////////////
-// Inter-process communication for the latest click point
-// Allows Lucid to control and collaborate with other apps.
-
-commentdef {
-  p_header = "<PLUGINS>";
-  p_text = "Communicating with other applications.";
-}
-
-paramdef string {
-  p_default = "/tmp/fmq/click_point";
-  p_descr = "URL for click point URL.";
-  p_help = "The details of the latest click point are written to an FMQ. The format is XML. You can view the FMQ using FmqMon -mode ASCII_PRINT.";
-} click_point_fmq_url;
-
-paramdef int {
-  p_default = 30;
-  p_descr = "Length of time to wait before killing simple external commands.";
-  p_help = "Used When running single image convert scripts and driving Browsers to web pages.";
-} simple_command_timeout_secs;
-
-paramdef int {
-  p_default = 180;
-  p_descr = "Length of time to wait before killing complex external commands.";
-  p_help = "Used when spawning animation building script.";
-} complex_command_timeout_secs;
-
-paramdef string {
-  p_default = "red";
-  p_descr = "Color of mark showing latest click location.";
-  p_help = "";
-} latest_click_mark_color;
-
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Compute click posn in coords relative to display origin.";
-  p_help = "If FALSE, click posn is computed in absolute coords for the projection in use.";
-} click_posn_rel_to_origin;
-
-paramdef string {
-  p_default = "yellow";
-  p_descr = "Color of mark showing latest click of remote client.";
-  p_help = "";
-} latest_client_mark_color;
-
-paramdef string {
-  p_default = "/tmp/remoteUI";
-  p_descr = "FMQ Type URL for Receiving Remote commands.";
-  p_help = "";
-} remote_ui_url;
-
-paramdef boolean {
-  p_default = false;
-  p_descr = "Is drawing for export active?";
-} draw_export_active;
-
-typedef struct {
-  string id_label;
-  string url;
-  double valid_minutes;
-  int default_id_no;
-  string default_label;
-} draw_export_t;
-
-paramdef struct draw_export_t {
-  p_default = { {"Boundry",   "/tmp/cidd.fmq",      60, 0, "A"},
-                {"Boundry-b",   "/tmp/cidd.fmq",      60, 0, "B"} };
-  p_descr = "Human Drawn Products for Export Parameters.";
-  p_help = 
-    " Each Entry needs:\n"
-    "ID_Label FMQ_URL Valid_Minutes Default_ID_no"
-    "    ID_LABEL - This is used to designate Product types\n"
-    "    FMQ_URL: example: fmqp:://host::dir/file \n"
-    "   Valid_Minutes: How many minutes the product is valid by default\n"
-    "   Default_ID_no: Default Data Type (Enumerated ID)\n"
-    "   Default_label: Test to place into Label field by default\n"
-    "\n";
-} draw_export_info[];
-
-commentdef {
-  p_header = "</PLUGINS>";
-};
-
-commentdef {
-  p_header = "<HELP>";
-}
-
-paramdef string {
-  p_default = "chrome http://front.eol.ucar.edu/displayParams/Lucid'";
-  p_descr = "Main command to run to get help.";
-  p_help = "";
-} help_command;
-
-paramdef string {
-  p_default = "cidd_help::canvas";
-  p_descr = "Help text links.";
-  p_help = "These take the form:\nwidget_name_help: file_name:file_index_key_string.\nThe HELPPATH environment variable must be set or the help file must be located in /usr/lib/help.\nNote the file name gets expanded to file_name.info.";
-} canvas_help;
-
-paramdef string {
-  p_default = "cidd_help:frame_message";
-  p_descr = "Help text links.";
-  p_help = "These take the form:\nwidget_name_help: file_name:file_index_key_string.\nThe HELPPATH environment variable must be set or the help file must be located in /usr/lib/help.\nNote the file name gets expanded to file_name.info.";
-} frame_message_help;
-
-commentdef {
-  p_header = "</HELP>";
 }
 

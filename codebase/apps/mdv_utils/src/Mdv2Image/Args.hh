@@ -22,45 +22,42 @@
 // ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
 /////////////////////////////////////////////////////////////
-// Args.h: Command line object
+// Args.hh: command line args for Mdv2Image
 //
-// Mike Dixon, RAP, NCAR, P.O.Box 3000, Boulder, CO, 80307-3000, USA
+// EOL, NCAR, P.O.Box 3000, Boulder, CO, 80307-3000, USA
 //
-// Jan 1999
+// Dec 2026
 //
 /////////////////////////////////////////////////////////////
 
-#ifndef ARGS_H
-#define ARGS_H
+#ifndef ARGS_HH
+#define ARGS_HH
 
 #include <iostream>
-#include <tdrp/tdrp.h>
 #include <string>
+#include <vector>
+#include <tdrp/tdrp.h>
 using namespace std;
 
 class Args {
   
 public:
 
-  // constructor
-
-  Args ();
-
-  // Destructor
-
+  Args();
   ~Args();
   
   // parse the command line
   // Returns 0 on success, -1 on failure
 
-  int parse (int argc, char **argv, string &prog_name);
+  int parse(int argc, char **argv, const string &prog_name);
 
   // public data
   
   tdrp_override_t override;
 
-protected:
-  
+  // MDV files to convert, from -f
+  vector<string> inputFileList;
+
 private:
 
   string _progName;
@@ -69,6 +66,3 @@ private:
 };
 
 #endif
-
-
-

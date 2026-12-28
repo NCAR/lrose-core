@@ -15,6 +15,7 @@
 using namespace std;
 
 WindManager::WindManager() :
+        QObject(nullptr),
         _params(Params::Instance()),
         _gd(GlobalData::Instance()),
         _enabled(_params.winds_on_at_startup),
@@ -40,8 +41,7 @@ void WindManager::setEnabled(bool enabled)
   // retained from an earlier time or height during the intervening disabled
   // period.
   for (LayerState &state : _states) {
-    state.ready = false;
-    state.requested = false;
+    state = LayerState();
   }
   for (VerticalLayerState &state : _verticalStates) {
     state = VerticalLayerState();
@@ -54,10 +54,7 @@ void WindManager::setLayerEnabled(int index, bool enabled)
     return;
   }
   _gd.layers.wind[index].active = enabled;
-  LayerState &state = _states[index];
-  state.ready = false;
-  state.requested = false;
-  state.error.clear();
+  _states[index] = LayerState();
   _verticalStates[index] = VerticalLayerState();
 }
 
@@ -87,6 +84,7 @@ int WindManager::requestData(const DateTime &midTime,
     }
 
     state.requested = true;
+    _connectReaders(ii);
     _startPendingRequests(ii);
     if (_params.debug >= Params::DEBUG_VERBOSE) {
       cerr << "Wind request: layer=" << wind.wind_u->legend_name
@@ -119,6 +117,7 @@ int WindManager::requestVerticalData(const DateTime &midTime,
     // never exposed until both current generations have completed and the
     // returned section geometry has been revalidated.
     state.requested = true;
+    _connectReaders(ii);
     state.expectedUGeneration =
       wind.wind_u->requestVertSection(midTime, page, wayPts);
     state.expectedVGeneration =
@@ -152,7 +151,28 @@ void WindManager::invalidate()
   }
 }
 
-bool WindManager::poll()
+/////////////////////////////////////////////////////////////
+// connect the layer's U and V readers to the completion slots
+
+void WindManager::_connectReaders(int index)
+{
+  wind_data_t &wind = _gd.layers.wind[index];
+  for (MdvReader *reader : {wind.wind_u, wind.wind_v}) {
+    connect(reader, &MdvReader::horizontalReadComplete,
+            this, &WindManager::_horizontalReadComplete,
+            Qt::UniqueConnection);
+    connect(reader, &MdvReader::verticalReadComplete,
+            this, &WindManager::_verticalReadComplete,
+            Qt::UniqueConnection);
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// a U or V horizontal read completed
+
+void WindManager::_horizontalReadComplete(MdvReader *reader,
+                                          int generation,
+                                          bool success)
 {
   bool overlayChanged = false;
 
@@ -160,57 +180,83 @@ bool WindManager::poll()
     LayerState &state = _states[ii];
     wind_data_t &wind = _gd.layers.wind[ii];
     if (!state.requested || !_enabled || !wind.active ||
-        wind.wind_u == nullptr || wind.wind_v == nullptr) {
+        (reader != wind.wind_u && reader != wind.wind_v)) {
       continue;
     }
 
     // A blocking MDV call cannot safely be interrupted. If display state
-    // changed while a component was busy, wait for that worker to retire and
-    // then start the latest stored request instead of losing the update.
+    // changed while a component was busy, its completion (even of a
+    // superseded generation) frees the reader: start the latest stored
+    // request now.
     _startPendingRequests(ii);
 
-    const bool uCompleted = wind.wind_u->isNewH();
-    const bool vCompleted = wind.wind_v->isNewH();
-    if (!uCompleted && !vCompleted) {
-      continue;
+    // A failed read keeps retrying in MdvReader; a later success for the
+    // same generation updates the layer again.
+    if (reader == wind.wind_u && generation == state.expectedUGeneration) {
+      state.uDone = true;
+      state.uOk = success;
     }
-
-    const bool generationsComplete =
-      state.expectedUGeneration >= 0 && state.expectedVGeneration >= 0 &&
-      wind.wind_u->getHorizCompletedGeneration() ==
-        state.expectedUGeneration &&
-      wind.wind_v->getHorizCompletedGeneration() ==
-        state.expectedVGeneration;
-
-    bool ready = false;
-    string error;
-    if (generationsComplete) {
-      ready = _validatePair(ii, error);
+    if (reader == wind.wind_v && generation == state.expectedVGeneration) {
+      state.vDone = true;
+      state.vOk = success;
     }
-
-    if (ready != state.ready || error != state.error) {
+    if (_updateLayer(ii)) {
       overlayChanged = true;
-    }
-    state.ready = ready;
-    state.error = error;
-
-    if (ready && _params.debug >= Params::DEBUG_VERBOSE) {
-      cerr << "Wind layer ready: " << wind.wind_u->legend_name
-           << " dataTime=" << wind.wind_u->h_date.asString(0)
-           << " grid=" << wind.wind_u->h_fhdr.nx << "x"
-           << wind.wind_u->h_fhdr.ny << endl;
-    }
-
-    if (!error.empty() && _params.debug >= Params::DEBUG_VERBOSE) {
-      cerr << "Wind layer " << ii << " is not renderable: "
-           << error << endl;
     }
   }
 
-  return overlayChanged;
+  if (overlayChanged) {
+    emit horizontalWindsChanged();
+  }
 }
 
-bool WindManager::pollVertical()
+/////////////////////////////////////////////////////////////
+// re-evaluate a horizontal layer from its components' completion;
+// returns true if its state changed
+
+bool WindManager::_updateLayer(int index)
+{
+  LayerState &state = _states[index];
+  const wind_data_t &wind = _gd.layers.wind[index];
+  const bool failed = (state.uDone && !state.uOk) ||
+    (state.vDone && !state.vOk);
+  const bool complete = state.uDone && state.vDone;
+  if (!failed && !complete) {
+    return false;
+  }
+
+  bool ready = false;
+  string error;
+  if (failed) {
+    error = "one or both component reads failed";
+  } else {
+    ready = _validatePair(index, error);
+  }
+
+  const bool changed = !state.settled || ready != state.ready ||
+    error != state.error;
+  state.settled = true;
+  state.ready = ready;
+  state.error = error;
+
+  if (ready && _params.debug >= Params::DEBUG_VERBOSE) {
+    cerr << "Wind layer ready: " << wind.wind_u->legend_name
+         << " dataTime=" << wind.wind_u->h_date.asString(0)
+         << " grid=" << wind.wind_u->h_fhdr.nx << "x"
+         << wind.wind_u->h_fhdr.ny << endl;
+  }
+  if (!error.empty() && _params.debug >= Params::DEBUG_VERBOSE) {
+    cerr << "Wind layer " << index << " is not renderable: "
+         << error << endl;
+  }
+  return changed;
+}
+
+/////////////////////////////////////////////////////////////
+// a U or V vertical-section read completed (MdvReader reports only the
+// current generation, after success or failure)
+
+void WindManager::_verticalReadComplete(MdvReader *reader)
 {
   bool overlayChanged = false;
 
@@ -218,14 +264,10 @@ bool WindManager::pollVertical()
     VerticalLayerState &state = _verticalStates[ii];
     wind_data_t &wind = _gd.layers.wind[ii];
     if (!state.requested || state.settled || !_enabled || !wind.active ||
-        wind.wind_u == nullptr || wind.wind_v == nullptr) {
+        (reader != wind.wind_u && reader != wind.wind_v)) {
       continue;
     }
 
-    // Completion flags are consumed independently. The completed-generation
-    // values retain the association after the first component's flag clears.
-    wind.wind_u->isNewV();
-    wind.wind_v->isNewV();
     const bool generationsComplete =
       state.expectedUGeneration >= 0 && state.expectedVGeneration >= 0 &&
       wind.wind_u->getVertCompletedGeneration() ==
@@ -254,7 +296,9 @@ bool WindManager::pollVertical()
     }
   }
 
-  return overlayChanged;
+  if (overlayChanged) {
+    emit verticalWindsChanged();
+  }
 }
 
 void WindManager::_startPendingRequests(int index)
@@ -275,13 +319,13 @@ void WindManager::_startPendingRequests(int index)
   }
 }
 
-bool WindManager::activeWindsReady() const
+bool WindManager::activeWindsSettled() const
 {
   if (!_enabled) {
     return true;
   }
   for (int ii = 0; ii < static_cast<int>(_gd.layers.wind.size()); ++ii) {
-    if (_gd.layers.wind[ii].active && !_states[ii].ready) {
+    if (_gd.layers.wind[ii].active && !_states[ii].settled) {
       return false;
     }
   }
@@ -306,6 +350,58 @@ bool WindManager::layerReady(int index) const
 {
   return _enabled && index >= 0 && index < static_cast<int>(_states.size()) &&
     _gd.layers.wind[index].active && _states[index].ready;
+}
+
+namespace {
+
+WindStyle layerStyle(const wind_data_t &wind)
+{
+  WindStyle style;
+  style.markerType = wind.marker_type;
+  style.lineWidth = wind.line_width;
+  style.unitsScaleFactor = wind.units_scale_factor;
+  style.dataUnitsScaleToMps = wind.data_units_scale_to_mps;
+  style.referenceSpeed = wind.reference_speed;
+  style.colorName = wind.color_name;
+  style.unitsLabel = wind.units_label ? wind.units_label : "";
+  style.legendName = wind.wind_u ? wind.wind_u->legend_name : "";
+  return style;
+}
+
+} // namespace
+
+vector<WindLayerDisplay> WindManager::horizontalLayers() const
+{
+  vector<WindLayerDisplay> layers;
+  for (int ii = 0; ii < layerCount(); ++ii) {
+    if (!layerReady(ii)) {
+      continue;
+    }
+    const wind_data_t &wind = _gd.layers.wind[ii];
+    WindLayerDisplay layer;
+    layer.u = wind.wind_u->getHorizPlane();
+    layer.v = wind.wind_v->getHorizPlane();
+    layer.style = layerStyle(wind);
+    layers.push_back(std::move(layer));
+  }
+  return layers;
+}
+
+vector<VertWindLayerDisplay> WindManager::verticalLayers() const
+{
+  vector<VertWindLayerDisplay> layers;
+  for (int ii = 0; ii < layerCount(); ++ii) {
+    if (!verticalLayerReady(ii)) {
+      continue;
+    }
+    const wind_data_t &wind = _gd.layers.wind[ii];
+    VertWindLayerDisplay layer;
+    layer.u = wind.wind_u->getVertSection();
+    layer.v = wind.wind_v->getVertSection();
+    layer.style = layerStyle(wind);
+    layers.push_back(std::move(layer));
+  }
+  return layers;
 }
 
 bool WindManager::verticalLayerReady(int index) const
@@ -347,8 +443,8 @@ bool WindManager::_validatePair(int index, string &error) const
   }
   const size_t expected = static_cast<size_t>(uh.nx) *
     static_cast<size_t>(uh.ny);
-  if (u->h_fl32_data.size() != expected ||
-      v->h_fl32_data.size() != expected) {
+  if (u->horizData().size() != expected ||
+      v->horizData().size() != expected) {
     error = "U or V data size does not match its grid";
     return false;
   }
@@ -395,8 +491,8 @@ bool WindManager::_validateVerticalPair(int index, string &error) const
     return false;
   }
   const size_t expected = static_cast<size_t>(uh.nx) * uh.nz;
-  if (u->v_fl32_data.size() != expected ||
-      v->v_fl32_data.size() != expected) {
+  if (u->vertData().size() != expected ||
+      v->vertData().size() != expected) {
     error = "U or V section data size does not match its grid";
     return false;
   }

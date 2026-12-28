@@ -290,7 +290,7 @@ namespace rainfields {
    * real x = sin(my_real * 5.0_r);
    * In this case, the literal (5.0) will automatically take the same type as 'real'.
    */
-  inline constexpr real operator"" _r(long double val)      { return val; }
+  inline constexpr real operator""_r(long double val)      { return val; }
 
   /// Overload rainfields::nan<T>() to provide real as the default type
   inline constexpr auto nan() -> real                       { return nan<real>(); }

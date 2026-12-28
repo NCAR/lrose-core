@@ -60,11 +60,11 @@
 #include "ClickReport.hh"
 
 #include "ScaledLabel.hh"
+#include "TimeControl.hh" // TimelineFrame
 #include "WorldPlot.hh"
 #include "XyBox.hh"
 #include "VsectionRoute.hh"
 
-class GuiManager;
 class VertView;
 class QLabel;
 
@@ -85,27 +85,18 @@ class DLL_EXPORT HorizView : public QWidget
    * @brief Constructor.
    *
    * @param[in] parent   Parent widget.
-   * @param[in] params   TDRP parameters.
+   *
+   * The view holds no reference to GuiManager: the owner pushes display
+   * state in (selected field, maps, movie state, render frame), and the
+   * view reports user actions through signals.
    */
 
-  explicit HorizView(QWidget* parent,
-                     GuiManager &manager);
+  explicit HorizView(QWidget* parent);
 
   // Destructor.
 
   virtual ~HorizView();
 
-  // Capture an image of the display.
-  // Returns the image. The caller must delete it when finished
-  // with it.
-
-  QImage *getImage();
-
-  // Capture a pixmap of the display.
-  // Returns the pixmap. The caller must delete it when finished
-  // with it.
-
-  QPixmap *getPixmap();
 		      
   // zooms
   
@@ -120,18 +111,31 @@ class DLL_EXPORT HorizView : public QWidget
 
   void setShowValue(bool state);
 
+  // Retain recent fields only while they describe the same requested data
+  // plane. Presentation changes do not alter this context.
+
+  void setFieldDataContext(time_t requestedTime, double requestedLevel);
+
   // Replace the displayed section path with the geometry accepted or
   // adjusted by the MDV server. The user's request is retained by GuiManager.
 
   void setVsectionRoute(const VsectionRoute &route);
+  void setVsectionRouteVisible(bool visible);
   
   // The method that is called when a repaint event is triggered.
 
   void paintEvent(QPaintEvent *event);
   
-  // set flags to control rendering
+  // render new data for this field and timeline frame
 
-  void triggerGridRendering(int index, int page);
+  void triggerGridRendering(int fieldNum, int frameIndex,
+                            const TimelineFrame &frame);
+  void setRenderFrame(int frameIndex, const TimelineFrame &frame);
+
+  // display state pushed by the owner
+
+  void setSelectedField(int fieldNum) { _selectedField = fieldNum; }
+  void setMapsEnabled(bool enabled) { _mapsEnabled = enabled; }
 
   // Rerender retained data after a display-only field setting changes.
 
@@ -139,6 +143,11 @@ class DLL_EXPORT HorizView : public QWidget
 
   void rerenderMaps();
   void rerenderProducts();
+
+  // Draw only products whose snapshot answers the current request (for an
+  // automatic image), or all installed products (the default, so the
+  // display keeps a product while its next request is in flight).
+  void setCurrentProductsOnly(bool currentOnly);
   void rerenderWinds();
 
   void clearMovieFrames(int frameCount);
@@ -164,6 +173,19 @@ class DLL_EXPORT HorizView : public QWidget
  
   void clickReportAvailable(const ClickReport &report);
   void verticalRouteCompleted(const VsectionRoute &route);
+
+  // The zoom or display transform changed: new data are needed. The
+  // change is also recorded for checkForZoomChange().
+  void zoomChanged();
+
+  // Grid or range-ring display settings changed: new data are needed.
+  void overlaysChanged();
+
+  // The view zoomed in: the unzoom actions can be enabled.
+  void unzoomAvailable(bool available);
+
+  // An interaction was refused because a movie is active.
+  void movieInteractionBlocked();
 
   //////////////
   // Qt slots //
@@ -210,15 +232,10 @@ class DLL_EXPORT HorizView : public QWidget
   ///////////////////////
 
   QWidget *_parent;
-  GuiManager &_manager;
 
   Params &_params;
   GlobalData &_gd;
 
-  // pixmap for rendering
-  
-  QPixmap _pixmap;
-  
   // color scale
 
   int _colorScaleWidth;
@@ -239,9 +256,19 @@ class DLL_EXPORT HorizView : public QWidget
   vector<QImage> _movieFrames;
   int _playbackFrameIndex;
   
-  // The index of the field selected for display.
-  
-  size_t _selectedField;
+  // Display state pushed by the owner: the field selected for display,
+  // whether maps are shown, and whether a movie is active (canvas
+  // interaction blocked).
+
+  int _selectedField;
+  bool _mapsEnabled;
+  bool _movieActive;
+  bool _currentProductsOnly;
+
+  // The timeline frame of the rendered data, valid after setRenderFrame().
+
+  bool _renderFrameValid;
+  TimelineFrame _renderFrame;
 
   // Class to create labels wiith nicely scaled values and approriate units.
   
@@ -280,6 +307,7 @@ class DLL_EXPORT HorizView : public QWidget
 
   VsectionRoute _vsectionRoute;
   bool _vsectionRouteEditing;
+  bool _vsectionRouteVisible;
   int _vsectionPreviewX, _vsectionPreviewY;
   
   // Location world of the latest click point.
@@ -304,9 +332,26 @@ class DLL_EXPORT HorizView : public QWidget
 
   MdvxProj _proj;
 
-  // saved copy of field data
+  // Each entry is an immutable rendering-time snapshot. Configured field
+  // identity, rather than the MDV field name, distinguishes sources which
+  // expose identically named fields.
 
-  deque<MdvReader::FieldCopy> _fieldDataQueue;
+  struct HorizFieldSnapshot {
+    int fieldIndex = -1;
+    string fieldName;
+    Mdvx::master_header_t mhdr;
+    Mdvx::field_header_t fhdr;
+    Mdvx::vlevel_header_t vhdr;
+    MdvxProj proj;
+    // shared data, not a copy: plane->fl32Data, or plane->rgba32Data for
+    // image (RGBA32) fields
+    HorizPlanePtr plane;
+  };
+
+  deque<HorizFieldSnapshot> _fieldDataQueue;
+  bool _fieldDataContextValid;
+  time_t _fieldDataTime;
+  double _fieldDataLevel;
 
   ///////////////////////
   // Protected methods //
@@ -343,10 +388,6 @@ class DLL_EXPORT HorizView : public QWidget
 
   virtual void resizeEvent(QResizeEvent * event) override;
 
-  // used to detect shift key pressed for boundary editor (switches cursor)
-  
-  virtual void timerEvent(QTimerEvent * event);
-
   // render the grid data
 
   void _renderGrids();
@@ -373,13 +414,9 @@ class DLL_EXPORT HorizView : public QWidget
 
   // grid rendering
   
-  int _controlRenderGrid(int page,
-                         time_t start_time, time_t end_time);
+  int _controlRenderGrid(int page);
   
-  int _renderFieldGrid(int page,
-                       MdvReader *mr,
-                       time_t start_time, time_t end_time,
-                       bool is_overlay_field);
+  int _renderFieldGrid(MdvReader *mr);
 
   // save field data to queue
 
@@ -395,11 +432,12 @@ class DLL_EXPORT HorizView : public QWidget
 
   // refresh the report for the latest click from the current field queue
 
-  void _updateClickReport();
+  void _updateClickReport(bool fromClick = false);
 
   // draw the transient data-value overlay
 
   void _drawMouseValue(QPainter &painter);
+  void _drawNoDataMessage(QPainter &painter, const string &label);
 
   void _drawPickedProduct(QPainter &painter);
   void _updateProductPick(int mouseX, int mouseY);

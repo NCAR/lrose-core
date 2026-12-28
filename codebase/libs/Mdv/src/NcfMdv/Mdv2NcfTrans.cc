@@ -2160,6 +2160,17 @@ void Mdv2NcfTrans::_addFieldsToRays(RadxVol &vol, vector<RadxRay *> rays)
     if (_debug) {
       cerr << "Mdv2NcfTrans adding field: " << fhdr.field_name << endl;
     }
+
+    // RGBA images cannot be stored as CfRadial moments, which are
+    // numbers: leave them out rather than write the packed colours
+    // as floats
+    
+    if (fhdr.encoding_type == Mdvx::ENCODING_RGBA32) {
+      cerr << "WARNING - Mdv2NcfTrans::_addFieldsToRays" << endl;
+      cerr << "  RGBA field not supported in CfRadial output, skipping: "
+           << fhdr.field_name << endl;
+      continue;
+    }
     size_t nSweeps = fhdr.nz;
     size_t nAngles = fhdr.ny;
     size_t nGates = fhdr.nx;

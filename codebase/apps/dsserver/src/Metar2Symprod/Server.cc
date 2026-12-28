@@ -1336,7 +1336,7 @@ void Server::_addWindBarb(Params *serverParams,
 		     0, detail_level);
 
     speed_left -= 50.0;
-    shaft_left =- tick_spacing;
+    shaft_left -= tick_spacing;
 
   } // while (speed_left >= 47.5)
 
@@ -1375,7 +1375,7 @@ void Server::_addWindBarb(Params *serverParams,
 		     0, detail_level);
     
     speed_left -= 10.0;
-    shaft_left =- tick_spacing;
+    shaft_left -= tick_spacing;
 
   } // while (speed_left >= 7.5)
 

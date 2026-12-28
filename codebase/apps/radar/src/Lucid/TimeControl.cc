@@ -44,7 +44,7 @@
 #include <QMessageBox>
 #include <QVBoxLayout>
 #include <QSignalBlocker>
-#include <QStatusBar>
+// #include <QStatusBar>
 #include <QTimer>
 #include <toolsa/utim.h>
 #include "TimeControl.hh"
@@ -67,10 +67,6 @@ TimeControl::TimeControl(GuiManager *parent) :
         
 {
 
-  if (_instance != nullptr) {
-    return;
-  }
-
   // initialize variables
   
   _timePanel = NULL;
@@ -81,6 +77,7 @@ TimeControl::TimeControl(GuiManager *parent) :
   _stopButton = NULL;
   _acceptButton = NULL;
   _cancelButton = NULL;
+  _resetButton = NULL;
   _outputButton = NULL;
   
   _startTimeEdit = NULL;
@@ -106,13 +103,19 @@ TimeControl::TimeControl(GuiManager *parent) :
   
   _nFramesMovie = _params.n_movie_frames;
   _frameIntervalSecs = _params.frame_interval_secs;
-  _isRealtime = (_params.start_mode == Params::MODE_REALTIME);
+  _operatingState = _params.start_mode == Params::MODE_REALTIME ?
+    OperatingState::LiveRealtime : OperatingState::LiveArchive;
+  _resetDefinitionValid = false;
+  _resetNFramesMovie = 1;
+  _resetFrameIntervalSecs = 1.0;
+  _resetFrameIndex = 0;
+  _resetRealtime = false;
 
   // Establish the initial accepted timeline here rather than mirroring CIDD's
   // startup calculations in GlobalData. Archive frame-centering retains the
   // original request semantics used by closest-to-frame-center mode.
   time_t initialStart = 0;
-  if (_isRealtime) {
+  if (isRealtime()) {
     initialStart = time(nullptr) - static_cast<time_t>(
       (_nFramesMovie - 1) * _frameIntervalSecs);
     _frameIndex = std::max(0, _nFramesMovie - 1);
@@ -123,7 +126,7 @@ TimeControl::TimeControl(GuiManager *parent) :
   }
   const int roundingSecs = std::max(1, _params.temporal_rounding);
   initialStart -= initialStart % roundingSecs;
-  if (!_isRealtime &&
+  if (!isRealtime() &&
       _params.gather_data_mode == Params::CLOSEST_TO_FRAME_CENTER) {
     initialStart -= static_cast<time_t>(_frameIntervalSecs / 2.0);
   }
@@ -139,7 +142,8 @@ TimeControl::TimeControl(GuiManager *parent) :
   
   _isSweep = false;
   _outputAfterBuild = false;
-  _movieState = MovieState::Idle;
+  _resumeRealtimeAfterMovie = false;
+  _movieBuildId = 0;
   _movieTimer = new QTimer(this);
   _movieTimer->setSingleShot(true);
   _buildingFrameIndex = -1;
@@ -162,10 +166,15 @@ TimeControl::TimeControl(GuiManager *parent) :
   // disable these buttons at startup
 
   _enableAcceptCancel(false);
+  _updateResetButton();
 
-  // set instance
-  
-  _instance = this;
+  // GuiManager makes one TimeControl. Should another be made, it is
+  // still fully constructed, but the first stays the instance that
+  // getInstance() returns.
+
+  if (_instance == nullptr) {
+    _instance = this;
+  }
 
 }
 
@@ -185,7 +194,9 @@ TimeControl *TimeControl::getInstance()
 TimeControl::~TimeControl()
   
 {
-
+  if (_instance == this) {
+    _instance = nullptr;
+  }
 }
 
 //////////////////////////////////////////////
@@ -226,7 +237,7 @@ void TimeControl::_populateGui()
   QFrame *timeLower = new QFrame(_timePanel);
   QHBoxLayout *timeLowerLayout = new QHBoxLayout;
   timeLower->setLayout(timeLowerLayout);
-  timeLowerLayout->setSpacing(3);
+  timeLowerLayout->setSpacing(1);
   timeLowerLayout->setContentsMargins(0, 0, 0, 0);
   // timeLower->setStyleSheet("border: 1px solid black; padding: 1px 1px 1px 1px;");
   
@@ -236,18 +247,10 @@ void TimeControl::_populateGui()
   // Keep the time canvas inside the dialog so it follows the controller's
   // window lifetime, movement, and resizing automatically.
   _timePlot = new TimePlotWidget(_timePanel, _params);
-  _timePlot->setExpansionCallback(
-    [this](time_t startTime, int nFrames) {
-      _applyExpandedMovieRange(startTime, nFrames);
-    });
-  _timePlot->setViewChangedCallback(
-    [this](time_t startTime, time_t endTime) {
-      _retrieveForTimeRange(startTime, endTime);
-    });
-  _timePlot->setFrameSelectedCallback(
-    [this](int frameIndex) {
-      _selectFrameFromTimePlot(frameIndex);
-    });
+  connect(_timePlot, &TimePlotWidget::rangeEdited,
+          this, &TimeControl::_applyPendingMovieRange);
+  connect(_timePlot, &TimePlotWidget::frameSelected,
+          this, &TimeControl::_selectFrameFromTimePlot);
   _timeLayout->addWidget(_timePlot);
   
   //////////////////////////////////////////////////////////////////////
@@ -273,7 +276,7 @@ void TimeControl::_populateGui()
   _stopButton = new QPushButton(startStopFrame);
   _stopButton->setText("Stop");
   connect(_stopButton, &QPushButton::clicked, this,
-          &TimeControl::_stopMovie);
+          [this]() { _stopMovie(); });
   _stopButton->setToolTip("Stop building or playing the movie");
   _stopButton->setStyleSheet("padding: 2px 4px 2px 4px; "
                             "background-color: red;");
@@ -295,7 +298,7 @@ void TimeControl::_populateGui()
   realtimeTitle->setAlignment(Qt::AlignHCenter);
 
   _realtimeSelector = new QCheckBox(realtimeFrame);
-  _realtimeSelector->setChecked(_isRealtime);
+  _realtimeSelector->setChecked(isRealtime());
 
   realtimeFrameLayout->addWidget(realtimeTitle, 0,
                                  Qt::AlignTop | Qt::AlignCenter);
@@ -495,34 +498,43 @@ void TimeControl::_populateGui()
   // lower panel contents
   //////////////////////////////////////////////////////////////////////
 
-  // output loop button
+  // reset and export buttons
   
-  QFrame *outputLoopFrame = new QFrame(timeUpper);
-  QVBoxLayout *outputLoopFrameLayout = new QVBoxLayout;
-  outputLoopFrame->setLayout(outputLoopFrameLayout);
-  outputLoopFrameLayout->setSpacing(2);
-  outputLoopFrameLayout->setContentsMargins(2, 2, 2, 2);
+  QFrame *movieActionFrame = new QFrame(timeLower);
+  QHBoxLayout *movieActionFrameLayout = new QHBoxLayout;
+  movieActionFrame->setLayout(movieActionFrameLayout);
+  movieActionFrameLayout->setSpacing(2);
+  movieActionFrameLayout->setContentsMargins(0, 1, 0, 1);
+
+  _resetButton = new QPushButton(movieActionFrame);
+  _resetButton->setText("Reset");
+  connect(_resetButton, &QPushButton::clicked, this,
+          &TimeControl::_resetMovieDefinition);
+  _resetButton->setToolTip(
+    "Restore the movie definition that preceded the current edits");
+  _resetButton->setStyleSheet("padding: 3px 4px 3px 4px;");
   
-  _outputButton = new QPushButton(timeLower);
-  _outputButton->setText("Output Loop");
+  _outputButton = new QPushButton(movieActionFrame);
+  _outputButton->setText("Export");
   connect(_outputButton, &QPushButton::clicked, this,
           &TimeControl::_outputMovieLoop);
-  _outputButton->setToolTip("Save every movie frame and create an animation");
-  _outputButton->setStyleSheet("padding: 3px 6px 3px 6px; "
+  _outputButton->setToolTip("Export movie frames and create an animation");
+  _outputButton->setStyleSheet("padding: 3px 4px 3px 4px; "
                                "background-color: seagreen;");
   
-  outputLoopFrameLayout->addWidget(_outputButton, 0, Qt::AlignLeft);
+  movieActionFrameLayout->addWidget(_resetButton, 0, Qt::AlignLeft);
+  movieActionFrameLayout->addWidget(_outputButton, 0, Qt::AlignLeft);
   
   // fwd and back buttons
   
-  QString buttonStyle("padding: 3px 6px 3px 6px; "
+  QString buttonStyle("padding: 3px 4px 3px 4px; "
                       "background-color: seagreen;");
   
   QFrame *backButtonFrame = new QFrame(timeLower);
   QHBoxLayout *backButtonFrameLayout = new QHBoxLayout;
   backButtonFrame->setLayout(backButtonFrameLayout);
-  backButtonFrameLayout->setSpacing(3);
-  backButtonFrameLayout->setContentsMargins(2, 2, 2, 2);
+  backButtonFrameLayout->setSpacing(1);
+  backButtonFrameLayout->setContentsMargins(0, 1, 0, 1);
   
   _goBack1Button = new QPushButton(backButtonFrame);
   _goBack1Button->setText("<");
@@ -532,14 +544,18 @@ void TimeControl::_populateGui()
 
   _shiftBack1Button = new QPushButton(backButtonFrame);
   _shiftBack1Button->setText("<<");
-  connect(_shiftBack1Button, &QPushButton::clicked, this, &TimeControl::_shiftBack1);
-  _shiftBack1Button->setToolTip("Go back by 1 movie duration");
+  connect(_shiftBack1Button, &QPushButton::clicked,
+          this, &TimeControl::_shiftBack1);
+  _shiftBack1Button->setToolTip(
+    "Shift back by 1 movie duration; use Accept to apply");
   _shiftBack1Button->setStyleSheet(buttonStyle);
   
   _shiftBack3Button = new QPushButton(backButtonFrame);
   _shiftBack3Button->setText("<<<");
-  connect(_shiftBack3Button, &QPushButton::clicked, this, &TimeControl::_shiftBack3);
-  _shiftBack3Button->setToolTip("Go back by 3 movie durations");
+  connect(_shiftBack3Button, &QPushButton::clicked,
+          this, &TimeControl::_shiftBack3);
+  _shiftBack3Button->setToolTip(
+    "Shift back by 3 movie durations; use Accept to apply");
   _shiftBack3Button->setStyleSheet(buttonStyle);
   
   backButtonFrameLayout->addWidget(_shiftBack3Button, 0, Qt::AlignLeft);
@@ -549,8 +565,8 @@ void TimeControl::_populateGui()
   QFrame *fwdButtonFrame = new QFrame(timeLower);
   QHBoxLayout *fwdButtonFrameLayout = new QHBoxLayout;
   fwdButtonFrame->setLayout(fwdButtonFrameLayout);
-  fwdButtonFrameLayout->setSpacing(3);
-  fwdButtonFrameLayout->setContentsMargins(2, 2, 2, 2);
+  fwdButtonFrameLayout->setSpacing(1);
+  fwdButtonFrameLayout->setContentsMargins(0, 1, 0, 1);
   
   _goFwd1Button = new QPushButton(fwdButtonFrame);
   _goFwd1Button->setText(">");
@@ -560,14 +576,18 @@ void TimeControl::_populateGui()
     
   _shiftFwd1Button = new QPushButton(fwdButtonFrame);
   _shiftFwd1Button->setText(">>");
-  connect(_shiftFwd1Button, &QPushButton::clicked, this, &TimeControl::_shiftFwd1);
-  _shiftFwd1Button->setToolTip("Go forward by 1 movie duration");
+  connect(_shiftFwd1Button, &QPushButton::clicked,
+          this, &TimeControl::_shiftFwd1);
+  _shiftFwd1Button->setToolTip(
+    "Shift forward by 1 movie duration; use Accept to apply");
   _shiftFwd1Button->setStyleSheet(buttonStyle);
 
   _shiftFwd3Button = new QPushButton(fwdButtonFrame);
   _shiftFwd3Button->setText(">>>");
-  connect(_shiftFwd3Button, &QPushButton::clicked, this, &TimeControl::_shiftFwd3);
-  _shiftFwd3Button->setToolTip("Go forward by 3 movie durations");
+  connect(_shiftFwd3Button, &QPushButton::clicked,
+          this, &TimeControl::_shiftFwd3);
+  _shiftFwd3Button->setToolTip(
+    "Shift forward by 3 movie durations; use Accept to apply");
   _shiftFwd3Button->setStyleSheet(buttonStyle);
 
   fwdButtonFrameLayout->addWidget(_goFwd1Button, 0, Qt::AlignRight);
@@ -578,8 +598,8 @@ void TimeControl::_populateGui()
   
   QFrame *timeSliderFrame = new QFrame(timeLower);
   QHBoxLayout *timeSliderFrameLayout = new QHBoxLayout;
-  timeSliderFrameLayout->setSpacing(2);
-  timeSliderFrameLayout->setContentsMargins(2, 2, 2, 2);
+  timeSliderFrameLayout->setSpacing(1);
+  timeSliderFrameLayout->setContentsMargins(0, 1, 0, 1);
   timeSliderFrame->setLayout(timeSliderFrameLayout);
   // timeSliderFrame->setStyleSheet("border: 1px solid black; ");
   
@@ -659,7 +679,7 @@ void TimeControl::_populateGui()
   timeUpperLayout->addWidget(selectedTimeFrame, stretch, Qt::AlignLeft);
   timeUpperLayout->addWidget(acceptCancelFrame, stretch, Qt::AlignRight);
   
-  timeLowerLayout->addWidget(outputLoopFrame, 0, Qt::AlignLeft);
+  timeLowerLayout->addWidget(movieActionFrame, 0, Qt::AlignLeft);
   timeLowerLayout->addWidget(backButtonFrame, stretch, Qt::AlignLeft);
   timeLowerLayout->addWidget(timeSliderFrame, stretch, Qt::AlignCenter);
   timeLowerLayout->addWidget(fwdButtonFrame, stretch, Qt::AlignRight);
@@ -712,16 +732,35 @@ DateTime TimeControl::getSelectedTime() const
   return frame ? DateTime(frame->start) : _startTime;
 }
 
+DateTime TimeControl::getSelectedFrameMid() const
+{
+  const TimelineFrame *frame = getFrame(_frameIndex);
+  if (frame) {
+    return DateTime(frame->mid);
+  }
+  DateTime mid(_startTime);
+  mid += _frameIntervalSecs / 2.0;
+  return mid;
+}
+
 const TimelineFrame *TimeControl::getFrame(int frameIndex) const
 {
-  if (frameIndex < 0 || frameIndex >= static_cast<int>(_timelineFrames.size())) {
+  const vector<TimelineFrame> &frames =
+    isMovieActive() ? _movieTimelineFrames : _timelineFrames;
+  if (frameIndex < 0 || frameIndex >= static_cast<int>(frames.size())) {
     return nullptr;
   }
-  return &_timelineFrames[frameIndex];
+  return &frames[frameIndex];
 }
 
 DateTime TimeControl::_getGuiSelectedTime() const
 {
+  if (isMovieActive()) {
+    const TimelineFrame *frame = getFrame(_guiFrameIndex);
+    if (frame) {
+      return DateTime(frame->start);
+    }
+  }
   DateTime stime(_guiStartTime + _guiFrameIndex * _guiFrameIntervalSecs);
   return stime;
 }
@@ -746,11 +785,16 @@ DateTime TimeControl::_getGuiEndTime() const
 
 void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
 {
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
+  if (isMovieActive()) {
+    _stopMovie("automatic image time configuration",
+               MovieStopPolicy::StayArchive);
   }
 
+  // Centre the single frame on the target time, as CIDD did for its
+  // archive start, so the data gathered for the frame (closest to its
+  // centre, by default) are those nearest the image's nominal time.
   _startTime = imageTime;
+  _startTime -= _frameIntervalSecs / 2.0;
   _nFramesMovie = 1;
   _frameIndex = 0;
   _guiStartTime = _startTime;
@@ -760,18 +804,12 @@ void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
   _computeFrameTimes();
 
   _publishTimelineRange();
-  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-    if (_gd.mread[ii]) {
-      _gd.mread[ii]->invalidateTimeList();
-    }
-  }
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->reset_product_valid_flags();
-  }
+  emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
 
   _updateTimesInGui();
   _enableAcceptCancel(false);
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 /////////////////////////////////////////////////////////////
@@ -783,8 +821,9 @@ void TimeControl::restoreAfterAutomaticImages(const DateTime &startTime,
                                               int frameIndex,
                                               bool realtime)
 {
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
+  if (isMovieActive()) {
+    _stopMovie("automatic image state restoration",
+               MovieStopPolicy::StayArchive);
   }
 
   _startTime = startTime;
@@ -795,25 +834,14 @@ void TimeControl::restoreAfterAutomaticImages(const DateTime &startTime,
   _guiNFramesMovie = _nFramesMovie;
   _guiFrameIntervalSecs = _frameIntervalSecs;
   _guiFrameIndex = _frameIndex;
-  _isRealtime = realtime;
-
-  // Updating the checkbox must not route this internal restoration back
-  // through the user-mode handler while the remaining state is incomplete.
-  const QSignalBlocker realtimeBlocker(_realtimeSelector);
-  _realtimeSelector->setChecked(_isRealtime);
+  _setRealtimeMode(realtime);
   _computeFrameTimes();
   _publishTimelineRange();
-  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-    if (_gd.mread[ii]) {
-      _gd.mread[ii]->invalidateTimeList();
-    }
-  }
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->reset_product_valid_flags();
-  }
+  emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   _updateTimesInGui();
   _enableAcceptCancel(false);
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 /////////////////////////////////////////////////////////////////////
@@ -825,7 +853,7 @@ void TimeControl::_acceptGuiSelections()
   // Stop showing an immutable cached frame before a manual controller edit
   // requests live data again. During build/playback the movie state owns the
   // displayed image and therefore bypasses this path.
-  if (_movieState == MovieState::Idle) {
+  if (!isMovieActive()) {
     _manager->stopMoviePlayback();
   }
   const bool movieRangeChanged = _startTime != _guiStartTime ||
@@ -850,33 +878,37 @@ void TimeControl::_acceptGuiSelections()
     // Keep the legacy request epoch synchronized with this dialog. Its end is
     // the end of the final frame, matching the canvas band and CIDD semantics.
     _publishTimelineRange();
-    // MDV time lists are queried over the movie domain. Force each field to
-    // publish a matching list after a pending movie edit is accepted.
-    for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-      if (_gd.mread[ii]) {
-        _gd.mread[ii]->invalidateTimeList();
-      }
-    }
-    if (_gd.prod_mgr) {
-      _gd.prod_mgr->reset_product_valid_flags();
-    }
+    emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
   } else {
     _publishSelectedFrame();
   }
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 void TimeControl::_cancelGuiSelections()
 {
+  const bool restoreMode = _resetDefinitionValid;
+  const bool restoreRealtime = _resetRealtime;
   _guiStartTime = _startTime;
   _guiNFramesMovie = _nFramesMovie;
   _guiFrameIntervalSecs = _frameIntervalSecs;
   _guiFrameIndex = _frameIndex;
   _updateTimesInGui();
+  const QSignalBlocker framesBlocker(_nFramesSelector);
+  const QSignalBlocker intervalBlocker(_frameIntervalSelector);
+  const QSignalBlocker sliderBlocker(_timeSlider);
   _nFramesSelector->setValue(_guiNFramesMovie);
   _frameIntervalSelector->setValue(_guiFrameIntervalSecs);
+  _timeSlider->setMaximum(_guiNFramesMovie - 1);
+  _timeSlider->setSliderPosition(_guiFrameIndex);
+  _resetDefinitionValid = false;
   _enableAcceptCancel(false);
   _computeFrameTimes();
+  _updateResetButton();
+  if (restoreMode) {
+    _setRealtimeMode(restoreRealtime);
+  }
 }
 
 ////////////////////////////////////////////////////////
@@ -897,17 +929,26 @@ void TimeControl::_beginMovieBuild(bool outputAfterBuild)
   _manager->cancelMovieBuild();
   _manager->stopMoviePlayback();
   _acceptGuiSelections();
+  _movieTimelineFrames = _timelineFrames;
+  if (_movieTimelineFrames.empty()) {
+    return;
+  }
 
-  _movieState = MovieState::Building;
+  // A movie is a frozen archive snapshot. Leaving realtime here stops its
+  // cadence and makes the checkbox accurately describe the display owner.
+  // Retain only the transition preference; realtime itself remains inactive.
+  _resumeRealtimeAfterMovie = isRealtime();
+  _transitionTo(OperatingState::MovieBuilding);
   _outputAfterBuild = outputAfterBuild;
   _setMovieDefinitionControlsEnabled(false);
   _manager->movieStateChanged();
-  _renderedMovieFrames.assign(_nFramesMovie, false);
+  _renderedMovieFrames.assign(_movieTimelineFrames.size(), false);
   _buildingFrameIndex = -1;
   _playbackFrameIndex = -1;
   _playbackDirection = 1;
   _timePlot->setRenderedFrames(_renderedMovieFrames, -1);
-  _manager->prepareMovieBuild(_nFramesMovie);
+  _movieBuildId = _manager->prepareMovieBuild(
+    static_cast<int>(_movieTimelineFrames.size()));
   _startButton->setEnabled(false);
   _outputButton->setEnabled(false);
   _requestMovieFrame(0);
@@ -915,9 +956,28 @@ void TimeControl::_beginMovieBuild(bool outputAfterBuild)
 
 void TimeControl::_stopMovie()
 {
+  _stopMovie("Stop button");
+}
+
+void TimeControl::_stopMovie(const char *reason, MovieStopPolicy policy)
+{
+  if (!isMovieActive()) {
+    return;
+  }
+  const bool resumeRealtime =
+    policy == MovieStopPolicy::RestorePreviousMode &&
+    _resumeRealtimeAfterMovie;
+  _resumeRealtimeAfterMovie = false;
+
+  if (_params.debug) {
+    cerr << "Movie build: stopping movie reason=" << reason
+         << " state=" << static_cast<int>(_operatingState)
+         << " expectedFrame=" << _buildingFrameIndex + 1 << endl;
+  }
   _movieTimer->stop();
   _manager->cancelMovieBuild();
-  _movieState = MovieState::Idle;
+  _movieBuildId = 0;
+  _transitionTo(OperatingState::LiveArchive);
   _outputAfterBuild = false;
   _setMovieDefinitionControlsEnabled(true);
   _enableAcceptCancel(false);
@@ -927,6 +987,7 @@ void TimeControl::_stopMovie()
   _startButton->setEnabled(true);
   _outputButton->setEnabled(true);
   _timePlot->setRenderedFrames(std::vector<bool>(), -1);
+  _movieTimelineFrames.clear();
 
   // Return ownership of the canvas to the live layers whenever either movie
   // construction or playback stops. Refresh at the selected movie time so we
@@ -934,40 +995,117 @@ void TimeControl::_stopMovie()
   // the immutable playback image.
   _manager->restoreLiveDisplayAfterMovie();
   _timeHasChanged = true;
-  _manager->statusBar()->showMessage("Movie stopped", 3000);
+  emit selectedTimeChanged();
+  // _manager->statusBar()->showMessage("Movie stopped", 3000);
+  if (resumeRealtime) {
+    // Entering realtime schedules one immediate update, replacing the movie
+    // frame selection with the current live edge and forcing a fresh reload.
+    _setRealtimeMode(true);
+  }
+}
+
+////////////////////////////////////////////////////////
+// restore the pre-edit movie definition and fit its complete range
+
+void TimeControl::_resetMovieDefinition()
+{
+  if (isMovieActive()) {
+    return;
+  }
+
+  if (_resetDefinitionValid) {
+    const bool restoreRealtime = _resetRealtime;
+    _guiStartTime = _resetStartTime;
+    _guiNFramesMovie = _resetNFramesMovie;
+    _guiFrameIntervalSecs = _resetFrameIntervalSecs;
+    _guiFrameIndex = std::clamp(
+      _resetFrameIndex, 0, _guiNFramesMovie - 1);
+
+    // Publish the interdependent controls as one definition. Their normal
+    // edit handlers must not observe a partially restored range.
+    const QSignalBlocker startBlocker(_startTimeEdit);
+    const QSignalBlocker framesBlocker(_nFramesSelector);
+    const QSignalBlocker intervalBlocker(_frameIntervalSelector);
+    const QSignalBlocker sliderBlocker(_timeSlider);
+    _startTimeEdit->setDateTime(getQDateTime(_guiStartTime));
+    _nFramesSelector->setValue(_guiNFramesMovie);
+    _frameIntervalSelector->setValue(_guiFrameIntervalSecs);
+    _timeSlider->setMaximum(_guiNFramesMovie - 1);
+    _timeSlider->setSliderPosition(_guiFrameIndex);
+    _acceptGuiSelections();
+    _setRealtimeMode(restoreRealtime);
+  }
+
+  _resetDefinitionValid = false;
+  // Accepting the restored definition updates the controller timeline but
+  // does not normally republish controls which already drove the time plot.
+  // Reset changes those controls under signal blockers, so synchronize the
+  // plot's movie bounds before fitting its view to the restored range.
+  _updateTimePlot();
+  _timePlot->fitMovie();
+  _updateResetButton();
 }
 
 void TimeControl::_requestMovieFrame(int frameIndex)
 {
-  if (_movieState != MovieState::Building || frameIndex < 0 ||
-      frameIndex >= _nFramesMovie) {
+  if (!isMovieBuilding() || frameIndex < 0 ||
+      frameIndex >= static_cast<int>(_movieTimelineFrames.size()) ||
+      _movieBuildId == 0) {
     return;
   }
 
   _buildingFrameIndex = frameIndex;
   _guiFrameIndex = frameIndex;
+  _frameIndex = frameIndex;
+  if (_params.debug) {
+    cerr << "Movie build: requesting frame " << frameIndex + 1
+         << " of " << _movieTimelineFrames.size()
+         << " buildId=" << _movieBuildId
+         << " at " << _getGuiSelectedTime().asString(0) << endl;
+  }
   {
     const QSignalBlocker sliderBlocker(_timeSlider);
     _timeSlider->setSliderPosition(frameIndex);
   }
   _updateSelectedTimeInGui();
-  _acceptGuiSelections();
+  // Frame construction advances only the selection within the immutable
+  // Start snapshot. It must not rebuild the accepted live timeline while
+  // asynchronous readers are resolving the previous frame.
+  _publishSelectedFrame();
+  _timeHasChanged = true;
+  emit selectedTimeChanged();
   _timePlot->setRenderedFrames(_renderedMovieFrames, frameIndex);
-  _manager->beginMovieFrameBuild(frameIndex);
+  _manager->beginMovieFrameBuild(_movieBuildId, frameIndex);
 }
 
-void TimeControl::movieFrameRendered(int frameIndex)
+void TimeControl::movieFrameRendered(uint64_t buildId, int frameIndex)
 {
-  if (_movieState != MovieState::Building ||
+  if (_params.debug) {
+    cerr << "Movie build: received captured frame " << frameIndex + 1
+         << " buildId=" << buildId
+         << " state=" << static_cast<int>(_operatingState)
+         << " expectedFrame=" << _buildingFrameIndex + 1
+         << " cacheSize=" << _renderedMovieFrames.size() << endl;
+  }
+  if (!isMovieBuilding() ||
+      buildId != _movieBuildId ||
       frameIndex != _buildingFrameIndex || frameIndex < 0 ||
       frameIndex >= static_cast<int>(_renderedMovieFrames.size())) {
+    if (_params.debug) {
+      cerr << "Movie build: rejected captured frame " << frameIndex + 1
+           << " because controller state changed before delivery" << endl;
+    }
     return;
   }
 
   _renderedMovieFrames[frameIndex] = true;
+  if (_params.debug) {
+    cerr << "Movie build: captured frame " << frameIndex + 1
+         << " of " << _nFramesMovie << endl;
+  }
   _buildingFrameIndex = -1;
   _timePlot->setRenderedFrames(_renderedMovieFrames, -1);
-  if (frameIndex + 1 < _nFramesMovie) {
+  if (frameIndex + 1 < static_cast<int>(_movieTimelineFrames.size())) {
     _requestMovieFrame(frameIndex + 1);
   } else if (_outputAfterBuild) {
     _finishMovieOutput();
@@ -979,39 +1117,49 @@ void TimeControl::movieFrameRendered(int frameIndex)
 /////////////////////////////////////////////////////////////
 // leave Building state when a ready frame cannot be captured
 
-void TimeControl::movieFrameCaptureFailed(int frameIndex,
+void TimeControl::movieFrameCaptureFailed(uint64_t buildId,
+                                          int frameIndex,
                                           const QString &error)
 {
-  if (_movieState != MovieState::Building ||
+  if (!isMovieBuilding() ||
+      buildId != _movieBuildId ||
       frameIndex != _buildingFrameIndex) {
     return;
   }
 
-  const QString message = tr("Movie frame %1 capture failed: %2")
-    .arg(frameIndex + 1).arg(error);
+  // const QString message = tr("Movie frame %1 capture failed: %2")
+  //   .arg(frameIndex + 1).arg(error);
 
   // Use the normal stop path so cached playback, disabled controls, and the
   // live data request are restored together. Replace its routine Stop message
   // with the actionable failure after that cleanup has completed.
-  _stopMovie();
-  _manager->statusBar()->showMessage(message, 15000);
+  _stopMovie("frame capture failure");
+  // _manager->statusBar()->showMessage(message, 15000);
 }
 
 void TimeControl::_startMoviePlayback()
 {
-  _movieState = MovieState::Playing;
+  _transitionTo(OperatingState::MoviePlaying);
   _manager->movieStateChanged();
   _buildingFrameIndex = -1;
   _playbackDirection = 1;
-  _manager->statusBar()->showMessage("Movie ready", 3000);
+  // _manager->statusBar()->showMessage("Movie ready", 3000);
   _outputButton->setEnabled(true);
   _showPlaybackFrame(0, true);
 }
 
 void TimeControl::_showPlaybackFrame(int frameIndex, bool firstFrame)
 {
-  if (_movieState != MovieState::Playing ||
-      !_manager->showMovieFrame(frameIndex)) {
+  if (!isMoviePlaying()) {
+    return;
+  }
+  if (!_manager->showMovieFrame(frameIndex)) {
+    // A missing cached frame would otherwise leave the movie in Playing
+    // state with its timer stopped. Stop it so the controls and the live
+    // display are restored.
+    cerr << "WARNING - TimeControl: movie frame " << frameIndex + 1
+         << " is not available, stopping playback" << endl;
+    _stopMovie("movie frame unavailable");
     return;
   }
 
@@ -1035,7 +1183,7 @@ void TimeControl::_showPlaybackFrame(int frameIndex, bool firstFrame)
 
 void TimeControl::_advanceMoviePlayback()
 {
-  if (_movieState != MovieState::Playing || _nFramesMovie < 1) {
+  if (!isMoviePlaying() || _nFramesMovie < 1) {
     return;
   }
   if (_nFramesMovie == 1) {
@@ -1061,14 +1209,14 @@ void TimeControl::_advanceMoviePlayback()
 
 void TimeControl::_outputMovieLoop()
 {
-  if (_movieState == MovieState::Building) {
-    _manager->statusBar()->showMessage(
-      "Wait for the current movie build to finish", 3000);
+  if (isMovieBuilding()) {
+    // _manager->statusBar()->showMessage(
+    //   "Wait for the current movie build to finish", 3000);
     return;
   }
 
-  if (_movieState == MovieState::Playing) {
-    _manager->statusBar()->showMessage("Writing movie loop images");
+  if (isMoviePlaying()) {
+    // _manager->statusBar()->showMessage("Writing movie loop images");
     QString message;
     const bool success = _manager->exportMovieLoop(message);
     if (success) {
@@ -1084,13 +1232,13 @@ void TimeControl::_outputMovieLoop()
 
 void TimeControl::_finishMovieOutput()
 {
-  _manager->statusBar()->showMessage("Writing movie loop images");
+  // _manager->statusBar()->showMessage("Writing movie loop images");
   QString message;
   const bool success = _manager->exportMovieLoop(message);
 
   // Output builds use the same immutable cache as playback, but ownership of
   // the live canvases returns immediately after the files have been written.
-  _stopMovie();
+  _stopMovie("movie export completed");
   if (success) {
     QMessageBox::information(this, tr("Movie loop saved"), message);
   } else {
@@ -1098,27 +1246,13 @@ void TimeControl::_finishMovieOutput()
   }
 }
 
-//////////////////////////////
-// set number of movie frames
-
-void TimeControl::_setGuiNFrames(int val)
-{
-  _guiNFramesMovie = val;
-}
-
-////////////////////////////////
-// set movie frame interval secs
-
-void TimeControl::_setGuiIntervalSecs(double val)
-{
-  _guiFrameIntervalSecs = val;
-}
-
 /////////////////////////////////////////////////////////////////////
 // grab the start time from the editor widget
 
 void TimeControl::_setStartTimeFromEdit(const QDateTime &val)
 {
+  _captureResetDefinition();
+  _enterArchiveModeForTimeChange();
   QDate dd = val.date();
   QTime tt = val.time();
   _guiStartTime.set(dd.year(), dd.month(), dd.day(),
@@ -1126,19 +1260,6 @@ void TimeControl::_setStartTimeFromEdit(const QDateTime &val)
   _endTimeLabel->setText(_getGuiEndTime().asString(0).c_str());
   _updateSelectedTimeInGui();
   _enableAcceptCancel(true);
-}
-
-////////////////////////////////////////////////////////
-// set gui widget from archive start time
-
-void TimeControl::_setGuiStartTime(const DateTime &val)
-{
-  if (!_startTimeEdit) {
-    return;
-  }
-  _guiStartTime = val;
-  QDateTime qtime = getQDateTime(val);
-  _startTimeEdit->setDateTime(qtime);
 }
 
 ////////////////////////////////////////////////////////
@@ -1152,6 +1273,7 @@ void TimeControl::_updateTimesInGui()
   }
 
   QDateTime qtime = getQDateTime(_guiStartTime);
+  const QSignalBlocker startBlocker(_startTimeEdit);
   _startTimeEdit->setDateTime(qtime);
   
   _endTimeLabel->setText(_getGuiEndTime().asString(0).c_str());
@@ -1183,6 +1305,39 @@ void TimeControl::_updateTimePlot()
     _timePlot->setMovieState(_guiStartTime.utime(), _guiNFramesMovie,
                              _guiFrameIntervalSecs, _guiFrameIndex);
   }
+  _updateResetButton();
+}
+
+////////////////////////////////////////////////////////
+// retain one undo point before a movie definition is altered
+
+void TimeControl::_captureResetDefinition()
+{
+  if (_resetDefinitionValid) {
+    return;
+  }
+  _resetStartTime = _startTime;
+  _resetNFramesMovie = _nFramesMovie;
+  _resetFrameIntervalSecs = _frameIntervalSecs;
+  _resetFrameIndex = _frameIndex;
+  _resetRealtime = isRealtime();
+  _resetDefinitionValid = true;
+  _updateResetButton();
+}
+
+////////////////////////////////////////////////////////
+// expose Reset only while it has an observable effect
+
+void TimeControl::_updateResetButton()
+{
+  if (!_resetButton) {
+    return;
+  }
+  const bool enabled = _resetDefinitionValid && !isMovieActive();
+  _resetButton->setEnabled(enabled);
+  _resetButton->setStyleSheet(
+    enabled ? "padding: 3px 4px 3px 4px; background-color: seagreen;" :
+              "padding: 3px 4px 3px 4px; background-color: lightgray;");
 }
 
 ////////////////////////////////////////////////////////
@@ -1224,59 +1379,6 @@ void TimeControl::refreshDataAvailability()
 }
 
 ////////////////////////////////////////////////////////
-// retrieve data and availability for a panned time view
-
-void TimeControl::_retrieveForTimeRange(time_t startTime, time_t endTime)
-{
-  if (endTime <= startTime) {
-    return;
-  }
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
-  }
-
-  const time_t movieStart = _guiStartTime.utime();
-  const double movieEnd = movieStart +
-    _guiNFramesMovie * _guiFrameIntervalSecs;
-  if (startTime < movieStart || endTime > movieEnd) {
-    const time_t expandedStart = std::min(startTime, movieStart);
-    const double expandedEnd = std::max(
-      static_cast<double>(endTime), movieEnd);
-    const int expandedFrames = static_cast<int>(ceil(
-      (expandedEnd - expandedStart) / _guiFrameIntervalSecs));
-    if (expandedFrames <= Constants::MAX_FRAMES) {
-      // Panning beyond either edge grows only that side of the movie. Accept
-      // immediately so newly exposed frame slots and availability arrive as
-      // one coherent retrieval while the selected absolute time is retained.
-      _applyExpandedMovieRange(expandedStart, expandedFrames);
-      _acceptGuiSelections();
-      return;
-    }
-  }
-
-  if (_gd.epoch_start == startTime && _gd.epoch_end == endTime) {
-    return;
-  }
-  _gd.epoch_start = startTime;
-  _gd.epoch_end = endTime;
-  if (_gd.coord_expt) {
-    _gd.coord_expt->epoch_start = startTime;
-    _gd.coord_expt->epoch_end = endTime;
-  }
-  // Availability ranges are part of the request domain. Invalidate both
-  // caches and let the normal GUI timer issue one coherent full retrieval.
-  for (int ii = 0; ii < _gd.num_datafields; ++ii) {
-    if (_gd.mread[ii]) {
-      _gd.mread[ii]->invalidateTimeList();
-    }
-  }
-  if (_gd.prod_mgr) {
-    _gd.prod_mgr->reset_product_valid_flags();
-  }
-  _timeHasChanged = true;
-}
-
-////////////////////////////////////////////////////////
 // select and immediately accept a frame clicked in the time plot
 
 void TimeControl::_selectFrameFromTimePlot(int frameIndex)
@@ -1286,9 +1388,10 @@ void TimeControl::_selectFrameFromTimePlot(int frameIndex)
     return;
   }
 
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
+  if (isMovieActive()) {
+    _stopMovie("time-plot frame selection", MovieStopPolicy::StayArchive);
   }
+  _enterArchiveModeForTimeChange();
 
   _guiFrameIndex = frameIndex;
   {
@@ -1300,16 +1403,18 @@ void TimeControl::_selectFrameFromTimePlot(int frameIndex)
 }
 
 ////////////////////////////////////////////////////////
-// apply a frame-aligned movie expansion as a pending GUI edit
+// apply any frame-aligned plot gesture as one pending movie definition
 
-void TimeControl::_applyExpandedMovieRange(time_t startTime, int nFrames)
+void TimeControl::_applyPendingMovieRange(time_t startTime, int nFrames)
 {
   if (nFrames < 1 || nFrames > Constants::MAX_FRAMES) {
     return;
   }
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
+  if (isMovieActive()) {
+    _stopMovie("time-plot range edit", MovieStopPolicy::StayArchive);
   }
+  _captureResetDefinition();
+  _enterArchiveModeForTimeChange();
 
   const DateTime selectedTime = _getGuiSelectedTime();
   _guiStartTime.set(startTime);
@@ -1319,8 +1424,9 @@ void TimeControl::_applyExpandedMovieRange(time_t startTime, int nFrames)
                              _guiFrameIntervalSecs)),
     0, nFrames - 1);
 
-  // Expansion changes several interdependent controls. Block their signals
-  // so observers see one coherent pending movie definition.
+  // All drag gestures change several interdependent controls. Block their
+  // signals so observers see one coherent pending movie definition and only
+  // Accept publishes it to readers and external coordinate clients.
   const QSignalBlocker startBlocker(_startTimeEdit);
   const QSignalBlocker framesBlocker(_nFramesSelector);
   const QSignalBlocker sliderBlocker(_timeSlider);
@@ -1335,27 +1441,13 @@ void TimeControl::_applyExpandedMovieRange(time_t startTime, int nFrames)
 }
 
 ////////////////////////////////////////////////////////
-// set movie start time
-
-void TimeControl::_setStartTime(const DateTime &stime)
-
-{
-  _startTime = stime;
-  if (!_startTime.isValid()) {
-    _startTime.setToNow();
-  }
-  _guiStartTime = _startTime;
-  _updateTimesInGui();
-}
-
-////////////////////////////////////////////////////////
 // go back by 1 time step
 // accepted immediately
 
 void TimeControl::goBack1()
 {
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
+  if (isMovieActive()) {
+    _stopMovie("previous-frame action", MovieStopPolicy::StayArchive);
   }
   // change index
   if (_guiFrameIndex == 0) {
@@ -1365,6 +1457,7 @@ void TimeControl::goBack1()
   } else {
     _guiFrameIndex -= 1;
   }
+  _enterArchiveModeForTimeChange();
   // move slider
   _timeSliderInProgress = true;
   _timeSlider->setSliderPosition(_guiFrameIndex);
@@ -1375,24 +1468,44 @@ void TimeControl::goBack1()
   _acceptGuiSelections();
 }
 
+/////////////////////////////////////////////////////////////
+// stage a whole-range shift without publishing new request times
+
+void TimeControl::_shiftPendingMovieRange(int movieDurations)
+{
+  if (movieDurations == 0) {
+    return;
+  }
+  if (isMovieActive()) {
+    _stopMovie("movie-range shift", MovieStopPolicy::StayArchive);
+  }
+
+  // Repeated button presses accumulate in the pending view, but retain one
+  // reset point so Cancel restores the complete pre-edit definition and mode.
+  _captureResetDefinition();
+  _enterArchiveModeForTimeChange();
+  _guiStartTime += _getGuiMovieDurationSecs() * movieDurations;
+
+  // Keep the selected frame at the same relative position in the shifted
+  // range. Only Accept publishes the new bounds to readers and Products.
+  _updateTimesInGui();
+  _enableAcceptCancel(true);
+}
+
 /////////////////////////////////////////////////
 // shift back by movie duration
-// needs user to accept for it to take effect
 
 void TimeControl::_shiftBack1()
 {
-  _guiStartTime -= _getGuiMovieDurationSecs();
-  _updateTimesInGui();
+  _shiftPendingMovieRange(-1);
 }
 
 /////////////////////////////////////////////////
 // shift back by 3 movie durations
-// needs user to accept for it to take effect
 
 void TimeControl::_shiftBack3()
 {
-  _guiStartTime -= _getGuiMovieDurationSecs() * 3;
-  _updateTimesInGui();
+  _shiftPendingMovieRange(-3);
 }
 
 /////////////////////////////////////////////////
@@ -1401,8 +1514,8 @@ void TimeControl::_shiftBack3()
 
 void TimeControl::goFwd1()
 {
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
+  if (isMovieActive()) {
+    _stopMovie("next-frame action", MovieStopPolicy::StayArchive);
   }
   // change index
   if (_guiFrameIndex == _nFramesMovie - 1) {
@@ -1412,6 +1525,7 @@ void TimeControl::goFwd1()
   } else {
     _guiFrameIndex += 1;
   }
+  _enterArchiveModeForTimeChange();
   // move slider
   _timeSliderInProgress = true;
   _timeSlider->setSliderPosition(_guiFrameIndex);
@@ -1424,22 +1538,18 @@ void TimeControl::goFwd1()
 
 /////////////////////////////////////////////////
 // shift fwd by one movie duration
-// needs user to accept for it to take effect
 
 void TimeControl::_shiftFwd1()
 {
-  _guiStartTime += _getGuiMovieDurationSecs();
-  _updateTimesInGui();
+  _shiftPendingMovieRange(1);
 }
 
 /////////////////////////////////////////////////
 // shift fwd by 3 movie durations
-// needs user to accept for it to take effect
 
 void TimeControl::_shiftFwd3()
 {
-  _guiStartTime += _getGuiMovieDurationSecs() * 3;
-  _updateTimesInGui();
+  _shiftPendingMovieRange(3);
 }
 
 // trap time slider trigger - no action for now
@@ -1477,6 +1587,24 @@ void TimeControl::_timeSliderActionTriggered(int action) {
     cerr << "timeSliderActionTriggered, value: "
          << _timeSlider->value() << endl;
   }
+
+  // A drag (SliderMove) is applied on release. Keyboard, wheel and page
+  // steps have no press or release: apply each one at once, as a release
+  // would. Qt has moved sliderPosition, but not yet value, at this point.
+  if (action == QAbstractSlider::SliderNoAction ||
+      action == QAbstractSlider::SliderMove || _timeSliderInProgress) {
+    return;
+  }
+  const int position = _timeSlider->sliderPosition();
+  if (position < 0 || position > _nFramesMovie - 1) {
+    return;
+  }
+  if (isMovieActive()) {
+    _stopMovie("time slider step", MovieStopPolicy::StayArchive);
+  }
+  _enterArchiveModeForTimeChange();
+  _guiFrameIndex = position;
+  _applySliderFrame(position);
 } 
 
 // trap change in slider position
@@ -1506,18 +1634,26 @@ void TimeControl::_timeSliderReleased()
     return;
   }
   _timeSliderInProgress = false;
-  // _guiFrameIndex = value;
+  _applySliderFrame(value);
+}
+
+// make the slider's frame the selected one
+
+void TimeControl::_applySliderFrame(int value)
+{
   _frameIndex = value;
   _updateSelectedTimeInGui();
   _acceptGuiSelections();
   _timeHasChanged = true;
+  emit selectedTimeChanged();
 }
 
 void TimeControl::_timeSliderPressed() 
 {
-  if (_movieState != MovieState::Idle) {
-    _stopMovie();
+  if (isMovieActive()) {
+    _stopMovie("time slider press", MovieStopPolicy::StayArchive);
   }
+  _enterArchiveModeForTimeChange();
   int value = _timeSlider->value();
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "Time slider pressed, value: " << value << endl;
@@ -1534,6 +1670,7 @@ void TimeControl::_setNFrames(int val)
   if (val < 1) {
     return;
   }
+  _captureResetDefinition();
   _guiNFramesMovie = val;
   _timeSlider->setMaximum(_guiNFramesMovie - 1);
   if (_guiFrameIndex >= _guiNFramesMovie) {
@@ -1553,6 +1690,7 @@ void TimeControl::_setFrameIntervalSecs(double val)
   if (val < 1) {
     return;
   }
+  _captureResetDefinition();
   _guiFrameIntervalSecs = val;
   _updateTimesInGui();
   _enableAcceptCancel(true);
@@ -1634,29 +1772,123 @@ void TimeControl::_publishSelectedFrame()
   _gd.coord_expt->time_cent = frame->mid;
 }
 
+////////////////////////////////////////////////////////
+// move the accepted realtime window to the current time
+
+bool TimeControl::advanceRealtimeToNow()
+{
+  if (!isRealtime() || isMovieActive() ||
+      _nFramesMovie < 1) {
+    return false;
+  }
+
+  const int liveFrame = _nFramesMovie - 1;
+  // The dialog is an editable view of the accepted timeline. A realtime tick
+  // must not commit or discard movie-definition edits which the user has not
+  // yet accepted; Start deliberately accepts those values as one operation.
+  const bool pendingGuiEdits =
+    _guiStartTime != _startTime ||
+    _guiNFramesMovie != _nFramesMovie ||
+    fabs(_guiFrameIntervalSecs - _frameIntervalSecs) > 1.0e-6 ||
+    _guiFrameIndex != _frameIndex;
+
+  time_t startTime = time(nullptr) - static_cast<time_t>(
+    liveFrame * _frameIntervalSecs);
+  const int roundingSecs = std::max(1, _params.temporal_rounding);
+  startTime -= startTime % roundingSecs;
+  const bool rangeChanged = _startTime.utime() != startTime;
+
+  _startTime.set(startTime);
+  _frameIndex = liveFrame;
+  _computeFrameTimes();
+  _publishTimelineRange();
+
+  if (rangeChanged) {
+    emit timelineRangeChanged(_gd.epoch_start, _gd.epoch_end);
+  }
+
+  if (!pendingGuiEdits) {
+    _guiStartTime = _startTime;
+    _guiNFramesMovie = _nFramesMovie;
+    _guiFrameIntervalSecs = _frameIntervalSecs;
+    _guiFrameIndex = _frameIndex;
+    {
+      const QSignalBlocker sliderBlocker(_timeSlider);
+      _timeSlider->setSliderPosition(_frameIndex);
+    }
+    _updateTimesInGui();
+    _enableAcceptCancel(false);
+  }
+  _timeHasChanged = true;
+  emit selectedTimeChanged();
+  return true;
+}
+
+////////////////////////////////////////////////////////
+// make one authoritative operating-state transition
+
+void TimeControl::_transitionTo(OperatingState state)
+{
+  if (_operatingState == state) {
+    return;
+  }
+
+  const bool wasRealtime = isRealtime();
+  const bool willBeRealtime = state == OperatingState::LiveRealtime;
+  _operatingState = state;
+
+  // Movie states are archive-owned from the perspective of readers and
+  // coordinate clients. Only a change in that live/archive classification
+  // starts or stops the realtime cadence; Building -> Playing is internal.
+  if (wasRealtime == willBeRealtime) {
+    return;
+  }
+  if (_realtimeSelector) {
+    const QSignalBlocker realtimeBlocker(_realtimeSelector);
+    _realtimeSelector->setChecked(willBeRealtime);
+  }
+  if (_gd.coord_expt) {
+    _gd.coord_expt->runtime_mode = willBeRealtime ?
+      RUNMODE_REALTIME : RUNMODE_ARCHIVE;
+    _gd.coord_expt->time_seq_num++;
+  }
+  cerr << (willBeRealtime ? "Realtime mode" : "Archive mode") << endl;
+  emit realtimeModeChanged(willBeRealtime);
+}
+
+////////////////////////////////////////////////////////
+// handle a user or restoration request for a live mode
+
+void TimeControl::_setRealtimeMode(bool enabled)
+{
+  if (isMovieActive()) {
+    return;
+  }
+  _transitionTo(enabled ? OperatingState::LiveRealtime :
+                          OperatingState::LiveArchive);
+}
+
+////////////////////////////////////////////////////////
+// make historical navigation an explicit archive operation
+
+void TimeControl::_enterArchiveModeForTimeChange()
+{
+  if (isRealtime()) {
+    _setRealtimeMode(false);
+  }
+}
+
 // realtime mode?
 
 #if QT_VERSION >= 0x067000
 void TimeControl::_setRealtime(Qt::CheckState val)
 {
-  if (val == Qt::Checked) {
-    _isRealtime = true;
-    cerr << "Realtime mode" << endl;
-  } else {
-    _isRealtime = false;
-    cerr << "Archive mode" << endl;
-  }
+  _setRealtimeMode(val == Qt::Checked);
 }
 #else
 void TimeControl::_setRealtime(int val)
 {
-  if (val == 0) {
-    _isRealtime = false;
-    cerr << "Archive mode" << endl;
-  } else {
-    _isRealtime = true;
-    cerr << "Realtime mode" << endl;
-  }
+  _setRealtimeMode(val != 0);
 }
 #endif
 
@@ -1729,6 +1961,7 @@ void TimeControl::_setMovieDefinitionControlsEnabled(bool enabled)
   _nFramesSelector->setEnabled(enabled);
   _frameIntervalSelector->setEnabled(enabled);
   _realtimeSelector->setEnabled(enabled);
+  _updateResetButton();
   if (!enabled) {
     _acceptButton->setEnabled(false);
     _cancelButton->setEnabled(false);
@@ -1748,16 +1981,5 @@ QDateTime TimeControl::getQDateTime(const DateTime &rtime)
              rtime.getSec());
   QDateTime qtime(date, time);
   return qtime;
-}
-
-DateTime TimeControl::getDateTime(const QDateTime &qtime)
-{
-  DateTime rtime(qtime.date().year(),
-                 qtime.date().month(),
-                 qtime.date().day(),
-                 qtime.time().hour(),
-                 qtime.time().minute(),
-                 qtime.time().second());
-  return rtime;
 }
 

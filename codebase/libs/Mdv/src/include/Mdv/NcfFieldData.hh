@@ -145,6 +145,9 @@ private:
   DsMdvx::ncf_pack_t _packingUsed;
   Nc3Type _ncType;
   int _ncElemSize;
+
+  // RGBA image field: written as packed 32-bit ints, unscaled
+  bool _isRgba;
   
   float _addOffset;
   float _scaleFactor;

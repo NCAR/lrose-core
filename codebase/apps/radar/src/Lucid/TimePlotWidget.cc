@@ -51,7 +51,7 @@ TimePlotWidget::TimePlotWidget(QWidget *parent, const Params &params) :
   setMouseTracking(true);
   setToolTip("Left click: select frame; left drag: zoom time; "
              "middle drag: pan time; "
-             "right drag: expand movie; double-click: fit movie; "
+             "right drag: expand movie; drag changes require Accept; "
              "Shift+right-click: help");
 }
 
@@ -330,7 +330,7 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
     const double x = _pixelForTime(static_cast<double>(tick));
     painter.drawLine(QPointF(x, axisY), QPointF(x, axisY - 4.0));
     const QDateTime dateTime = QDateTime::fromSecsSinceEpoch(
-      tick, QTimeZone(QTimeZone::UTC));
+      tick, QTimeZone("UTC"));
     QString label = dateTime.toString("HH:mm:ss");
     if (tickSecs >= 86400 || dateTime.time() == QTime(0, 0)) {
       label = dateTime.toString("MM/dd HH:mm");
@@ -365,9 +365,22 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
   }
 }
 
+// Event position in widget coordinates. QMouseEvent::position() is
+// Qt 6 only; localPos() is the Qt 5 equivalent (both QPointF), so
+// Lucid still builds against Qt 5.
+
+static QPointF _eventPos(const QMouseEvent *event)
+{
+#if QT_VERSION >= 0x060000
+  return event->position();
+#else
+  return event->localPos();
+#endif
+}
+
 void TimePlotWidget::mousePressEvent(QMouseEvent *event)
 {
-  if (!_plotRect().contains(event->position())) {
+  if (!_plotRect().contains(_eventPos(event))) {
     return;
   }
   if (event->button() == Qt::RightButton &&
@@ -377,18 +390,20 @@ void TimePlotWidget::mousePressEvent(QMouseEvent *event)
       "Single left click\n"
       "Selects the movie frame containing the clicked time.\n\n"
       "Left drag — time zoom\n"
-      "Zooms the visible time window to the dragged interval. The movie "
-      "frame interval is unchanged.\n\n"
+      "Sets a smaller, frame-aligned movie range from the dragged interval. "
+      "Use Accept to apply it.\n\n"
       "Middle drag — time pan\n"
-      "Moves the visible time window by an integral number of frames. "
-      "Panning beyond a movie boundary adds frames on that side and "
-      "retrieves data for the expanded movie.\n\n"
+      "Shifts the movie range by an integral number of frames without "
+      "changing its duration. Use Accept to apply it.\n\n"
       "Right drag — time expand\n"
       "Maps the current movie start and end to the left and right edges of "
       "the dragged rectangle. This computes a larger, frame-aligned movie "
       "range; use Accept to apply it.\n\n"
-      "Double left click\n"
-      "Fits the complete movie range in the canvas.\n\n"
+      "Range shift buttons\n"
+      "<< and >> shift by one complete movie duration; <<< and >>> shift "
+      "by three. These changes are pending until Accept.\n\n"
+      "Reset button\n"
+      "Restores the movie definition that was active before the edit.\n\n"
       "Shift+right-click opens this help.");
     event->accept();
     return;
@@ -403,7 +418,7 @@ void TimePlotWidget::mousePressEvent(QMouseEvent *event)
   } else {
     return;
   }
-  _dragStart = event->position().toPoint();
+  _dragStart = _eventPos(event).toPoint();
   _dragCurrent = _dragStart;
   _pressViewStart = _viewStart;
   _pressViewEnd = _viewEnd;
@@ -415,7 +430,7 @@ void TimePlotWidget::mouseMoveEvent(QMouseEvent *event)
   if (_dragMode == DragMode::None) {
     return;
   }
-  _dragCurrent = event->position().toPoint();
+  _dragCurrent = _eventPos(event).toPoint();
   if (_dragMode == DragMode::Pan) {
     const QRectF plot = _plotRect();
     const double delta = -(_dragCurrent.x() - _dragStart.x()) *
@@ -433,7 +448,7 @@ void TimePlotWidget::mouseReleaseEvent(QMouseEvent *event)
   if (_dragMode == DragMode::None) {
     return;
   }
-  _dragCurrent = event->position().toPoint();
+  _dragCurrent = _eventPos(event).toPoint();
   const DragMode completedMode = _dragMode;
   _dragMode = DragMode::None;
   unsetCursor();
@@ -448,19 +463,6 @@ void TimePlotWidget::mouseReleaseEvent(QMouseEvent *event)
   event->accept();
 }
 
-void TimePlotWidget::mouseDoubleClickEvent(QMouseEvent *event)
-{
-  if (event->button() == Qt::LeftButton) {
-    _dragMode = DragMode::None;
-    fitMovie();
-    if (_viewChangedCallback) {
-      _viewChangedCallback(static_cast<time_t>(llround(_viewStart)),
-                           static_cast<time_t>(llround(_viewEnd)));
-    }
-    event->accept();
-  }
-}
-
 void TimePlotWidget::_finishZoom()
 {
   const QRectF plot = _plotRect();
@@ -471,17 +473,15 @@ void TimePlotWidget::_finishZoom()
     static_cast<double>(std::max(_dragStart.x(), _dragCurrent.x())),
     plot.left(), plot.right());
   if (right - left < 4.0) {
-    if (_frameSelectedCallback) {
-      const double clickTime = _timeForPixel(
-        std::clamp(static_cast<double>(_dragCurrent.x()),
-                   plot.left(), plot.right()),
-        _pressViewStart, _pressViewEnd);
-      const int frame = std::clamp(
-        static_cast<int>(floor((clickTime - _movieStart) /
-                               _frameIntervalSecs)),
-        0, _nFrames - 1);
-      _frameSelectedCallback(frame);
-    }
+    const double clickTime = _timeForPixel(
+      std::clamp(static_cast<double>(_dragCurrent.x()),
+                 plot.left(), plot.right()),
+      _pressViewStart, _pressViewEnd);
+    const int frame = std::clamp(
+      static_cast<int>(floor((clickTime - _movieStart) /
+                             _frameIntervalSecs)),
+      0, _nFrames - 1);
+    emit frameSelected(frame);
     return;
   }
   const double start = _floorToFrame(
@@ -489,8 +489,11 @@ void TimePlotWidget::_finishZoom()
   const double end = _ceilToFrame(
     _timeForPixel(right, _pressViewStart, _pressViewEnd));
   if (end - start >= _frameIntervalSecs) {
-    _viewStart = start;
-    _viewEnd = end;
+    const int nFrames = static_cast<int>(
+      llround((end - start) / _frameIntervalSecs));
+    if (nFrames <= Constants::MAX_FRAMES) {
+      emit rangeEdited(static_cast<time_t>(llround(start)), nFrames);
+    }
   }
 }
 
@@ -502,9 +505,8 @@ void TimePlotWidget::_finishPan()
   const double frameDelta = round(delta / _frameIntervalSecs);
   _viewStart = _pressViewStart + frameDelta * _frameIntervalSecs;
   _viewEnd = _pressViewEnd + frameDelta * _frameIntervalSecs;
-  if (frameDelta != 0.0 && _viewChangedCallback) {
-    _viewChangedCallback(static_cast<time_t>(llround(_viewStart)),
-                         static_cast<time_t>(llround(_viewEnd)));
+  if (frameDelta != 0.0) {
+    emit rangeEdited(static_cast<time_t>(llround(_viewStart)), _nFrames);
   }
 }
 
@@ -543,7 +545,5 @@ void TimePlotWidget::_finishExpand()
     }
     return;
   }
-  if (_expansionCallback) {
-    _expansionCallback(static_cast<time_t>(llround(newStart)), newNFrames);
-  }
+  emit rangeEdited(static_cast<time_t>(llround(newStart)), newNFrames);
 }

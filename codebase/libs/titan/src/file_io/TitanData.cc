@@ -858,8 +858,8 @@ void TitanData::StormGprops::print(FILE *out,
   fprintf(out, "%s  number of layers                : %d\n", spacer, n_layers);
   fprintf(out, "%s  base layer number               : %d\n", spacer, base_layer);
   fprintf(out, "%s  number of dbz intervals         : %d\n", spacer, n_dbz_intervals);
-  fprintf(out, "%s  number of runs                  : %ld\n", spacer, n_runs);
-  fprintf(out, "%s  number of proj runs             : %ld\n", spacer, n_proj_runs);
+  fprintf(out, "%s  number of runs                  : %lld\n", spacer, (long long) n_runs);
+  fprintf(out, "%s  number of proj runs             : %lld\n", spacer, (long long) n_proj_runs);
   
   fprintf(out, "%s  range_limited                   : %d\n", spacer, range_limited);
   fprintf(out, "%s  top_missing                     : %d\n", spacer, top_missing);
@@ -2095,7 +2095,7 @@ void TitanData::SimpleTrackParams::print(FILE *out,
   } /* if */
   
   fprintf(out, "%s  complex_track_num : %d\n", spacer, complex_track_num);
-  fprintf(out, "%s  first_entry_offset : %ld\n", spacer, first_entry_offset);
+  fprintf(out, "%s  first_entry_offset : %lld\n", spacer, (long long) first_entry_offset);
   fprintf(out, "\n");
 
 }
@@ -2386,9 +2386,9 @@ void TitanData::TrackEntry::print(FILE *out,
   fprintf(out, "%s  duration_in_scans : %d\n", spacer, duration_in_scans);
   fprintf(out, "%s  duration_in_secs : %d\n", spacer, duration_in_secs);
   fprintf(out, "%s  forecast_valid : %s\n", spacer, BOOL_STR(forecast_valid).c_str());
-  fprintf(out, "%s  prev_entry_offset : %ld\n", spacer, prev_entry_offset);
-  fprintf(out, "%s  this_entry_offset : %ld\n", spacer, this_entry_offset);
-  fprintf(out, "%s  next_entry_offset : %ld\n", spacer, next_entry_offset);
+  fprintf(out, "%s  prev_entry_offset : %lld\n", spacer, (long long) prev_entry_offset);
+  fprintf(out, "%s  this_entry_offset : %lld\n", spacer, (long long) this_entry_offset);
+  fprintf(out, "%s  next_entry_offset : %lld\n", spacer, (long long) next_entry_offset);
   fprintf(out, "\n");
 
   dval_dt.print(out, "Entry dval_dt", spacer2);
@@ -2464,10 +2464,10 @@ void TitanData::TrackScanIndex::print(FILE *out, const char *spacer,
   fprintf(out, "\n");
   fprintf(out, "%sSCAN_ENTRY_OFFSETS (time, n_entries, offset):\n", spacer);
   for (size_t ii = 0; ii< indexes.size(); ii++) {
-    fprintf(out, "%s  %s %d %ld\n", spacer,
+    fprintf(out, "%s  %s %d %lld\n", spacer,
 	    utimstr(indexes[ii].utime),
 	    indexes[ii].n_entries,
-	    indexes[ii].first_entry_offset);
+	    (long long) indexes[ii].first_entry_offset);
   }
   fprintf(out, "\n");
 

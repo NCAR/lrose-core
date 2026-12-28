@@ -1,0 +1,27 @@
+#
+# makefile as template for configure, for hcr
+# does not include scripts
+#
+
+include ../../deprecated/build/make_include/lrose_make_macros
+
+TARGETS =  $(GENERAL_TARGETS) $(DOC_TARGETS) $(INSTALL_TARGETS)
+
+SUB_DIRS = \
+	tdrp \
+	procmap \
+	didss \
+	dsserver \
+	filters \
+	radar \
+        Radx
+
+include ../../deprecated/build/make_include/lrose_make_recursive_dir_targets
+
+
+
+
+
+
+
+

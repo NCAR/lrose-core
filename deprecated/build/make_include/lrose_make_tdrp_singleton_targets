@@ -1,0 +1,39 @@
+# *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+# ** Copyright UCAR (c) 1992 - 2010 
+# ** University Corporation for Atmospheric Research(UCAR) 
+# ** National Center for Atmospheric Research(NCAR) 
+# ** Research Applications Laboratory(RAL) 
+# ** P.O.Box 3000, Boulder, Colorado, 80307-3000, USA 
+# ** 2010/10/7 16:53:3 
+# *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+###########################################################
+#
+# lrose_make_tdrp_singleton_targets
+#
+# targets to be included for using tdrp with C++ programs
+# that need a singleton class for Params.
+#
+# Mike Dixon
+#
+# EOL,NCAR,Boulder,Colorado,80307,USA
+#
+############################################################
+
+$(PARAMS_HH): $(PARAMS_CC)
+
+# Every object waits for Params.hh, so it is generated before any source
+# that includes it is compiled, whatever the order of the sources. Only
+# for apps that build Params.o: some include this file without using
+# TDRP, and have no paramdef to generate from.
+
+ifneq ($(filter $(PARAMS_CC:.cc=.o),$(OBJS)),)
+$(filter-out $(PARAMS_CC:.cc=.o),$(OBJS)): $(PARAMS_HH)
+endif
+
+$(PARAMS_CC): paramdef.$(TARGET_FILE)
+	tdrp_gen -f paramdef.$(TARGET_FILE) -c++ -singleton -prog $(TARGET_FILE) -add_ncar_copyright
+
+clean_tdrp:
+	$(RM) $(PARAMS_CC) $(PARAMS_HH)
+
+

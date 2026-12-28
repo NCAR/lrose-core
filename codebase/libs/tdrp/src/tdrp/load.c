@@ -1370,13 +1370,27 @@ static int expand_all_vals(TDRPtable *table)
  *
  */
 
+/* max expansions in one string: stops a variable whose value refers
+ * back to itself, e.g. FOO="$(FOO)/x", from looping forever */
+#define TDRP_MAX_ENV_EXPANSIONS 100
+
 static int expand_all_env(tdrpVal_t *val)
 {
   int iret = 0;
-  char *dollar_bracket;
-  while ((dollar_bracket = strstr(val->s, "$(")) != NULL) {
+  int count = 0;
+  while (strstr(val->s, "$(") != NULL) {
+    char *before = tdrpStrDup(val->s);
+    int unchanged;
     if (expand_for_single_val(val) != 0) {
       iret = -1;
+    }
+    unchanged = (strcmp(before, val->s) == 0);
+    tdrpFree(before);
+    /* nothing expanded (variable not set, no closing bracket, or result
+     * too long - expand_for_single_val has printed a warning): leave the
+     * rest of the string as it is, rather than retrying forever */
+    if (unchanged || ++count >= TDRP_MAX_ENV_EXPANSIONS) {
+      break;
     }
   } // while
   return iret;

@@ -89,7 +89,7 @@ private:
 
   // main GUI
   
-  GuiManager *_guiManager;
+  GuiManager *_guiManager = nullptr; // created in RunApp(); deleted in ~Lucid
   
   // methods
   
@@ -100,9 +100,10 @@ private:
   void _initWindComponent(MdvReader *wrec,
                           const Params::wind_t &windp,
                           bool isU, bool isV, bool isW);
+  double _windDataScaleToMps(string units, double legacyFallback);
   void _initTerrain();
-  // void _initRouteWinds();
-
+  MdvReader *_initStaticLayer(const string &spec, const string &label);
+  
   int _initMaps();
   int _loadRapMap(MapOverlay_t *ov,
                   const string &mapFilePath);
@@ -115,7 +116,6 @@ private:
   void _calcMapCoordsLatLon();
   
   int _initZooms();
-  void _initContours();
   void _initOverlayFields();
   void _initSymprods();
   

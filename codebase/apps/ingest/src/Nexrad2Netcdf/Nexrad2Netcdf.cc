@@ -179,7 +179,7 @@ int Nexrad2Netcdf::run(vector<string> inputFileList, time_t startTime, time_t en
    //
    // Loop over all the input files
    //
-   while(filePath = fileTrigger->next()) {
+   while((filePath = fileTrigger->next()) != NULL) {
 
      //
      // Volume files can just be processed as they come

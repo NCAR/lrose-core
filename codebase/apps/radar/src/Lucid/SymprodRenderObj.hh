@@ -64,7 +64,6 @@ public:
 
   virtual double dist(double lat, double lon); 
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
   SymprodRender *container;   // The container that holds this object.
 
@@ -100,7 +99,6 @@ public:
 
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
 protected:
 
@@ -130,7 +128,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 protected:
 
 private:
@@ -159,7 +156,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
   
 protected:
 
@@ -189,7 +185,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
 protected:
 
@@ -219,7 +214,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
 protected:
 
@@ -254,7 +248,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
 protected:
 
@@ -285,7 +278,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
 protected:
 
@@ -315,7 +307,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
 protected:
 
@@ -345,7 +336,6 @@ public:
   
   virtual double dist(double lat, double lon);
 
-  virtual void fill_export_fields( vector<world_pt_t> &wpt, string &label);
 
 private:
   void _drawStationQt(const station_report_t &station,

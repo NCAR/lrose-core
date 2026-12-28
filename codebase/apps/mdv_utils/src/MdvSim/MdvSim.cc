@@ -21,9 +21,13 @@
 // MdvSim is intended to simulate MDV files in a realtime
 // scenario.
 //
-// MdvSim loops through a set of MDV files,
-// modifies the header times to wall-clock time, and writes the
-// modified files to an output dir.
+// MdvSim loops through a set of MDV files, changes their times
+// (to wall-clock time, or keeping the input times), and writes them
+// to an output dir at the pace of the data.
+//
+// NetCDF inputs written as NetCDF are copied, and only the times
+// are changed in the copy; other inputs are read, retimed and
+// written with Mdvx.
 //
 ///////////////////////////////////////////////////////////////
 
@@ -31,9 +35,13 @@
 
 #include <Mdv/DsMdvx.hh>
 #include <Mdv/MdvxField.hh>
+#include <Mdv/NcfMdv.hh>
 #include <Radx/RadxPath.hh>
+#include <didss/RapDataDir.hh>
 #include <dsserver/DsLdataInfo.hh>
+#include <netcdf.h>
 #include <toolsa/DateTime.hh>
+#include <toolsa/Path.hh>
 #include <toolsa/pmu.h>
 
 #include <algorithm>
@@ -43,6 +51,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <limits.h>
 #include <set>
 #include <sstream>
@@ -132,6 +141,13 @@ int MdvSim::_validateParams() const
   }
   if (!std::isfinite(_params.delivery_delay_secs)) {
     cerr << "ERROR - delivery_delay_secs must be finite" << endl;
+    valid = false;
+  }
+  if (_params.output_time_mode == Params::ARCHIVE_TIMES &&
+      _params.repeat_replay) {
+    cerr << "ERROR - repeat_replay cannot be used with "
+         << "output_time_mode = ARCHIVE_TIMES: a repeat would publish "
+         << "the same data times again" << endl;
     valid = false;
   }
   if (_params.repeat_replay && _params.inter_cycle_gap_secs < 1) {
@@ -261,12 +277,17 @@ int MdvSim::_resolveInputs()
     return -1;
   }
 
-  if (RadxPath::makeDirRecurse(_params.output_dir)) {
+  // Mdvx::writeToDir() expands a relative output_dir with
+  // $RAP_DATA_DIR or $DATA_DIR. Use the same expanded dir everywhere
+  // (directory creation, the separation check, _latest_data_info and
+  // the copy path), so they all refer to the dir the files go to.
+  RapDataDir.fillPath(_params.output_dir, _outputDir);
+  if (RadxPath::makeDirRecurse(_outputDir.c_str())) {
     cerr << "ERROR - cannot create output directory: "
-         << _params.output_dir << ": " << strerror(errno) << endl;
+         << _outputDir << ": " << strerror(errno) << endl;
     return -1;
   }
-  const string canonicalOutput = _canonicalPath(_params.output_dir);
+  const string canonicalOutput = _canonicalPath(_outputDir);
   if (_params.input_mode == Params::ARCHIVE) {
     const string inputUrl(_params.input_url);
     if (inputUrl.find("::") == string::npos &&
@@ -344,13 +365,17 @@ int MdvSim::_resolveInputs()
 int MdvSim::_inspectInput(InputFile &input) const
 {
 
+  // Read the headers only: every input is inspected at startup, and
+  // reading whole volumes here would multiply the startup time for
+  // large files.
+
   DsMdvx mdvx;
-  if (_readInput(input, mdvx)) {
+  if (_readInput(input, mdvx, true)) {
     return -1;
   }
 
-  const Mdvx::master_header_t &mhdr = mdvx.getMasterHeader();
-  if (mhdr.n_fields < 1 || mdvx.getFieldByNum(0) == NULL) {
+  const Mdvx::master_header_t &mhdr = mdvx.getMasterHeaderFile();
+  if (mhdr.n_fields < 1 || mdvx.getNFieldsFile() < 1) {
     cerr << "ERROR - MDV input contains no fields: "
          << mdvx.getPathInUse() << endl;
     return -1;
@@ -373,7 +398,10 @@ int MdvSim::_inspectInput(InputFile &input) const
          << mdvx.getPathInUse() << endl;
     return -1;
   }
-  input.forecastDelta = mdvx.getForecastLeadSecs();
+  input.forecastDelta = mhdr.forecast_delta;
+  if (input.forecastDelta == 0 && expectForecast) {
+    input.forecastDelta = mdvx.getFieldHeaderFile(0).forecast_delta;
+  }
   // NCF inputs are normally converted to the MDV in-memory representation on
   // read, so the internal format cannot identify their on-disk format.
   input.sourceFormat = Mdvx::isNcfFile(mdvx.getPathInUse()) ?
@@ -404,8 +432,7 @@ int MdvSim::_inspectInput(InputFile &input) const
   }
 
   if (expectForecast) {
-    const Mdvx::field_header_t &fhdr =
-        mdvx.getFieldByNum(0)->getFieldHeader();
+    const Mdvx::field_header_t &fhdr = mdvx.getFieldHeaderFile(0);
     if (fhdr.forecast_time <= 0) {
       cerr << "ERROR - forecast input has no field forecast_time: "
            << mdvx.getPathInUse() << endl;
@@ -423,7 +450,8 @@ int MdvSim::_inspectInput(InputFile &input) const
 ////////////////////////////////////////////////////////////////
 // read MDV file
 
-int MdvSim::_readInput(const InputFile &input, DsMdvx &mdvx) const
+int MdvSim::_readInput(const InputFile &input, DsMdvx &mdvx,
+                       bool headersOnly) const
 {
   if (_params.debug) {
     mdvx.setDebug(true);
@@ -439,7 +467,8 @@ int MdvSim::_readInput(const InputFile &input, DsMdvx &mdvx) const
                      _params.input_url, 0, input.validTime);
   }
 
-  if (mdvx.readVolume()) {
+  const int iret = headersOnly ? mdvx.readAllHeaders() : mdvx.readVolume();
+  if (iret) {
     cerr << "ERROR - cannot read MDV input: " << input.tieKey << endl;
     cerr << mdvx.getErrStr() << endl;
     return -1;
@@ -453,6 +482,9 @@ int MdvSim::_readInput(const InputFile &input, DsMdvx &mdvx) const
 time_t MdvSim::_mappedSchedule(const InputFile &input,
                                time_t dataCycleStart) const
 {
+  if (_params.output_time_mode == Params::ARCHIVE_TIMES) {
+    return input.scheduleTime + _params.time_offset_secs;
+  }
   const double scaled =
       (input.scheduleTime - _archiveStart) / _params.replay_rate;
   return dataCycleStart + (time_t) llround(scaled);
@@ -524,6 +556,40 @@ int MdvSim::_runCycle(time_t dataCycleStart, double deadlineCycleStart)
 {
   for (size_t ii = 0; ii < _inputs.size() && !_stopRequested; ++ii) {
     const InputFile &input = _inputs[ii];
+    const time_t mapped = _mappedSchedule(input, dataCycleStart);
+    const double deadline = deadlineCycleStart +
+        (input.scheduleTime - _archiveStart) / _params.replay_rate;
+
+    if (_copiesNcf(input)) {
+      // Prepare the retimed copy before the wait, under a temporary
+      // name, so that only the rename and _latest_data_info remain at
+      // the deadline. The temporary file is removed if the replay is
+      // stopped first.
+      string tmpPath, outputPath;
+      PMU_auto_register("Copying input product");
+      const double copyStart = _monotonicNow();
+      if (_prepareNcfCopy(input, mapped, tmpPath, outputPath)) {
+        // as for a failed read: the input may be unreadable
+        if (_params.continue_on_input_error) {
+          continue;
+        }
+        return -1;
+      }
+      if (_params.debug) {
+        cerr << "Copied and retimed " << input.path << " in "
+             << _monotonicNow() - copyStart << " s" << endl;
+      }
+      if (_waitUntil(deadline, "Waiting for product time") ||
+          _stopRequested) {
+        unlink(tmpPath.c_str());
+        return _stopRequested ? 0 : -1;
+      }
+      if (_commitNcfCopy(input, mapped, tmpPath, outputPath)) {
+        return -1;
+      }
+      continue;
+    }
+
     DsMdvx mdvx;
     PMU_auto_register("Reading input product");
     if (_readInput(input, mdvx)) {
@@ -533,12 +599,9 @@ int MdvSim::_runCycle(time_t dataCycleStart, double deadlineCycleStart)
       return -1;
     }
 
-    const time_t mapped = _mappedSchedule(input, dataCycleStart);
     if (_retime(mdvx, mapped)) {
       return -1;
     }
-    const double deadline = deadlineCycleStart +
-        (input.scheduleTime - _archiveStart) / _params.replay_rate;
     if (_waitUntil(deadline, "Waiting for product time")) {
       return -1;
     }
@@ -563,7 +626,16 @@ int MdvSim::_retime(DsMdvx &mdvx, time_t mappedSchedule) const
       mhdr.time_gen : mhdr.time_centroid;
   const int64_t offset = (int64_t) mappedSchedule - sourceSchedule;
 
-  if (mhdr.time_gen != 0) mhdr.time_gen += offset;
+  // For non-forecast data, time_gen is usually when the product was
+  // made, not a data time; shifting it by the replay offset can put it
+  // far in the future (past 2038 for old data in WALL_CLOCK mode,
+  // which MDV format cannot store). Shift it only when it is the data
+  // time.
+  if (mhdr.time_gen != 0 &&
+      (_params.input_data_type == Params::FORECAST ||
+       mhdr.time_gen == mhdr.time_centroid)) {
+    mhdr.time_gen += offset;
+  }
   if (mhdr.time_begin != 0) mhdr.time_begin += offset;
   if (mhdr.time_end != 0) mhdr.time_end += offset;
   if (mhdr.time_centroid != 0) mhdr.time_centroid += offset;
@@ -608,7 +680,15 @@ int MdvSim::_waitUntil(double deadline, const string &activity)
   while (!_stopRequested) {
     const double remaining = deadline - _monotonicNow();
     if (remaining <= 0.0) {
-      if (_params.debug >= Params::DEBUG_VERBOSE && remaining < -0.001) {
+      // Falling behind the replay clock means the reader of the feed
+      // sees the data later, and closer together, than the replay
+      // rate says: always report it when it is more than a moment.
+      if (remaining < -_lateWarnSecs) {
+        cerr << "WARNING - " << _progName << ": replay is late by "
+             << -remaining << " s; products cannot be prepared as fast "
+             << "as replay_rate requires" << endl;
+      } else if (_params.debug >= Params::DEBUG_VERBOSE &&
+                 remaining < -0.001) {
         cerr << "Replay deadline late by " << -remaining << " seconds"
              << endl;
       }
@@ -680,9 +760,9 @@ int MdvSim::_publish(DsMdvx &mdvx, const InputFile &input)
          << endl;
   }
 
-  if (mdvx.writeToDir(_params.output_dir)) {
+  if (mdvx.writeToDir(_outputDir)) {
     cerr << "ERROR - cannot publish MDV product to: "
-         << _params.output_dir << endl;
+         << _outputDir << endl;
     cerr << mdvx.getErrStr() << endl;
     return -1;
   }
@@ -690,10 +770,23 @@ int MdvSim::_publish(DsMdvx &mdvx, const InputFile &input)
   // writeToDir() has atomically renamed the data file. Publish DsLdataInfo
   // afterward so DataMapper and readers only observe committed products.
   const string outputPath = mdvx.getPathInUse();
+  const Mdvx::master_header_t &mhdr = mdvx.getMasterHeader();
+  const time_t latestTime =
+      _params.input_data_type == Params::FORECAST ?
+      mhdr.time_gen : mhdr.time_centroid;
+  return _writeLatest(outputPath, latestTime, mdvx.getForecastLeadSecs());
+}
+
+////////////////////////////////////////////////////////////////
+// write _latest_data_info for a published file
+
+int MdvSim::_writeLatest(const string &outputPath, time_t latestTime,
+                         int forecastDelta) const
+{
   string relativePath;
-  RadxPath::stripDir(_params.output_dir, outputPath, relativePath);
+  RadxPath::stripDir(_outputDir, outputPath, relativePath);
   RadxPath path(outputPath);
-  DsLdataInfo latest(_params.output_dir);
+  DsLdataInfo latest(_outputDir);
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     latest.setDebug(true);
   }
@@ -701,13 +794,9 @@ int MdvSim::_publish(DsMdvx &mdvx, const InputFile &input)
   latest.setDataFileExt(path.getExt());
   latest.setDataType(path.getExt());
   latest.setWriter(_progName);
-
-  const Mdvx::master_header_t &mhdr = mdvx.getMasterHeader();
-  time_t latestTime = mhdr.time_centroid;
   if (_params.input_data_type == Params::FORECAST) {
     latest.setIsFcast();
-    latest.setLeadTime(mdvx.getForecastLeadSecs());
-    latestTime = mhdr.time_gen;
+    latest.setLeadTime(forecastDelta);
   }
   if (latest.write(latestTime)) {
     cerr << "ERROR - data file was published, but _latest_data_info failed: "
@@ -717,6 +806,333 @@ int MdvSim::_publish(DsMdvx &mdvx, const InputFile &input)
 
   if (_params.debug) {
     cerr << "Published: " << outputPath << endl;
+  }
+  return 0;
+}
+
+////////////////////////////////////////////////////////////////
+// Does this input take the copy path? NCF input, written as NCF.
+
+bool MdvSim::_copiesNcf(const InputFile &input) const
+{
+  return _params.copy_ncf_inputs &&
+         input.sourceFormat == (int) Mdvx::FORMAT_NCF &&
+         _params.output_format != Params::OUTPUT_MDV &&
+         !input.path.empty();
+}
+
+////////////////////////////////////////////////////////////////
+// Output file name, relative to output_dir, for a product with the
+// given (output) schedule time: the valid time, or the generation time
+// for forecast data. This follows Mdvx::_computeOutputPath() for NCF
+// files, so the copy path names files as the Mdvx write path does.
+
+string MdvSim::_outputName(time_t scheduleTime, int forecastDelta) const
+{
+  const DateTime tt(scheduleTime);
+  char base[1024];
+  if (_params.input_data_type == Params::FORECAST) {
+    const char *leadFmt = forecastDelta < 0 ? "%.7d" : "%.8d";
+    char lead[32];
+    snprintf(lead, sizeof(lead), leadFmt, forecastDelta);
+    if (_params.write_using_extended_paths) {
+      snprintf(base, sizeof(base),
+               "%.4d%.2d%.2d/g_%.2d%.2d%.2d/"
+               "%.4d%.2d%.2d_g_%.2d%.2d%.2d_f_%s",
+               tt.getYear(), tt.getMonth(), tt.getDay(),
+               tt.getHour(), tt.getMin(), tt.getSec(),
+               tt.getYear(), tt.getMonth(), tt.getDay(),
+               tt.getHour(), tt.getMin(), tt.getSec(), lead);
+    } else {
+      snprintf(base, sizeof(base), "%.4d%.2d%.2d/g_%.2d%.2d%.2d/f_%s",
+               tt.getYear(), tt.getMonth(), tt.getDay(),
+               tt.getHour(), tt.getMin(), tt.getSec(), lead);
+    }
+  } else {
+    if (_params.write_using_extended_paths) {
+      snprintf(base, sizeof(base), "%.4d%.2d%.2d/%.4d%.2d%.2d_%.2d%.2d%.2d",
+               tt.getYear(), tt.getMonth(), tt.getDay(),
+               tt.getYear(), tt.getMonth(), tt.getDay(),
+               tt.getHour(), tt.getMin(), tt.getSec());
+    } else {
+      snprintf(base, sizeof(base), "%.4d%.2d%.2d/%.2d%.2d%.2d",
+               tt.getYear(), tt.getMonth(), tt.getDay(),
+               tt.getHour(), tt.getMin(), tt.getSec());
+    }
+  }
+  string name;
+  if (_params.append_year_dir_to_output_dir) {
+    char year[16];
+    snprintf(year, sizeof(year), "%.4d/", tt.getYear());
+    name += year;
+  }
+  name += base;
+  name += ".mdv.cf.nc";
+  return name;
+}
+
+////////////////////////////////////////////////////////////////
+// Copy an NCF input to a temporary file next to its output path, and
+// retime the copy. The temporary name comes from Path::computeTmpPath(),
+// as for Mdvx writes, so _commitNcfCopy() can rename it into place
+// atomically. On failure nothing is left behind.
+
+int MdvSim::_prepareNcfCopy(const InputFile &input, time_t mappedSchedule,
+                            string &tmpPath, string &outputPath) const
+{
+  const int64_t offset = (int64_t) mappedSchedule - input.scheduleTime;
+  outputPath = _outputDir + "/" +
+      _outputName(mappedSchedule, input.forecastDelta);
+
+  Path opath(outputPath);
+  if (RadxPath::makeDirRecurse(opath.getDirectory().c_str())) {
+    cerr << "ERROR - cannot create output directory: "
+         << opath.getDirectory() << ": " << strerror(errno) << endl;
+    return -1;
+  }
+  tmpPath = opath.computeTmpPath();
+
+  std::error_code ec;
+  std::filesystem::copy_file(input.path, tmpPath,
+                             std::filesystem::copy_options::overwrite_existing,
+                             ec);
+  if (ec) {
+    cerr << "ERROR - cannot copy " << input.path << " to " << tmpPath
+         << ": " << ec.message() << endl;
+    unlink(tmpPath.c_str());
+    return -1;
+  }
+  if (_retimeNcfFile(tmpPath, offset)) {
+    cerr << "ERROR - cannot change the times in the copy of "
+         << input.path << endl;
+    unlink(tmpPath.c_str());
+    return -1;
+  }
+  return 0;
+}
+
+////////////////////////////////////////////////////////////////
+// Rename a prepared copy into place, then write _latest_data_info,
+// so readers never see a partly written or unretimed file.
+
+int MdvSim::_commitNcfCopy(const InputFile &input, time_t mappedSchedule,
+                           const string &tmpPath, const string &outputPath)
+{
+  PMU_auto_register("Writing output product");
+  if (rename(tmpPath.c_str(), outputPath.c_str())) {
+    cerr << "ERROR - cannot rename " << tmpPath << " to " << outputPath
+         << ": " << strerror(errno) << endl;
+    unlink(tmpPath.c_str());
+    return -1;
+  }
+  return _writeLatest(outputPath, mappedSchedule, input.forecastDelta);
+}
+
+namespace {
+
+// seconds per unit of a CF time units string "<unit> since <epoch>",
+// or 0 if the units are not a time since an epoch
+double secsPerTimeUnit(const string &units)
+{
+  const size_t since = units.find(" since ");
+  if (since == string::npos) {
+    return 0.0;
+  }
+  const string unit = units.substr(0, since);
+  if (unit == "seconds" || unit == "second" || unit == "secs" ||
+      unit == "sec" || unit == "s") {
+    return 1.0;
+  }
+  if (unit == "minutes" || unit == "minute" || unit == "mins" ||
+      unit == "min") {
+    return 60.0;
+  }
+  if (unit == "hours" || unit == "hour" || unit == "hrs" || unit == "hr" ||
+      unit == "h") {
+    return 3600.0;
+  }
+  if (unit == "days" || unit == "day" || unit == "d") {
+    return 86400.0;
+  }
+  return 0.0;
+}
+
+// text attribute, or "" if absent or not text
+string textAtt(int ncid, int varid, const char *name)
+{
+  nc_type type;
+  size_t len;
+  if (nc_inq_att(ncid, varid, name, &type, &len) != NC_NOERR ||
+      type != NC_CHAR) {
+    return "";
+  }
+  string text(len, '\0');
+  if (len > 0 && nc_get_att_text(ncid, varid, name, &text[0]) != NC_NOERR) {
+    return "";
+  }
+  return text.c_str();
+}
+
+// is the text an ISO time as Mdv2NcfTrans writes it, YYYY-MM-DDThh:mm:ssZ?
+bool isIsoTime(const string &text)
+{
+  return text.size() == 20 && text[4] == '-' && text[7] == '-' &&
+         text[10] == 'T' && text[13] == ':' && text[16] == ':' &&
+         text[19] == 'Z';
+}
+
+string isoTime(time_t tt)
+{
+  struct tm tms;
+  gmtime_r(&tt, &tms);
+  char text[32];
+  strftime(text, sizeof(text), "%Y-%m-%dT%H:%M:%SZ", &tms);
+  return text;
+}
+
+} // namespace
+
+////////////////////////////////////////////////////////////////
+// Shift every time in an NCF file by offsetSecs, in place:
+//
+//  - every variable whose units are "<unit> since <epoch>": time,
+//    start_time, stop_time, time_bounds, forecast_reference_time, and
+//    any other time coordinate. Values equal to the fill value are
+//    left alone. A time variable's "comment" holding its ISO time is
+//    rewritten to match (only for single-valued variables);
+//  - the MDV master header times kept as attributes of
+//    mdv_master_header, nonzero ones only, with the same rule for
+//    time_gen as _retime() for the in-memory path; mdv_time_written
+//    is set to now.
+//
+// Lead times (forecast_period) are not times since an epoch, and are
+// not changed. The Mdv NCF reader takes the master header attributes
+// first and then the time variables, so both must be shifted alike.
+
+int MdvSim::_retimeNcfFile(const string &path, int64_t offsetSecs) const
+{
+  int ncid;
+  int status = nc_open(path.c_str(), NC_WRITE, &ncid);
+  if (status != NC_NOERR) {
+    cerr << "ERROR - cannot open " << path << ": " << nc_strerror(status)
+         << endl;
+    return -1;
+  }
+
+  int nvars = 0;
+  nc_inq_nvars(ncid, &nvars);
+
+  // time variables: shift the data; note the comments to rewrite
+
+  vector<pair<int, time_t> > isoComments;
+  for (int varid = 0; varid < nvars && status == NC_NOERR; ++varid) {
+    const double perUnit =
+        secsPerTimeUnit(textAtt(ncid, varid, NcfMdv::units));
+    if (perUnit == 0.0) {
+      continue;
+    }
+    int ndims = 0;
+    nc_inq_varndims(ncid, varid, &ndims);
+    vector<int> dimids(ndims > 0 ? ndims : 1);
+    nc_inq_vardimid(ncid, varid, dimids.data());
+    size_t nvals = 1;
+    for (int idim = 0; idim < ndims; ++idim) {
+      size_t len = 0;
+      nc_inq_dimlen(ncid, dimids[idim], &len);
+      nvals *= len;
+    }
+    if (nvals == 0) {
+      continue;
+    }
+    int noFill = 0;
+    double fill = NC_FILL_DOUBLE;
+    nc_type type;
+    nc_inq_vartype(ncid, varid, &type);
+    if (type == NC_DOUBLE) {
+      nc_inq_var_fill(ncid, varid, &noFill, &fill);
+    } else if (nc_get_att_double(ncid, varid, "_FillValue", &fill) !=
+               NC_NOERR) {
+      noFill = 1;
+    }
+    vector<double> vals(nvals);
+    status = nc_get_var_double(ncid, varid, vals.data());
+    if (status != NC_NOERR) {
+      break;
+    }
+    for (size_t ii = 0; ii < nvals; ++ii) {
+      if (noFill || vals[ii] != fill) {
+        vals[ii] += offsetSecs / perUnit;
+      }
+    }
+    status = nc_put_var_double(ncid, varid, vals.data());
+    if (nvals == 1 && perUnit == 1.0 && (noFill || vals[0] != fill) &&
+        isIsoTime(textAtt(ncid, varid, NcfMdv::comment))) {
+      isoComments.push_back(make_pair(varid, (time_t) llround(vals[0])));
+    }
+  }
+
+  // attributes: in define mode, which netCDF-4 files also accept
+
+  if (status == NC_NOERR) {
+    status = nc_redef(ncid);
+  }
+  for (size_t ii = 0; ii < isoComments.size() && status == NC_NOERR; ++ii) {
+    const string text = isoTime(isoComments[ii].second);
+    status = nc_put_att_text(ncid, isoComments[ii].first, NcfMdv::comment,
+                             text.size(), text.c_str());
+  }
+  int mhdrId;
+  if (status == NC_NOERR &&
+      nc_inq_varid(ncid, NcfMdv::mdv_master_header, &mhdrId) == NC_NOERR) {
+    // time_gen of non-forecast data: as in _retime()
+    double centroid = 0.0, gen = 0.0;
+    nc_get_att_double(ncid, mhdrId, NcfMdv::mdv_time_centroid, &centroid);
+    nc_get_att_double(ncid, mhdrId, NcfMdv::mdv_time_gen, &gen);
+    const bool shiftGen = _params.input_data_type == Params::FORECAST ||
+                          gen == centroid;
+    const char *shifted[] = {
+      NcfMdv::mdv_time_centroid,
+      shiftGen ? NcfMdv::mdv_time_gen : NULL,
+      NcfMdv::mdv_time_begin, NcfMdv::mdv_time_end,
+      NcfMdv::mdv_time_expire, NcfMdv::mdv_forecast_time
+    };
+    for (size_t ii = 0; ii < sizeof(shifted) / sizeof(shifted[0]) &&
+           status == NC_NOERR; ++ii) {
+      nc_type type;
+      size_t len;
+      double val;
+      if (shifted[ii] == NULL ||
+          nc_inq_att(ncid, mhdrId, shifted[ii], &type, &len) != NC_NOERR ||
+          len != 1 ||
+          nc_get_att_double(ncid, mhdrId, shifted[ii], &val) != NC_NOERR ||
+          val == 0.0) {
+        continue;
+      }
+      val += offsetSecs;
+      status = nc_put_att_double(ncid, mhdrId, shifted[ii], type, 1, &val);
+    }
+    nc_type type;
+    size_t len;
+    if (status == NC_NOERR &&
+        nc_inq_att(ncid, mhdrId, NcfMdv::mdv_time_written, &type, &len) ==
+        NC_NOERR && len == 1) {
+      const double now = (double) time(NULL);
+      status = nc_put_att_double(ncid, mhdrId, NcfMdv::mdv_time_written,
+                                 type, 1, &now);
+    }
+  }
+  if (status == NC_NOERR) {
+    status = nc_enddef(ncid);
+  }
+
+  const int closeStatus = nc_close(ncid);
+  if (status == NC_NOERR) {
+    status = closeStatus;
+  }
+  if (status != NC_NOERR) {
+    cerr << "ERROR - retiming " << path << ": " << nc_strerror(status)
+         << endl;
+    return -1;
   }
   return 0;
 }

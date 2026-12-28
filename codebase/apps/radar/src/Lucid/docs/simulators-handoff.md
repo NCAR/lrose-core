@@ -114,18 +114,53 @@ mode is independently classified as `NON_FORECAST` or `FORECAST`; one process
 must not mix the two hierarchies.
 
 The scheduling time is `time_centroid` for non-forecast data and `time_gen`
-for forecast data. Retiming shifts the following values when nonzero:
+for forecast data. Inputs are inspected at startup by reading their headers
+only (`readAllHeaders()`), not whole volumes.
 
-- master-header `time_gen`, `time_begin`, `time_end`, `time_centroid`,
-  `time_expire`, and `forecast_time`;
+Output data times (`output_time_mode`, added 2026-12-19):
+
+- `WALL_CLOCK` (default): as in the shared replay model above; the data
+  times start at wall-clock startup plus `time_offset_secs`, and
+  `replay_rate` compresses the data-time intervals as well as the pacing.
+- `ARCHIVE_TIMES`: each product keeps its input time plus
+  `time_offset_secs`; `replay_rate` changes only the pacing. Use it to feed
+  archived data to an app as if in realtime when its output is compared with
+  an archive run. It cannot be combined with `repeat_replay`.
+
+Retiming shifts the following values when nonzero:
+
+- master-header `time_begin`, `time_end`, `time_centroid`, `time_expire`,
+  and `forecast_time`;
+- master-header `time_gen` for forecast data, and for non-forecast data only
+  when it equals `time_centroid`. Otherwise `time_gen` is when the product
+  was made, not a data time; shifting it by the replay offset could put it
+  past 2038, which MDV format cannot store (fixed 2026-12-19);
 - each field header's `forecast_time`;
 - the master-header cached forecast values, kept consistent with the first
   field.
 
 Before replay, MdvSim detects output-key collisions caused by multiple input
 files mapping to the same one-second MDV path and asks the operator to reduce
-the replay rate. It writes through `DsMdvx::writeToDir()`, then publishes
-`DsLdataInfo` and DataMapper state only after the file write succeeds.
+the replay rate.
+
+NCF inputs written as NCF are copied (`copy_ncf_inputs`, default TRUE,
+added 2026-12-19): the file is copied to a temporary name in the output
+directory, and the times are changed in the copy, so the data are not
+decoded and encoded again. Every variable with units `<unit> since <epoch>`
+is shifted (`time`, `start_time`, `stop_time`, `time_bounds`,
+`forecast_reference_time`), with the ISO-time `comment` of each, and the
+`mdv_master_header` time attributes. The copy is renamed into place at the
+product's deadline. For 400 MB KFTG volumes this takes about 0.1 s,
+against about 40 s to read and write through Mdvx, and the copy keeps the
+file as it was (the Mdvx path quantizes 16-bit fields again, so their
+scale and bias change). Other inputs, or `-no_copy`, are read, retimed
+and written through `DsMdvx::writeToDir()`. Either way `DsLdataInfo` and
+DataMapper state are published only after the file is in place.
+
+A relative `output_dir` is expanded with `$RAP_DATA_DIR` or `$DATA_DIR`,
+as Mdvx does, and the expanded path is used throughout. A product published
+more than 2 s after its deadline is reported as a warning at any debug
+level.
 
 Output format can preserve MDV versus NCF input representation or force
 classic MDV or NetCDF. Preserve mode supports MDV and NCF input only. Extended
@@ -138,6 +173,12 @@ MdvSim -params MdvSim.params \
   -start "2022 06 08 00 00 00" \
   -end   "2022 06 08 01 00 00" \
   -rate 10 -once
+
+# keep the archive times, at 60 times real time
+MdvSim -params MdvSim.params \
+  -start "2015 06 25 23 00 00" \
+  -end   "2015 06 26 01 00 00" \
+  -archive_times -rate 60
 ```
 
 ## SpdbSim

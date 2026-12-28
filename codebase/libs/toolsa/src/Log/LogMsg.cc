@@ -138,7 +138,7 @@ void LogMsg::log(const std::string &fname, const int line,
 //----------------------------------------------------------------
 void LogMsg::logf(const std::string &fname, const int line,
                   const string &method,const  Severity_t severity, 
-                  string format, ...)
+                  const char *format, ...)
 {
   if (!pSeverityEnabled[static_cast<int>(severity)])
   {
@@ -161,7 +161,7 @@ void LogMsg::logf(const std::string &fname, const int line,
   va_list args;
   va_start( args, format );
   char buf[ARRAY_LEN_LONG];
-  vsnprintf(buf, sizeof(buf), format.c_str(), args);
+  vsnprintf(buf, sizeof(buf), format, args);
   msg += buf;
   va_end( args );
   pLog(msg);
@@ -218,12 +218,12 @@ void LogMsg::accumulate(const string &msg) const
 }
 
 //----------------------------------------------------------------
-void LogMsg::accumulatef(string format, ...) const
+void LogMsg::accumulatef(const char *format, ...) const
 {
   va_list args;
   va_start( args, format );
   char buf[ARRAY_LEN_LONG];
-  vsnprintf(buf, sizeof(buf), format.c_str(), args);
+  vsnprintf(buf, sizeof(buf), format, args);
   sAccum += buf;
   va_end( args );
 }

@@ -37,7 +37,7 @@
 ////////////////////////////////////////////////////////////////
 
 #ifndef Usgs2Spdb_H
-#define Usg2Spdb_H
+#define Usgs2Spdb_H
 
 #include <rapformats/UsgsData.hh>
 #include <Spdb/DsSpdb.hh>

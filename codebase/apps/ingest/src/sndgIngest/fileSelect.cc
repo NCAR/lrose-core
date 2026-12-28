@@ -39,7 +39,7 @@ int fileSelect( const struct dirent *dirInfo )
    //
    // Degenerate case
    //
-   if( dirInfo->d_name == NULL )
+   if( dirInfo->d_name[0] == '\0' )
       return 0;
 
    //

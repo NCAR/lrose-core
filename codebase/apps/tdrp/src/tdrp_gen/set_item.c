@@ -47,6 +47,12 @@ static int set_min_and_max(token_handle_t *tok_handle,
 			   TDRPtable *tt,
 			   tdrpToken_t *tokens, int ntok);
      
+static int find_optional_item(token_handle_t *tok_handle,
+			      TDRPtable *tt,
+			      tdrpToken_t *tokens, int ntok,
+			      const char *item_label,
+			      int *item_tok_p, int *found_p);
+
 /************
  * set_bool()
  *
@@ -915,6 +921,51 @@ int set_struct_fields(token_handle_t *tok_handle,
 
 }
 
+/**********************
+ * find_optional_item()
+ *
+ * Find an optional single item (p_descr, p_help, p_header, p_text,
+ * p_private), which a paramdef may leave out.
+ *
+ * tdrpFindSingleItem() returns -1 both when the item is absent and
+ * when it is malformed. So look for the label first: an absent item is
+ * fine (*found_p set FALSE), but a malformed one is an error. Before,
+ * a malformed item (e.g. no ';' after p_descr) printed a TDRP_ERROR,
+ * yet tdrp_gen exited 0 and wrote the class with that field empty, so
+ * the build carried on.
+ *
+ * Sets *item_tok_p when found.
+ *
+ * Returns 0 on success (found or absent), -1 on a syntax error.
+ */
+
+static int find_optional_item(token_handle_t *tok_handle,
+			      TDRPtable *tt,
+			      tdrpToken_t *tokens, int ntok,
+			      const char *item_label,
+			      int *item_tok_p, int *found_p)
+
+{
+
+  int label_tok;
+
+  *found_p = FALSE;
+
+  if (tdrpFindLabel(tt->start_tok, tt->end_tok, tokens, ntok,
+		    item_label, &label_tok)) {
+    return (0);
+  }
+
+  if (tdrpFindSingleItem(tok_handle, tt->start_tok, tt->end_tok,
+			 tokens, ntok, item_label, item_tok_p)) {
+    return (-1);
+  }
+
+  *found_p = TRUE;
+  return (0);
+
+}
+
 /*************
  * set_descr()
  *
@@ -928,10 +979,16 @@ int set_descr(token_handle_t *tok_handle,
 {
 
   int descr_tok;
+  int found;
   char *descr;
   
-  if (tdrpFindSingleItem(tok_handle, tt->start_tok, tt->end_tok, tokens, ntok,
-			 "p_descr", &descr_tok) == 0) {
+  if (find_optional_item(tok_handle, tt, tokens, ntok,
+			 "p_descr", &descr_tok, &found)) {
+    tt->descr = tdrpStrDup("");
+    return (-1);
+  }
+
+  if (found) {
 
     /*
      * OK - set description
@@ -963,10 +1020,16 @@ int set_help(token_handle_t *tok_handle,
 {
 
   int help_tok;
+  int found;
   char *help;
   
-  if (tdrpFindSingleItem(tok_handle, tt->start_tok, tt->end_tok, tokens, ntok,
-			 "p_help", &help_tok) == 0) {
+  if (find_optional_item(tok_handle, tt, tokens, ntok,
+			 "p_help", &help_tok, &found)) {
+    tt->help = tdrpStrDup("");
+    return (-1);
+  }
+
+  if (found) {
 
     /*
      * OK - set help
@@ -998,10 +1061,17 @@ int set_comment_text(token_handle_t *tok_handle,
 {
 
   int text_tok;
+  int found;
+  int iret = 0;
   char *text;
   
-  if (tdrpFindSingleItem(tok_handle, tt->start_tok, tt->end_tok, tokens, ntok,
-			 "p_header", &text_tok) == 0) {
+  if (find_optional_item(tok_handle, tt, tokens, ntok,
+			 "p_header", &text_tok, &found)) {
+    found = FALSE;
+    iret = -1;
+  }
+
+  if (found) {
     
     /*
      * OK - set text
@@ -1016,8 +1086,13 @@ int set_comment_text(token_handle_t *tok_handle,
 
   }
 
-  if (tdrpFindSingleItem(tok_handle, tt->start_tok, tt->end_tok, tokens, ntok,
-			 "p_text", &text_tok) == 0) {
+  if (find_optional_item(tok_handle, tt, tokens, ntok,
+			 "p_text", &text_tok, &found)) {
+    found = FALSE;
+    iret = -1;
+  }
+
+  if (found) {
     
     /*
      * OK - set text
@@ -1032,7 +1107,7 @@ int set_comment_text(token_handle_t *tok_handle,
 
   }
 
-  return (0);
+  return (iret);
 
 }
 
@@ -1050,10 +1125,15 @@ int set_private(token_handle_t *tok_handle,
 
   int is_private;
   int private_tok;
+  int found;
   char *private;
   
-  if (tdrpFindSingleItem(tok_handle, tt->start_tok, tt->end_tok, tokens, ntok,
-			 "p_private", &private_tok) == 0) {
+  if (find_optional_item(tok_handle, tt, tokens, ntok,
+			 "p_private", &private_tok, &found)) {
+    return (-1);
+  }
+
+  if (found) {
     
     /*
      * OK - set private

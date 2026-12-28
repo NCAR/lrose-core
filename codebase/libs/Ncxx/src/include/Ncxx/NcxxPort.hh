@@ -39,17 +39,12 @@
 #if __cplusplus >= 201103L
 #include <cstdint>
 #include <climits>
-#else
-#include <sys/types.h>
 #endif
 
-#if defined __clang__
+// Included for every compiler: some (e.g. Fujitsu, clang) need it for
+// the size types used below, and it is harmless elsewhere, so no
+// compiler-specific define is needed to select it.
 #include <sys/types.h>
-#endif
-
-#if defined __fujitsu__
-#include <sys/types.h>
-#endif
 
 using namespace std;
 

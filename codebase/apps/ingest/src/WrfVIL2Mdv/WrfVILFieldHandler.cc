@@ -311,7 +311,7 @@ MdvxField *WrfVILFieldHandler::extractField(const int nc_file_id, const time_t d
   // Create the field
 
   MdvxField *field = new MdvxField(fhdr, vhdr, this_time_data);
-  delete this_time_data;
+  delete[] this_time_data;
 
   return field;
 }

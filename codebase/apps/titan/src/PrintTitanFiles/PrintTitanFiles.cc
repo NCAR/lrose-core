@@ -173,8 +173,9 @@ int PrintTitanFiles::_setPrintDetails()
   Path inputPath(_args.path);
   if (inputPath.getExt() == "nc") {
     _isNcFile = true;
+    // a NetCDF file holds both storms and tracks
     if (_args.dataChoice == Args::not_set) {
-      _args.dataChoice = Args::printStorms;
+      _args.dataChoice = Args::printBoth;
     }
     _ncFilePath = inputPath;
   } else if (inputPath.getExt() == "sh5") {
@@ -415,6 +416,15 @@ int PrintTitanFiles::_printTracksNc(TitanFile &tFile)
   }
   
   if (tFile.readSimplesPerComplex()) {
+    cerr << "ERROR - PrintTitanFiles::_printNcFile" << endl;
+    cerr << tFile.getErrStr() << endl;
+    return -1;
+  }
+
+  // readTrackHeader() only sizes the scan index; fill it for the
+  // full listing
+  
+  if (_args.printFull && tFile.readTrackScanIndex()) {
     cerr << "ERROR - PrintTitanFiles::_printNcFile" << endl;
     cerr << tFile.getErrStr() << endl;
     return -1;

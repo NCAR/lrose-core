@@ -93,10 +93,6 @@
 
   {
 
-    // sync the source object
-
-    source.sync();
-
     // zero out table
 
     memset(_table, 0, sizeof(_table));
@@ -112,6 +108,13 @@
     // copy table
 
     tdrpCopyTable((TDRPtable *) source._table, _table);
+
+    // load the copied table from the source object's members, so
+    // changes made to them since loading are kept. This is what
+    // source.sync() used to do, but without writing to source, so
+    // several threads can copy the same object safely.
+
+    tdrpUser2Table(_table, (char *) &source._start_);
 
     // set members
 
@@ -143,10 +146,6 @@
 
   {
 
-    // sync the other object
-
-    other.sync();
-
     // free up any existing memory
 
     freeAll();
@@ -162,6 +161,13 @@
     // copy table
 
     tdrpCopyTable((TDRPtable *) other._table, _table);
+
+    // load the copied table from the other object's members, so
+    // changes made to them since loading are kept. This is what
+    // other.sync() used to do, but without writing to other, so
+    // several threads can copy the same object safely.
+
+    tdrpUser2Table(_table, (char *) &other._start_);
 
     // set members
 
@@ -560,7 +566,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("UAEMesonet2Spdb reads surface weather observations from the UAE Mesonet, converts them to station_report_t format and writes them to an SPDB data base.");
-    tt->comment_text = tdrpStrDup("The input files are csv ASCII, with the following contents per line:\n\nFORMAT_ONE:\nStation,Year,Month,Day,Hour (GMT),Minute,Wind.Dir [°],Wind.Speed [m/s],Temp.Dry [°C],RelHumidity [%],Radiation.Global [Wh/m2].\n\nFORMAT_TWO:\nStation,Year,Month,Day,Hour (GMT),Minute,Precip [mm/24hr].\n\nComment lines begin with ':'.");
+    tt->comment_text = tdrpStrDup("The input files are csv ASCII, with the following contents per line:\n\nFORMAT_ONE:\nStation,Year,Month,Day,Hour (GMT),Minute,Wind.Dir [deg],Wind.Speed [m/s],Temp.Dry [degC],RelHumidity [%],Radiation.Global [Wh/m2].\n\nFORMAT_TWO:\nStation,Year,Month,Day,Hour (GMT),Minute,Precip [mm/24hr].\n\nComment lines begin with ':'.");
     tt++;
     
     // Parameter 'Comment 1'

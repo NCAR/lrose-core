@@ -1,0 +1,191 @@
+NOTE: This file predates the work recorded in
+build/cmake/cmake_transition_status.md, which is current. Where they
+disagree, the status file is right.
+
+Transition to CMake
+===================
+
+Make the checked-in CMakeLists.txt files authoritative. Keep the explicit
+directory manifests and target definitions near their sources. Retain the
+legacy Makefiles until the supported builds and source releases use CMake
+profiles and pass the cutover checks below.
+
+Lucid replaces CIDD as the supported display. The lrose-cidd release and
+its dedicated 32-bit build are outside the supported CMake scope.
+
+Current tree and build
+======================
+
+At revision 3d6836edf, the repository has 682 tracked CMakeLists.txt files.
+Following literal add_subdirectory() entries from the root reaches 644
+files and finds no missing child manifests. The 38 files outside that
+traversal include 28 CIDD application files, two nested HawkEdit projects,
+TerrainHtServer, SpdbMultSim, and six files under deprecated. Review
+TerrainHtServer and SpdbMultSim against the intended release contents.
+
+The inventory appended to prepare_for_cmake.txt records 1,686 Makefiles
+(1,001 under codebase and 685 under deprecated), 937 __makefile.template
+files, and 191 profile variants under _makefiles after the application
+moves. All templates have sibling Makefiles and two differ. Use that
+inventory to review the 36 active application directories with a Makefile
+and no sibling CMakeLists.txt. It includes support directories, tests,
+and legacy targets. Use profile selection and install comparisons to
+determine which omissions matter.
+
+A fresh Release configure with CMake 4.5.1 on macOS and a subsequent
+tdrp_gen build succeeded with an empty staging prefix. NetCDF discovery
+succeeded on that machine, although a previous review found a discovery
+failure. Targets still link a raw netcdf library name. CMake warned
+about the declared minimum of 3.7, Qt probing repeated pkg-config checks,
+and the linker warned about a nonexistent staging lib directory.
+CTest listed zero tests. Full builds, staged installs, and release
+profile parity remain to be verified.
+
+Cleanup before cutover
+======================
+
+1. Remove CIDD from the supported build
+--------------------------------------
+
+Remove lrose-cidd from the bootstrap build and release choices and remove
+its dedicated --m32 and forced-static release branches. Preserve static
+build support wherever a retained release requires it. Lucid is already
+selected by the radar manifest. Build, install, and smoke-test it as the
+supported display.
+
+Review the ten utilities still selected by the default apps/cidd manifest
+before removing that subtree from the build. Four enabled applications
+outside that subtree link cidd: ASCII2Sounding, mdvWindRose,
+wrfFreezingLevel, and wrfLtgPotential. Verify whether they actually use
+libcidd and resolve their dependencies before removing the library.
+Lucid carries a cidd include directory and has no explicit cidd link.
+Check its actual include requirements and audit X11 use across the
+remaining targets separately.
+
+2. Protect the source tree and fix TDRP generation
+--------------------------------------------------
+
+Put an in-source build guard in the root CMakeLists.txt before project():
+
+  if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_CURRENT_BINARY_DIR)
+    message(FATAL_ERROR
+      "In-source builds are unsupported. Use: cmake -S . -B build")
+  endif()
+
+The current TDRP helpers in codebase/CMakeLists.txt write Params.cc and
+Params.hh into the source directory, derive the program name from
+PROJECT_NAME, and use a hard-coded executable path and shell commands.
+Replace them with a helper that takes the target and parameter definition
+explicitly and preserves singleton mode. Use $<TARGET_FILE:tdrp_gen>
+and the generator's -dir option to write into the build tree. Declare
+both outputs and dependencies on tdrp_gen and the parameter definition,
+attach the outputs to the consuming target, and use VERBATIM.
+
+Account for checked-in Params.cc and Params.hh when migrating each
+consumer. For example, quoted includes in RadxPrint can select its
+source-tree Params.hh even with a binary include directory configured.
+Keep the compiled source and included header from the same generation
+run, and verify the legacy build still works while both builds coexist.
+Pilot the change on RadxPrint and TdrpSingleton. Check parallel build
+order, regeneration after a parameter change or generator rebuild, and
+a clean source tree after the build.
+
+Remove blanket tdrp_gen dependencies and nested project() calls after
+converting their consumers to explicit target names. Preserve standalone
+project declarations in independently built examples.
+
+3. Make dependency discovery and installation predictable
+---------------------------------------------------------
+
+Set the CMake minimum once at the root after checking the supported
+build environments and required policies. Correct the custom module
+path if local modules are used. Preserve the caller's CMAKE_PREFIX_PATH,
+which codebase/CMakeLists.txt currently shadows. Review the unused
+build/cmake/lrose-config.cmake separately from dependency discovery.
+
+Find dependencies for the selected targets and link imported targets
+where available, starting with NetCDF, HDF5, Qt, and X11 consumers.
+Consolidate Qt package and component discovery around the enabled Qt
+targets. Preserve supported dependency-prefix and compiler settings
+through cache options, presets, or toolchain files. Keep supported
+static and shared configurations explicit, including existing
+platform-specific behavior.
+
+Start the target-scoped conversion with foundational libraries such as
+tdrp, dataport, and toolsa, then exercise Lucid and other representative
+consumers. Give each library its own include directories and link
+dependencies, with public usage requirements propagated to consumers.
+Remove install-prefix include and library search paths as targets
+migrate to declared dependencies. Build with an empty staging prefix
+and smoke-test installed binaries on Linux and macOS. Audit the
+repeated Linux-style $ORIGIN/../lib settings as part of that check.
+
+4. Migrate package selection and bootstrap workflows
+---------------------------------------------------
+
+Capture the retained package selections from _makefiles and translate
+them into explicit CMake component selections and presets. Compare
+target lists and staged install contents for each retained profile.
+Include binaries, libraries, headers, and scripts in the comparison.
+
+The active entry points are in NCAR/lrose-bootstrap under scripts/:
+
+- lrose_checkout_and_build_cmake.py reads Makefile SUB_DIRS to trim the
+  tree and uses installPackageMakefiles.py and createCMakeLists.py for
+  packages other than lrose-core.
+- create_core_src_release.py uses package Makefiles, Makefile pruning,
+  and CMake regeneration even for lrose-core. It also copies release
+  helpers from lrose-core/build/release into the source archive.
+
+Move package selection and source pruning off SUB_DIRS. Have both
+workflows consume the checked-in CMake files. Use cmake --build and
+cmake --install and preserve the existing stripped install behavior
+where expected. Make sure the extracted source archive includes every
+module, manifest, and source required by its profile. Review the
+copied build_src_release.py and create_bin_release.py entry points as
+part of the archive test.
+
+Cutover checks and legacy retirement
+====================================
+
+- Configure, build, and install the default build and each retained
+  release profile from clean checkouts. Run the supported platform
+  checks on Linux and macOS.
+- Exercise TDRP generation through a consumer and launch Lucid from
+  the staged install. Register repeatable smoke checks in CI.
+- Build and install from an extracted source archive. Verify target
+  selection and install contents for each retained release.
+- Verify both bootstrap workflows run without installing package
+  Makefiles, pruning via SUB_DIRS, or regenerating CMakeLists.txt.
+
+Until these checks pass, keep the Makefiles, templates, _makefiles,
+and build/make_include together. createCMakeLists.py still reads
+Makefiles and templates and can copy between them. rm_CMakeLists.py
+recursively deletes CMake files, including hand-maintained projects.
+
+After the checks pass, tag the last revision with the supported
+legacy build, for example pre-cmake-only. Retire the generator and
+deletion script along with the legacy Makefiles, templates, package
+variants, and make includes. Record the tag and legacy build
+instructions in the build documentation.
+
+Documentation and follow-up
+===========================
+
+Update the CMake and Miniforge manuals and the package overview to
+reflect the supported profiles, Lucid's role, and the removal of the
+CIDD release. Remove the regeneration steps and correct the obsolete
+--mambaBuild instructions. Use a single out-of-source workflow:
+
+  cmake -S . -B build \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$HOME/lrose"
+
+  cmake --build build --parallel 8
+  cmake --install build
+
+Keep the category manifests and per-target files. Defer flattening
+pass-through directories, adding a general executable helper, and
+converting every application link list. Continue the target-scoped
+migration in groups as libraries gain accurate usage requirements.
+See cmake_cleanup.txt for additional structural ideas.

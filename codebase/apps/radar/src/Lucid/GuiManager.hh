@@ -42,6 +42,7 @@
 #ifndef GuiManager_HH
 #define GuiManager_HH
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,8 @@
 #include "VsectionRoute.hh"
 
 #include <QMainWindow>
+#include <map>
+#include <vector>
 #include <euclid/SunPosn.hh>
 
 class QActionGroup;
@@ -86,7 +89,6 @@ class VlevelSelector;
 class ImageGenerationManager;
 class MovieManager;
 class WorldPlot;
-struct TimelineFrame;
 
 class GuiManager : public QMainWindow {
   
@@ -120,12 +122,25 @@ public:
 
   const string &getSelectedFieldLabel() const;
   int getSelectedFieldIndex() const { return _fieldNum; }
-  bool mapsEnabled() const { return _mapsEnabled; }
 
   // set flag to indicate changes
 
-  void setVlevelHasChanged(bool val) { _vlevelHasChanged = val; }
-  void setOverlaysHaveChanged(bool val) { _overlaysHaveChanged = val; }
+  void setVlevelHasChanged(bool val) {
+    _vlevelHasChanged = val;
+    if (val) {
+      scheduleHorizontalRequest();
+    }
+  }
+  void setOverlaysHaveChanged(bool val) {
+    _overlaysHaveChanged = val;
+    if (val) {
+      scheduleHorizontalRequest();
+    }
+  }
+
+  // Check, on the next pass of the event loop, whether new horizontal
+  // data are needed; several calls in one pass make one request.
+  void scheduleHorizontalRequest();
   void mapDisplayChanged();
   
   // set title bar str
@@ -137,8 +152,8 @@ public:
   void updateClickReport(const ClickReport &report);
 
   // Coordinate asynchronous data retrieval with TimeControl's movie builder.
-  void prepareMovieBuild(int frameCount);
-  void beginMovieFrameBuild(int frameIndex);
+  uint64_t prepareMovieBuild(int frameCount);
+  void beginMovieFrameBuild(uint64_t buildId, int frameIndex);
   void cancelMovieBuild();
   bool showMovieFrame(int frameIndex);
   bool exportMovieLoop(QString &message);
@@ -148,9 +163,6 @@ public:
   bool isMovieBuilding() const;
   bool isMoviePlaying() const;
   bool isMovieActive() const;
-  int getTimelineFrameCount() const;
-  int getTimelineFrameIndex() const;
-  const TimelineFrame *getTimelineFrame(int frameIndex) const;
   void movieStateChanged();
   void showMovieInteractionBlocked();
 
@@ -170,7 +182,7 @@ public:
 public slots:
 
   void showClickDialog();
-  void vertWindowClosed(QCloseEvent *event);
+  void vertWindowClosed();
   
 signals:
 
@@ -179,8 +191,17 @@ private:
   Params &_params;
   GlobalData &_gd;
 
+  // 2 ms during startup, then the housekeeping interval: procmap,
+  // client events, product refresh, starting automatic images
   int _mainTimerId;
   int _timerEventCount;
+  static const int _housekeepingIntervalMsecs = 100;
+  bool _startupDone = false;
+
+  // horizontal request scheduling
+  QTimer *_requestTimer = nullptr;
+  bool _horizRequestDeferred = false;
+  void _serviceHorizontalRequest();
 
   // main window frame
 
@@ -190,6 +211,10 @@ private:
 
   bool _resized;
   QTimer *_resizeTimer;
+
+  // Realtime display updates are independent of the high-frequency event
+  // pump. TimeControl stops this cadence before a movie claims the canvases.
+  QTimer *_realtimeUpdateTimer;
   
   // horizontal view windows
   
@@ -232,6 +257,7 @@ private:
   QAction *_gridsAct;
   QAction *_fixedRingsAct;
   QAction *_dataRingsAct;
+  QAction *_basemapAct;
   QAction *_showVertAct;
 
   QAction *_exitAct;
@@ -248,7 +274,6 @@ private:
   
   QDialog *_fieldMenu;
   QTableWidget *_fieldTable;
-  bool _fieldMenuPlaced;
   QFrame *_fieldMenuPanel;
   QVBoxLayout *_fieldMenuLayout;
 
@@ -262,6 +287,10 @@ private:
   int _prevFieldTableRow;
 
   bool _fieldHasChanged;
+
+  // Set when a field change or reload is skipped because the vertical window
+  // is hidden; showing the window then requests the section once.
+  bool _vertSectionStale = false;
   bool _horizontalRequestHasChanged;
 
   MovieManager *_movieManager;
@@ -269,10 +298,23 @@ private:
   // Terrain uses independent horizontal and vertical MDV requests. Failed
   // completions are settled so optional context cannot stall captured output.
   int _terrainHorizontalRequestGeneration;
+  // latest horizontal request for the main field
+  int _mainHorizRequestGeneration = -1;
   bool _terrainHorizontalSettled;
   bool _terrainHorizontalRequestPending;
   int _terrainVerticalRequestGeneration;
   bool _terrainVerticalSettled;
+
+  // Gridded layers drawn with the main field: the background and the
+  // gridded overlay fields. Each is requested with every main-field request.
+  // They are optional, like terrain: a failed read settles, and is not
+  // retried until the next request, so movies and automatic images are
+  // not held by a missing layer.
+  struct LayerRequest {
+    int generation = -1;
+    bool settled = true;
+  };
+  std::map<MdvReader *, LayerRequest> _layerRequests;
   void _checkMovieFrameReady();
 
   // The image manager owns unattended scheduling and publication. GuiManager
@@ -307,6 +349,7 @@ private:
                               DateTime &dataTime,
                               const WorldPlot *&world,
                               bool &writeGeoXml,
+                              bool &fieldMissing,
                               QString &error);
   void _cancelTimedOutImageRequest(int fieldIndex,
                                    bool vertical,
@@ -373,6 +416,8 @@ private:
   QLabel *_clickY;
   QTableWidget *_clickFieldsTable;
   bool _clickReportPlaced;
+  // the view whose last click owns the dialog
+  ClickReport::Source _clickReportSource = ClickReport::Source::Horizontal;
 
   //////////////////////////////
   // private methods
@@ -409,20 +454,26 @@ private:
   
   void _checkAndReadH(MdvReader *mr);
   bool _checkForStateChange();
+  void _invalidateDisplayedData(bool refreshProductsImmediately);
   // bool _checkForZoomChange();
   void _handleFirstTimerEvent();
     
   // for timer
   
-  void _handleClientEvent();
 
        
   int _requestVerticalSection();
   int _requestVerticalWinds();
+  void _pushVerticalWinds(bool redraw = true);
+  void _pushVerticalTerrain(bool redraw = true);
   int _requestVerticalTerrain();
   int _requestVerticalTerrain(const VsectionRoute &route);
   bool _horizontalTerrainApplies() const;
   int _requestHorizontalTerrain();
+  std::vector<MdvReader *> _activeHorizontalLayers() const;
+  void _requestHorizontalLayers();
+  bool _horizontalLayersSettled() const;
+  void _settleHorizontalLayers();
                           
 private slots:
 
@@ -435,6 +486,8 @@ private slots:
   void _openFile();
   void _saveFile();
   void _reloadData();
+  void _handleRealtimeUpdate();
+  void _setRealtimeUpdatesEnabled(bool enabled);
 
   // help menu
   
@@ -456,6 +509,7 @@ private slots:
   // maps
 
   void _setMapsEnabled(bool enable);
+  void _setBasemapActive(bool active);
 
   // products
 
@@ -485,6 +539,11 @@ private slots:
   void _verticalReadComplete(MdvReader *reader);
   void _terrainHorizontalReadComplete(MdvReader *reader, int generation,
                                       bool success);
+  void _layerHorizontalReadComplete(MdvReader *reader, int generation,
+                                    bool success);
+  void _timelineRangeChanged(time_t startTime, time_t endTime);
+  void _mainHorizontalReadComplete(MdvReader *reader, int generation,
+                                   bool success);
   void _terrainVerticalReadComplete(MdvReader *reader);
   
   // images

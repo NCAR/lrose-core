@@ -32,8 +32,8 @@ commentdef {
              "converts them to station_report_t format and writes them to an SPDB data base.";
   p_text =  "The input files are csv ASCII, with the following contents per line:\n\n"
             "FORMAT_ONE:\n"
-            "Station,Year,Month,Day,Hour (GMT),Minute,Wind.Dir [°],Wind.Speed [m/s],"
-            "Temp.Dry [°C],RelHumidity [%],Radiation.Global [Wh/m2].\n\n"
+            "Station,Year,Month,Day,Hour (GMT),Minute,Wind.Dir [deg],Wind.Speed [m/s],"
+            "Temp.Dry [degC],RelHumidity [%],Radiation.Global [Wh/m2].\n\n"
             "FORMAT_TWO:\n"
             "Station,Year,Month,Day,Hour (GMT),Minute,Precip [mm/24hr].\n\n"
             "Comment lines begin with ':'.";

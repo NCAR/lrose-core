@@ -123,7 +123,8 @@ public:
     LEGEND_TOP_LEFT = 0,
     LEGEND_TOP_RIGHT = 1,
     LEGEND_BOTTOM_LEFT = 2,
-    LEGEND_BOTTOM_RIGHT = 3
+    LEGEND_BOTTOM_RIGHT = 3,
+    LEGEND_NONE = 4
   } legend_pos_t;
 
   typedef enum {
@@ -146,12 +147,6 @@ public:
     SYMPROD_RENDER_GET_VALID = 10,
     SYMPROD_RENDER_GET_VALID_AT_FRAME_TIME = 11
   } symprod_render_type_t;
-
-  typedef enum {
-    TERRAIN_RENDER_FILLED_CONT = 1,
-    TERRAIN_RENDER_RECTANGLES = 2,
-    TERRAIN_RENDER_DYNAMIC_CONTOURS = 3
-  } terrain_render_type_t;
 
   typedef enum {
     WIND_ARROW = 0,
@@ -227,12 +222,6 @@ public:
 
   typedef struct {
     char* field_name;
-    char* color;
-    tdrp_bool_t on_at_startup;
-  } contour_field_t;
-
-  typedef struct {
-    char* field_name;
     tdrp_bool_t on_at_startup;
   } layer_field_t;
 
@@ -273,14 +262,6 @@ public:
     int n_waypts;
     char* waypt_locs;
   } images_vsection_spec_t;
-
-  typedef struct {
-    char* id_label;
-    char* url;
-    double valid_minutes;
-    int default_id_no;
-    char* default_label;
-  } draw_export_t;
 
   ///////////////////////////
   // Member functions
@@ -590,12 +571,6 @@ public:
 
   debug_t debug;
 
-  tdrp_bool_t debug_flag;
-
-  tdrp_bool_t debug1_flag;
-
-  tdrp_bool_t debug2_flag;
-
   tdrp_bool_t register_with_procmap;
 
   char* instance;
@@ -610,8 +585,6 @@ public:
 
   int coord_key;
 
-  int titan_key;
-
   mode_t start_mode;
 
   char* archive_start_time;
@@ -623,15 +596,11 @@ public:
 
   tdrp_bool_t replace_underscores;
 
-  tdrp_bool_t check_data_times;
-
   double time_search_stretch_factor;
 
   gather_data_mode_t gather_data_mode;
 
   int update_interval;
-
-  char* datamap_host;
 
   int data_timeout_secs;
 
@@ -639,27 +608,15 @@ public:
 
   tdrp_bool_t request_gzip_vol_compression;
 
-  int model_run_list_hours;
-
-  double forecast_interval_hours;
-
-  double past_interval_hours;
-
   tdrp_bool_t clip_to_current_zoom_on_mdv_request;
 
   tdrp_bool_t decimate_resolution_on_mdv_request;
 
   tdrp_bool_t clip_to_current_zoom_on_symprod_request;
 
-  tdrp_bool_t check_clipping;
-
   char* http_tunnel_url;
 
   char* http_proxy_url;
-
-  double locator_margin_km;
-
-  char* station_loc_url;
 
   int field_data_queue_max_size;
 
@@ -694,23 +651,7 @@ public:
 
   tdrp_bool_t proj_pole_is_north;
 
-  double proj_persp_radius;
-
-  double proj_false_northing;
-
-  double proj_false_easting;
-
-  tdrp_bool_t proj_set_offset_origin;
-
-  double proj_offset_origin_latitude;
-
-  double proj_offset_origin_longitude;
-
   tdrp_bool_t use_cosine_correction;
-
-  tdrp_bool_t report_clicks_in_degM_and_nm;
-
-  double magnetic_variation_deg;
 
   int time_plot_bar_height_pixels;
 
@@ -734,19 +675,11 @@ public:
 
   int movie_max_dwell_msecs;
 
-  tdrp_bool_t reset_frames;
-
-  double movie_magnify_factor;
-
-  char* moviestart_time_format;
-
   climo_mode_t climo_mode;
 
   int climo_max_time_span_days;
 
   double climo_frame_span_mins;
-
-  int redraw_interval;
 
   zoom_level_t *_zoom_levels;
   int zoom_levels_n;
@@ -756,8 +689,6 @@ public:
   tdrp_bool_t zoom_limits_in_latlon;
 
   int num_cache_zooms;
-
-  double min_zoom_threshold;
 
   double domain_limit_min_x;
 
@@ -771,31 +702,7 @@ public:
 
   int num_field_menu_cols;
 
-  tdrp_bool_t one_click_rhi;
-
-  double rotate_coarse_adjust;
-
-  double rotate_medium_adjust;
-
-  double rotate_fine_adjust;
-
   tdrp_bool_t disable_pick_mode;
-
-  tdrp_bool_t close_popups;
-
-  char* status_info_file;
-
-  tdrp_bool_t enable_status_window;
-
-  tdrp_bool_t report_clicks_in_status_window;
-
-  tdrp_bool_t show_clock;
-
-  tdrp_bool_t draw_clock_local;
-
-  tdrp_bool_t use_local_timestamps;
-
-  int label_font_size;
 
   int range_ring_label_font_size;
 
@@ -829,8 +736,6 @@ public:
 
   char* vlevel_selector_axis_color;
 
-  char* vlevel_selector_labels_color;
-
   char* vlevel_selector_marker_color;
 
   char* vlevel_selector_data_values_color;
@@ -853,31 +758,19 @@ public:
 
   char* label_time_format;
 
-  char* frame_range_time_format;
-
-  tdrp_bool_t layer_legends_on;
-
-  tdrp_bool_t cont_legends_on;
-
   tdrp_bool_t wind_legends_on;
-
-  tdrp_bool_t display_labels;
 
   tdrp_bool_t display_ref_lines;
 
   int horiz_top_margin;
 
-  int horiz_bot_margin;
+  int horiz_bottom_margin;
 
   int horiz_left_margin;
 
   int horiz_right_margin;
 
   int horiz_title_text_margin;
-
-  int horiz_legend_text_margin;
-
-  char* horiz_legend_color;
 
   int horiz_axis_text_margin;
 
@@ -905,6 +798,10 @@ public:
 
   legend_pos_t horiz_main_legend_pos;
 
+  int horiz_legend_text_margin;
+
+  char* horiz_legend_color;
+
   tdrp_bool_t single_segment_vsection;
 
   double vsection_min_ht_km;
@@ -929,7 +826,7 @@ public:
 
   int vsection_top_margin;
 
-  int vsection_bot_margin;
+  int vsection_bottom_margin;
 
   int vsection_left_margin;
 
@@ -961,13 +858,7 @@ public:
 
   char* vsection_grid_color;
 
-  int vsection_top_margin2;
-
-  int vsection_bottom_margin;
-
   int vsection_label_font_size;
-
-  int vsection_text_margin;
 
   tdrp_bool_t vsection_plot_selected_horiz_height;
 
@@ -977,13 +868,9 @@ public:
 
   legend_pos_t vsection_main_legend_pos;
 
-  int vsection_beam_queue_size;
-
   char* foreground_color;
 
   char* background_color;
-
-  char* background_color2;
 
   char* text_color;
 
@@ -991,23 +878,15 @@ public:
 
   char* margin_color;
 
-  char* out_of_range_color;
-
   char* route_path_color;
 
   char* time_axis_color;
 
   char* time_frame_color;
 
-  char* height_axis_color;
-
-  char* height_indicator_color;
-
   char* range_rings_color;
 
   char* missing_data_color;
-
-  char* bad_data_color;
 
   char* epoch_indicator_color;
 
@@ -1037,63 +916,16 @@ public:
 
   int min_pixels_per_range_ring;
 
-  tdrp_bool_t range_ring_follows_data;
-
-  int range_ring_x_space;
-
-  int range_ring_y_space;
-
-  tdrp_bool_t range_ring_labels;
-
   double azimuth_lines_spacing_deg;
-
-  tdrp_bool_t clip_overlay_fields;
 
   char* horiz_frame_label;
 
-  char* no_data_message;
-
-  contour_field_t *_contour_fields;
-  int contour_fields_n;
-
-  tdrp_bool_t label_contours;
-
   int contour_line_width;
-
-  int smooth_contours;
-
-  tdrp_bool_t use_alt_contours;
-
-  tdrp_bool_t add_noise;
-
-  double special_contour_value;
-
-  tdrp_bool_t map_bad_to_min_value;
-
-  tdrp_bool_t map_missing_to_min_value;
 
   layer_field_t *_layer_fields;
   int layer_fields_n;
 
   tdrp_bool_t draw_main_on_top;
-
-  tdrp_bool_t mark_latest_click_location;
-
-  int latest_click_mark_size;
-
-  double image_inten;
-
-  int inten_levels;
-
-  double data_inten;
-
-  int image_fill_threshold;
-
-  int dynamic_contour_threshold;
-
-  double scale_units_per_km;
-
-  char* scale_units_label;
 
   int product_line_width;
 
@@ -1115,25 +947,27 @@ public:
   symprod_prod_info_t *_symprod_prod_info;
   int symprod_prod_info_n;
 
-  tdrp_bool_t terrain_active;
-
-  char* terrain_id_label;
-
   char* terrain_url;
+
+  tdrp_bool_t terrain_active;
 
   double terrain_height_scaler;
 
-  char* landuse_url;
+  char* terrain_surface_color;
 
-  char* landuse_colorscale;
+  char* terrain_fill_color;
 
-  terrain_render_type_t landuse_render_method;
+  char* basemap_url;
 
-  tdrp_bool_t landuse_active;
+  tdrp_bool_t basemap_active;
 
-  char* terrain_earth_color1;
+  char* basemap_colorscale;
 
-  char* terrain_earth_color2;
+  double image_intensity;
+
+  tdrp_bool_t image_alpha_blending;
+
+  tdrp_bool_t image_report_rgba_values;
 
   tdrp_bool_t winds_on_at_startup;
 
@@ -1153,10 +987,6 @@ public:
   int wind_scaler;
 
   double wind_time_scale_interval;
-
-  wind_marker_t wind_marker_type;
-
-  double wind_w_scale_factor;
 
   double wind_units_scale_factor;
 
@@ -1237,31 +1067,6 @@ public:
   images_vsection_spec_t *_images_vsection_spec;
   int images_vsection_spec_n;
 
-  char* click_point_fmq_url;
-
-  int simple_command_timeout_secs;
-
-  int complex_command_timeout_secs;
-
-  char* latest_click_mark_color;
-
-  tdrp_bool_t click_posn_rel_to_origin;
-
-  char* latest_client_mark_color;
-
-  char* remote_ui_url;
-
-  tdrp_bool_t draw_export_active;
-
-  draw_export_t *_draw_export_info;
-  int draw_export_info_n;
-
-  char* help_command;
-
-  char* canvas_help;
-
-  char* frame_message_help;
-
   char _end_; // end of data region
               // needed for zeroing out data
 
@@ -1269,7 +1074,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[383];
+  mutable TDRPtable _table[295];
 
   const char *_className;
 

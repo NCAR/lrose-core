@@ -12,5 +12,5 @@ project (lrose-core)
 
 # subdirectories
 
-add_subdirectory (IR2Height)
+lrose_add_app(IR2Height)
 

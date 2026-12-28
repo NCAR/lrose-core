@@ -8,7 +8,7 @@
 
 commentdef {
   p_header = "RadxSim is intended to simulate Radx-type files in a realtime scenario.";
-  p_text = "RadxSim loops through a set of polar CfRadial files,  modifies the ray times to wall-clock time, and writes modified files to an output dir."
+  p_text = "RadxSim loops through a set of polar CfRadial files,  modifies the ray times to wall-clock time, and writes modified files to an output dir.";
 }
 
 commentdef {

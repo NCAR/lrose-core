@@ -45,7 +45,6 @@ include_directories (../../shapelib/src/include)
 include_directories (../../tdrp/src/include)
 include_directories (../../titan/src/include)
 include_directories (../../toolsa/src/include)
-include_directories (${CMAKE_INSTALL_PREFIX}/include)
 if (DEFINED MAMBA_BUILD)
 # MAMBA builds ignore system libs, use mamba libs
   include_directories (${MAMBA_INCLUDE_PATH})
@@ -104,11 +103,26 @@ set (SRCS
       ./tserver/tdata_product.c
       ./tserver/tserver.c
       ./tserver/TitanComplexTrack.cc
+      ./tserver/TitanDPDay.cc
+      ./tserver/TitanDPToV5.cc
       ./tserver/TitanPartialTrack.cc
       ./tserver/TitanSimpleTrack.cc
       ./tserver/TitanServer.cc
       ./tserver/TitanTrackEntry.cc
       ./xml/Titan2Xml.cc
+      # TitanDP data model and NetCDF IO, kept apart from the v5 code (see
+      # docs/titan/TitanDP_netcdf_io_design.md, section 3.0)
+      ./TitanDP/io/CommitInfo.cc
+      ./TitanDP/io/NcSchemaIo.cc
+      ./TitanDP/io/PairReader.cc
+      ./TitanDP/io/StormsFileReader.cc
+      ./TitanDP/io/StormsFileWriter.cc
+      ./TitanDP/io/TracksFileReader.cc
+      ./TitanDP/io/TracksFileWriter.cc
+      ./TitanDP/model/Dataset.cc
+      ./TitanDP/model/ExtColumns.cc
+      ./TitanDP/model/TrackSet.cc
+      ./TitanDP/schema/Fields.cc
    )
 
 if(APPLE)
@@ -118,6 +132,9 @@ else(APPLE)
 # build shared library
   add_library (titan SHARED ${SRCS})
 endif(APPLE)
+
+# libraries this library calls; see ../../CMakeLists.txt
+target_link_libraries (titan PRIVATE Mdv Ncxx dataport didss dsserver rapformats rapmath toolsa)
 
 # install
 

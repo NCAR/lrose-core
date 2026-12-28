@@ -1,26 +1,26 @@
-// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
-// ** Copyright UCAR (c) 1990 - 2016                                         
-// ** University Corporation for Atmospheric Research (UCAR)                 
-// ** National Center for Atmospheric Research (NCAR)                        
-// ** Boulder, Colorado, USA                                                 
-// ** BSD licence applies - redistribution and use in source and binary      
-// ** forms, with or without modification, are permitted provided that       
-// ** the following conditions are met:                                      
-// ** 1) If the software is modified to produce derivative works,            
-// ** such modified software should be clearly marked, so as not             
-// ** to confuse it with the version available from UCAR.                    
-// ** 2) Redistributions of source code must retain the above copyright      
-// ** notice, this list of conditions and the following disclaimer.          
-// ** 3) Redistributions in binary form must reproduce the above copyright   
-// ** notice, this list of conditions and the following disclaimer in the    
-// ** documentation and/or other materials provided with the distribution.   
-// ** 4) Neither the name of UCAR nor the names of its contributors,         
-// ** if any, may be used to endorse or promote products derived from        
-// ** this software without specific prior written permission.               
-// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS  
-// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
-// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
-// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
+/* ** Copyright UCAR                                                         */
+/* ** University Corporation for Atmospheric Research (UCAR)                 */
+/* ** National Center for Atmospheric Research (NCAR)                        */
+/* ** Boulder, Colorado, USA                                                 */
+/* ** BSD licence applies - redistribution and use in source and binary      */
+/* ** forms, with or without modification, are permitted provided that       */
+/* ** the following conditions are met:                                      */
+/* ** 1) If the software is modified to produce derivative works,            */
+/* ** such modified software should be clearly marked, so as not             */
+/* ** to confuse it with the version available from UCAR.                    */
+/* ** 2) Redistributions of source code must retain the above copyright      */
+/* ** notice, this list of conditions and the following disclaimer.          */
+/* ** 3) Redistributions in binary form must reproduce the above copyright   */
+/* ** notice, this list of conditions and the following disclaimer in the    */
+/* ** documentation and/or other materials provided with the distribution.   */
+/* ** 4) Neither the name of UCAR nor the names of its contributors,         */
+/* ** if any, may be used to endorse or promote products derived from        */
+/* ** this software without specific prior written permission.               */
+/* ** DISCLAIMER: THIS SOFTWARE IS PROVIDED 'AS IS' AND WITHOUT ANY EXPRESS  */
+/* ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      */
+/* ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    */
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
 ////////////////////////////////////////////
 // Params.hh
 //
@@ -49,8 +49,6 @@
 #ifndef Params_hh
 #define Params_hh
 
-using namespace std;
-
 #include <tdrp/tdrp.h>
 #include <iostream>
 #include <cstdio>
@@ -58,6 +56,8 @@ using namespace std;
 #include <cstring>
 #include <climits>
 #include <cfloat>
+
+using namespace std;
 
 // Class definition
 
@@ -68,16 +68,31 @@ public:
   // enum typedefs
 
   typedef enum {
+    DEBUG_OFF = 0,
+    DEBUG_NORM = 1,
+    DEBUG_VERBOSE = 2
+  } debug_t;
+
+  typedef enum {
+    FILE_MODIFY_TIME = 0,
+    SPECIFIED_TIME = 1
+  } data_time_source_t;
+
+  typedef enum {
+    OUTPUT_MDV = 0,
+    OUTPUT_NCF = 1
+  } output_format_t;
+
+  typedef enum {
     PROJ_LATLON = 0,
-    PROJ_ARTCC = 1,
-    PROJ_STEREOGRAPHIC = 2,
-    PROJ_LAMBERT_CONF = 3,
-    PROJ_MERCATOR = 4,
-    PROJ_POLAR_STEREO = 5,
-    PROJ_POLAR_ST_ELLIP = 6,
-    PROJ_CYL_EQUIDIST = 7,
-    PROJ_FLAT = 8,
-    PROJ_POLAR_RADAR = 9
+    PROJ_FLAT = 1,
+    PROJ_LAMBERT_CONF = 2,
+    PROJ_MERCATOR = 3,
+    PROJ_POLAR_STEREO = 4,
+    PROJ_STEREOGRAPHIC = 5,
+    PROJ_TRANS_MERCATOR = 6,
+    PROJ_ALBERS = 7,
+    PROJ_LAMBERT_AZIM = 8
   } proj_t;
 
   // struct typedefs
@@ -124,7 +139,7 @@ public:
   // Destructor
   //
 
-  ~Params ();
+  virtual ~Params ();
 
   ////////////////////////////////////////////
   // Assignment
@@ -206,6 +221,15 @@ public:
   //
 
   static bool isArgValid(const char *arg);
+
+  ////////////////////////////////////////////
+  // isArgValid()
+  // 
+  // Check if a command line arg is a valid TDRP arg.
+  // return number of args consumed.
+  //
+
+  static int isArgValidN(const char *arg);
 
   ////////////////////////////////////////////
   // load()
@@ -389,9 +413,7 @@ public:
                 // needed for zeroing out data
                 // and computing offsets
 
-  tdrp_bool_t debug;
-
-  char* log_dir;
+  debug_t debug;
 
   char* instance;
 
@@ -405,17 +427,29 @@ public:
 
   tdrp_bool_t erase_files;
 
+  data_time_source_t data_time_source;
+
+  char* specified_time;
+
+  int valid_period_secs;
+
   char* output_dir;
+
+  output_format_t output_format;
 
   tdrp_bool_t write_compressed_images;
 
   tdrp_bool_t write_ldata_info;
 
-  int missing_data_color;
+  tdrp_bool_t use_image_alpha;
 
   double default_alpha;
 
+  tdrp_bool_t set_RGB_transparent;
+
   rgb_val_t RGB_transparent_value;
+
+  int missing_data_color;
 
   char* field_name;
 
@@ -427,9 +461,13 @@ public:
 
   proj_param_t proj;
 
-  grid_param_t grid;
+  tdrp_bool_t use_geotiff_tags;
 
-  tdrp_bool_t create_image_mdv_file;
+  tdrp_bool_t use_world_file;
+
+  tdrp_bool_t world_file_in_meters;
+
+  grid_param_t grid;
 
   char _end_; // end of data region
               // needed for zeroing out data
@@ -438,7 +476,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[29];
+  mutable TDRPtable _table[37];
 
   const char *_className;
 

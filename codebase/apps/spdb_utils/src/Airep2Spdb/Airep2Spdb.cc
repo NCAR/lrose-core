@@ -531,9 +531,9 @@ void Airep2Spdb::_fgets_save(char *buffer)
 void Airep2Spdb::_tokenize(const char *line)
 {
   _tokens.clear();
-  char buf[strlen(line) + 1];
-  strcpy(buf, line);
-  char *token = strtok(buf, " \n\r\t");
+  std::vector<char> buf(strlen(line) + 1);
+  strcpy(buf.data(), line);
+  char *token = strtok(buf.data(), " \n\r\t");
   while (token != NULL) {
     _tokens.push_back(token);
     token = strtok(NULL, " \n\r\t");

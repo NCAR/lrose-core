@@ -67,19 +67,19 @@ The distribution will be in the lrose-bootstrap subdirectory:
   cd ~/git/lrose-bootstrap/scripts
 ```
 
-You will see the following scripts:
+The main scripts are:
 
 ```
-  do_build_all_cmake.py
   install_linux_packages.py
+  do_build_all_cmake.py
   lrose_checkout_and_build_cmake.py
 ```
 
-```do_build_all_cmake.py``` calls ```install_linux_packages.py``` to ensure that all of the required packages are installed, prior to performing the compile. The install script determines the version of LINUX you are running and installs the appropriate dependency packages.
+On LINUX, first run ```install_linux_packages.py``` (as root, or with sudo) to install the required packages. It determines the version of LINUX you are running and installs the appropriate dependency packages. On MAC OSX, install the packages with homebrew instead: see [lrose-core package dependencies](./lrose_package_dependencies.md).
 
-```do_build_all_cmake.py``` then calls ```lrose_checkout_and_build_cmake.py``` to checkout, compile and install lrose-core.
+```do_build_all_cmake.py``` calls ```lrose_checkout_and_build_cmake.py``` to check out, build and install lrose-core. That script runs cmake with the lrose-core preset for the package, then checks the install against the package checklist.
 
-And finally ```do_build_all_cmake.py``` will optionally checkout, compile and install the wind applications ```fractl```, ```vortrac``` and ```samurai```.
+Finally, ```do_build_all_cmake.py``` will optionally check out, compile and install the wind applications ```fractl```, ```vortrac``` and ```samurai```.
 
 ### Run the ```do_build_all_cmake.py``` script:
 
@@ -99,15 +99,14 @@ Options:
   --debug               Set debugging on
   --verbose             Set verbose debugging on
   --package=PACKAGE     Package name. Options are: lrose-core (default),
-                        lrose-radx, lrose-cidd, apar, samurai
+                        samurai
   --releaseDate=RELEASEDATE
                         Date from which to compute tag for git clone. Applies
                         if --tag is not used.
   --tag=TAG             Tag to check out lrose. Overrides --releaseDate
-  --prefix=PREFIX       Install directory, default: /home/mdtest/lrose
+  --prefix=PREFIX       Install directory, default: ~/lrose
   --buildDir=BUILDDIR   Temporary build dir, default: /tmp/lrose-build
   --logDir=LOGDIR       Logging dir, default: /tmp/lrose-build/logs
-  --static              use static linking, default is dynamic
   --installAllRuntimeLibs
                         Install dynamic runtime libraries for all binaries, in
                         a directory relative to the bin dir. System libraries
@@ -118,36 +117,29 @@ Options:
                         System libraries are not included.
   --buildNetcdf         Build netcdf and hdf5 from source
   --netcdfPrefix=NETCDFPREFIX
-                        Netcdf install directory, default: /home/mdtest/lrose
+                        Netcdf install directory, default: ~/lrose
   --fractl              Checkout and build fractl after core build is complete
   --vortrac             Checkout and build vortrac after core build is
                         complete
   --samurai             Checkout and build samurai after core build is
                         complete
-  --cmake3              Use cmake3 instead of cmake
-  --noApps              Do not build the lrose core apps
-  --withJasper          Set if jasper library is installed. This provides
-                        support for jpeg compression in grib files.
   --verboseMake         Verbose output for make, default is summary
-  --iscray              True if the Cray compiler is used
-  --isfujitsu           True if the Fujitsu compiler is used
 ```
 
 For most cases, the defaults work well.
 
-For MAC OSX, static builds are forced.
+`package` defaults to `lrose-core`. The packages are:
 
-`package` defaults to `lrose-core`.
-
-Available packages are:
-
-```
-  lrose-core lrose-cidd lrose-radx samurai
-```
+| Package | lrose-core preset | Builds |
+|---|---|---|
+| lrose-core | `default` | the full core |
+| samurai | `samurai` | only the libraries samurai needs, plus `tdrp_gen`, for HPC systems |
 
 We recommend building the full core, unless you have specific limitations.
 
-For older systems, such as centos7, you will need to use ```--cmake3```.
+These scripts need cmake 3.21 or later, and a version of lrose-core
+that has `CMakePresets.json`. To build an older lrose-core release, use
+lrose-bootstrap at tag `pre-cmake-only`.
 
 To build and install the full lrose package into ```~/lrose```:
 
@@ -155,10 +147,10 @@ To build and install the full lrose package into ```~/lrose```:
   ./do_build_all_cmake.py
 ```
 
-To specify the sub-package, e.g. lrose-radx:
+To build the samurai package, and then samurai itself:
 
 ```
-  ./do_build_all_cmake.py --package lrose-radx
+  ./do_build_all_cmake.py --package samurai --samurai
 ```
 
 To set the install directory:
@@ -186,6 +178,8 @@ If the build fails, check the log files.
 To see the build progress, use the ```--verbose``` option.
 
 To see the full compile commands, use the ```--verbose``` and ```--verboseMake``` options.
+
+To control what is built in more detail, build manually: see [LROSE_cmake_build.manual.md](./LROSE_cmake_build.manual.md).
 
 If the build succeeds, test out some of the executables. Try the commands:
 

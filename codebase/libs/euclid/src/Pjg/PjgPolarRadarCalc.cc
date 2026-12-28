@@ -37,7 +37,10 @@
 
 #include <euclid/Pjg.hh>
 #include <euclid/PjgPolarRadarCalc.hh>
-#include <cassert>
+// abort(), not assert(0), in the conversions this projection does not
+// support: assert() is compiled out in Release builds, which would let
+// those functions return without a value.
+#include <cstdlib>
 using namespace std;
 
 
@@ -165,7 +168,7 @@ double PjgPolarRadarCalc::km2x(const double km) const
   cerr << "WARNING - " << method_name << endl;
   cerr << "  Unsupported proj type" << endl;
   
-  assert(0);
+  abort();
 }
 
   
@@ -181,7 +184,7 @@ double PjgPolarRadarCalc::x2km(const double x) const
   cerr << "WARNING - " << method_name << endl;
   cerr << "  Unsupported proj type" << endl;
   
-  assert(0);
+  abort();
 }
 
 
@@ -197,7 +200,7 @@ double PjgPolarRadarCalc::km2xGrid(const double x_km) const
   cerr << "WARNING - " << method_name << endl;
   cerr << "  Unsupported proj type" << endl;
   
-  assert(0);
+  abort();
 }
 
 
@@ -213,7 +216,7 @@ double PjgPolarRadarCalc::km2yGrid(const double y_km) const
   cerr << "WARNING - " << method_name << endl;
   cerr << "  Unsupported proj type" << endl;
   
-  assert(0);
+  abort();
 }
 
 
@@ -233,7 +236,7 @@ double PjgPolarRadarCalc::xGrid2km(const double x_grid,
   cerr << "WARNING - " << method_name << endl;
   cerr << "  Unsupported proj type" << endl;
   
-  assert(0);
+  abort();
 }
 
 
@@ -249,7 +252,7 @@ double PjgPolarRadarCalc::yGrid2km(const double y_grid) const
   cerr << "WARNING - " << method_name << endl;
   cerr << "  Unsupported proj type: polar radar" << endl;
   
-  assert(0);
+  abort();
 }
 
 

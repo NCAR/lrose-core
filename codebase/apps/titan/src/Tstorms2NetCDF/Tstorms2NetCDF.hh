@@ -41,6 +41,7 @@
 #ifndef Tstorms2NetCDF_H
 #define Tstorms2NetCDF_H
 
+#include <memory>
 #include <string>
 #include "Args.hh"
 #include "Params.hh"
@@ -82,8 +83,13 @@ private:
   DsInputPath *_input;
   string _inputPath;
   
-  TitanFile _inFile;
-  TitanFile _outFile;
+  // A new pair for each input file: a TitanFile keeps the counts and
+  // offsets of the file it last wrote (sum_storms, the entry offsets,
+  // the complex track slots), and does not reset them when it opens
+  // another file, so a reused object writes the second file's rows
+  // after the first file's.
+  std::unique_ptr<TitanFile> _inFile;
+  std::unique_ptr<TitanFile> _outFile;
   
   vector<time_t> _scanTimes;
 

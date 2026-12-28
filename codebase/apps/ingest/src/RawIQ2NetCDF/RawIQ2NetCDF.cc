@@ -343,14 +343,14 @@ int RawIQ2NetCDF::_writeTmpFile(const string &tmpPath,
   }
   iVar->add_att("_FillValue", (float) 0.0);
   {
-    float idata[iqVec.size()];
+    vector<float> idata(iqVec.size());
     for (size_t jj = 0; jj < iqVec.size(); jj++) {
       idata[jj] = iqVec[jj].i;
     }
     long edges[2];
     edges[0] = nTimes;
     edges[1] = _params.ngates;
-    iVar->put(idata, edges);
+    iVar->put(idata.data(), edges);
   }
 
   // Q variable
@@ -364,14 +364,14 @@ int RawIQ2NetCDF::_writeTmpFile(const string &tmpPath,
   }
   qVar->add_att("_FillValue", (float) 0.0);
   {
-    float qdata[iqVec.size()];
+    vector<float> qdata(iqVec.size());
     for (size_t jj = 0; jj < iqVec.size(); jj++) {
       qdata[jj] = iqVec[jj].q;
     }
     long edges[2];
     edges[0] = nTimes;
     edges[1] = _params.ngates;
-    qVar->put(qdata, edges);
+    qVar->put(qdata.data(), edges);
   }
 
   // SampleNum variable
@@ -381,12 +381,12 @@ int RawIQ2NetCDF::_writeTmpFile(const string &tmpPath,
   sampleNumVar->add_att("units", "Counter");
   sampleNumVar->add_att("valid_range", 100000000);
   {
-    int sampleNums[nTimes];
+    vector<int> sampleNums(nTimes);
     for (int jj = 0; jj < nTimes; jj++) {
       sampleNums[jj] = jj;
     }
     long edge = nTimes;
-    sampleNumVar->put(sampleNums, &edge);
+    sampleNumVar->put(sampleNums.data(), &edge);
   }
 
   // Azimuth variable
@@ -400,12 +400,12 @@ int RawIQ2NetCDF::_writeTmpFile(const string &tmpPath,
   }
   azVar->add_att("_FillValue", (float) 0.0);
   {
-    float azimuths[nTimes];
+    vector<float> azimuths(nTimes);
     for (int jj = 0; jj < nTimes; jj++) {
       azimuths[jj] = (float) (_params.start_az + jj * _params.delta_az);
     }
     long edge = nTimes;
-    azVar->put(azimuths, &edge);
+    azVar->put(azimuths.data(), &edge);
   }
 
   // Elevation variable
@@ -419,12 +419,12 @@ int RawIQ2NetCDF::_writeTmpFile(const string &tmpPath,
   }
   elVar->add_att("_FillValue", (float) 0.0);
   {
-    float elevations[nTimes];
+    vector<float> elevations(nTimes);
     for (int jj = 0; jj < nTimes; jj++) {
       elevations[jj] = (float) _params.elevation;
     }
     long edge = nTimes;
-    elVar->put(elevations, &edge);
+    elVar->put(elevations.data(), &edge);
   }
 
   // PRT variable
@@ -434,12 +434,12 @@ int RawIQ2NetCDF::_writeTmpFile(const string &tmpPath,
   prtVar->add_att("units", "microseconds");
   prtVar->add_att("valid_range", 1000000);
   {
-    int prts[nTimes];
+    vector<int> prts(nTimes);
     for (int jj = 0; jj < nTimes; jj++) {
       prts[jj] = _params.prt;
     }
     long edge = nTimes;
-    prtVar->put(prts, &edge);
+    prtVar->put(prts.data(), &edge);
   }
   
   // Time variable
@@ -450,12 +450,12 @@ int RawIQ2NetCDF::_writeTmpFile(const string &tmpPath,
   timeVar->add_att("_FillValue", 0.0);
   time_t now = time(NULL);
   {
-    double times[nTimes];
+    vector<double> times(nTimes);
     for (int jj = 0; jj < nTimes; jj++) {
       times[jj] = (double) (now + jj * _params.delta_time) / 86400.0;
     }
     long edge = nTimes;
-    timeVar->put(times, &edge);
+    timeVar->put(times.data(), &edge);
   }
 
   return iret;

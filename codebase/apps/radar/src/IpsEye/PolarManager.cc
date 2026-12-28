@@ -2573,7 +2573,7 @@ string PolarManager::_getOutputPath(bool interactive,
     if (interactive) {
       QMessageBox::critical(this, "Error", errmsg.c_str());
     }
-    return(NULL);
+    return "";
   }
 
   // compute file name

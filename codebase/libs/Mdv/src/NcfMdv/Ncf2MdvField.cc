@@ -37,6 +37,7 @@
 //
 ///////////////////////////////////////////////////////////////////////
 
+#include <cstring>
 #include <toolsa/TaStr.hh>
 #include <toolsa/TaPjg.hh>
 #include <toolsa/mem.h>
@@ -1233,8 +1234,32 @@ int Ncf2MdvField::_setGridData()
 
     case nc3Int: {
 
-      _fhdr.encoding_type = Mdvx::ENCODING_FLOAT32;
-      _fhdr.data_element_nbytes = sizeof(fl32);
+      // An int variable marked as RGBA, written from an MDV RGBA
+      // image (see NcfFieldData), holds packed colours: it is read
+      // back as ENCODING_RGBA32 with the bits unchanged, with no
+      // scaling or fill-value replacement. Other ints become floats.
+
+      bool isRgba = false;
+      Nc3Att *encAtt = _var4Data->get_att(NcfMdv::mdv_encoding_type);
+      if (encAtt != NULL) {
+        char *encStr = encAtt->as_string(0);
+        if (encStr != NULL) {
+          isRgba = (strcmp(encStr, NcfMdv::mdv_encoding_rgba32) == 0);
+          delete[] encStr;
+        }
+        delete encAtt;
+      }
+
+      if (isRgba) {
+        _fhdr.encoding_type = Mdvx::ENCODING_RGBA32;
+        _fhdr.data_element_nbytes = sizeof(ui32);
+        _fhdr.scaling_type = Mdvx::SCALING_NONE;
+        _fhdr.scale = 1.0;
+        _fhdr.bias = 0.0;
+      } else {
+        _fhdr.encoding_type = Mdvx::ENCODING_FLOAT32;
+        _fhdr.data_element_nbytes = sizeof(fl32);
+      }
       _fhdr.volume_size = nPtsVol * _fhdr.data_element_nbytes;
       
       _data_.free();
@@ -1282,7 +1307,12 @@ int Ncf2MdvField::_setGridData()
         }
       }
       
-      _fhdr.missing_data_value = fillValue * scale + offset;
+      if (isRgba) {
+        // transparent black, the fill value used by the writer
+        _fhdr.missing_data_value = 0.0;
+      } else {
+        _fhdr.missing_data_value = fillValue * scale + offset;
+      }
       _fhdr.bad_data_value = _fhdr.missing_data_value;
       
       if (_readData) {
@@ -1323,6 +1353,11 @@ int Ncf2MdvField::_setGridData()
         // Advance to desired time step or grid in the inData array
         
         inData = inData + _timeIndex * nPtsVol;
+
+        if (isRgba) {
+          memcpy(_data, inData, nPtsVol * sizeof(ui32));
+          break;
+        }
         
         fl32 *fl32Data = (fl32 *) _data;
         for (size_t ii = 0; ii < nPtsVol; ii++) {
@@ -1334,6 +1369,10 @@ int Ncf2MdvField::_setGridData()
             fl32Data[ii] = inData[ii] * scale + offset;
           }
         }
+
+      } else if (isRgba) {
+
+        memset(_data, 0, _fhdr.volume_size);
 
       } else {
         

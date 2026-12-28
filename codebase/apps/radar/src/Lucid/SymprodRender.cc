@@ -217,13 +217,3 @@ double SymprodRender::pick_closest_obj(double lat, double lon)
 
   return min_dist;
 }
-
-//////////////////////////////////
-// Fill in points and labels for export.
-
-void SymprodRender::fill_export_fields(vector<world_pt_t> &wpt, string &label)
-{
-  for (size_t i = 0; i < _objs.size(); i++) {
-      _objs[i]->fill_export_fields(wpt,label);
-  }
-}

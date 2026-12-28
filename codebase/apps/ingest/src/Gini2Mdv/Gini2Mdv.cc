@@ -71,7 +71,7 @@ Gini2Mdv::Gini2Mdv(int argc, char **argv)
 
    // Get the TDRP parameters
    _params = new Params();
-   char *paramsPath = const_cast<char *>(string("unknown").c_str());
+   char *paramsPath = (char *) "unknown";
    if (_params->loadFromArgs(argc, argv, _args->override.list, &paramsPath))
       {
       _errStr += "\tProblem with TDRP parameters.\n";

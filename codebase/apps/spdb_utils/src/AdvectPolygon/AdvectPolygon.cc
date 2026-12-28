@@ -21,6 +21,7 @@
 // ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
 // ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+#include <vector>
 #include "AdvectPolygon.hh"
 using namespace std;
 
@@ -389,7 +390,7 @@ int AdvectPolygon::_advectPolygons(time_t dataTime)
       // Get the dx and dy from cetroid to each point in the polygon so that once
       // cetroid is advected, we can reconstruct the polygon from the dx and dy values
       //
-      float dx[numVertices], dy[numVertices];
+      std::vector<float> dx(numVertices), dy(numVertices);
       
       for (int j = 0; j < numVertices; j++)
 	{

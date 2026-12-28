@@ -19,10 +19,8 @@ set (SRCS
       ImageGenerationManager.cc
       MovieManager.cc
       Args.cc
-      Cdraw_P.cc
       Cgui_P.cc
       Cimages_P.cc
-      Croutes_P.cc
       Csyprod_P.cc
       Cterrain_P.cc
       FieldTableItem.cc
@@ -35,7 +33,6 @@ set (SRCS
       ScaledLabel.cc
       SymprodRender.cc
       SymprodRenderObj.cc
-      SymprodRenderContext.hh
       TimeList.cc
       TimePlotWidget.cc
       VlevelManager.cc
@@ -62,7 +59,7 @@ set (SRCS
 if(APPLE)
   if (DEFINED MAMBA_BUILD)
     set(Qt6_NO_OPENGL TRUE)
-    set(CMAKE_DISABLE_FINE_PACKAGE_OpenGL TRUE)
+    set(CMAKE_DISABLE_FIND_PACKAGE_OpenGL TRUE)
   endif(DEFINED MAMBA_BUILD)
 endif(APPLE)
 #Finding Qt
@@ -74,8 +71,6 @@ if (Qt5_FOUND)
   message(STATUS "Found Qt5: ${Qt5_VERSION}")
 elseif (Qt6_FOUND)
     message(STATUS "Found Qt6: ${Qt6_VERSION}")
-else ()
-  message(FATAL_ERROR, "Qt not found.")
 endif(Qt5_FOUND)
 if(APPLE)
   if (DEFINED MAMBA_BUILD)
@@ -151,19 +146,14 @@ include_directories (../../../../libs/qtplot/src/include)
 include_directories (../../../../libs/radar/src/include)
 include_directories (../../../../libs/rapformats/src/include)
 include_directories (../../../../libs/rapmath/src/include)
-include_directories (../../../../libs/rapplot/src/include)
 include_directories (../../../../libs/shapelib/src/include)
 include_directories (../../../../libs/tdrp/src/include)
 include_directories (../../../../libs/titan/src/include)
 include_directories (../../../../libs/toolsa/src/include)
-include_directories (${CMAKE_INSTALL_PREFIX}/include)
 if (DEFINED MAMBA_BUILD)
 # MAMBA builds ignore system libs, use mamba libs
   include_directories (${MAMBA_INCLUDE_PATH})
 else()
-  if (DEFINED X11_X11_INCLUDE_PATH)
-    include_directories (${X11_X11_INCLUDE_PATH})
-  endif()
   if (DEFINED netCDF_INCLUDE_DIR)
     include_directories (${netCDF_INCLUDE_DIR})
   elseif (DEFINED netCDF_INSTALL_PREFIX)
@@ -202,14 +192,10 @@ endif(Qt5_FOUND)
 set(CMAKE_INSTALL_RPATH "$ORIGIN/../lib")
 # link directories
 
-link_directories(${CMAKE_INSTALL_PREFIX}/lib)
 if (DEFINED MAMBA_BUILD)
 # MAMBA builds ignore system libs, use mamba libs
   link_directories (${MAMBA_LIBRARY_PATH})
 else()
-  if (DEFINED X11_LIB_DIR)
-    link_directories (${X11_LIB_DIR})
-  endif()
   if (DEFINED netCDF_LIB_DIR)
     link_directories (${netCDF_LIB_DIR})
   elseif (DEFINED netCDF_INSTALL_PREFIX)
@@ -233,9 +219,6 @@ else()
   endif()
 
 endif(DEFINED MAMBA_BUILD)
-if(${CMAKE_VERSION} VERSION_GREATER "3.13.0")
-  add_link_options( -L${CMAKE_INSTALL_PREFIX}/lib )
-endif()
 
 # link libs
 
@@ -249,7 +232,6 @@ link_libraries (dsserver)
 link_libraries (didss)
 link_libraries (euclid)
 link_libraries (rapmath)
-link_libraries (rapplot)
 link_libraries (qtplot)
 link_libraries (toolsa)
 link_libraries (dataport)

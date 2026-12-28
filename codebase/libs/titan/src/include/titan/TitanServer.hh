@@ -37,6 +37,8 @@
 #define TitanServer_HH
 
 
+#include <map>
+#include <memory>
 #include <string>
 #include <titan/TitanComplexTrack.hh>
 #include <titan/storm.h>
@@ -45,6 +47,7 @@ using namespace std;
 
 class TitanStormFile;
 class TitanTrackFile;
+class TitanDPDay;
 
 // read time modes
 
@@ -168,6 +171,12 @@ public:
   /////////////////////////////////////////////////////
   // perform the read
   //
+  // dir holds either v5 files (YYYYMMDD.sh5 ...) or TitanDP files
+  // (YYYYMMDD.storms.nc and .tracks.nc); the format is found from the
+  // files, and TitanDP data is returned as the same v5 structs
+  // (docs/titan/TitanDP_v5_server_design.md). Both formats in the
+  // files a read looks at is an error.
+  //
   // Returns 0 on success, -1 on failure.
   //
   // On failure, use getErrStr() to get error string.
@@ -269,13 +278,35 @@ protected:
   time_t _dataEndTime;
   int _idayInUse;
 
+  // File format of the days read. Set by the scan search, and used by
+  // read() to choose the reader. Mixing formats is a mistake, so it
+  // fails the read (_formatMixed, with _formatErr).
+
+  typedef enum {
+    FORMAT_NONE,
+    FORMAT_V5,
+    FORMAT_DP
+  } _tserver_format_t;
+
+  _tserver_format_t _formatInUse;
+  bool _formatMixed;
+  string _formatErr;
+
+  // TitanDP days read during one read(), by day number, so the scan
+  // search and the data read share them. Cleared at the start of each
+  // read(): nothing is cached between reads, since the files change
+  // while TitanDP runs.
+
+  std::map<int, std::unique_ptr<TitanDPDay>> _dpDays;
+
   // functions
   
   void _clearErrStr() { _errStr = ""; }
   int _findScan();
   int _findLatestScan();
   void _loadScanList(int iday, vector<_tserver_scan_t> &scanList);
-  int _findLastDay(time_t &last_day);
+  int _findLastDay(time_t &last_day,
+                   const char *ext = STORM_HEADER_FILE_EXT);
   int _compileTrackSet(TitanTrackFile &tfile);
 
   int _readLatestTime();
@@ -285,6 +316,20 @@ protected:
 
   int _readCurrentEntries(TitanStormFile &sfile,
 			  TitanTrackFile &tfile);
+
+  // TitanDP
+
+  _tserver_format_t _dayFormat(int iday);
+  void _dirFormats(bool &hasV5, bool &hasDP);
+  TitanDPDay *_getDpDay(int iday);
+  void _loadScanListDP(int iday, vector<_tserver_scan_t> &scanList);
+  int _findLatestScanDP();
+  int _readDP();
+  int _compileTrackSetDP(const TitanDPDay &day);
+  int _readTracksDP(TitanDPDay &day);
+  int _readCurrentEntriesDP(TitanDPDay &day);
+  int _fillEntryDP(TitanDPDay &day, int64_t stormIndex,
+                   TitanTrackEntry &entry);
 
 private:
   

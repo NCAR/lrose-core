@@ -735,7 +735,8 @@ void *gzip_decompress64(const void *compressed_buffer,
     
     fprintf(stderr, "GZIP decompress: data not compressed\n");
     fprintf(stderr, "  Returning uncompressed data\n");
-    fprintf(stderr, "  Uncompressed size: %ld\n", toolsaHdr64.nbytes_uncompressed);
+    fprintf(stderr, "  Uncompressed size: %llu\n",
+            (unsigned long long) toolsaHdr64.nbytes_uncompressed);
     
     uncompressed_data =
       (unsigned char *) umalloc_min_1 (toolsaHdr64.nbytes_uncompressed);
@@ -862,9 +863,11 @@ void *gzip_decompress64(const void *compressed_buffer,
   
   if (nbytes_uncompressed != toolsaHdr64.nbytes_uncompressed) {
     fprintf(stderr, "ERROR - GZIP decompress: failure\n");
-    fprintf(stderr, "  nCompressed: %ld\n", toolsaHdr64.nbytes_coded);
+    fprintf(stderr, "  nCompressed: %llu\n",
+            (unsigned long long) toolsaHdr64.nbytes_coded);
     fprintf(stderr, "  uncompressed_size: %ld\n", nbytes_uncompressed);
-    fprintf(stderr, "  expecting: %ld\n", toolsaHdr64.nbytes_uncompressed);
+    fprintf(stderr, "  expecting: %llu\n",
+            (unsigned long long) toolsaHdr64.nbytes_uncompressed);
     MEMbufFree(workBuf);
     MEMbufFree(finalBuf);
     return NULL;

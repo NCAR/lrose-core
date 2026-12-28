@@ -21,6 +21,7 @@
 // ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
 // ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+#include <vector>
 #include "AcPolygonStats.hh"
 using namespace std;
 
@@ -336,7 +337,7 @@ double AcPolygonStats::_computePolygonArea( GenPoly &polygon)
   //
   int numVertices = polygon.getNumVertices();
   
-  Point_d polyPts[numVertices + 1];
+  std::vector<Point_d> polyPts(numVertices + 1);
 
   for (int j = 0; j < numVertices; j++)
     {
@@ -362,7 +363,7 @@ double AcPolygonStats::_computePolygonArea( GenPoly &polygon)
   //
   // Calulate the area
   //
-  double area = EG_polygon_area_d(polyPts, numVertices + 1);
+  double area = EG_polygon_area_d(polyPts.data(), numVertices + 1);
 
   return area;
 

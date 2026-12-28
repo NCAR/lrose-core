@@ -12,6 +12,6 @@ project (lrose-core)
 
 # subdirectories
 
-add_subdirectory (LtgSpdb2Mdv)
-add_subdirectory (combine_ltg_radar)
+lrose_add_app(LtgSpdb2Mdv)
+lrose_add_app(combine_ltg_radar)
 

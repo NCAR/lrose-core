@@ -1,0 +1,40 @@
+#
+# Recursive make for TITAN libraries
+#
+
+include ../../deprecated/build/make_include/lrose_make_macros
+
+TARGETS = $(GENERAL_TARGETS) $(LIB_TARGETS) $(DOC_TARGETS) $(INSTALL_TARGETS)
+
+SUB_DIRS = \
+	tdrp \
+        dataport \
+        euclid \
+	physics \
+        Radx \
+        radar \
+	shapelib \
+	devguide \
+	olgx \
+        xview \
+        toolsa \
+        cidd \
+        didss \
+	dsserver \
+        dsdata \
+	rapformats \
+	rapplot \
+	rapmath \
+        titan \
+	Mdv \
+        Ncxx \
+	Fmq \
+	Spdb
+
+include ../../deprecated/build/make_include/lrose_make_recursive_dir_targets
+
+
+
+
+
+

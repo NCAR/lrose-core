@@ -1,0 +1,27 @@
+#
+# Recursive make - makes the subdirectory code
+#
+
+include ../../../build/make_include/lrose_make_macros
+
+TARGETS = $(GENERAL_TARGETS) $(INSTALL_TARGETS)
+
+SUB_DIRS = \
+	AcPosnAscii2Spdb \
+        EchoTops \
+        OpticalFlow \
+	PrintTitanFiles \
+	PrintTitanServer \
+	Rview \
+	TimeHist \
+	Titan \
+	TitanSelect \
+	TitanVectors2Mdv \
+	TstormTemporalSmooth \
+	Tstorms2GenPoly \
+	Tstorms2Shapefile \
+	Tstorms2Spdb \
+	Tstorms2Xml
+
+include ../../../build/make_include/lrose_make_recursive_dir_targets
+

@@ -366,7 +366,7 @@ DsrOutput::printSummary( DsRadarMsg& radarMsg )
 
    if ( summaryCount == 0 ) {
 
-      fprintf( stderr, HDR );
+      fputs( HDR, stderr );
       fprintf( stderr, "\n" );
 
       //

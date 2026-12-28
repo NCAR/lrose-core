@@ -1,26 +1,26 @@
-// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
-// ** Copyright UCAR (c) 1990 - 2016                                         
-// ** University Corporation for Atmospheric Research (UCAR)                 
-// ** National Center for Atmospheric Research (NCAR)                        
-// ** Boulder, Colorado, USA                                                 
-// ** BSD licence applies - redistribution and use in source and binary      
-// ** forms, with or without modification, are permitted provided that       
-// ** the following conditions are met:                                      
-// ** 1) If the software is modified to produce derivative works,            
-// ** such modified software should be clearly marked, so as not             
-// ** to confuse it with the version available from UCAR.                    
-// ** 2) Redistributions of source code must retain the above copyright      
-// ** notice, this list of conditions and the following disclaimer.          
-// ** 3) Redistributions in binary form must reproduce the above copyright   
-// ** notice, this list of conditions and the following disclaimer in the    
-// ** documentation and/or other materials provided with the distribution.   
-// ** 4) Neither the name of UCAR nor the names of its contributors,         
-// ** if any, may be used to endorse or promote products derived from        
-// ** this software without specific prior written permission.               
-// ** DISCLAIMER: THIS SOFTWARE IS PROVIDED "AS IS" AND WITHOUT ANY EXPRESS  
-// ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      
-// ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
-// *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
+/* ** Copyright UCAR                                                         */
+/* ** University Corporation for Atmospheric Research (UCAR)                 */
+/* ** National Center for Atmospheric Research (NCAR)                        */
+/* ** Boulder, Colorado, USA                                                 */
+/* ** BSD licence applies - redistribution and use in source and binary      */
+/* ** forms, with or without modification, are permitted provided that       */
+/* ** the following conditions are met:                                      */
+/* ** 1) If the software is modified to produce derivative works,            */
+/* ** such modified software should be clearly marked, so as not             */
+/* ** to confuse it with the version available from UCAR.                    */
+/* ** 2) Redistributions of source code must retain the above copyright      */
+/* ** notice, this list of conditions and the following disclaimer.          */
+/* ** 3) Redistributions in binary form must reproduce the above copyright   */
+/* ** notice, this list of conditions and the following disclaimer in the    */
+/* ** documentation and/or other materials provided with the distribution.   */
+/* ** 4) Neither the name of UCAR nor the names of its contributors,         */
+/* ** if any, may be used to endorse or promote products derived from        */
+/* ** this software without specific prior written permission.               */
+/* ** DISCLAIMER: THIS SOFTWARE IS PROVIDED 'AS IS' AND WITHOUT ANY EXPRESS  */
+/* ** OR IMPLIED WARRANTIES, INCLUDING, WITHOUT LIMITATION, THE IMPLIED      */
+/* ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    */
+/* *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* */
 ////////////////////////////////////////////
 // Params.hh
 //
@@ -49,8 +49,6 @@
 #ifndef Params_hh
 #define Params_hh
 
-using namespace std;
-
 #include <tdrp/tdrp.h>
 #include <iostream>
 #include <cstdio>
@@ -58,6 +56,8 @@ using namespace std;
 #include <cstring>
 #include <climits>
 #include <cfloat>
+
+using namespace std;
 
 // Class definition
 
@@ -74,11 +74,6 @@ public:
   } debug_t;
 
   typedef enum {
-    GET_VOLUME = 0,
-    GET_VSECTION = 1
-  } get_mode_t;
-
-  typedef enum {
     READ_LATEST = 0,
     READ_CLOSEST = 1,
     READ_FIRST_BEFORE = 2,
@@ -87,45 +82,7 @@ public:
     READ_SPECIFIED_FORECAST = 5
   } read_search_mode_t;
 
-  typedef enum {
-    VERT_TYPE_PRESSURE = 3,
-    VERT_TYPE_Z = 4,
-    VERT_FLIGHT_LEVEL = 15
-  } vlevel_type_t;
-
-  typedef enum {
-    ENCODING_ASIS = 0,
-    ENCODING_INT8 = 1,
-    ENCODING_INT16 = 2,
-    ENCODING_FLOAT32 = 5
-  } encoding_type_t;
-
-  typedef enum {
-    COMPRESSION_ASIS = -1,
-    COMPRESSION_NONE = 0,
-    COMPRESSION_RLE = 1,
-    COMPRESSION_LZO = 2,
-    COMPRESSION_ZLIB = 3,
-    COMPRESSION_BZIP = 4,
-    COMPRESSION_GZIP = 5,
-    COMPRESSION_GZIP_VOL = 6
-  } compression_type_t;
-
-  typedef enum {
-    SCALING_NONE = 0,
-    SCALING_ROUNDED = 1,
-    SCALING_INTEGRAL = 2,
-    SCALING_DYNAMIC = 3,
-    SCALING_SPECIFIED = 4
-  } scaling_type_t;
-
   // struct typedefs
-
-  typedef struct {
-    int min_lead_time;
-    int max_lead_time;
-    tdrp_bool_t request_by_gen_time;
-  } forecast_constraints_t;
 
   typedef struct {
     float min_lat;
@@ -135,9 +92,9 @@ public:
   } horiz_limits_t;
 
   typedef struct {
-    float lat;
-    float lon;
-  } vsect_waypt_t;
+    char* field_name;
+    char* color_file;
+  } color_scale_t;
 
   ///////////////////////////
   // Member functions
@@ -159,7 +116,7 @@ public:
   // Destructor
   //
 
-  ~Params ();
+  virtual ~Params ();
 
   ////////////////////////////////////////////
   // Assignment
@@ -241,6 +198,15 @@ public:
   //
 
   static bool isArgValid(const char *arg);
+
+  ////////////////////////////////////////////
+  // isArgValid()
+  // 
+  // Check if a command line arg is a valid TDRP arg.
+  // return number of args consumed.
+  //
+
+  static int isArgValidN(const char *arg);
 
   ////////////////////////////////////////////
   // load()
@@ -426,23 +392,11 @@ public:
 
   debug_t debug;
 
-  char* image_type;
-
-  char* output_dir;
-
-  tdrp_bool_t include_time_in_fname;
-
-  int height;
-
   tdrp_bool_t specify_file_by_time;
 
   char* url;
 
   char* path;
-
-  get_mode_t get_mode;
-
-  tdrp_bool_t threaded;
 
   read_search_mode_t read_search_mode;
 
@@ -452,17 +406,15 @@ public:
 
   int read_forecast_lead_time;
 
-  tdrp_bool_t set_latest_valid_mod_time;
+  tdrp_bool_t read_set_field_names;
 
-  char* latest_valid_mod_time;
+  char* *_read_field_names;
+  int read_field_names_n;
 
-  tdrp_bool_t set_valid_time_search_wt;
+  tdrp_bool_t read_set_field_nums;
 
-  double valid_time_search_wt;
-
-  tdrp_bool_t constrain_forecast_lead_times;
-
-  forecast_constraints_t forecast_constraints;
+  int *_read_field_nums;
+  int read_field_nums_n;
 
   tdrp_bool_t read_set_horiz_limits;
 
@@ -480,44 +432,32 @@ public:
 
   int read_upper_plane_num;
 
-  tdrp_bool_t read_set_vlevel_type;
-
-  vlevel_type_t read_vlevel_type;
-
-  encoding_type_t read_encoding_type;
-
-  compression_type_t read_compression_type;
-
-  scaling_type_t read_scaling_type;
-
-  float read_scale;
-
-  float read_bias;
-
   tdrp_bool_t read_composite;
-
-  tdrp_bool_t read_set_fill_missing;
-
-  tdrp_bool_t read_transform_to_linear;
-
-  tdrp_bool_t read_set_field_nums;
-
-  int *_read_field_nums;
-  int read_field_nums_n;
-
-  tdrp_bool_t read_set_field_names;
-
-  char* *_read_field_names;
-  int read_field_names_n;
-
-  vsect_waypt_t *_read_vsect_waypts;
-  int read_vsect_waypts_n;
-
-  tdrp_bool_t disable_vsection_interp;
 
   tdrp_bool_t read_set_decimation;
 
   int decimation_max_nxy;
+
+  tdrp_bool_t read_transform_to_linear;
+
+  char* color_scale_dir;
+
+  color_scale_t *_color_scales;
+  int color_scales_n;
+
+  char* image_type;
+
+  tdrp_bool_t write_geotiff_tags;
+
+  char* output_dir;
+
+  tdrp_bool_t include_time_in_fname;
+
+  int height;
+
+  tdrp_bool_t write_world_file;
+
+  tdrp_bool_t world_file_in_meters;
 
   char _end_; // end of data region
               // needed for zeroing out data
@@ -526,7 +466,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[51];
+  mutable TDRPtable _table[40];
 
   const char *_className;
 

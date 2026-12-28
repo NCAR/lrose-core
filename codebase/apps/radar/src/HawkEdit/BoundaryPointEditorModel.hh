@@ -67,7 +67,7 @@ class BoundaryPointEditorModel
   
 	float getPointBoxScale() { return pointBoxScale; };
 
-	const char *refreshBoundary(string &radarFilePath,
+	string refreshBoundary(string &radarFilePath,
     string &fieldName, int sweepIndex, int boundaryIndex);
 
   vector<Point> getPoints(string boundaryFilePath);

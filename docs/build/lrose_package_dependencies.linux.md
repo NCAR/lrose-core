@@ -4,20 +4,20 @@
 
 ## Auto-installing packages using python script
 
-You can install the required packages using a python script provided by the lrose-core.
+You can install the required packages using a python script provided by lrose-bootstrap.
 This script detects the OS version from the ```/etc/os-release``` file.
 It then installs the packages appropriate for the OS version.
 
-Check out lrose-core:
+Check out lrose-bootstrap:
 
 ```
-  git clone https://github.com/ncar/lrose-core
+  git clone https://github.com/ncar/lrose-bootstrap
 ```
 
 Then run:
 
 ```
-  lrose-core/build/install_linux_packages.py
+  lrose-bootstrap/scripts/install_linux_packages.py
 ```
 
 ## Manually install packages for CENTOS-6, RHEL-6
@@ -194,7 +194,7 @@ and install in
     tcsh git gcc g++ gfortran rsync chrpath \
     automake make cmake mlocate libtool pkg-config python \
     libcurl3-dev curl \
-    libfl-dev libbz2-dev libx11-dev libpng-dev \
+    libfl-dev libbz2-dev libx11-dev libpng-dev libtiff-dev \
     libfftw3-dev libexpat1-dev \
     qtbase5-dev qtdeclarative5-dev \
     libeigen3-dev libzip-dev \
@@ -240,9 +240,4 @@ Use ```zypper``` instead of ```yum```, with the same package list as above.
   ln -s qmake-qt6 qmake;
 ```
 
-## CIDD build - 32-bit packages required
-
-See:
-
-* [lrose_package_dependencies.cidd.md](./lrose_package_dependencies.cidd.md)
 

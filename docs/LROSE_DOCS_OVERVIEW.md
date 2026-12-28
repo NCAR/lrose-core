@@ -45,6 +45,13 @@ See:
 
 * [Run-time environment variables](./runtime/env_vars.md)
 
+## Data URLs
+
+LROSE applications locate data with URLs of their own form, which
+select local disk or a data server. See:
+
+* [LROSE data URLs](./runtime/data_urls.md)
+
 ## LROSE applications and data system
 
 ## Software functionality overview
