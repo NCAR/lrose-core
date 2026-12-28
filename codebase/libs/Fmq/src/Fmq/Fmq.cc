@@ -1774,6 +1774,7 @@ int Fmq::_read_stat ()
   MEM_zero(status);
   int32_t storedChecksum = 0;
   int32_t expectedChecksum = 0;
+  int32_t storedCookie = 0;
 
   for (int ii = 0; ii < 5; ii++) {
 
@@ -1796,6 +1797,7 @@ int Fmq::_read_stat ()
         return -1;
       }
       be_to_stat_32(&status_32);
+      storedCookie = status_32.magic_cookie;
       storedChecksum = status_32.checksum;
       expectedChecksum = _compute_stat_checksum(&status_32);
       stat_32_to_64(&status_32, &status);
@@ -1809,9 +1811,31 @@ int Fmq::_read_stat ()
         return -1;
       }
       be_to_stat_64(&status);
+      storedCookie = status.magic_cookie;
       storedChecksum = status.checksum;
       expectedChecksum = _compute_stat_checksum(&status);
 
+    }
+
+    // The layout is detected once per open, but a writer may
+    // re-create the queue in the other layout while we hold it open,
+    // e.g. a rebuilt writer replacing a legacy 32-bit queue. The
+    // struct would then be decoded with the wrong layout, giving
+    // garbage sizes and offsets. Fail instead, so that the caller
+    // re-opens the queue and the layout is detected again - the same
+    // policy as for a queue re-created with a different size.
+
+    int32_t expectedCookie =
+      (_format == FmqFormat::V32) ? Q_MAGIC_STAT_32 : Q_MAGIC_STAT_64;
+    if (storedCookie != expectedCookie) {
+      _print_error("_read_stat",
+                   "Stat magic cookie %d does not match the %s layout "
+                   "the queue was opened with (cookie %d)\n"
+                   "The queue has probably been re-created - re-open it",
+                   storedCookie,
+                   (_format == FmqFormat::V32) ? "32-bit" : "64-bit",
+                   expectedCookie);
+      return -1;
     }
 
     // copy to handle
