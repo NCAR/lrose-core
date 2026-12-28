@@ -188,6 +188,19 @@ public:
   double value(const TitanColumn &col, int iday, int64_t stormIndex,
                size_t k = 0) const;
 
+  // a layer column by name; nullptr if absent
+  const TitanColumn *layerColumn(const std::string &name) const;
+
+  // The value of a layer column for layer ilayer (0 is the storm's
+  // base layer) of storm stormIndex of day iday, index k of a 2-D
+  // column; NaN if missing, out of range, or the day lacks the column.
+  double layerValue(const TitanColumn &col, int iday, int64_t stormIndex,
+                    int ilayer, size_t k = 0) const;
+
+  // The height (km MSL) of the centre of layer ilayer of a storm: the
+  // scan's lowest layer height plus (base_layer + ilayer) layers.
+  double layerHeight(int iday, int64_t stormIndex, int ilayer) const;
+
   // A summary of the days, scans and columns, for the debug output.
   void print(std::ostream &out, bool listColumns) const;
 

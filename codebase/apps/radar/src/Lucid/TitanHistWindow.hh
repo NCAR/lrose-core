@@ -26,7 +26,9 @@
 //
 // The TITAN time-history window (docs/titan_display_plan.md §7): the
 // selected track over its life, as a vertical stack of panels sharing
-// the time axis, with a full-height line at the current scan.
+// the time axis, with a full-height line at the current scan. Panels
+// are time series of storm columns, time-heights of layer columns,
+// or stacked distributions of 2-D columns.
 //
 // TitanHistCanvas draws every panel on one widget: each panel has its
 // own WorldPlot, given its area of the canvas by setWindowGeom()'s
@@ -35,7 +37,8 @@
 // them all.
 //
 // TitanHistWindow is the QMainWindow around it, with the menus: File
-// (save image), Panels (add, and per panel: columns, log scale, move,
+// (save image), Panels (add a time series, time-height or
+// distribution; per panel: columns, traces, log scale, range, move,
 // remove; also on a right click in the panel) and View (forecast,
 // legend, branches). It follows TitanManager: a new snapshot, a new
 // selection, new options or a new scan rebuild the history. Key
@@ -58,6 +61,7 @@
 
 #include <QDialog>
 #include <QMainWindow>
+#include <QPen>
 #include <QWidget>
 
 #include "TitanHistory.hh"
@@ -125,8 +129,29 @@ private:
   // x world coordinate: seconds since _t0
   time_t _t0 = 0;
 
+  struct LegendItem {
+    std::string label;
+    QPen pen;        // a line sample
+    QColor fill;     // or, if valid, a filled swatch
+  };
+
   void _layout();
   void _drawPanel(QPainter &painter, size_t index);
+  void _drawTimeSeries(QPainter &painter, size_t index);
+  void _drawTimeHeight(QPainter &painter, size_t index);
+  void _drawDistribution(QPainter &painter, size_t index);
+  void _drawFrame(QPainter &painter, WorldPlot &plot, bool lastPanel,
+                  bool grid);
+  void _drawPanelLabel(QPainter &painter, const WorldPlot &plot,
+                       const std::string &label);
+  void _drawLegend(QPainter &painter, const WorldPlot &plot,
+                   std::vector<LegendItem> items, bool inMargin);
+  void _drawColorScale(QPainter &painter, const WorldPlot &plot,
+                       double minVal, double maxVal,
+                       const std::string &units);
+  std::vector<std::pair<double, double>>
+    _cellEdges(const std::vector<time_t> &times) const;
+  static QColor _rampColor(double frac);
   void _drawTrace(QPainter &painter, const WorldPlot &plot,
                   const std::vector<time_t> &times,
                   const std::vector<double> &values,
@@ -137,8 +162,9 @@ private:
 };
 
 /////////////////////////////////////////////////////////////
-// Choosing a panel's columns: the storm columns of the files, with
-// one entry per element of a 2-D column, filtered by name
+// Choosing a panel's columns from those the window offers for its
+// type (storm columns, layer columns or distributions), filtered by
+// name; one or several
 
 class TitanColumnChooser : public QDialog {
 
@@ -146,15 +172,24 @@ class TitanColumnChooser : public QDialog {
 
 public:
 
-  TitanColumnChooser(const TitanSnapshot *snap,
-                     const std::vector<std::string> &chosen,
-                     QWidget *parent);
+  // a column offered: its spec, the text shown, a tool tip
+  struct Entry {
+    std::string spec;
+    QString text;
+    QString tip;
+  };
 
-  // the specs checked, in catalog order
+  // single: one choice only (checking one unchecks the others)
+  TitanColumnChooser(const std::vector<Entry> &entries,
+                     const std::vector<std::string> &chosen,
+                     bool single, const QString &help, QWidget *parent);
+
+  // the specs checked, in the order offered
   std::vector<std::string> chosen() const;
 
 private:
 
+  bool _single = false;
   QLineEdit *_filterEdit = nullptr;
   QListWidget *_list = nullptr;
 
@@ -199,12 +234,21 @@ private:
   QAction *_legendAct = nullptr;
   std::vector<QAction *> _branchActs;
 
+  // what a column chooser offers
+  enum class ChooserKind { kStorm, kTraces, kLayer, kDistribution };
+
   void _createMenus();
   void _fillPanelsMenu();
+  void _fillAddMenu(QMenu *menu);
   void _fillPanelMenu(QMenu *menu, int index);
+  QString _panelTitle(int index) const;
   void _showPanelMenu(int index, const QPoint &globalPos);
-  void _addPanel();
+  void _addPanel(TitanHistOptions::PanelType type);
   void _choosePanelColumns(int index);
+  void _setScaleRange(int index);
+  std::vector<TitanColumnChooser::Entry> _entries(ChooserKind kind) const;
+  bool _choose(ChooserKind kind, std::vector<std::string> &columns,
+               const QString &title);
   void _optionsChanged();
   void _update();
   void _saveImage();

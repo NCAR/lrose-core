@@ -173,7 +173,9 @@ public:
   } titan_tracks_shown_t;
 
   typedef enum {
-    TITAN_PANEL_TIME_SERIES = 0
+    TITAN_PANEL_TIME_SERIES = 0,
+    TITAN_PANEL_TIME_HEIGHT = 1,
+    TITAN_PANEL_DISTRIBUTION = 2
   } titan_panel_type_t;
 
   typedef enum {
@@ -281,6 +283,9 @@ public:
     titan_panel_type_t type;
     char* columns;
     tdrp_bool_t log_scale;
+    char* traces;
+    double scale_min;
+    double scale_max;
   } titan_hist_panel_t;
 
   typedef struct {

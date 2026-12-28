@@ -45,6 +45,7 @@
 #include <QContextMenuEvent>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -55,6 +56,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QSignalBlocker>
 #include <QStatusBar>
 #include <QVBoxLayout>
 
@@ -67,6 +69,9 @@ const int kPanelTopMargin = 16;   // the panel label
 const int kPanelBottomMargin = 4;
 const int kLeftMargin = 64;
 const int kRightMargin = 12;
+// for the colour scales and the class legends of time-height and
+// distribution panels; all panels take it, to share the time axis
+const int kWideRightMargin = 120;
 // a family of more simple tracks than this gets one legend entry for
 // them all: their colours repeat, so naming each would not help
 const int kMaxLegendSimples = 6;
@@ -155,6 +160,11 @@ void TitanHistCanvas::_layout()
   double xMin = -pad, xMax = span + pad;
 
   const int width = std::max(1, this->width());
+  const bool wide = std::any_of(
+          _opts.panels.begin(), _opts.panels.end(),
+          [](const TitanHistOptions::Panel &pp) {
+            return pp.type != TitanHistOptions::PanelType::kTimeSeries;
+          });
   const int avail = std::max((int) nPanels,
                              height() - kHeaderHeight - kTimeLabelsHeight);
   const int panelHeight = avail / (int) nPanels;
@@ -164,7 +174,7 @@ void TitanHistCanvas::_layout()
     plot.setName("titan_hist_" + std::to_string(ii));
     plot.setPreserveAspectRatio(false);
     plot.setLeftMargin(kLeftMargin);
-    plot.setRightMargin(kRightMargin);
+    plot.setRightMargin(wide ? kWideRightMargin : kRightMargin);
     plot.setTopMargin(kPanelTopMargin);
     plot.setBottomMargin(kPanelBottomMargin + (last ? kTimeLabelsHeight : 0));
     plot.setAxisTextMargin(4);
@@ -294,12 +304,12 @@ void TitanHistCanvas::_drawTrace(QPainter &painter, const WorldPlot &plot,
   }
 }
 
-// A panel: the traces of its columns. With one column, a trace per
+// A time-series panel: the traces of its columns. With one column, a trace per
 // simple track in its own colour and the family in white; with
 // several, a colour per column, the simple tracks thin and the family
 // thick. Forecasts dashed, in the colour of their trace.
 
-void TitanHistCanvas::_drawPanel(QPainter &painter, size_t index)
+void TitanHistCanvas::_drawTimeSeries(QPainter &painter, size_t index)
 {
   WorldPlot &plot = *_plots[index];
   const TitanHistOptions::Panel &panel = _opts.panels[index];
@@ -315,10 +325,6 @@ void TitanHistCanvas::_drawPanel(QPainter &painter, size_t index)
   struct Line {
     const std::vector<time_t> *times;
     const std::vector<double> *values;
-    QPen pen;
-  };
-  struct LegendItem {
-    std::string label;
     QPen pen;
   };
   std::vector<TitanHistorySeries> series;
@@ -404,7 +410,15 @@ void TitanHistCanvas::_drawPanel(QPainter &painter, size_t index)
     }
   }
   double yMin = 0.0, yMax = 1.0;
-  if (std::isfinite(vMin)) {
+  if (!panel.autoScale()) {
+    yMin = panel.scaleMin;
+    yMax = panel.scaleMax;
+    if (logScale) {
+      yMin = log10(std::max(1.0e-6, yMin));
+      yMax = log10(std::max(1.0e-5, yMax));
+      if (yMax <= yMin) yMax = yMin + 1.0;
+    }
+  } else if (std::isfinite(vMin)) {
     if (logScale) {
       // from the decade below the smallest value, to just above the
       // largest
@@ -438,12 +452,7 @@ void TitanHistCanvas::_drawPanel(QPainter &painter, size_t index)
   } else {
     plot.drawAxisLeft(painter, "", true, true, true, true);
   }
-  plot.drawTimeAxisBottom(painter, _t0, lastPanel, true);
-  painter.setPen(QColor(kAxisColor));
-  painter.drawLine(QLineF(plot.getXMinPixel(), plot.getYMaxPixel(),
-                          plot.getXMaxPixel(), plot.getYMaxPixel()));
-  painter.drawLine(QLineF(plot.getXMaxPixel(), plot.getYMaxPixel(),
-                          plot.getXMaxPixel(), plot.getYMinPixel()));
+  _drawFrame(painter, plot, lastPanel, true);
 
   // the traces
   painter.save();
@@ -478,6 +487,46 @@ void TitanHistCanvas::_drawPanel(QPainter &painter, size_t index)
   if (logScale) {
     label += "  (log scale)";
   }
+  _drawPanelLabel(painter, plot, label);
+  if (_opts.legend) {
+    _drawLegend(painter, plot, legend, false);
+  }
+}
+
+void TitanHistCanvas::_drawPanel(QPainter &painter, size_t index)
+{
+  switch (_opts.panels[index].type) {
+    case TitanHistOptions::PanelType::kTimeHeight:
+      _drawTimeHeight(painter, index);
+      break;
+    case TitanHistOptions::PanelType::kDistribution:
+      _drawDistribution(painter, index);
+      break;
+    default:
+      _drawTimeSeries(painter, index);
+      break;
+  }
+}
+
+// the time axis (labelled under the last panel; grid lines unless
+// over an image) and the frame
+void TitanHistCanvas::_drawFrame(QPainter &painter, WorldPlot &plot,
+                                 bool lastPanel, bool grid)
+{
+  plot.drawTimeAxisBottom(painter, _t0, lastPanel, grid);
+  painter.save();
+  painter.setPen(QColor(kAxisColor));
+  painter.drawLine(QLineF(plot.getXMinPixel(), plot.getYMaxPixel(),
+                          plot.getXMaxPixel(), plot.getYMaxPixel()));
+  painter.drawLine(QLineF(plot.getXMaxPixel(), plot.getYMaxPixel(),
+                          plot.getXMaxPixel(), plot.getYMinPixel()));
+  painter.restore();
+}
+
+// the panel's label, above its plot
+void TitanHistCanvas::_drawPanelLabel(QPainter &painter, const WorldPlot &plot,
+                                      const std::string &label)
+{
   painter.save();
   QFont font(painter.font());
   font.setPointSizeF(8);
@@ -488,40 +537,407 @@ void TitanHistCanvas::_drawPanel(QPainter &painter, size_t index)
                           plot.getXMaxPixel() - plot.getXMinPixel(),
                           kPanelTopMargin),
                    Qt::AlignLeft | Qt::AlignVCenter, label.c_str());
+  painter.restore();
+}
 
-  // the legend, top right inside the plot, over a dark box
-  if (_opts.legend && !legend.empty()) {
-    font.setBold(false);
-    painter.setFont(font);
-    QFontMetrics fm(font);
-    const int sample = 18, gap = 4, lineHt = fm.height();
-    int textWidth = 0;
-    for (const auto &item : legend) {
-      textWidth = std::max(textWidth, fm.horizontalAdvance(item.label.c_str()));
+// A legend over a dark box: inside the plot at the top right, or in
+// the right margin. A line sample, or a filled swatch for an item
+// with a fill colour. Inside the plot it is left out if it would
+// cover more than half the plot; in the margin, the items that do not
+// fit are left out, and the last line says how many.
+
+void TitanHistCanvas::_drawLegend(QPainter &painter, const WorldPlot &plot,
+                                  std::vector<LegendItem> items,
+                                  bool inMargin)
+{
+  if (items.empty()) {
+    return;
+  }
+  painter.save();
+  QFont font(painter.font());
+  font.setPointSizeF(8);
+  font.setBold(false);
+  painter.setFont(font);
+  QFontMetrics fm(font);
+  const int sample = inMargin ? 12 : 18, gap = 4, lineHt = fm.height();
+  const double plotHt = plot.getYMinPixel() - plot.getYMaxPixel();
+  if (inMargin) {
+    const int maxLines = std::max(1, (int) ((plotHt - 2 * gap) / lineHt));
+    if ((int) items.size() > maxLines) {
+      const size_t nLeft = items.size() - (maxLines - 1);
+      items.resize(maxLines - 1);
+      items.push_back({"+ " + std::to_string(nLeft) + " more", QPen(Qt::NoPen),
+                       QColor()});
     }
-    const int boxWidth = sample + 3 * gap + textWidth;
-    const int boxHeight = (int) legend.size() * lineHt + 2 * gap;
-    QRectF box(plot.getXMaxPixel() - boxWidth - 4, plot.getYMaxPixel() + 4,
-               boxWidth, boxHeight);
-    // left out if it would cover more than half the plot
-    if (box.height() < 0.5 * (plot.getYMinPixel() - plot.getYMaxPixel())) {
-      QColor fill(kBackground);
-      fill.setAlpha(190);
-      painter.fillRect(box, fill);
-      for (size_t ii = 0; ii < legend.size(); ii++) {
-        double yy = box.top() + gap + ii * lineHt + lineHt / 2.0;
-        painter.setPen(legend[ii].pen);
-        painter.drawLine(QLineF(box.left() + gap, yy,
-                                box.left() + gap + sample, yy));
-        painter.setPen(QColor(kTextColor));
-        painter.drawText(QRectF(box.left() + 2 * gap + sample,
-                                yy - lineHt / 2.0, textWidth + gap, lineHt),
-                         Qt::AlignLeft | Qt::AlignVCenter,
-                         legend[ii].label.c_str());
+  }
+  int textWidth = 0;
+  for (const auto &item : items) {
+    textWidth = std::max(textWidth, fm.horizontalAdvance(item.label.c_str()));
+  }
+  const int boxWidth = inMargin ? kWideRightMargin - 2 * gap :
+    sample + 3 * gap + textWidth + 4;
+  const int boxHeight = (int) items.size() * lineHt + 2 * gap;
+  QRectF box(inMargin ? plot.getXMaxPixel() + gap :
+             plot.getXMaxPixel() - boxWidth - 4,
+             plot.getYMaxPixel() + (inMargin ? 0 : 4), boxWidth, boxHeight);
+  if (!inMargin && box.height() >= 0.5 * plotHt) {
+    painter.restore();
+    return;
+  }
+  if (!inMargin) {
+    QColor fill(kBackground);
+    fill.setAlpha(190);
+    painter.fillRect(box, fill);
+  }
+  for (size_t ii = 0; ii < items.size(); ii++) {
+    double yy = box.top() + gap + ii * lineHt + lineHt / 2.0;
+    if (items[ii].fill.isValid()) {
+      painter.fillRect(QRectF(box.left() + gap, yy - lineHt / 2.0 + 1,
+                              sample, lineHt - 2), items[ii].fill);
+    } else if (items[ii].pen.style() != Qt::NoPen) {
+      painter.setPen(items[ii].pen);
+      painter.drawLine(QLineF(box.left() + gap, yy,
+                              box.left() + gap + sample, yy));
+    }
+    painter.setPen(QColor(kTextColor));
+    painter.drawText(QRectF(box.left() + 2 * gap + sample, yy - lineHt / 2.0,
+                            box.width() - 3 * gap - sample, lineHt),
+                     Qt::AlignLeft | Qt::AlignVCenter,
+                     fm.elidedText(items[ii].label.c_str(), Qt::ElideRight,
+                                   (int) box.width() - 3 * gap - sample));
+  }
+  painter.restore();
+}
+
+// The x extent of each scan's column in a time-height or distribution
+// panel: halfway to the neighbouring scans, the ends as wide as their
+// neighbour's half interval. A gap much longer than usual (a missed
+// scan) is not filled: the columns either side keep the usual width.
+
+std::vector<std::pair<double, double>>
+  TitanHistCanvas::_cellEdges(const std::vector<time_t> &times) const
+{
+  std::vector<std::pair<double, double>> edges;
+  const size_t nn = times.size();
+  if (nn == 0) {
+    return edges;
+  }
+  std::vector<double> diffs;
+  for (size_t ii = 1; ii < nn; ii++) {
+    diffs.push_back((double) (times[ii] - times[ii - 1]));
+  }
+  double usual = 300.0;
+  if (!diffs.empty()) {
+    std::vector<double> sorted = diffs;
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2,
+                     sorted.end());
+    usual = sorted[sorted.size() / 2];
+  }
+  auto halfGap = [&](size_t ii) {   // half the gap after scan ii
+    double gap = diffs[ii];
+    return gap > 2.5 * usual ? usual / 2.0 : gap / 2.0;
+  };
+  for (size_t ii = 0; ii < nn; ii++) {
+    double xx = (double) (times[ii] - _t0);
+    double left = ii > 0 ? halfGap(ii - 1) : (nn > 1 ? halfGap(0) : usual / 2.0);
+    double right = ii + 1 < nn ? halfGap(ii) :
+      (nn > 1 ? halfGap(nn - 2) : usual / 2.0);
+    edges.push_back({xx - left, xx + right});
+  }
+  return edges;
+}
+
+// A colour ramp for values, from dark blue through cyan, green and
+// yellow to red and dark red: distinct steps that read as an order,
+// and visible on black.
+
+QColor TitanHistCanvas::_rampColor(double frac)
+{
+  static const QColor stops[] = {
+    QColor(48, 18, 140), QColor(40, 90, 230), QColor(30, 180, 230),
+    QColor(40, 200, 120), QColor(150, 220, 40), QColor(250, 220, 40),
+    QColor(250, 140, 30), QColor(220, 40, 30), QColor(140, 10, 20)
+  };
+  const int nStops = sizeof(stops) / sizeof(stops[0]);
+  frac = std::min(1.0, std::max(0.0, frac));
+  double pos = frac * (nStops - 1);
+  int i0 = std::min(nStops - 2, (int) floor(pos));
+  double ww = pos - i0;
+  const QColor &aa = stops[i0], &bb = stops[i0 + 1];
+  return QColor((int) (aa.red() + ww * (bb.red() - aa.red())),
+                (int) (aa.green() + ww * (bb.green() - aa.green())),
+                (int) (aa.blue() + ww * (bb.blue() - aa.blue())));
+}
+
+// a colour scale in the right margin, for the values minVal to maxVal
+void TitanHistCanvas::_drawColorScale(QPainter &painter, const WorldPlot &plot,
+                                      double minVal, double maxVal,
+                                      const std::string &units)
+{
+  painter.save();
+  const double top = plot.getYMaxPixel(), bottom = plot.getYMinPixel();
+  const double left = plot.getXMaxPixel() + 8, width = 12;
+  const int nSteps = 64;
+  for (int ii = 0; ii < nSteps; ii++) {
+    double y0 = bottom - (bottom - top) * (ii + 1) / nSteps;
+    double y1 = bottom - (bottom - top) * ii / nSteps;
+    painter.fillRect(QRectF(left, y0, width, y1 - y0 + 0.5),
+                     _rampColor((ii + 0.5) / nSteps));
+  }
+  QFont font(painter.font());
+  font.setPointSizeF(8);
+  painter.setFont(font);
+  painter.setPen(QColor(kTextColor));
+  QFontMetrics fm(font);
+  int nTicks = std::max(2, (int) ((bottom - top) / (fm.height() * 1.6)));
+  std::vector<double> ticks =
+    WorldPlot::linearTicks(minVal, maxVal, std::min(nTicks, 7));
+  for (double tick : ticks) {
+    if (tick < minVal || tick > maxVal) {
+      continue;
+    }
+    double yy = bottom - (bottom - top) * (tick - minVal) / (maxVal - minVal);
+    painter.drawLine(QLineF(left + width, yy, left + width + 3, yy));
+    QString text = QString::number(tick, 'g', 4);
+    painter.drawText(QRectF(left + width + 5, yy - fm.height() / 2.0,
+                            kWideRightMargin - width - 14, fm.height()),
+                     Qt::AlignLeft | Qt::AlignVCenter, text);
+  }
+  if (!units.empty()) {
+    painter.drawText(QRectF(left, plot.getYPixOffset(), kWideRightMargin - 8,
+                            kPanelTopMargin),
+                     Qt::AlignLeft | Qt::AlignVCenter, units.c_str());
+  }
+  painter.restore();
+}
+
+// A time-height panel: the family's layer column as a colour image of
+// time (a column per scan) against height (a cell per layer), with a
+// colour scale; traces of storm columns (heights) over it, each with a
+// dark edge so it shows on any colour.
+
+void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
+{
+  WorldPlot &plot = *_plots[index];
+  const TitanHistOptions::Panel &panel = _opts.panels[index];
+  const bool lastPanel = (index == _plots.size() - 1);
+  const std::string spec = panel.columns.empty() ? "" : panel.columns[0];
+  TitanTimeHeight th = _history.timeHeight(spec);
+  std::vector<TitanHistorySeries> traces;
+  for (const std::string &tspec : panel.traces) {
+    traces.push_back(_history.series(tspec));
+  }
+
+  // heights: the layers and the traces
+  double zLow = std::numeric_limits<double>::infinity(), zHigh = -zLow;
+  if (th.found && th.nLevels > 0) {
+    zLow = th.zMin - th.dz / 2.0;
+    zHigh = th.zMin + (th.nLevels - 0.5) * th.dz;
+  }
+  for (const auto &tr : traces) {
+    for (double vv : tr.family.values) {
+      if (std::isfinite(vv)) {
+        zLow = std::min(zLow, vv);
+        zHigh = std::max(zHigh, vv);
       }
     }
   }
+  if (!std::isfinite(zLow)) {
+    zLow = 0.0;
+    zHigh = 1.0;
+  }
+  double zPad = std::max(0.25, (zHigh - zLow) * 0.03);
+  plot.setWorldLimitsY(std::max(0.0, zLow - zPad), zHigh + zPad);
+
+  // the colour range: as set, or the data's
+  double vMin = std::numeric_limits<double>::infinity(), vMax = -vMin;
+  for (double vv : th.values) {
+    if (std::isfinite(vv)) {
+      vMin = std::min(vMin, vv);
+      vMax = std::max(vMax, vv);
+    }
+  }
+  if (!panel.autoScale()) {
+    vMin = panel.scaleMin;
+    vMax = panel.scaleMax;
+  } else if (!std::isfinite(vMin)) {
+    vMin = 0.0;
+    vMax = 1.0;
+  } else if (vMax <= vMin) {
+    vMax = vMin + 1.0;
+  }
+
+  plot.drawAxisLeft(painter, "", true, true, true, true);
+
+  painter.save();
+  plot.setClippingOn(painter);
+  painter.setRenderHint(QPainter::Antialiasing, false);
+  std::vector<std::pair<double, double>> edges = _cellEdges(th.times);
+  for (size_t it = 0; it < th.times.size(); it++) {
+    // whole pixels, the edge shared with the neighbour rounded the
+    // same way, so that neighbouring cells meet without a gap
+    int x0 = (int) lround(plot.getXPixel(edges[it].first));
+    int x1 = (int) lround(plot.getXPixel(edges[it].second));
+    for (int iz = 0; iz < th.nLevels; iz++) {
+      double vv = th.at(it, iz);
+      if (!std::isfinite(vv)) {
+        continue;
+      }
+      double zc = th.zMin + iz * th.dz;
+      int y0 = (int) lround(plot.getYPixel(zc + th.dz / 2.0));
+      int y1 = (int) lround(plot.getYPixel(zc - th.dz / 2.0));
+      painter.fillRect(QRect(x0, y0, std::max(1, x1 - x0), std::max(1, y1 - y0)),
+                       _rampColor((vv - vMin) / (vMax - vMin)));
+    }
+  }
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  std::vector<LegendItem> legend;
+  static const char *traceColors[] = {
+    "white", "#e0e0e0", "magenta", "#80ff80", "#ffd0ff", "black" };
+  for (size_t itr = 0; itr < traces.size(); itr++) {
+    const TitanHistorySeries &tr = traces[itr];
+    if (!tr.found) {
+      continue;
+    }
+    QColor color(traceColors[itr % (sizeof(traceColors) / sizeof(traceColors[0]))]);
+    Qt::PenStyle style = (itr % 2 == 1) ? Qt::DashLine : Qt::SolidLine;
+    QPen edge(QColor(0, 0, 0, 200), 3.5, style);
+    QPen pen(color, 1.5, style);
+    _drawTrace(painter, plot, tr.family.times, tr.family.values, false, edge);
+    _drawTrace(painter, plot, tr.family.times, tr.family.values, false, pen);
+    legend.push_back({tr.label, pen, QColor()});
+  }
+  plot.setClippingOff(painter);
   painter.restore();
+
+  _drawFrame(painter, plot, lastPanel, false);
+  if (th.found) {
+    _drawColorScale(painter, plot, vMin, vMax, th.units);
+  }
+
+  std::string label = th.label;
+  if (!th.found) {
+    label += " (no such layer column)";
+  } else {
+    if (!th.units.empty()) {
+      label += " (" + th.units + ")";
+    }
+    label += " by height (km MSL)";
+    if (_history.nSimples() > 1) {
+      label += std::string(" - family: ") + titanCombineLabel(th.combine);
+    }
+  }
+  _drawPanelLabel(painter, plot, label);
+  if (_opts.legend) {
+    _drawLegend(painter, plot, legend, false);
+  }
+}
+
+// A stacked-distribution panel: at each scan, a column of the
+// fractions of the family's volume in each bin or class, stacked from
+// zero. Ordered bins (histograms) take colours from the ramp, low to
+// high, with the bin edges in the legend; classes take the qualitative
+// palette.
+
+void TitanHistCanvas::_drawDistribution(QPainter &painter, size_t index)
+{
+  WorldPlot &plot = *_plots[index];
+  const TitanHistOptions::Panel &panel = _opts.panels[index];
+  const bool lastPanel = (index == _plots.size() - 1);
+  const std::string spec = panel.columns.empty() ? "" : panel.columns[0];
+  TitanDistribution dist = _history.distribution(spec);
+  const size_t nBins = dist.binLabels.size();
+
+  double sumMax = 0.0;
+  for (const auto &fr : dist.fractions) {
+    double sum = 0.0;
+    for (double vv : fr) {
+      if (std::isfinite(vv) && vv > 0.0) sum += vv;
+    }
+    sumMax = std::max(sumMax, sum);
+  }
+  plot.setWorldLimitsY(0.0, std::max(1.0, sumMax));
+
+  auto binColor = [&](size_t ib) {
+    if (dist.ordered) {
+      return _rampColor(nBins > 1 ? (double) ib / (nBins - 1) : 0.5);
+    }
+    return _paletteColor(ib);
+  };
+
+  plot.drawAxisLeft(painter, "", true, true, true, true);
+
+  painter.save();
+  plot.setClippingOn(painter);
+  painter.setRenderHint(QPainter::Antialiasing, false);
+  std::vector<std::pair<double, double>> edges = _cellEdges(dist.times);
+  for (size_t it = 0; it < dist.times.size(); it++) {
+    int x0 = (int) lround(plot.getXPixel(edges[it].first));
+    int x1 = (int) lround(plot.getXPixel(edges[it].second));
+    // a pixel's gap between the columns, so each scan reads as one
+    if (x1 - x0 > 4) {
+      x1 -= 1;
+    }
+    double base = 0.0;
+    for (size_t ib = 0; ib < nBins; ib++) {
+      double vv = dist.fractions[it][ib];
+      if (!std::isfinite(vv) || vv <= 0.0) {
+        continue;
+      }
+      int y0 = (int) lround(plot.getYPixel(base + vv));
+      int y1 = (int) lround(plot.getYPixel(base));
+      if (y1 > y0) {
+        painter.fillRect(QRect(x0, y0, std::max(1, x1 - x0), y1 - y0),
+                         binColor(ib));
+      }
+      base += vv;
+    }
+  }
+  painter.setRenderHint(QPainter::Antialiasing, true);
+  plot.setClippingOff(painter);
+  painter.restore();
+
+  _drawFrame(painter, plot, lastPanel, false);
+
+  // The legend in the margin: top bin first, as the columns stack;
+  // only the bins with some volume in the history, so a column of
+  // many classes lists those that occur.
+  std::vector<bool> occurs(nBins, false);
+  for (const auto &fr : dist.fractions) {
+    for (size_t ib = 0; ib < nBins; ib++) {
+      if (std::isfinite(fr[ib]) && fr[ib] > 0.001) {
+        occurs[ib] = true;
+      }
+    }
+  }
+  std::vector<LegendItem> legend;
+  for (size_t ii = nBins; ii > 0; ii--) {
+    const size_t ib = ii - 1;
+    if (!occurs[ib]) {
+      continue;
+    }
+    std::string text = dist.binLabels[ib];
+    if (dist.ordered) {
+      text = (ib + 1 < nBins) ? text + " to " + dist.binLabels[ib + 1] :
+        "> " + text;
+      if (!dist.binUnits.empty()) {
+        text += " " + dist.binUnits;
+      }
+    }
+    legend.push_back({text, QPen(Qt::NoPen), binColor(ib)});
+  }
+  _drawLegend(painter, plot, legend, true);
+
+  std::string label = dist.label;
+  if (!dist.found) {
+    label += " (not a 2-D column in the files)";
+  } else {
+    label += " - fraction of the volume";
+    if (_history.nSimples() > 1) {
+      label += " (family)";
+    }
+  }
+  _drawPanelLabel(painter, plot, label);
 }
 
 // A simple track keeps its colour across panels and redraws: chosen
@@ -575,18 +991,19 @@ void TitanHistCanvas::contextMenuEvent(QContextMenuEvent *event)
 /////////////////////////////////////////////////////////////
 // TitanColumnChooser
 
-TitanColumnChooser::TitanColumnChooser(const TitanSnapshot *snap,
+TitanColumnChooser::TitanColumnChooser(const std::vector<Entry> &entries,
                                        const std::vector<std::string> &chosen,
+                                       bool single, const QString &help,
                                        QWidget *parent) :
-        QDialog(parent)
+        QDialog(parent),
+        _single(single)
 {
   setWindowTitle("Panel columns");
   resize(460, 560);
   QVBoxLayout *layout = new QVBoxLayout(this);
-  QLabel *help = new QLabel("Check the columns to plot in this panel"
-                            " (they share its y axis).", this);
-  help->setWordWrap(true);
-  layout->addWidget(help);
+  QLabel *helpLabel = new QLabel(help, this);
+  helpLabel->setWordWrap(true);
+  layout->addWidget(helpLabel);
   _filterEdit = new QLineEdit(this);
   _filterEdit->setPlaceholderText("Filter by name");
   _filterEdit->setClearButtonEnabled(true);
@@ -594,44 +1011,41 @@ TitanColumnChooser::TitanColumnChooser(const TitanSnapshot *snap,
   _list = new QListWidget(this);
   layout->addWidget(_list, 1);
 
-  // The storm columns of the files; a 2-D column gives one entry per
-  // element. Specs asked for but not in the files are kept, checked,
-  // at the end, so that choosing does not drop them unseen.
+  // Specs asked for but not offered (not in the files) are kept,
+  // checked, at the end, so that choosing does not drop them unseen.
   std::vector<std::string> remaining = chosen;
-  auto addItem = [&](const std::string &spec, const QString &text,
-                     const QString &tip) {
-    QListWidgetItem *item = new QListWidgetItem(text, _list);
-    item->setData(Qt::UserRole, QString::fromStdString(spec));
-    item->setToolTip(tip);
+  auto addItem = [&](const Entry &entry) {
+    QListWidgetItem *item = new QListWidgetItem(entry.text, _list);
+    item->setData(Qt::UserRole, QString::fromStdString(entry.spec));
+    item->setToolTip(entry.tip);
     item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-    auto it = std::find(remaining.begin(), remaining.end(), spec);
+    auto it = std::find(remaining.begin(), remaining.end(), entry.spec);
     item->setCheckState(it != remaining.end() ? Qt::Checked : Qt::Unchecked);
     if (it != remaining.end()) {
       remaining.erase(it);
     }
   };
-  if (snap != nullptr) {
-    for (const TitanColumn &col : snap->stormColumns()) {
-      QString tip = QString::fromStdString(col.longName) + "\nfamily: " +
-        titanCombineLabel(titanCombineRule(col.name));
-      QString units = col.units.empty() ? QString() :
-        QString(" (%1)").arg(QString::fromStdString(col.units));
-      if (!col.is2D()) {
-        addItem(col.name, QString::fromStdString(col.name) + units, tip);
-        continue;
-      }
-      for (size_t kk = 0; kk < col.width; kk++) {
-        std::string spec = col.name + "[" + std::to_string(kk) + "]";
-        QString text = QString::fromStdString(spec);
-        if (kk < col.labels.size() && !col.labels[kk].empty()) {
-          text += " " + QString::fromStdString(col.labels[kk]);
-        }
-        addItem(spec, text + units, tip);
-      }
-    }
+  for (const Entry &entry : entries) {
+    addItem(entry);
   }
   for (const std::string &spec : remaining) {
-    addItem(spec, QString::fromStdString(spec) + " (not in the files)", "");
+    addItem({spec, QString::fromStdString(spec) + " (not in the files)", ""});
+  }
+
+  // one choice only: checking an item unchecks the others
+  if (_single) {
+    connect(_list, &QListWidget::itemChanged, this,
+            [this](QListWidgetItem *changed) {
+              if (changed->checkState() != Qt::Checked) {
+                return;
+              }
+              QSignalBlocker block(_list);
+              for (int ii = 0; ii < _list->count(); ii++) {
+                if (_list->item(ii) != changed) {
+                  _list->item(ii)->setCheckState(Qt::Unchecked);
+                }
+              }
+            });
   }
 
   QDialogButtonBox *buttons =
@@ -748,35 +1162,166 @@ void TitanHistWindow::_createMenus()
   }
 }
 
+// The columns a chooser offers, from the snapshot's catalog. Storm
+// columns (time series, traces): every 1-D column, and every element
+// of a 2-D one. Layer columns (time-height). Distributions: the dBZ
+// histogram and the 2-D storm columns.
+
+std::vector<TitanColumnChooser::Entry>
+  TitanHistWindow::_entries(ChooserKind kind) const
+{
+  std::vector<TitanColumnChooser::Entry> entries;
+  auto snap = _manager->snapshot();
+  if (!snap) {
+    return entries;
+  }
+  auto unitsOf = [](const TitanColumn &col) {
+    return col.units.empty() ? QString() :
+      QString(" (%1)").arg(QString::fromStdString(col.units));
+  };
+  if (kind == ChooserKind::kDistribution) {
+    entries.push_back({TitanTrackHistory::kDbzHist,
+                       "dbz_hist: reflectivity histogram",
+                       "The fraction of the storm volume in each dBZ interval"
+                       " (the hist table)"});
+  }
+  const std::vector<TitanColumn> &cols = (kind == ChooserKind::kLayer) ?
+    snap->layerColumns() : snap->stormColumns();
+  for (const TitanColumn &col : cols) {
+    QString tip = QString::fromStdString(col.longName) + "\nfamily: " +
+      titanCombineLabel(titanCombineRule(col.name));
+    if (kind == ChooserKind::kDistribution) {
+      if (col.is2D() && col.source == TitanColumn::Source::kGpropsExt) {
+        entries.push_back({col.name, QString::fromStdString(col.name) +
+                           QString(" (%1 bins)").arg(col.width),
+                           QString::fromStdString(col.longName)});
+      }
+      continue;
+    }
+    if (!col.is2D()) {
+      entries.push_back({col.name, QString::fromStdString(col.name) +
+                         unitsOf(col), tip});
+      continue;
+    }
+    for (size_t kk = 0; kk < col.width; kk++) {
+      std::string spec = col.name + "[" + std::to_string(kk) + "]";
+      QString text = QString::fromStdString(spec);
+      if (kk < col.labels.size() && !col.labels[kk].empty()) {
+        text += " " + QString::fromStdString(col.labels[kk]);
+      }
+      entries.push_back({spec, text + unitsOf(col), tip});
+    }
+  }
+  return entries;
+}
+
+// Choose columns of a kind; false if cancelled
+bool TitanHistWindow::_choose(ChooserKind kind,
+                              std::vector<std::string> &columns,
+                              const QString &title)
+{
+  QString help;
+  bool single = true;
+  switch (kind) {
+    case ChooserKind::kStorm:
+      help = "Check the storm columns to plot (they share the panel's"
+        " y axis).";
+      single = false;
+      break;
+    case ChooserKind::kTraces:
+      help = "Check the storm columns to draw as lines over the"
+        " time-height: heights, such as top, base, ht_of_dbz_max,"
+        " vol_centroid_z or dp_freezing_level_ht.";
+      single = false;
+      break;
+    case ChooserKind::kLayer:
+      help = "Choose the layer column to show against time and height.";
+      break;
+    case ChooserKind::kDistribution:
+      help = "Choose the distribution: the dBZ histogram, or a 2-D storm"
+        " column (classes or histogram bins).";
+      break;
+  }
+  TitanColumnChooser chooser(_entries(kind == ChooserKind::kTraces ?
+                                      ChooserKind::kStorm : kind),
+                             columns, single, help, this);
+  chooser.setWindowTitle(title);
+  if (chooser.exec() != QDialog::Accepted) {
+    return false;
+  }
+  columns = chooser.chosen();
+  return true;
+}
+
 // the Panels menu, built each time it opens: add, then a submenu per
 // panel with the same actions as its right-click menu
 
 void TitanHistWindow::_fillPanelsMenu()
 {
   _panelsMenu->clear();
-  _panelsMenu->addAction("Add panel...", this, &TitanHistWindow::_addPanel);
+  _fillAddMenu(_panelsMenu->addMenu("Add panel"));
   if (!_opts.panels.empty()) {
     _panelsMenu->addSeparator();
   }
   for (size_t ii = 0; ii < _opts.panels.size(); ii++) {
-    QString title = QString("%1: %2").arg(ii + 1).arg(
-            QString::fromStdString(
-                    TitanHistOptions::joinColumns(_opts.panels[ii].columns)));
-    _fillPanelMenu(_panelsMenu->addMenu(title), (int) ii);
+    _fillPanelMenu(_panelsMenu->addMenu(_panelTitle((int) ii)), (int) ii);
   }
+}
+
+QString TitanHistWindow::_panelTitle(int index) const
+{
+  const TitanHistOptions::Panel &panel = _opts.panels[index];
+  const char *type = "time series";
+  if (panel.type == TitanHistOptions::PanelType::kTimeHeight) {
+    type = "time-height";
+  } else if (panel.type == TitanHistOptions::PanelType::kDistribution) {
+    type = "distribution";
+  }
+  return QString("%1: %2 (%3)").arg(index + 1)
+    .arg(QString::fromStdString(TitanHistOptions::joinColumns(panel.columns)))
+    .arg(type);
+}
+
+void TitanHistWindow::_fillAddMenu(QMenu *menu)
+{
+  using PanelType = TitanHistOptions::PanelType;
+  menu->addAction("Time series...", this,
+                  [this]() { _addPanel(PanelType::kTimeSeries); });
+  menu->addAction("Time-height...", this,
+                  [this]() { _addPanel(PanelType::kTimeHeight); });
+  menu->addAction("Distribution...", this,
+                  [this]() { _addPanel(PanelType::kDistribution); });
 }
 
 void TitanHistWindow::_fillPanelMenu(QMenu *menu, int index)
 {
-  menu->addAction("Columns...", this,
-                  [this, index]() { _choosePanelColumns(index); });
-  QAction *logAct = menu->addAction("Log scale");
-  logAct->setCheckable(true);
-  logAct->setChecked(_opts.panels[index].logScale);
-  connect(logAct, &QAction::toggled, this, [this, index](bool on) {
-    _opts.panels[index].logScale = on;
-    _optionsChanged();
-  });
+  using PanelType = TitanHistOptions::PanelType;
+  const PanelType type = _opts.panels[index].type;
+  menu->addAction(type == PanelType::kTimeSeries ? "Columns..." : "Column...",
+                  this, [this, index]() { _choosePanelColumns(index); });
+  if (type == PanelType::kTimeHeight) {
+    menu->addAction("Traces...", this, [this, index]() {
+      std::vector<std::string> traces = _opts.panels[index].traces;
+      if (_choose(ChooserKind::kTraces, traces, "Time-height traces")) {
+        _opts.panels[index].traces = traces;
+        _optionsChanged();
+      }
+    });
+  }
+  if (type == PanelType::kTimeSeries) {
+    QAction *logAct = menu->addAction("Log scale");
+    logAct->setCheckable(true);
+    logAct->setChecked(_opts.panels[index].logScale);
+    connect(logAct, &QAction::toggled, this, [this, index](bool on) {
+      _opts.panels[index].logScale = on;
+      _optionsChanged();
+    });
+  }
+  if (type != PanelType::kDistribution) {
+    menu->addAction(type == PanelType::kTimeSeries ?
+                    "Y range..." : "Colour scale range...",
+                    this, [this, index]() { _setScaleRange(index); });
+  }
   menu->addSeparator();
   QAction *upAct = menu->addAction("Move up", this, [this, index]() {
     std::swap(_opts.panels[index], _opts.panels[index - 1]);
@@ -798,39 +1343,83 @@ void TitanHistWindow::_showPanelMenu(int index, const QPoint &globalPos)
 {
   QMenu menu(this);
   if (index >= 0 && index < (int) _opts.panels.size()) {
+    menu.addSection(_panelTitle(index));
     _fillPanelMenu(&menu, index);
     menu.addSeparator();
   }
-  menu.addAction("Add panel...", this, &TitanHistWindow::_addPanel);
+  _fillAddMenu(menu.addMenu("Add panel"));
   menu.exec(globalPos);
 }
 
-void TitanHistWindow::_addPanel()
+void TitanHistWindow::_addPanel(TitanHistOptions::PanelType type)
 {
-  auto snap = _manager->snapshot();
-  TitanColumnChooser chooser(snap.get(), {}, this);
-  chooser.setWindowTitle("New panel: columns");
-  if (chooser.exec() != QDialog::Accepted || chooser.chosen().empty()) {
+  using PanelType = TitanHistOptions::PanelType;
+  TitanHistOptions::Panel panel;
+  panel.type = type;
+  ChooserKind kind = ChooserKind::kStorm;
+  if (type == PanelType::kTimeHeight) {
+    kind = ChooserKind::kLayer;
+    panel.traces = { "top", "base", "ht_of_dbz_max", "dp_freezing_level_ht" };
+  } else if (type == PanelType::kDistribution) {
+    kind = ChooserKind::kDistribution;
+  }
+  std::vector<std::string> columns;
+  if (!_choose(kind, columns, "New panel") || columns.empty()) {
     return;
   }
-  TitanHistOptions::Panel panel;
-  panel.columns = chooser.chosen();
+  panel.columns = columns;
   _opts.panels.push_back(panel);
   _optionsChanged();
 }
 
 void TitanHistWindow::_choosePanelColumns(int index)
 {
-  auto snap = _manager->snapshot();
-  TitanColumnChooser chooser(snap.get(), _opts.panels[index].columns, this);
-  if (chooser.exec() != QDialog::Accepted) {
+  using PanelType = TitanHistOptions::PanelType;
+  const PanelType type = _opts.panels[index].type;
+  ChooserKind kind = type == PanelType::kTimeHeight ? ChooserKind::kLayer :
+    type == PanelType::kDistribution ? ChooserKind::kDistribution :
+    ChooserKind::kStorm;
+  std::vector<std::string> columns = _opts.panels[index].columns;
+  if (!_choose(kind, columns, _panelTitle(index))) {
     return;
   }
-  std::vector<std::string> columns = chooser.chosen();
   if (columns.empty()) {
     _opts.panels.erase(_opts.panels.begin() + index);
   } else {
     _opts.panels[index].columns = columns;
+  }
+  _optionsChanged();
+}
+
+// The y range of a time series, or the colour range of a time-height:
+// "min, max", or empty for automatic.
+
+void TitanHistWindow::_setScaleRange(int index)
+{
+  TitanHistOptions::Panel &panel = _opts.panels[index];
+  QString current = panel.autoScale() ? QString() :
+    QString("%1, %2").arg(panel.scaleMin).arg(panel.scaleMax);
+  bool ok = false;
+  QString text = QInputDialog::getText(
+          this, _panelTitle(index),
+          "Range as min, max (empty for automatic):", QLineEdit::Normal,
+          current, &ok);
+  if (!ok) {
+    return;
+  }
+  QStringList parts = text.split(',', Qt::SkipEmptyParts);
+  bool ok0 = false, ok1 = false;
+  double vMin = parts.size() == 2 ? parts[0].trimmed().toDouble(&ok0) : 0.0;
+  double vMax = parts.size() == 2 ? parts[1].trimmed().toDouble(&ok1) : 0.0;
+  if (text.trimmed().isEmpty()) {
+    panel.scaleMin = panel.scaleMax = 0.0;
+  } else if (ok0 && ok1 && vMax > vMin) {
+    panel.scaleMin = vMin;
+    panel.scaleMax = vMax;
+  } else {
+    QMessageBox::warning(this, _panelTitle(index),
+                         "Give the range as min, max, with max > min.");
+    return;
   }
   _optionsChanged();
 }

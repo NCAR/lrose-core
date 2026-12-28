@@ -362,6 +362,57 @@ double TitanSnapshot::value(const TitanColumn &col, int iday,
   }
 }
 
+const TitanColumn *TitanSnapshot::layerColumn(const std::string &name) const
+{
+  for (const TitanColumn &col : _layerColumns) {
+    if (col.name == name) {
+      return &col;
+    }
+  }
+  return nullptr;
+}
+
+double TitanSnapshot::layerValue(const TitanColumn &col, int iday,
+                                 int64_t stormIndex, int ilayer,
+                                 size_t k) const
+{
+  if (iday < 0 || iday >= (int) _days.size()) {
+    return kNaN;
+  }
+  const titan_dp::Dataset &ds = _days[iday]->ds;
+  if (stormIndex < 0 || stormIndex >= ds.nStorms() ||
+      !ds.hasDetails(ds.scanOfStorm(stormIndex))) {
+    return kNaN;
+  }
+  const auto layers = ds.layers(stormIndex);
+  if (ilayer < 0 || ilayer >= (int) layers.size()) {
+    return kNaN;
+  }
+  switch (col.source) {
+    case TitanColumn::Source::kLayer:
+      return col.layerValue(layers[ilayer]);
+    case TitanColumn::Source::kLayerExt: {
+      int icol = ds.layersExtSchema().findColumn(col.name);
+      if (icol < 0 || k >= ds.layersExtSchema().column((size_t) icol).width) {
+        return kNaN;
+      }
+      float val = ds.layerExtValue((size_t) icol, stormIndex, ilayer, k);
+      return (val == titan_dp::kMissingFloat) ? kNaN : (double) val;
+    }
+    default:
+      return kNaN;
+  }
+}
+
+double TitanSnapshot::layerHeight(int iday, int64_t stormIndex,
+                                  int ilayer) const
+{
+  const titan_dp::Dataset &ds = _days[iday]->ds;
+  const titan_dp::ScanRow &scan = ds.scan(ds.scanOfStorm(stormIndex));
+  return scan.min_z +
+    (ds.storm(stormIndex).base_layer + ilayer) * scan.delta_z;
+}
+
 /////////////////////////////////////////////////////////////
 // Debug summary.
 

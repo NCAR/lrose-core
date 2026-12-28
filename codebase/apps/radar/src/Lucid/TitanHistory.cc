@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <limits>
 #include <set>
@@ -114,7 +115,7 @@ TitanCombine titanCombineRule(const std::string &columnName)
 
   // sums
   static const std::set<std::string> sums = {
-    "volume", "area_mean", "precip_flux", "mass", "precip_area",
+    "volume", "area", "area_mean", "precip_flux", "mass", "precip_area",
     "proj_area", "hail_hailMassAloft", "dp_precip_flux",
     "dp_vol_above_frz", "dp_vol_mixed_phase_layer",
     "dp_zdr_col_vol", "dp_kdp_col_vol", "graupel_hail_vol_mixed_phase",
@@ -329,19 +330,38 @@ TitanHistorySeries TitanTrackHistory::series(const std::string &spec) const
 }
 
 // Combine the values of a family's storms at one time; missing values
-// are left out, and NaN if all are missing. The volume weights are
-// the storms' volumes; with no usable weight, a plain mean.
+// are left out, and NaN if all are missing. The weights of a mean are
+// the storms' volumes (layer areas, for a layer); with no usable
+// weight, a plain mean.
+
+std::vector<double> TitanTrackHistory::_volumes(const std::vector<int64_t> &storms) const
+{
+  std::vector<double> weights;
+  const TitanColumn *volCol = _snap->stormColumn("volume");
+  for (int64_t stormIndex : storms) {
+    weights.push_back(volCol ? _snap->value(*volCol, _iday, stormIndex) : kNan);
+  }
+  return weights;
+}
 
 double TitanTrackHistory::_combine(const std::vector<double> &values,
                                    const std::vector<int64_t> &storms,
                                    TitanCombine rule) const
 {
+  if (rule == TitanCombine::kVolumeWeighted) {
+    return _combineWeighted(values, _volumes(storms), rule);
+  }
+  return _combineWeighted(values, {}, rule);
+}
+
+double TitanTrackHistory::_combineWeighted(const std::vector<double> &values,
+                                           const std::vector<double> &weights,
+                                           TitanCombine rule)
+{
   double sum = 0.0, wsum = 0.0, wtotal = 0.0;
   double vmax = -std::numeric_limits<double>::infinity();
   double vmin = std::numeric_limits<double>::infinity();
   int nValid = 0;
-  const TitanColumn *volCol =
-    rule == TitanCombine::kVolumeWeighted ? _snap->stormColumn("volume") : nullptr;
   for (size_t ii = 0; ii < values.size(); ii++) {
     const double vv = values[ii];
     if (!std::isfinite(vv)) {
@@ -351,8 +371,8 @@ double TitanTrackHistory::_combine(const std::vector<double> &values,
     sum += vv;
     vmax = std::max(vmax, vv);
     vmin = std::min(vmin, vv);
-    if (volCol != nullptr) {
-      const double ww = _snap->value(*volCol, _iday, storms[ii]);
+    if (ii < weights.size()) {
+      const double ww = weights[ii];
       if (std::isfinite(ww) && ww > 0.0) {
         wsum += ww * vv;
         wtotal += ww;
@@ -369,6 +389,185 @@ double TitanTrackHistory::_combine(const std::vector<double> &values,
     default:
       return wtotal > 0.0 ? wsum / wtotal : sum / nValid;
   }
+}
+
+/////////////////////////////////////////////////////////////
+// Time-height: one height grid for the whole history, from the lowest
+// layer of any storm, in steps of the layer thickness (the same for
+// every scan of a day's grid); each storm's layers placed on it by
+// height. At each scan and level, the storms with that layer are
+// combined by the column's rule, a mean weighted by layer area (the
+// layer volume, as the thickness is common).
+
+TitanTimeHeight TitanTrackHistory::timeHeight(const std::string &spec) const
+{
+  TitanTimeHeight out;
+  out.spec = spec;
+  std::string name;
+  size_t index = 0;
+  parseSpec(spec, name, index);
+  out.label = name;
+  out.combine = titanCombineRule(name);
+  if (_snap == nullptr) {
+    return out;
+  }
+  const TitanColumn *col = _snap->layerColumn(name);
+  const TitanColumn *areaCol = _snap->layerColumn("area");
+  if (col == nullptr || index >= col->width) {
+    return out;
+  }
+  out.found = true;
+  out.units = col->units;
+  if (col->is2D()) {
+    out.label = name + "[" + std::to_string(index) + "]";
+    if (index < col->labels.size()) {
+      out.label += " " + col->labels[index];
+    }
+  }
+
+  const titan_dp::Dataset &ds = _snap->days()[_iday]->ds;
+  double zMin = std::numeric_limits<double>::infinity();
+  double zMax = -zMin;
+  double dz = 0.0;
+  for (const auto &bt : _byTime) {
+    for (int64_t stormIndex : bt.second) {
+      const int nLayers = ds.storm(stormIndex).n_layers;
+      if (nLayers <= 0) {
+        continue;
+      }
+      zMin = std::min(zMin, _snap->layerHeight(_iday, stormIndex, 0));
+      zMax = std::max(zMax, _snap->layerHeight(_iday, stormIndex, nLayers - 1));
+      if (dz <= 0.0) {
+        dz = ds.scan(ds.scanOfStorm(stormIndex)).delta_z;
+      }
+    }
+  }
+  if (!std::isfinite(zMin) || dz <= 0.0) {
+    return out;
+  }
+  out.zMin = zMin;
+  out.dz = dz;
+  out.nLevels = (int) std::lround((zMax - zMin) / dz) + 1;
+
+  for (const auto &bt : _byTime) {
+    std::vector<std::vector<double>> vals(out.nLevels), wts(out.nLevels);
+    for (int64_t stormIndex : bt.second) {
+      const int nLayers = ds.storm(stormIndex).n_layers;
+      for (int il = 0; il < nLayers; il++) {
+        int iz = (int) std::lround(
+                (_snap->layerHeight(_iday, stormIndex, il) - zMin) / dz);
+        if (iz < 0 || iz >= out.nLevels) {
+          continue;
+        }
+        vals[iz].push_back(_snap->layerValue(*col, _iday, stormIndex, il, index));
+        wts[iz].push_back(areaCol ?
+                          _snap->layerValue(*areaCol, _iday, stormIndex, il) : kNan);
+      }
+    }
+    out.times.push_back(bt.first);
+    for (int iz = 0; iz < out.nLevels; iz++) {
+      out.values.push_back(_combineWeighted(vals[iz], wts[iz], out.combine));
+    }
+  }
+  return out;
+}
+
+/////////////////////////////////////////////////////////////
+// Distribution: at each scan, each bin's fraction of the family's
+// volume, the storms' fractions weighted by their volumes. The dBZ
+// histogram's bins are those of the storm identification
+// (low_dbz_threshold in steps of dbz_hist_interval); a storm has as
+// many as its max dBZ needs, so the family has as many as its widest.
+
+TitanDistribution TitanTrackHistory::distribution(const std::string &spec) const
+{
+  TitanDistribution out;
+  out.spec = spec;
+  out.label = spec;
+  if (_snap == nullptr) {
+    return out;
+  }
+  const titan_dp::Dataset &ds = _snap->days()[_iday]->ds;
+  const bool dbzHist = (spec == kDbzHist);
+  const TitanColumn *col = dbzHist ? nullptr : _snap->stormColumn(spec);
+  if (!dbzHist && (col == nullptr || !col->is2D())) {
+    return out;
+  }
+  out.found = true;
+
+  size_t nBins = 0;
+  if (dbzHist) {
+    for (const auto &bt : _byTime) {
+      for (int64_t stormIndex : bt.second) {
+        nBins = std::max(nBins, (size_t) ds.storm(stormIndex).n_dbz_intervals);
+      }
+    }
+    const double low = ds.params().low_dbz_threshold;
+    const double step = ds.params().dbz_hist_interval;
+    for (size_t ib = 0; ib < nBins; ib++) {
+      char text[32];
+      snprintf(text, sizeof(text), "%g", low + ib * step);
+      out.binLabels.push_back(text);
+    }
+    out.ordered = true;
+    out.binUnits = "dBZ";
+    out.label = "reflectivity histogram (dbz_hist)";
+  } else {
+    nBins = col->width;
+    out.binLabels = col->labels;
+    out.binLabels.resize(nBins);
+    // numeric labels are histogram bin edges, in order
+    out.ordered = !col->labels.empty() &&
+      std::all_of(col->labels.begin(), col->labels.end(),
+                  [](const std::string &ll) {
+                    char *end = nullptr;
+                    std::strtod(ll.c_str(), &end);
+                    return !ll.empty() && end != nullptr && *end == '\0';
+                  });
+    for (size_t ib = 0; ib < nBins; ib++) {
+      if (out.binLabels[ib].empty()) {
+        out.binLabels[ib] = std::to_string(ib);
+      }
+    }
+    // the units of the bins, from the field's histogram: zdr_hist_vol
+    // is in the units of zdr_mean, and so on
+    const std::string kHistVol = "_hist_vol";
+    if (endsWith(spec, kHistVol)) {
+      const std::string field = spec.substr(0, spec.size() - kHistVol.size());
+      for (const std::string &cand : { field + "_mean", "dp_" + field + "_mean" }) {
+        if (const TitanColumn *fc = _snap->stormColumn(cand)) {
+          out.binUnits = fc->units;
+          break;
+        }
+      }
+    }
+  }
+
+  for (const auto &bt : _byTime) {
+    const std::vector<double> weights = _volumes(bt.second);
+    std::vector<double> fracs(nBins);
+    for (size_t ib = 0; ib < nBins; ib++) {
+      std::vector<double> values;
+      for (int64_t stormIndex : bt.second) {
+        double vv = kNan;
+        if (dbzHist) {
+          if (ds.hasDetails(ds.scanOfStorm(stormIndex))) {
+            const auto hist = ds.hist(stormIndex);
+            // a storm with fewer bins has none of its volume in the rest
+            vv = ib < hist.size() ? hist[ib].percent_volume / 100.0 : 0.0;
+          }
+        } else {
+          vv = _snap->value(*col, _iday, stormIndex, ib);
+        }
+        values.push_back(vv);
+      }
+      fracs[ib] = _combineWeighted(values, weights,
+                                   TitanCombine::kVolumeWeighted);
+    }
+    out.times.push_back(bt.first);
+    out.fractions.push_back(std::move(fracs));
+  }
+  return out;
 }
 
 // The forecast of a column for one storm, at steps 0 (the value now)

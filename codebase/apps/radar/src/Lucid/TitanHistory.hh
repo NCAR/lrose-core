@@ -88,6 +88,40 @@ struct TitanHistorySeries {
   TitanTrace family;                 // the family combined
 };
 
+// A layer column of the family over time and height (a time-height
+// panel): at each scan, the family's storms combined layer by layer
+// on one height grid. Layer centres are at zMin + iz * dz.
+struct TitanTimeHeight {
+  std::string spec;
+  std::string label;
+  std::string units;
+  bool found = false;
+  TitanCombine combine = TitanCombine::kVolumeWeighted;
+  std::vector<time_t> times;
+  double zMin = 0.0;
+  double dz = 1.0;
+  int nLevels = 0;
+  std::vector<double> values;   // times.size() x nLevels, NaN if none
+  double at(size_t itime, int iz) const {
+    return values[itime * nLevels + iz];
+  }
+};
+
+// A distribution of the family over time (a stacked-distribution
+// panel): at each scan, the fraction of the family's volume in each
+// bin or class of a 2-D column, or of the dBZ histogram.
+struct TitanDistribution {
+  std::string spec;
+  std::string label;
+  bool found = false;
+  // the bins: numeric (histogram lower edges, in order) or classes
+  std::vector<std::string> binLabels;
+  bool ordered = false;
+  std::string binUnits;
+  std::vector<time_t> times;
+  std::vector<std::vector<double>> fractions;   // [time][bin], NaN missing
+};
+
 class TitanTrackHistory {
 
 public:
@@ -115,6 +149,16 @@ public:
   // k of a 2-D column. Storm columns only (not layer columns).
   TitanHistorySeries series(const std::string &spec) const;
 
+  // The time-height of a layer column ("name" or "name[k]"): the
+  // family combined per layer, the means weighted by layer area.
+  TitanTimeHeight timeHeight(const std::string &spec) const;
+
+  // The distribution of a 2-D storm column, or of kDbzHist, the
+  // reflectivity histogram of the hist table: volume-weighted over
+  // the family. Histogram percentages become fractions.
+  TitanDistribution distribution(const std::string &spec) const;
+  static constexpr const char *kDbzHist = "dbz_hist";
+
   // parse "name[k]"
   static void parseSpec(const std::string &spec, std::string &name,
                         size_t &index);
@@ -133,6 +177,10 @@ private:
   double _combine(const std::vector<double> &values,
                   const std::vector<int64_t> &storms,
                   TitanCombine rule) const;
+  static double _combineWeighted(const std::vector<double> &values,
+                                 const std::vector<double> &weights,
+                                 TitanCombine rule);
+  std::vector<double> _volumes(const std::vector<int64_t> &storms) const;
   bool _forecast(const TitanColumn &col, int64_t stormIndex,
                  std::vector<double> &values) const;
 

@@ -4352,15 +4352,15 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("titan_hist_panels");
     tt->descr = tdrpStrDup("The panels of the time-history window, top to bottom.");
-    tt->help = tdrpStrDup("type: TITAN_PANEL_TIME_SERIES, the time series of one or more storm columns (the time-height and distribution panels are to come).\n\ncolumns: the storm columns, comma separated, as the TITAN dialog's Data tab lists them; element k of a 2-D column as name[k], for example pid_vol_frac[3].\n\nlog_scale: a log10 y axis.\n\nFor a track with more than one simple track (mergers and splits), each simple track is a trace, and the family combined another (titan_hist_branches). The family is combined at each scan by a rule per column: volumes, areas, masses, fluxes and counts summed; maxima (top, max dBZ, hail metrics, the *_max columns) maxed; minima (base, *_min) minned; everything else, such as fractions and means, volume-weighted.");
+    tt->help = tdrpStrDup("type:\n  TITAN_PANEL_TIME_SERIES: the time series of one or more storm columns.\n  TITAN_PANEL_TIME_HEIGHT: a layer column (as the TITAN dialog's Data tab lists them) as a colour image of time against height, with traces of storm columns over it.\n  TITAN_PANEL_DISTRIBUTION: a 2-D storm column (pid_vol_frac, echo_type_vol_frac, <field>_hist_vol, ...) or dbz_hist, the reflectivity histogram, as the fraction of the volume in each class or bin, stacked, at each scan.\n\ncolumns: for a time series, the storm columns, comma separated, element k of a 2-D column as name[k], for example pid_vol_frac[3]; for a time-height, the layer column; for a distribution, the 2-D column or dbz_hist.\n\nlog_scale: a log10 y axis (time series).\n\ntraces: for a time-height, the storm columns drawn as lines over it, comma separated: heights such as top, base, ht_of_dbz_max, vol_centroid_z, refl_centroid_z, dp_freezing_level_ht.\n\nscale_min, scale_max: the y range of a time series, or the colour scale range of a time-height; equal for automatic.\n\nFor a track with more than one simple track (mergers and splits), each simple track is a trace of a time series, and the family combined another (titan_hist_branches); time-heights and distributions show the family combined. The family is combined at each scan by a rule per column: volumes, areas, masses, fluxes and counts summed; maxima (top, max dBZ, hail metrics, the *_max columns) maxed; minima (base, *_min) minned; everything else, such as fractions and means, volume-weighted (layer columns: weighted by layer area).");
     tt->array_offset = (char *) &_titan_hist_panels - &_start_;
     tt->array_n_offset = (char *) &titan_hist_panels_n - &_start_;
     tt->is_array = TRUE;
     tt->array_len_fixed = FALSE;
     tt->array_elem_size = sizeof(titan_hist_panel_t);
-    tt->array_n = 4;
+    tt->array_n = 6;
     tt->struct_def.name = tdrpStrDup("titan_hist_panel_t");
-    tt->struct_def.nfields = 3;
+    tt->struct_def.nfields = 6;
     tt->struct_def.fields = (struct_field_t *)
         tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
       tt->struct_def.fields[0].ftype = tdrpStrDup("titan_panel_type_t");
@@ -4369,11 +4369,15 @@ Params *Params::_instance = (Params *) NULL;
       tt->struct_def.fields[0].rel_offset = 
         (char *) &_titan_hist_panels->type - (char *) _titan_hist_panels;
         tt->struct_def.fields[0].enum_def.name = tdrpStrDup("titan_panel_type_t");
-        tt->struct_def.fields[0].enum_def.nfields = 1;
+        tt->struct_def.fields[0].enum_def.nfields = 3;
         tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
           (tt->struct_def.fields[0].enum_def.nfields * sizeof(enum_field_t));
         tt->struct_def.fields[0].enum_def.fields[0].name = tdrpStrDup("TITAN_PANEL_TIME_SERIES");
         tt->struct_def.fields[0].enum_def.fields[0].val = TITAN_PANEL_TIME_SERIES;
+        tt->struct_def.fields[0].enum_def.fields[1].name = tdrpStrDup("TITAN_PANEL_TIME_HEIGHT");
+        tt->struct_def.fields[0].enum_def.fields[1].val = TITAN_PANEL_TIME_HEIGHT;
+        tt->struct_def.fields[0].enum_def.fields[2].name = tdrpStrDup("TITAN_PANEL_DISTRIBUTION");
+        tt->struct_def.fields[0].enum_def.fields[2].val = TITAN_PANEL_DISTRIBUTION;
       tt->struct_def.fields[1].ftype = tdrpStrDup("string");
       tt->struct_def.fields[1].fname = tdrpStrDup("columns");
       tt->struct_def.fields[1].ptype = STRING_TYPE;
@@ -4384,21 +4388,60 @@ Params *Params::_instance = (Params *) NULL;
       tt->struct_def.fields[2].ptype = BOOL_TYPE;
       tt->struct_def.fields[2].rel_offset = 
         (char *) &_titan_hist_panels->log_scale - (char *) _titan_hist_panels;
-    tt->n_struct_vals = 12;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[3].fname = tdrpStrDup("traces");
+      tt->struct_def.fields[3].ptype = STRING_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &_titan_hist_panels->traces - (char *) _titan_hist_panels;
+      tt->struct_def.fields[4].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[4].fname = tdrpStrDup("scale_min");
+      tt->struct_def.fields[4].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[4].rel_offset = 
+        (char *) &_titan_hist_panels->scale_min - (char *) _titan_hist_panels;
+      tt->struct_def.fields[5].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[5].fname = tdrpStrDup("scale_max");
+      tt->struct_def.fields[5].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[5].rel_offset = 
+        (char *) &_titan_hist_panels->scale_max - (char *) _titan_hist_panels;
+    tt->n_struct_vals = 36;
     tt->struct_vals = (tdrpVal_t *)
         tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
       tt->struct_vals[0].e = TITAN_PANEL_TIME_SERIES;
       tt->struct_vals[1].s = tdrpStrDup("volume");
       tt->struct_vals[2].b = pFALSE;
-      tt->struct_vals[3].e = TITAN_PANEL_TIME_SERIES;
-      tt->struct_vals[4].s = tdrpStrDup("proj_area");
-      tt->struct_vals[5].b = pFALSE;
+      tt->struct_vals[3].s = tdrpStrDup("");
+      tt->struct_vals[4].d = 0;
+      tt->struct_vals[5].d = 0;
       tt->struct_vals[6].e = TITAN_PANEL_TIME_SERIES;
-      tt->struct_vals[7].s = tdrpStrDup("precip_flux");
+      tt->struct_vals[7].s = tdrpStrDup("proj_area");
       tt->struct_vals[8].b = pFALSE;
-      tt->struct_vals[9].e = TITAN_PANEL_TIME_SERIES;
-      tt->struct_vals[10].s = tdrpStrDup("mass");
-      tt->struct_vals[11].b = pFALSE;
+      tt->struct_vals[9].s = tdrpStrDup("");
+      tt->struct_vals[10].d = 0;
+      tt->struct_vals[11].d = 0;
+      tt->struct_vals[12].e = TITAN_PANEL_TIME_SERIES;
+      tt->struct_vals[13].s = tdrpStrDup("precip_flux");
+      tt->struct_vals[14].b = pFALSE;
+      tt->struct_vals[15].s = tdrpStrDup("");
+      tt->struct_vals[16].d = 0;
+      tt->struct_vals[17].d = 0;
+      tt->struct_vals[18].e = TITAN_PANEL_TIME_SERIES;
+      tt->struct_vals[19].s = tdrpStrDup("mass");
+      tt->struct_vals[20].b = pFALSE;
+      tt->struct_vals[21].s = tdrpStrDup("");
+      tt->struct_vals[22].d = 0;
+      tt->struct_vals[23].d = 0;
+      tt->struct_vals[24].e = TITAN_PANEL_TIME_HEIGHT;
+      tt->struct_vals[25].s = tdrpStrDup("dbz_max");
+      tt->struct_vals[26].b = pFALSE;
+      tt->struct_vals[27].s = tdrpStrDup("top, base, ht_of_dbz_max, dp_freezing_level_ht");
+      tt->struct_vals[28].d = 0;
+      tt->struct_vals[29].d = 0;
+      tt->struct_vals[30].e = TITAN_PANEL_DISTRIBUTION;
+      tt->struct_vals[31].s = tdrpStrDup("dbz_hist");
+      tt->struct_vals[32].b = pFALSE;
+      tt->struct_vals[33].s = tdrpStrDup("");
+      tt->struct_vals[34].d = 0;
+      tt->struct_vals[35].d = 0;
     tt++;
     
     // Parameter 'titan_hist_branches'
@@ -4472,7 +4515,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->val_offset = (char *) &titan_hist_height - &_start_;
     tt->has_min = TRUE;
     tt->min_val.i = 300;
-    tt->single_val.i = 800;
+    tt->single_val.i = 950;
     tt++;
     
     // Parameter 'Comment 42'

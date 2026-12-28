@@ -118,13 +118,20 @@ struct TitanDisplayOptions {
 
 struct TitanHistOptions {
 
-  enum class PanelType { kTimeSeries };
+  enum class PanelType { kTimeSeries, kTimeHeight, kDistribution };
   enum class Branches { kSimple, kTotal, kBoth };
 
   struct Panel {
     PanelType type = PanelType::kTimeSeries;
-    std::vector<std::string> columns;   // "name" or "name[k]"
-    bool logScale = false;
+    // time series: storm columns, "name" or "name[k]"; time-height:
+    // the layer column; distribution: the 2-D column or dbz_hist
+    std::vector<std::string> columns;
+    bool logScale = false;              // time series
+    std::vector<std::string> traces;    // time-height: storm columns
+    // time series y range, time-height colour range; equal: automatic
+    double scaleMin = 0.0;
+    double scaleMax = 0.0;
+    bool autoScale() const { return !(scaleMax > scaleMin); }
   };
 
   std::vector<Panel> panels;

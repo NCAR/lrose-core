@@ -1968,24 +1968,31 @@ commentdef {
 }
 
 typedef enum {
-  TITAN_PANEL_TIME_SERIES
+  TITAN_PANEL_TIME_SERIES,
+  TITAN_PANEL_TIME_HEIGHT,
+  TITAN_PANEL_DISTRIBUTION
 } titan_panel_type_t;
 
 typedef struct {
   titan_panel_type_t type;
   string columns;
   boolean log_scale;
+  string traces;
+  double scale_min;
+  double scale_max;
 } titan_hist_panel_t;
 
 paramdef struct titan_hist_panel_t {
   p_default = {
-    { TITAN_PANEL_TIME_SERIES, "volume", FALSE },
-    { TITAN_PANEL_TIME_SERIES, "proj_area", FALSE },
-    { TITAN_PANEL_TIME_SERIES, "precip_flux", FALSE },
-    { TITAN_PANEL_TIME_SERIES, "mass", FALSE }
+    { TITAN_PANEL_TIME_SERIES, "volume", FALSE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "proj_area", FALSE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "precip_flux", FALSE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "mass", FALSE, "", 0, 0 },
+    { TITAN_PANEL_TIME_HEIGHT, "dbz_max", FALSE, "top, base, ht_of_dbz_max, dp_freezing_level_ht", 0, 0 },
+    { TITAN_PANEL_DISTRIBUTION, "dbz_hist", FALSE, "", 0, 0 }
   };
   p_descr = "The panels of the time-history window, top to bottom.";
-  p_help = "type: TITAN_PANEL_TIME_SERIES, the time series of one or more storm columns (the time-height and distribution panels are to come).\n\ncolumns: the storm columns, comma separated, as the TITAN dialog's Data tab lists them; element k of a 2-D column as name[k], for example pid_vol_frac[3].\n\nlog_scale: a log10 y axis.\n\nFor a track with more than one simple track (mergers and splits), each simple track is a trace, and the family combined another (titan_hist_branches). The family is combined at each scan by a rule per column: volumes, areas, masses, fluxes and counts summed; maxima (top, max dBZ, hail metrics, the *_max columns) maxed; minima (base, *_min) minned; everything else, such as fractions and means, volume-weighted.";
+  p_help = "type:\n  TITAN_PANEL_TIME_SERIES: the time series of one or more storm columns.\n  TITAN_PANEL_TIME_HEIGHT: a layer column (as the TITAN dialog's Data tab lists them) as a colour image of time against height, with traces of storm columns over it.\n  TITAN_PANEL_DISTRIBUTION: a 2-D storm column (pid_vol_frac, echo_type_vol_frac, <field>_hist_vol, ...) or dbz_hist, the reflectivity histogram, as the fraction of the volume in each class or bin, stacked, at each scan.\n\ncolumns: for a time series, the storm columns, comma separated, element k of a 2-D column as name[k], for example pid_vol_frac[3]; for a time-height, the layer column; for a distribution, the 2-D column or dbz_hist.\n\nlog_scale: a log10 y axis (time series).\n\ntraces: for a time-height, the storm columns drawn as lines over it, comma separated: heights such as top, base, ht_of_dbz_max, vol_centroid_z, refl_centroid_z, dp_freezing_level_ht.\n\nscale_min, scale_max: the y range of a time series, or the colour scale range of a time-height; equal for automatic.\n\nFor a track with more than one simple track (mergers and splits), each simple track is a trace of a time series, and the family combined another (titan_hist_branches); time-heights and distributions show the family combined. The family is combined at each scan by a rule per column: volumes, areas, masses, fluxes and counts summed; maxima (top, max dBZ, hail metrics, the *_max columns) maxed; minima (base, *_min) minned; everything else, such as fractions and means, volume-weighted (layer columns: weighted by layer area).";
 } titan_hist_panels[];
 
 typedef enum {
@@ -2018,7 +2025,7 @@ paramdef int {
 } titan_hist_width;
 
 paramdef int {
-  p_default = 800;
+  p_default = 950;
   p_min = 300;
   p_descr = "Initial height of the time-history window (pixels).";
 } titan_hist_height;

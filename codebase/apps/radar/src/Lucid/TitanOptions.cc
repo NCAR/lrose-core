@@ -134,9 +134,19 @@ TitanHistOptions TitanHistOptions::fromParams(const Params &params)
   for (int ii = 0; ii < params.titan_hist_panels_n; ii++) {
     const Params::titan_hist_panel_t &pp = params._titan_hist_panels[ii];
     Panel panel;
-    panel.type = PanelType::kTimeSeries;
+    switch (pp.type) {
+      case Params::TITAN_PANEL_TIME_HEIGHT:
+        panel.type = PanelType::kTimeHeight; break;
+      case Params::TITAN_PANEL_DISTRIBUTION:
+        panel.type = PanelType::kDistribution; break;
+      default:
+        panel.type = PanelType::kTimeSeries; break;
+    }
     panel.columns = splitColumns(pp.columns);
     panel.logScale = pp.log_scale;
+    panel.traces = splitColumns(pp.traces);
+    panel.scaleMin = pp.scale_min;
+    panel.scaleMax = pp.scale_max;
     if (!panel.columns.empty()) {
       opts.panels.push_back(panel);
     }
