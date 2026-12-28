@@ -1388,7 +1388,7 @@ void GuiManager::_createActions()
           this, &GuiManager::_showFieldMenu);
   
   // show time control window
-  _showTimeControlAct = new QAction(tr("Movie"), this);
+  _showTimeControlAct = new QAction(tr("Time"), this);
   _showTimeControlAct->setStatusTip(tr("Show time control window"));
   connect(_showTimeControlAct, &QAction::triggered,
           this, &GuiManager::_showTimeControl);
