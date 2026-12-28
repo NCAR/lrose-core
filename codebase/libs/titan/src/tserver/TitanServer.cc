@@ -45,6 +45,7 @@
 #include <toolsa/DateTime.hh>
 #include <didss/LdataInfo.hh>
 #include <titan/TitanDPDay.hh>
+#include <titan/dp/StormsFile.hh>
 #include <algorithm>
 #include <sys/stat.h>
 #include <exception>
@@ -1291,8 +1292,8 @@ int TitanServer::_compileTrackSet(TitanTrackFile &tfile)
 // for the requested scan (_findScan) and its time rules are shared
 // with v5; only the scan list, the latest scan and the read differ.
 
-// TitanDP storms file extension, after YYYYMMDD. (StormsFile.hh)
-static const char *kDpStormsExt = "storms.nc";
+// TitanDP storms file extension, after YYYYMMDD.
+static const char *kDpStormsExt = titan_dp::kStormsFileExt;
 
 /////////////////////////////////////////////////////////////////////
 // Format of the files for a day, or FORMAT_NONE if there are none.

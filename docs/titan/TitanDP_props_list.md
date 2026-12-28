@@ -3,9 +3,9 @@
 The properties TitanDP computes for each storm and each track, as
 they are stored in its NetCDF day files:
 
-- the storms file, `YYYYMMDD.storms.nc`: one row per storm per scan,
+- the storms file, `YYYYMMDD.titandp.storms.nc`: one row per storm per scan,
   in the `storms` group (section 1);
-- the tracks file, `YYYYMMDD.tracks.nc`: the tracking of those
+- the tracks file, `YYYYMMDD.titandp.tracks.nc`: the tracking of those
   storms, in the `tracks` group (section 2).
 
 For each property the tables give its name in the software, its

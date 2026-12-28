@@ -300,7 +300,8 @@ int TitanDP::_runRetrack ()
 
   ModelProfile modelProfile(_progName, _params);
 
-  // The storms files: those given with -f, or else YYYYMMDD.storms.nc
+  // The storms files: those given with -f, or else
+  // YYYYMMDD.titandp.storms.nc
   // for each day from the start to the end time. (A search with
   // DsInputPath does not find them: it skips file names that hold
   // only a date.)

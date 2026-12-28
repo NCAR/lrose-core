@@ -24,7 +24,7 @@
 ////////////////////////////////////////////////////////////////
 // titan/dp/StormsFile.hh
 //
-// The TitanDP storms file, YYYYMMDD.storms.nc (design doc §4.2,
+// The TitanDP storms file, YYYYMMDD.titandp.storms.nc (design doc §4.2,
 // §4.3): the root scalars, and the scans and storms groups of the
 // TitanData model, for one day. Written by appending in place, one
 // scan (or a few) at a time, under a commit protocol.
@@ -56,7 +56,13 @@
 
 namespace titan_dp {
 
-// dir/YYYYMMDD.storms.nc, for the UTC day of time
+// The storms file name after YYYYMMDD: the "titandp" makes the format
+// plain in a directory listing, and keeps the files apart from those
+// of other programs.
+
+inline constexpr const char *kStormsFileExt = "titandp.storms.nc";
+
+// dir/YYYYMMDD.titandp.storms.nc, for the UTC day of time
 
 std::string stormsFilePath(const std::string &dir, int64_t time);
 

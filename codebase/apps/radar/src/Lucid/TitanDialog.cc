@@ -120,7 +120,7 @@ QWidget *TitanDialog::_createDataTab()
   QHBoxLayout *dirRow = new QHBoxLayout;
   _dirEdit = new QLineEdit(QString::fromStdString(_manager->dataDir()), tab);
   _dirEdit->setToolTip("Directory of the TitanDP day files"
-                       " (YYYYMMDD.storms.nc, YYYYMMDD.tracks.nc)");
+                       " (YYYYMMDD.titandp.storms.nc, YYYYMMDD.titandp.tracks.nc)");
   QPushButton *applyButton = new QPushButton("Apply", tab);
   QPushButton *reloadButton = new QPushButton("Reload", tab);
   reloadButton->setToolTip("Read the days again");

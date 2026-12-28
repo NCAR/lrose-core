@@ -142,14 +142,14 @@ compare() {
   local status=0 day nc
   for nc in "$base"/netcdf/titan_*.nc; do
     day=$(basename "$nc" .nc); day=${day#titan_}
-    if [ ! -e "$out/storms/$day.storms.nc" ]; then
+    if [ ! -e "$out/storms/$day.titandp.storms.nc" ]; then
       echo "$day: FAIL: no TitanDP storms file"
       status=1
       continue
     fi
-    "$here/compare_titan_titandp.py" "$nc" "$out/storms/$day.storms.nc" ||
+    "$here/compare_titan_titandp.py" "$nc" "$out/storms/$day.titandp.storms.nc" ||
       status=1
-    "$print" -f "$out/storms/$day.storms.nc" -v5 -both -full \
+    "$print" -f "$out/storms/$day.titandp.storms.nc" -v5 -both -full \
       2> /dev/null | hail_mask "$base/print/titan_$day.nc.txt" \
       > "$out/print/$day.v5.txt"
     # the v5 dump, with the no-entries offset as TitanDP writes it

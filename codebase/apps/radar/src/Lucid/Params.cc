@@ -3765,7 +3765,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 40");
     tt->comment_hdr = tdrpStrDup("<TITAN>");
-    tt->comment_text = tdrpStrDup("TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc). IN DEVELOPMENT: with titan_active set, the main menu bar has a TITAN action that opens the TITAN dialog; the storms and tracks are drawn in the plan view, where a track can be selected; time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.");
+    tt->comment_text = tdrpStrDup("TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.titandp.storms.nc and YYYYMMDD.titandp.tracks.nc). IN DEVELOPMENT: with titan_active set, the main menu bar has a TITAN action that opens the TITAN dialog; the storms and tracks are drawn in the plan view, where a track can be selected; time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.");
     tt++;
     
     // Parameter 'titan_active'

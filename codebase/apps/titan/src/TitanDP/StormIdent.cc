@@ -569,7 +569,7 @@ int StormIdent::_writeLdataInfo()
     return 0;
   }
 
-  // the storms file name, YYYYMMDD.storms.nc, and its day
+  // the storms file name, YYYYMMDD.titandp.storms.nc, and its day
 
   Path path(_stormsPath);
   string day = titan_dp::dayString(_fileTime);

@@ -1348,7 +1348,7 @@ def main():
                         help="precip_max_ht (km), if the file does not"
                         " record it")
     parser.add_argument("input_dir", help="input volumes, in YYYYMMDD dirs")
-    parser.add_argument("storms_file", help="TitanDP YYYYMMDD.storms.nc")
+    parser.add_argument("storms_file", help="TitanDP YYYYMMDD.titandp.storms.nc")
     args = parser.parse_args()
 
     storms = NcFile(args.storms_file)

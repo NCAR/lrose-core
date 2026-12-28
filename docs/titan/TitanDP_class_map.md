@@ -18,11 +18,11 @@ kept in memory for a limited window. Configurable properties use
 extension columns.
 
 For each scan, TitanDP appends the new rows to the day's
-`YYYYMMDD.storms.nc` file. A shared schema maps C++ fields to NetCDF
+`YYYYMMDD.titandp.storms.nc` file. A shared schema maps C++ fields to NetCDF
 variables, so each property is written as a column. Once the scan is
 written, the writer updates the committed scan count so readers know
 which scans they can use. Tracking results go into a separate
-`YYYYMMDD.tracks.nc` file, which is replaced as a complete snapshot and
+`YYYYMMDD.titandp.tracks.nc` file, which is replaced as a complete snapshot and
 records which storm-file commit it came from.
 
 ## From radar volume to storm rows
@@ -114,8 +114,8 @@ classDiagram
   `TrStorm` carries the matching state. `TrackSet` stores entries and the
   simple and complex track topology. RETRACK reuses `StormTrack` with a
   dataset loaded from an existing storms file.
-- `StormsFileWriter` appends to `YYYYMMDD.storms.nc` with a committed-scan
-  marker. `TracksFileWriter` publishes `YYYYMMDD.tracks.nc` by writing a
+- `StormsFileWriter` appends to `YYYYMMDD.titandp.storms.nc` with a committed-scan
+  marker. `TracksFileWriter` publishes `YYYYMMDD.titandp.tracks.nc` by writing a
   temporary file and renaming it. The track file records which storms
   commit it was built from. The row schema in `Fields.hh` and `Fields.cc`
   drives serialization through the NetCDF helpers in `NcSchemaIo.hh`.

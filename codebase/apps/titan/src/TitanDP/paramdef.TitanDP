@@ -42,7 +42,7 @@ typedef enum {
 paramdef enum mode_t {
   p_default = REALTIME;
   p_descr = "Operating mode";
-  p_help = "\nREALTIME mode: TitanDP waits for a new input MDV file.\n\nARCHIVE mode: TitanDP iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.storms.nc), for the days from -start to -end or the files given with -f.";
+  p_help = "\nREALTIME mode: TitanDP waits for a new input MDV file.\n\nARCHIVE mode: TitanDP iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.titandp.storms.nc), for the days from -start to -end or the files given with -f.";
 } mode;
 
 commentdef {
@@ -776,13 +776,13 @@ paramdef boolean {
 
 commentdef {
   p_header = "RETRACK MODE.";
-  p_text = "In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.";
+  p_text = "In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.titandp.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.";
 }
 
 paramdef string {
   p_default = "";
   p_descr = "Tag for the names of the retracked tracks files.";
-  p_help = "RETRACK mode only. If set, the tracks files are named YYYYMMDD.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.";
+  p_help = "RETRACK mode only. If set, the tracks files are named YYYYMMDD.titandp.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.titandp.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.";
 } retrack_tag;
 
 paramdef string {

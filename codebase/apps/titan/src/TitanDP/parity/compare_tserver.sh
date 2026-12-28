@@ -80,7 +80,7 @@ elif [ $# -gt 0 ]; then
 fi
 
 for day in 20150625; do
-  for f in "$v5dir/$day.sh5" "$dpdir/$day.storms.nc" "$dpdir/$day.tracks.nc"; do
+  for f in "$v5dir/$day.sh5" "$dpdir/$day.titandp.storms.nc" "$dpdir/$day.titandp.tracks.nc"; do
     if [ ! -e "$f" ]; then
       echo "compare_tserver: missing $f; needs a parity run over the" \
            "default window (tests doc section 8)" >&2
@@ -233,8 +233,8 @@ mixed=$out/mixed
 mkdir -p "$mixed"
 find "$mixed" -maxdepth 1 -type l -delete
 ln -s "$v5dir"/20150625.* "$mixed"/
-ln -s "$dpdir"/20150625.storms.nc "$mixed"/20150626.storms.nc
-ln -s "$dpdir"/20150625.tracks.nc "$mixed"/20150626.tracks.nc
+ln -s "$dpdir"/20150625.titandp.storms.nc "$mixed"/20150626.titandp.storms.nc
+ln -s "$dpdir"/20150625.titandp.tracks.nc "$mixed"/20150626.titandp.tracks.nc
 check_mixed() {
   local name=$1 expect=$2
   shift 2
@@ -252,7 +252,7 @@ check_mixed() {
 check_mixed mixed_across_days "Both v5 and TitanDP storm files among the days read" \
   -mode closest -time "2015 06 26 01 00 00"
 check_mixed mixed_latest "Both v5 and TitanDP storm files in dir" -mode latest
-ln -s "$dpdir"/20150625.storms.nc "$dpdir"/20150625.tracks.nc "$mixed"/
+ln -s "$dpdir"/20150625.titandp.storms.nc "$dpdir"/20150625.titandp.tracks.nc "$mixed"/
 check_mixed mixed_one_day "Both v5 and TitanDP storm files for one day" \
   -mode closest -time "2015 06 25 23 00 00"
 

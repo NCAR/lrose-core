@@ -54,8 +54,8 @@ using fields_print::printTable;
 using fields_print::timeStr;
 
 namespace {
-const char *const kStormsSuffix = ".storms.nc";
-const char *const kTracksSuffix = ".tracks.nc";
+const std::string kStormsSuffix = std::string(".") + titan_dp::kStormsFileExt;
+const std::string kTracksSuffix = std::string(".") + titan_dp::kTracksFileExt;
 }
 
 // Constructor
@@ -175,7 +175,8 @@ int PrintTitanDP::Run()
 
 //////////////////////////////////////////////////
 // Set the file paths from the params.
-// A storms path ending in .storms.nc has its tracks file next to it;
+// A storms path ending in .titandp.storms.nc has its tracks file next
+// to it;
 // any other path is taken to be a TitanFile file holding both.
 
 int PrintTitanDP::_setPaths()

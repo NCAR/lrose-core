@@ -157,7 +157,7 @@ void testRoundTrip(const Options &opts)
     held += rt.hasDetails(iscan) ? 1 : 0;
   }
   TDPT_CHECK(held == 2);
-  TDPT_CHECK(sw.path() == dir + "/20150626.storms.nc");
+  TDPT_CHECK(sw.path() == dir + "/20150626.titandp.storms.nc");
   TDPT_CHECK(sw.commitInfo().nScansCommitted == 6 && sw.commitInfo().modifyCode == 6 &&
              sw.commitInfo().writeInProgress == 0);
 
@@ -167,10 +167,10 @@ void testRoundTrip(const Options &opts)
 
   // the tracks file, rewritten over the earlier one, and a tagged one
   TDPT_CHECK_MSG(tw.write(ts, rt, sw.commitInfo()) == 0, tw.errStr());
-  TDPT_CHECK(tw.path() == dir + "/20150626.tracks.nc");
+  TDPT_CHECK(tw.path() == dir + "/20150626.titandp.tracks.nc");
   TracksFileWriter tagged(dir, "test");
   TDPT_CHECK_MSG(tagged.write(ts, rt, sw.commitInfo()) == 0, tagged.errStr());
-  TDPT_CHECK(tagged.path() == dir + "/20150626.tracks.test.nc");
+  TDPT_CHECK(tagged.path() == dir + "/20150626.titandp.tracks.test.nc");
   TDPT_CHECK(access((tw.path() + ".tmp").c_str(), F_OK) != 0);
 
   // read back everything
@@ -768,9 +768,9 @@ void testPairReader(const Options &opts)
   {
     Dataset ds(1000);
     TrackSet tsBack;
-    TDPT_CHECK(pr.read(dir + "/no_such.storms.nc", tpath, ds, tsBack) == -1 &&
+    TDPT_CHECK(pr.read(dir + "/no_such.titandp.storms.nc", tpath, ds, tsBack) == -1 &&
                !pr.errStr().empty());
-    TDPT_CHECK(pr.read(spath, dir + "/no_such.tracks.nc", ds, tsBack) == -1 &&
+    TDPT_CHECK(pr.read(spath, dir + "/no_such.titandp.tracks.nc", ds, tsBack) == -1 &&
                !pr.errStr().empty());
   }
 }

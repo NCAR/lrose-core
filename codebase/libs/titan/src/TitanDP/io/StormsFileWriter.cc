@@ -45,7 +45,7 @@ namespace titan_dp {
 
 std::string stormsFilePath(const std::string &dir, int64_t time)
 {
-  return dir + "/" + dayString(time) + ".storms.nc";
+  return dir + "/" + dayString(time) + "." + kStormsFileExt;
 }
 
 namespace {

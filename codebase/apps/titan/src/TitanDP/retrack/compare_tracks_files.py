@@ -15,7 +15,7 @@
 # Floats are compared bit for bit, NaN equal to NaN, not within a
 # tolerance: retracking must give the same file (design doc §4.4).
 #
-# Usage: compare_tracks_files.py [-n N] a.tracks.nc b.tracks.nc
+# Usage: compare_tracks_files.py [-n N] a.titandp.tracks.nc b.titandp.tracks.nc
 #   -n N  print at most N differences (default 20)
 # Exits 0 if the files agree, 1 if they differ, 2 on usage errors.
 

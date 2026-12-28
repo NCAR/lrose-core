@@ -630,7 +630,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("mode");
     tt->descr = tdrpStrDup("Operating mode");
-    tt->help = tdrpStrDup("\nREALTIME mode: TitanDP waits for a new input MDV file.\n\nARCHIVE mode: TitanDP iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.storms.nc), for the days from -start to -end or the files given with -f.");
+    tt->help = tdrpStrDup("\nREALTIME mode: TitanDP waits for a new input MDV file.\n\nARCHIVE mode: TitanDP iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.titandp.storms.nc), for the days from -start to -end or the files given with -f.");
     tt->val_offset = (char *) &mode - &_start_;
     tt->enum_def.name = tdrpStrDup("mode_t");
     tt->enum_def.nfields = 3;
@@ -2483,7 +2483,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 21");
     tt->comment_hdr = tdrpStrDup("RETRACK MODE.");
-    tt->comment_text = tdrpStrDup("In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.");
+    tt->comment_text = tdrpStrDup("In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.titandp.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.");
     tt++;
     
     // Parameter 'retrack_tag'
@@ -2493,7 +2493,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("retrack_tag");
     tt->descr = tdrpStrDup("Tag for the names of the retracked tracks files.");
-    tt->help = tdrpStrDup("RETRACK mode only. If set, the tracks files are named YYYYMMDD.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.");
+    tt->help = tdrpStrDup("RETRACK mode only. If set, the tracks files are named YYYYMMDD.titandp.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.titandp.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.");
     tt->val_offset = (char *) &retrack_tag - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;

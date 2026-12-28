@@ -228,7 +228,7 @@ Days are retracked in order with the state carried in memory. The
 first day of the range is linked to the day before, with the state
 rebuilt as in §5.3. So RETRACK of one day gives the same tracks as the
 real-time run, apart from the families of §5.3. A tagged tracks file
-(`.tracks.<tag>.nc`) is tracked with the tag's params, so its links
+(`.titandp.tracks.<tag>.nc`) is tracked with the tag's params, so its links
 refer to the previous day's file with the same tag, which a RETRACK
 of the range writes; with other params the numbers in the untagged
 file are different.

@@ -141,8 +141,10 @@ void testFieldCoverage(const Options &opts)
   forEachField<EntryRow>([&](const FieldInfo &info, auto) {
     nEntryFields++;
     if (info.name == "entry_dval_dt_smoothed_speed") {
-      TDPT_CHECK(resolveUnits(info.units, flat) == "(km/hr)/hr");
-      TDPT_CHECK(resolveUnits(info.units, latlon) == "(deg/hr)/hr");
+      // the smoothed speed is a value, not a rate, in km/hr for
+      // every projection
+      TDPT_CHECK(resolveUnits(info.units, flat) == "km/hr");
+      TDPT_CHECK(resolveUnits(info.units, latlon) == "km/hr");
     }
     if (info.name == "entry_dval_dt_precip_flux") {
       TDPT_CHECK(info.units == "(m3/s)/hr");

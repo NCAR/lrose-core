@@ -5,7 +5,7 @@
 #
 # Compares a Tstorms2NetCDF conversion of the v5 Titan files for one
 # day (titan_YYYYMMDD.nc) with the TitanDP storms and tracks files for
-# the same day (YYYYMMDD.storms.nc, YYYYMMDD.tracks.nc), run with the
+# the same day (YYYYMMDD.titandp.storms.nc, YYYYMMDD.titandp.tracks.nc), run with the
 # same params on the same input.
 #
 # - Scans are matched by time.
@@ -35,7 +35,7 @@
 # the NEXRAD HDA), and its other set is zero, while TitanDP stores
 # both.
 #
-# Usage: compare_titan_titandp.py [-n N] titan_YYYYMMDD.nc YYYYMMDD.storms.nc
+# Usage: compare_titan_titandp.py [-n N] titan_YYYYMMDD.nc YYYYMMDD.titandp.storms.nc
 #   The tracks file is found next to the storms file.
 #   -n N  print at most N differences (default 30)
 #
@@ -476,15 +476,15 @@ def main():
         args = args[2:]
     if len(args) != 2:
         print("usage: compare_titan_titandp.py [-n N] titan_YYYYMMDD.nc "
-              "YYYYMMDD.storms.nc", file=sys.stderr)
+              "YYYYMMDD.titandp.storms.nc", file=sys.stderr)
         sys.exit(2)
     v5_path, dp_path = args
-    if not dp_path.endswith(".storms.nc"):
+    if not dp_path.endswith(".titandp.storms.nc"):
         print("compare_titan_titandp: the TitanDP file must be "
-              "YYYYMMDD.storms.nc", file=sys.stderr)
+              "YYYYMMDD.titandp.storms.nc", file=sys.stderr)
         sys.exit(2)
     a = Side("v5", v5_path, v5_path)
-    b = Side("TitanDP", dp_path, dp_path.replace(".storms.nc", ".tracks.nc"))
+    b = Side("TitanDP", dp_path, dp_path.replace(".titandp.storms.nc", ".titandp.tracks.nc"))
     rep = Report(max_print)
 
     storm_map, _, nscans = compare_storms(a, b, rep)

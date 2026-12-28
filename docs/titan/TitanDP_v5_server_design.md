@@ -81,7 +81,7 @@ Other `DsTitan` clients get the same results: `TitanSelect`,
 ## 3. Proposal: a TitanDP reader inside `TitanServer::read()`
 
 Give `TitanServer` a second way of reading a day: from the TitanDP
-pair `YYYYMMDD.storms.nc` and `YYYYMMDD.tracks.nc`, converted to the
+pair `YYYYMMDD.titandp.storms.nc` and `YYYYMMDD.titandp.tracks.nc`, converted to the
 same legacy structs. Rview, TimeHist, `DsTitan`, `DsTitanServer`,
 `DsTitanMsg` and the shared memory do not change. To view TitanDP
 output, point `titan_server_url` (Rview params, passed to TimeHist in
@@ -135,7 +135,7 @@ in TimeHist.
 
 ### 3.3 Changes to `TitanServer`
 
-- **Format, from the files:** a day is TitanDP if `YYYYMMDD.storms.nc`
+- **Format, from the files:** a day is TitanDP if `YYYYMMDD.titandp.storms.nc`
   exists in the directory, v5 if `YYYYMMDD.sh5` does (§8, decision 1).
   Mixing the formats in one directory is a mistake, never intended
   (user, 2026-12-20), so it is an error, not something to choose
@@ -251,7 +251,7 @@ The same expected differences as in the parity tests (plan M4):
 1. **Format choice:** detect it from the files present.
    **Decided** 2026-12-20: detect it; mixed formats in a directory are
    an error (§3.3).
-2. **Retracked tracks files** (`YYYYMMDD.tracks.<tag>.nc`): serve
+2. **Retracked tracks files** (`YYYYMMDD.titandp.tracks.<tag>.nc`): serve
    only the untagged file for now (proposed), or let the URL name a
    tag, so Rview can compare retracks. **Decided** 2026-12-20: the
    untagged file only, for now.

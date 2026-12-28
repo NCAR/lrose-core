@@ -115,8 +115,8 @@ public:
   void clear();
 
   /////////////////////////////////////////////////////////
-  // the time that names the day's files (YYYYMMDD.storms.nc and
-  // .tracks.nc). By default (0) it is the first scan's time, and the
+  // the time that names the day's files (YYYYMMDD.titandp.storms.nc and
+  // .titandp.tracks.nc). By default (0) it is the first scan's time, and the
   // scans must all be on that UTC day. A writer that sets it, as
   // TitanDP does to follow v5, may start the day's files with scans
   // from before that day: the restart overlap period.

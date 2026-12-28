@@ -253,7 +253,7 @@ default is accepted.
 | D5 | Parity tolerances (§6.2) | float props: relative 1e-5 or absolute 1e-3 in the property's units, whichever is larger; integer props and counts: exact; storm count per scan: exact | M8 |
 | D6 | Test days | 4 or 5 days with the cases listed in §6 Phase 1b item 3, at least one with a mid-day restart. Pick from existing Titan test data (**decided** 2026-12-19: case 1 plus the full KFTG days 2015-06-25 and 2015-06-26, with the daily restart; more days, e.g. a mid-day restart and range-limited storms, can be added later) | M0 |
 | D7 | Writer lock policy (R4) | bounded retry, then carry over to the next scan (**done** in M2, 2026-12-17, after T6: readers retry too) | M2 (after T6) |
-| D8 | File names | `YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`, `YYYYMMDD.tracks.<tag>.nc` from retracking (TitanDP RETRACK mode, `-tag`), under `storm_data_dir` | M2 |
+| D8 | File names | `YYYYMMDD.titandp.storms.nc`, `YYYYMMDD.titandp.tracks.nc`, `YYYYMMDD.titandp.tracks.<tag>.nc` from retracking (TitanDP RETRACK mode, `-tag`), under `storm_data_dir`. The `titandp` was added on 2026-12-28 (user), to make the format plain; files written before then are `YYYYMMDD.storms.nc` and `YYYYMMDD.tracks.nc` | M2 |
 
 The open decisions in §7 (single vs split final files, raising the
 parent/child limit, steering wind, checkpointing, consumers) are not
@@ -924,7 +924,7 @@ M7, where the v5 storm writes go.
   held locked by a reader) leaves the scan uncommitted, and the next
   append writes it.
 - Checked on case 1 (KFTG, override and model temperature off):
-  - `PrintTitanDP -v5 -storms -full` of `20150626.storms.nc` equals
+  - `PrintTitanDP -v5 -storms -full` of `20150626.titandp.storms.nc` equals
     `PrintTitanFiles -storms -full` of the Tstorms2NetCDF conversion of
     the same run's `.th5`, apart from the file time.
   - `PrintTitanDP -full` (fields) equals that of the conversion
@@ -1160,8 +1160,8 @@ the library later if a second user appears, after the M10 clean-up.
 section 9.
 
 - RETRACK mode extended: `retrack_tag` (`-tag`) names the files
-  `YYYYMMDD.tracks.<tag>.nc` (empty, the default: replace
-  `YYYYMMDD.tracks.nc`); `retrack_output_dir` (`-tracks_dir`, default
+  `YYYYMMDD.titandp.tracks.<tag>.nc` (empty, the default: replace
+  `YYYYMMDD.titandp.tracks.nc`); `retrack_output_dir` (`-tracks_dir`, default
   next to the storms file); `-f` gives storms files instead of
   `-start`/`-end`. It now returns an error if a day fails, including a
   failed tracks write (`StormTrack::writeFailed()`; real-time tracking

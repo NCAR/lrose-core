@@ -649,8 +649,8 @@ and data file), TitanDP writes two NetCDF files per day:
 
 | File | Contents | Size | How it is written each scan |
 |---|---|---|---|
-| Storms file, e.g. `YYYYMMDD.storms.nc` | root/scan info, `scans`, `storms` with `gprops`, `layers`, `hist`, `runs`, `proj_runs` | Large (runs dominate) | **Append in place** |
-| Tracks file, e.g. `YYYYMMDD.tracks.nc` | `tracks` with `simple`, `complex` and `entries`, as in TitanData.pdf | Grows with the number of storms (entries dominate) | **Rewrite whole file** to a temp file then `rename()`, initially. The layout also allows in-place update (§4.4) |
+| Storms file, e.g. `YYYYMMDD.titandp.storms.nc` | root/scan info, `scans`, `storms` with `gprops`, `layers`, `hist`, `runs`, `proj_runs` | Large (runs dominate) | **Append in place** |
+| Tracks file, e.g. `YYYYMMDD.titandp.tracks.nc` | `tracks` with `simple`, `complex` and `entries`, as in TitanData.pdf | Grows with the number of storms (entries dominate) | **Rewrite whole file** to a temp file then `rename()`, initially. The layout also allows in-place update (§4.4) |
 
 Both files carry the same `day` / `start_time` attributes and the
 storms file's `modify_code`, so a reader can confirm the two belong
@@ -796,7 +796,7 @@ file. It never modifies the storms file. Consequences:
 - **Retracking for research.** A day, or a whole archive, can be
   retracked with different tracking parameters without touching the
   storms files. Several tracks files can exist for one storms file,
-  for example `YYYYMMDD.tracks.<tag>.nc`, which is useful for
+  for example `YYYYMMDD.titandp.tracks.<tag>.nc`, which is useful for
   sensitivity studies. This is TitanDP's RETRACK mode (plan M9):
   `TitanDP -params <real-time params> -mode RETRACK -tag <tag>`, for
   the days from `-start` to `-end` or the storms files given with

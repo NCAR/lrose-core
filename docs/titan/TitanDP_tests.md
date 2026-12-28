@@ -108,7 +108,7 @@ TitanDPTest [-h] [-v] [-keep] [-dir <dir>] [-src <checkout>]
 | `test ...` | names of the tests to run (default: all) |
 
 Each test writes its files in a subdirectory of the work directory
-named after it (for example `<dir>/R1/20150626.storms.nc`).
+named after it (for example `<dir>/R1/20150626.titandp.storms.nc`).
 
 Typical runs, from `build/debug` with `LD_LIBRARY_PATH` set as above:
 
@@ -295,7 +295,7 @@ NetCDF file, for parity checks. It reads a storms/tracks pair with
 NC=~/data/TitanDP/titan/v5/netcdf/titan_20150626.nc
 PrintTitanDP -f $NC -full > tstorms.txt
 TitanDPTest -keep -dir /tmp/r1 -titan_nc $NC R1
-PrintTitanDP -f /tmp/r1/R1/20150626.storms.nc -full > titandp.txt
+PrintTitanDP -f /tmp/r1/R1/20150626.titandp.storms.nc -full > titandp.txt
 diff tstorms.txt titandp.txt
 ```
 
@@ -399,7 +399,7 @@ new day, on two days of KFTG data. The tools are in
 ### How TitanDP restarts
 
 - One storms file and one tracks file per day, named by the day
-  (`YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`).
+  (`YYYYMMDD.titandp.storms.nc`, `YYYYMMDD.titandp.tracks.nc`).
 - With `auto_restart`, each day's run starts `restart_overlap_period`
   (3600 s) before `restart_time` (00:00 UTC). The scans from that
   overlap are the first scans of the new day's files, so tracks at the
@@ -651,7 +651,7 @@ in `codebase/apps/titan/src/TitanDP/parity/`:
 run_v5_baseline.sh            # v5, into $TITANDP_PARITY_OUT
 run_titandp_parity.sh         # TitanDP, into $TITANDP_PARITY_RUN, and the checks
 run_titandp_parity.sh -c      # the checks only
-compare_titan_titandp.py titan_YYYYMMDD.nc YYYYMMDD.storms.nc
+compare_titan_titandp.py titan_YYYYMMDD.nc YYYYMMDD.titandp.storms.nc
 ```
 
 Both run scripts take `PARITY_START`, `PARITY_END` and
@@ -691,7 +691,7 @@ properties, `compute_layer_props`; the histograms,
 
 ```
 dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \
-  $TITANDP_PARITY_RUN/storms/20150625.storms.nc
+  $TITANDP_PARITY_RUN/storms/20150625.titandp.storms.nc
 ```
 
 ```
@@ -787,14 +787,14 @@ params of its params file; the storms files are only read. Use the
 real-time run's params file to reproduce its tracks.
 
 ```
-# retrack days; writes YYYYMMDD.tracks.retrack.nc next to the storms files
+# retrack days; writes YYYYMMDD.titandp.tracks.retrack.nc next to the storms files
 TitanDP -params TitanDP.params -mode RETRACK -tag retrack \
         -start "2015 06 25 00 00 00" -end "2015 06 26 23 59 59"
 # given storms files, into another directory
 TitanDP -params TitanDP.params -mode RETRACK -tag test1 \
-        -f 20150626.storms.nc -tracks_dir /tmp/tracks
-# no tag: replace YYYYMMDD.tracks.nc (not while TitanDP writes the day)
-TitanDP -params TitanDP.params -mode RETRACK -f 20150626.storms.nc
+        -f 20150626.titandp.storms.nc -tracks_dir /tmp/tracks
+# no tag: replace YYYYMMDD.titandp.tracks.nc (not while TitanDP writes the day)
+TitanDP -params TitanDP.params -mode RETRACK -f 20150626.titandp.storms.nc
 ```
 
 With `-d` it prints a line per day: scans, storms, tracks and the time
@@ -804,7 +804,7 @@ Tools (in `codebase/apps/titan/src/TitanDP/retrack/`, except `-tile`):
 
 | Tool | What it does |
 |---|---|
-| `compare_tracks_files.py a.tracks.nc b.tracks.nc` | checks that two tracks files are the same: every group, dimension, variable and attribute, values bit for bit (NaN equal to NaN), except `file_time`, `modify_code` (counts the writes) and the `tag` attribute. Exits 0 if the same, 1 if not. |
+| `compare_tracks_files.py a.titandp.tracks.nc b.titandp.tracks.nc` | checks that two tracks files are the same: every group, dimension, variable and attribute, values bit for bit (NaN equal to NaN), except `file_time`, `modify_code` (counts the writes) and the `tag` attribute. Exits 0 if the same, 1 if not. |
 | `TitanDPTest -tile <storms_file> <nx> <ny> -dir <dir>` | writes a day of nx x ny copies of each scan of a real storms file, side by side on a grid nx x ny times the size, for timing. The copies are far apart, so the storm count per scan grows as over a mosaic while each copy tracks like the real day. The 3D runs are left out (tracking does not read them). |
 | `measure_retrack.sh params storms_file work_dir n ...` | tiles the day n x n for each n, retracks it, and prints the storms per scan, the retrack time and the peak memory |
 

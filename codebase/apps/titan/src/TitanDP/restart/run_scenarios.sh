@@ -163,11 +163,11 @@ volumes() {
 
 # committed scans in a day's storms file, and a storm param from it
 nscans() {
-  ncdump -v n_scans_committed "$st/$1.storms.nc" |
+  ncdump -v n_scans_committed "$st/$1.titandp.storms.nc" |
     sed -n 's/^ *n_scans_committed = \([0-9]*\) ;/\1/p'
 }
 storm_param() {
-  ncdump -v "storms/$2" "$st/$1.storms.nc" |
+  ncdump -v "storms/$2" "$st/$1.titandp.storms.nc" |
     sed -n "s/^ *$2 = \\([-0-9.]*\\) ;/\\1/p"
 }
 
@@ -183,7 +183,7 @@ compare_day() {
   fi
 }
 prefix_day() {
-  if "$here/check_overlap.py" --prefix "$st/$1.storms.nc" "$ref/$1.storms.nc" \
+  if "$here/check_overlap.py" --prefix "$st/$1.titandp.storms.nc" "$ref/$1.titandp.storms.nc" \
        >> "$sdir/result.log" 2>&1; then
     pass "$1 ($(nscans "$1") scans) is the start of the reference"
   else
