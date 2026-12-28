@@ -283,23 +283,12 @@ g++ -O2 -std=c++17 -o mt_deflate_test mt_deflate_test.cc \
 * **Reading can use the same trick.** `H5Dread_chunk` and `uncompress` on
   threads make decompression parallel too.
 
-## Possible Ncxx integration
+## Integration into Ncxx, Radx and Mdv
 
-1. **Deferred compression in `NcxxFile`.** Mark variables for deferred
-   compression when they are defined (`NcxxVar::setDeferredCompression(level,
-   shuffle, nthreads)`, which sets chunking + deflate + no fill). Queue their
-   data instead of writing it. On `close()`: `nc_close`, then `H5Fopen`,
-   write the queued chunks in parallel, and `H5Fclose`. Existing callers
-   change only how they define their variables.
-2. **A post-processing utility,** `Ncxx::compressFile(src, dst, level,
-   nthreads)`, implementing the temporary-file variant for files written by
-   code we don't want to change. It could also be a small app (a
-   multi-threaded `nccopy -d`).
-3. **Merging files written in separate processes** (the idea sketched in
-   `src/Ncxx/NcxxWriteMult.cc`). With `H5Dread_chunk` and `H5Dwrite_chunk`,
-   already-compressed chunks can be copied from the per-process files into
-   the merged file without decompressing and compressing them again, provided
-   the chunk shape and filters are the same. That makes the merge step cheap.
+See [MultiThreadedCompressionPlan.md](MultiThreadedCompressionPlan.md) for the
+recommended plan. In short: start with compress-on-copy in a new
+`NcxxMtCompress` class, controlled by the environment variable
+`NCXX_MT_COMPRESS`; trial it in operations; then make it the default.
 
 ## References
 
