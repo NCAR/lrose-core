@@ -113,18 +113,6 @@ set (SRCS
       ./file_io/PlaybackTable.cc
       ./file_io/ReadDir.cc
       ./file_io/TaFile.cc
-      ./fmq/fmq_alloc.c
-      ./fmq/fmq_check.c
-      ./fmq/fmq_error.c
-      ./fmq/fmq_file.c
-      ./fmq/fmq_handle.c
-      ./fmq/fmq_print.c
-      ./fmq/fmq_read.c
-      ./fmq/fmq_search.c
-      ./fmq/fmq_stat.c
-      ./fmq/fmq_swap.c
-      ./fmq/fmq_write.c
-      ./fmq/fmq.c
       ./font/font.c
       ./http/HTTPgetURL.c
       ./http/HTTPgetURL_via_proxy.c
