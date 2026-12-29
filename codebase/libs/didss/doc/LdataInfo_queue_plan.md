@@ -345,7 +345,7 @@ master, not on `titandp-devel`.
 - **IDs:** wrap at 1e9 (a test that starts the queue near the wrap).
 - **Concurrency:** a reader polling while a writer writes as fast as
   it can; several writers through the `.lock` file.
-- **Fallbacks:** queue removed while a reader runs; queue files
+- **Fallbacks:** queue removed while a reader runs (done, §14.2); queue files
   resized (`LDATA_FMQ_NSLOTS` changed); XML only (`LDATA_FMQ_ACTIVE=
   false`); the missed-update fix of §4.
 - **XML-only messages** read by the oldest release still in use.
@@ -471,3 +471,68 @@ Interop with old builds (behaviour, not defects):
   the next read, and its writer opens the queue afresh for each write.
   Other writers that never re-init after an error will keep failing
   after a layout change (`Fmq2Fmq` does re-init).
+
+## 14. Starting clean with 64-bit queues: the rm scripts (2026-12-29)
+
+Two scripts in `apps/scripts/src`, installed to `bin`, remove latest
+data info files from a data tree. At a real-time site, once every
+build reading and writing the tree is new, they let the queues be
+recreated in the 64-bit layout: an existing V32 queue otherwise keeps
+its layout indefinitely, since `Fmq` appends in the layout it finds.
+
+| Script | Removes | Use |
+|---|---|---|
+| `rm_ldata_fmq_files` | `_latest_data_info.stat`, `.buf` | while the system runs: writers recreate the queue on their next write (V64, unless `LDATA_FMQ_FORMAT=32`) |
+| `rm_latest_data_info_files` | the queue, `.xml`, `.lock`, and the old text file `_latest_data_info` | with the writers stopped: a full clean start, also removing the old text files no longer used |
+
+Usage, both: `[-n] [-a] [-h] [dir ...]`. `-n` lists without removing,
+`-a` includes files of all owners, and the default dir is `.`.
+
+### 14.1 Review, and what was changed
+
+- **Both also removed every file named `core`**, undocumented. In a
+  data tree that can be a data file, and cleaning core dumps is a
+  separate job. Removed from both; noted in the scripts' comments.
+- **No directory argument**: they only ran on `.`. Now take any
+  number of directories, defaulting to `.`.
+- **`-user $USER`**: with `USER` unset (cron, some daemons) `find`
+  failed with a missing argument. Now `id -un`. Files of other owners
+  are still skipped by default, which hid why some files were left;
+  `-a` now removes them where permitted.
+- **No dry run**: added `-n`, useful before running on a live tree.
+- **Comments**: `rm_latest_data_info_files` said it removed only the
+  `.buf` and `.stat` files. Both now say exactly what they remove,
+  and when each is safe to run.
+- `-exec rm '{}' \;` (one `rm` per file) became `-exec rm -f '{}' +`.
+- `rm_latest_data_info_files` removes the `.lock` file: with writers
+  running, a writer could take a new lock while another holds the old
+  one. Hence "with the writers stopped". `rm_ldata_fmq_files` keeps it.
+
+### 14.2 Running readers when the queue is replaced
+
+Reviewing the clean-start case found two problems in the reader
+(`LdataInfo::_readFmq`, `_openReadFmq`), both fixed:
+
+- **Queue replaced between two reads, same sizes**: the reader only
+  compared file sizes, so it kept reading the removed files and never
+  saw the new queue. Updates still arrived through the XML fallback,
+  but without the every-update guarantee, until restart. The reader
+  now also compares the device and inode of both files.
+- **Duplicate on reopen**: after any reopen (files replaced, resized
+  as in a V32 to V64 change, missing for a while, or a read error),
+  the update that revealed the change had already been delivered from
+  the XML file, and the reopen, seeking to the last entry, delivered
+  it again. This was already so on master for the size-change path.
+  A reopen after data has been delivered now finds the newest entry
+  matching the info last delivered and continues after it, or from
+  the end of the queue if none matches (rather than redeliver entries
+  that may be old). `_seekAfterDelivered()`.
+
+Tested with `LdataWriter` and a polling reader: queue replaced
+between polls; removed, polled while missing, then recreated; V32
+replaced by V64; and the old-writer XML-only case of §2.5, unchanged.
+Each update is delivered once. **Remaining limit**: if more than one
+update is written to the new queue before the reader's next poll, the
+reader gets the latest (from the XML file) and skips the earlier ones,
+as it would without the queue. Stopping the readers, or running the
+script when data is not arriving, avoids it.

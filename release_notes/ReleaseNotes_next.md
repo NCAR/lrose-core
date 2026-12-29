@@ -73,6 +73,10 @@
   * The Python module `libs/python/src/ldata.py` reads and writes `_latest_data_info.xml` instead of the ASCII file, and runs under Python 2 or 3; `push_spdb_files_ftp.py` pushes the XML file.
   * See `docs/runtime/env_vars.md` for `LDATA_FMQ_FORMAT` and `LDATA_AS_XML`.
 
+* **A reader handles the queue being replaced while it runs.** It now notices a queue removed and recreated with the same sizes (before, it kept reading the removed files, and only got updates from the XML file until restarted), and after reopening the queue for any reason it continues after the last update it delivered instead of delivering that update a second time.
+
+* **apps/scripts: `rm_ldata_fmq_files` and `rm_latest_data_info_files`** clean latest data info files out of a data tree, for example to have writers recreate the queues in the 64-bit layout once all builds at a site are new. `rm_ldata_fmq_files` removes only the queue files and can be run while the system runs; `rm_latest_data_info_files` removes all of them, including the old `_latest_data_info` text files, and should be run with the writers stopped. Both now take directories as arguments (default `.`), with `-n` (list only) and `-a` (all owners). **They no longer remove files named `core`.**
+
 * **apps/didss/FmqPrint** replaces `fmq_print`: it prints the status of a queue in either layout, including which layout it is (`-stats`, the default), or the status and every slot (`-slots`).
 
 * **apps/dsserver/DsFileDist** uses the `Fmq` class for its internal error queue.

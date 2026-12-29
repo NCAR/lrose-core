@@ -1,11 +1,46 @@
 #! /bin/bash
 
 #
-# remove all _latest_data_info.buf and _latest_data_info.stat files
-# from this directory downwards.
+# rm_ldata_fmq_files [-n] [-a] [-h] [dir ...]
 #
+# Remove the latest data info queue files (_latest_data_info.stat and
+# _latest_data_info.buf), so that writers create new queues: in the
+# 64-bit layout, unless LDATA_FMQ_FORMAT=32 is set. The XML file and
+# the lock file are kept, so this is safe while writers run.
+#
+# Searches each dir (default: the current directory) downwards.
+# Only files owned by the current user are removed, unless -a.
+#
+#   -n  list the files that would be removed, but remove nothing
+#   -a  all owners (needs permission to remove other users' files)
+#   -h  print this usage
+#
+# Files named 'core' are no longer removed (versions before Dec 2026
+# did): use find directly to clean up core dumps.
+#
+NAMES=(_latest_data_info.stat _latest_data_info.buf)
 
-nice find . '(' -name core -o -name '_latest_data_info.buf' \
-     -o -name '_latest_data_info.stat' ')' \
-     -user $USER -type f -print -exec \rm '{}' \;
+dryrun=false
+owner=(-user "$(id -un)")
+while getopts "nah" opt; do
+  case $opt in
+    n) dryrun=true ;;
+    a) owner=() ;;
+    h) sed -n '4,/^$/s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) echo "Usage: $(basename "$0") [-n] [-a] [-h] [dir ...]" >&2; exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 0 ] && set -- .
 
+names=(-false)
+for name in "${NAMES[@]}"; do
+  names+=(-o -name "$name")
+done
+
+if $dryrun; then
+  nice find "$@" '(' "${names[@]}" ')' "${owner[@]}" -type f -print
+else
+  nice find "$@" '(' "${names[@]}" ')' "${owner[@]}" -type f -print \
+    -exec rm -f '{}' +
+fi
