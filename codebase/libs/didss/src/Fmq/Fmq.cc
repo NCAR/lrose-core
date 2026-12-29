@@ -722,7 +722,13 @@ void Fmq::print_stat(FILE *out) const
   fprintf(out, "==========\n");
   fprintf(out, "\n");
   
-  fprintf(out, "  magic_cookie: %d\n", _stat.magic_cookie);
+  // _stat is held in the 64-bit form whatever the layout: print the
+  // cookie stored on disk, and the layout
+
+  fprintf(out, "  magic_cookie: %d (%s layout)\n",
+          (_format == FmqFormat::V32) ? Q_MAGIC_STAT_32 : _stat.magic_cookie,
+          (_format == FmqFormat::V32) ? "32-bit" :
+          (_format == FmqFormat::V64) ? "64-bit" : "unknown");
   fprintf(out, "  youngest_id: %d\n", _stat.youngest_id);
   fprintf(out, "  youngest_slot: %d\n", _stat.youngest_slot);
   fprintf(out, "  oldest_slot: %d\n", _stat.oldest_slot);
@@ -2141,8 +2147,10 @@ int Fmq::_read_next(int32_t *msg_read)
   }
 
   // In blocked mode, if we have skipped data tell the user about it.
+  // Not on the first read from a queue that was empty when opened
+  // (_lastIdRead -1): nothing has been read, so nothing was skipped.
 
-  if (_stat.blocking_write && _slot.id >= 0) {
+  if (_stat.blocking_write && _slot.id >= 0 && _lastIdRead >= 0) {
     int32_t prev_id = _prev_id(_slot.id);
     if (prev_id != _lastIdRead) {
       fprintf(stderr, "!!!!!!!!!!!!!!!!!!!! WARNING !!!!!!!!!!!!!!!!!!!!!!!\n"
@@ -2869,10 +2877,33 @@ int Fmq::_write_msg(void *msg, int64_t msg_len,
     cmsg = msg;
   }
 
-  // compute padded length, to keep the total length aligned to
-  // 64-bit words
-  
-  int64_t stored_len = (((clen + Q_NBYTES_EXTRA - 1) / sizeof(si64)) + 1) * sizeof(si64);
+  // a V32 slot holds msg_len in 32 bits: refuse a message whose
+  // (uncompressed) length does not fit, rather than truncate it
+
+  if (_format == FmqFormat::V32 && msg_len > (int64_t) INT32_MAX) {
+    _print_error("_write_msg",
+		 "Message length %" PRId64 " too large for a 32-bit layout FMQ\n"
+		 "  (max %d); re-create the queue in the 64-bit layout",
+		 (int64_t) msg_len, INT32_MAX);
+    if (do_compress) {
+      ta_compress_free(cmsg);
+    }
+    return -1;
+  }
+
+  // compute padded length: the 64-bit layout keeps the total length
+  // aligned to 64-bit words; the 32-bit layout pads the message to
+  // 32-bit words, as the toolsa FMQ library did
+
+  int64_t stored_len;
+  if (_format == FmqFormat::V32) {
+    int64_t nbytes_padded =
+      (clen == 0) ? (int64_t) sizeof(si32) :
+      ((((int64_t) clen - 1) / (int64_t) sizeof(si32)) + 1) * (int64_t) sizeof(si32);
+    stored_len = nbytes_padded + Q_NBYTES_EXTRA;
+  } else {
+    stored_len = (((clen + Q_NBYTES_EXTRA - 1) / sizeof(si64)) + 1) * sizeof(si64);
+  }
   
   // check that message will fit in buffer
   
@@ -2914,7 +2945,9 @@ int Fmq::_write_msg(void *msg, int64_t msg_len,
 
   // #define DEBUG_PRINT
 #ifdef DEBUG_PRINT
-  fprintf(stderr, "bi, ei, ba, am, ln, ys, os, off: %9d %9d %9d %2d %8d %5d %5d %9d\n",
+  fprintf(stderr, "bi, ei, ba, am, ln, ys, os, off: "
+          "%9" PRId64 " %9" PRId64 " %9" PRId64 " %2d %8" PRId64
+          " %5d %5d %9" PRId64 "\n",
           _stat.begin_insert,
           _stat.end_insert,
           _stat.begin_append,
@@ -3234,11 +3267,24 @@ int Fmq::_update_last_id_read()
   // the field sits at a different offset in the two stat layouts
 
   int64_t offsetInStat = offsetof(q_stat_64_t, last_id_read);
+  int32_t expectedCookie = Q_MAGIC_STAT_64;
   if (_format == FmqFormat::V32) {
     offsetInStat = offsetof(q_stat_32_t, last_id_read);
+    expectedCookie = Q_MAGIC_STAT_32;
   }
 
-  return _dev->update_last_id_read(offsetInStat, _lastIdRead);
+  // the device checks the cookie, under the lock, before writing:
+  // a queue re-created in the other layout since it was opened would
+  // otherwise get 4 bytes written into the wrong field
+
+  if (_dev->update_last_id_read(offsetInStat, _lastIdRead, expectedCookie)) {
+    _print_error("_update_last_id_read",
+                 "Cannot update last_id_read, FMQ: %s\n"
+                 "  The queue may have been re-created - re-open it\n%s",
+                 _fmqPath.c_str(), _dev->getErrStr().c_str());
+    return -1;
+  }
+  return 0;
 
 }
 
@@ -4384,6 +4430,7 @@ int Fmq::_recover ()
 
   zero_present = false;
   max_present = false;
+  slot = _slots;
   for (int32_t islot = 0; islot < nslots; islot++, slot++) {
     if (slot->id == 0) {
       zero_present = true;
@@ -4421,6 +4468,7 @@ int Fmq::_recover ()
   // breaks, the oldest valid slot has been found.
 
   oldest_slot_num = youngest_slot_num;
+  oldest_id = youngest_id;
   done = false;
 
   while (!done) {

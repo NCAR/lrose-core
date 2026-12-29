@@ -72,8 +72,10 @@ FmqDeviceShmem::FmqDeviceShmem(const string &fmqPath,
   // initialize size of stat and buf segments
   // these will be updated later if queue already exists
   
+  _reqNumSlots = numSlots;
+  _reqBufSize = bufSize;
   _nbytes[STAT_IDENT] =
-    sizeof(Fmq::q_stat_t) + numSlots * sizeof(Fmq::q_slot_t);
+    sizeof(Fmq::q_stat_t) + (int64_t) numSlots * sizeof(Fmq::q_slot_t);
   _nbytes[BUF_IDENT] = bufSize;
 
 }
@@ -198,6 +200,15 @@ int FmqDeviceShmem::_open_create()
 
 {
 
+  // create with the requested sizes: _nbytes may hold the sizes of an
+  // existing queue, read by check_exists() or check_size(), which
+  // can differ in layout or number of slots. The 64-bit sizes are
+  // used, which are also large enough for the 32-bit layout.
+
+  _nbytes[STAT_IDENT] =
+    sizeof(Fmq::q_stat_t) + (int64_t) _reqNumSlots * sizeof(Fmq::q_slot_t);
+  _nbytes[BUF_IDENT] = _reqBufSize;
+
   // remove shmem segments if they already exist but are too small
   
   if (_ushmCheck(_statKey, 0)) {
@@ -217,7 +228,7 @@ int FmqDeviceShmem::_open_create()
   if ((_statPtr = (char *) _ushmCreate(_statKey, _nbytes[STAT_IDENT], 0666)) == NULL) {
     _errStr += "ERROR - FmqDeviceShmem::_open_create\n";
     TaStr::AddInt(_errStr, "Cannot create shmem for stat, key: ", _statKey);
-    TaStr::AddInt(_errStr, "size: ", _nbytes[STAT_IDENT]);
+    TaStr::AddStr(_errStr, "size: ", std::to_string((long long) _nbytes[STAT_IDENT]));
     return -1;
   }
   _ptr[STAT_IDENT] = _statPtr;
@@ -225,7 +236,7 @@ int FmqDeviceShmem::_open_create()
   if ((_bufPtr = (char *) _ushmCreate(_bufKey, _nbytes[BUF_IDENT], 0666)) == NULL) {
     _errStr += "ERROR - FmqDeviceShmem::_open_create\n";
     TaStr::AddInt(_errStr, "Cannot create shmem for buf, key: ", _bufKey);
-    TaStr::AddInt(_errStr, "size: ", _nbytes[BUF_IDENT]);
+    TaStr::AddStr(_errStr, "size: ", std::to_string((long long) _nbytes[BUF_IDENT]));
     return -1;
   }
   _ptr[BUF_IDENT] = _bufPtr;
@@ -304,6 +315,15 @@ int FmqDeviceShmem::_set_sizes_from_existing_queue()
 
   } else if (magic_cookie == Fmq::Q_MAGIC_STAT_64) {
 
+    // the segment was attached for the 32-bit stat size: check that
+    // it holds a whole 64-bit stat struct before copying one
+
+    if (!_ushmCheck(_statKey, sizeof(Fmq::q_stat_64_t))) {
+      _errStr += "ERROR - FmqDeviceShmem::_set_sizes_from_existing_queue\n";
+      _errStr += "  Stat segment too small for the 64-bit layout\n";
+      _ushmDetach(statPtr);
+      return -1;
+    }
     Fmq::q_stat_64_t stat;
     memcpy(&stat, statPtr, sizeof(stat));
     Fmq::be_to_stat_64(&stat);
@@ -448,9 +468,9 @@ int64_t FmqDeviceShmem::do_read(ident_t id, void *mess, int64_t len)
 
   if (nbytesAvail < len) {
     _errStr += "ERROR - FmqDeviceShmem::do_read\n";
-    TaStr::AddInt(_errStr, "Read error, nbytes requested: ", len);
-    TaStr::AddInt(_errStr, "nbytes available: ", nbytesAvail);
-    TaStr::AddInt(_errStr, "current offset: ", offset);
+    TaStr::AddStr(_errStr, "Read error, nbytes requested: ", std::to_string((long long) len));
+    TaStr::AddStr(_errStr, "nbytes available: ", std::to_string((long long) nbytesAvail));
+    TaStr::AddStr(_errStr, "current offset: ", std::to_string((long long) offset));
     return -1;
   }
   
@@ -475,9 +495,9 @@ int64_t FmqDeviceShmem::do_write(ident_t id, const void *mess, int64_t len)
 
   if (nbytesAvail < len) {
     _errStr += "ERROR - FmqDeviceShmem::do_write\n";
-    TaStr::AddInt(_errStr, "Write error, nbytes requested: ", len);
-    TaStr::AddInt(_errStr, "nbytes available: ", nbytesAvail);
-    TaStr::AddInt(_errStr, "current offset: ", offset);
+    TaStr::AddStr(_errStr, "Write error, nbytes requested: ", std::to_string((long long) len));
+    TaStr::AddStr(_errStr, "nbytes available: ", std::to_string((long long) nbytesAvail));
+    TaStr::AddStr(_errStr, "current offset: ", std::to_string((long long) offset));
     return -1;
   }
   
@@ -557,10 +577,24 @@ int64_t FmqDeviceShmem::get_size(ident_t id)
 //    0 on success, -1 on failure.
 ///
 
-int FmqDeviceShmem::update_last_id_read(int64_t offsetInStat, int32_t lastIdRead)
+int FmqDeviceShmem::update_last_id_read(int64_t offsetInStat, int32_t lastIdRead,
+                                        int32_t expectedCookie)
 
 {
   
+  clearErrStr();
+
+  // a segment re-created in the other layout since it was attached:
+  // do not write into the wrong field
+
+  si32 cookie;
+  memcpy(&cookie, _statPtr, sizeof(si32));
+  if (BE_to_si32(cookie) != expectedCookie) {
+    _errStr += "ERROR - FmqDeviceShmem::update_last_id_read\n";
+    _errStr += "  Stat magic cookie not as expected\n";
+    return -1;
+  }
+
   off_t offset = offsetInStat;
 
   si32 last_id_read = lastIdRead;

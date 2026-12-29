@@ -81,7 +81,8 @@ public:
   // read
   
   virtual int64_t do_read(ident_t id, void *mess, int64_t len);
-  virtual int update_last_id_read(int64_t offsetInStat, int32_t lastIdRead);
+  virtual int update_last_id_read(int64_t offsetInStat, int32_t lastIdRead,
+                                  int32_t expectedCookie);
   
   // write
 
@@ -108,6 +109,12 @@ private:
   // size of stat and buf
 
   int64_t _nbytes[N_IDENT];
+
+  // sizes requested by the caller, used when creating the segments
+  // (_nbytes may since have been set from an existing queue)
+
+  int32_t _reqNumSlots;
+  int64_t _reqBufSize;
 
   // shared memory and semaphore keys
 

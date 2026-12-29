@@ -427,38 +427,44 @@ with `PrintDataMap` and the DataMapper log. **Not yet tested:**
 queue (since done, §14.2), and `setSaveLatestReadInfo` across a
 restart (since done, §14.2).
 
-## 13. Known issues in Fmq (review of 2026-12-29)
+## 13. Issues found in Fmq (review of 2026-12-29; all fixed)
 
 From the review of the V32/V64 handling. The V32/V64 logic itself was
 found sound: struct layouts, offsets, swapping, checksums (V32 matches
 toolsa exactly) and format tracking. Interleaved toolsa and `Fmq`
 writers on one V32 queue, and V64 with wrap, passed with 0 mismatches
 under ASAN. The three defects fixed on this branch are listed in §12;
-#8, #9 and part of #5 have been fixed since. The others are not fixed.
+#4 to #9 and the minor items below have all been fixed since.
 Line numbers are for `libs/didss/src/Fmq/Fmq.cc` on `ldatainfo-devel`.
 
 | # | Issue | Where | Severity | Suggested fix |
 |---|---|---|---|---|
-| 4 | V32 entries are padded to 8 bytes, not 4 as toolsa does (a 38-byte message: `stored_len` 56, toolsa 52). No interop effect, since readers use `stored_len`, but it contradicts `fmq.doc`. | `_alloc_entry` / entry write: `stored_len` always rounded to `sizeof(si64)` | minor | pad by `_format`, or change the doc |
-| 5 | Shared memory: if the stat segment exists (V32, or other `nslots`) but the buf segment does not, `_open_create` creates the stat with the old sizes and the V64 write runs past the segment. `_open_create` ignores the return of `_prepare_for_writing`, so `init` reports success on a broken queue. | `FmqDeviceShmem::check_exists` -> `_set_sizes_from_existing_queue`; `_open_create` (line 1123) | low; part fixed | reset `_nbytes` before creating; check the return (**done** 2026-12-29: `_open_create` now fails if `_prepare_for_writing` does) |
-| 6 | No check that V32 values fit: `slot_64_to_32` truncates `msg_len`, so a compressed message whose uncompressed size is over `INT32_MAX`, in a V32 queue, fails to decompress. | `slot_64_to_32` | minor | reject such a write on V32 |
-| 7 | Race: `_update_last_id_read` writes at the offset for `_format` without the lock. If an old build recreates the queue as V32 in that window, a V64 reader writes 4 bytes at offset 28 (`end_insert` in V32). The reverse lands in padding. | `_update_last_id_read` (line 3202) | minor | re-check the cookie under the lock, or skip if the stat changed |
+| 4 | **Fixed** (2026-12-29): V32 entries are padded as toolsa did (message padded to 4 bytes, plus 12), matching `fmq.doc`; V64 unchanged. Tested: total stored length for messages of 0, 1, 3, 4, 5 and 38 bytes equals toolsa's; old (toolsa) and new `LdataInfo` writers alternating on a V32 queue, read in full by old and new readers. | `_write_msg` | was: minor | done |
+| 5 | **Fixed** (2026-12-29): shared memory now creates segments with the sizes requested by the caller, not sizes left by `check_exists()` from an existing queue; checks a V64 stat segment is large enough before copying the struct; `_open_create` fails if `_prepare_for_writing` does. Tested: a V32 stat segment left with its buf segment removed, then a read-write open: recreated as V64 with the requested sizes, written and read. | `FmqDeviceShmem::_open_create`, `_set_sizes_from_existing_queue`; `Fmq::_open_create` | was: low | done |
+| 6 | **Fixed** (2026-12-29): a write to a V32 queue of a message whose uncompressed length exceeds `INT32_MAX` is refused with an error, rather than truncated. (Not tested: needs a 2 GB message.) | `_write_msg` | was: minor | done |
+| 7 | **Fixed** (2026-12-29), and wider than the review said: `FmqDeviceFile::update_last_id_read` reopens the stat file by path, so a reader could write into a queue re-created under it, in any layout. The device now locks the file and writes only if its cookie is that of the layout the reader opened; otherwise the read fails, so the reader re-opens. Shared memory checks the cookie too. Writers release the lock while waiting in blocking mode, so this cannot deadlock. Tested: blocking readers on V32 and V64 queues (12 writes through 4 slots, all read), and a queue re-created V64 to V32 under a reader. | `_update_last_id_read`; `FmqDevice*::update_last_id_read` (signature now takes the expected cookie) | was: minor | done |
 | 8 | **Fixed** (2026-12-29): a READ_WRITE open of a stat file that is not a queue of either layout (unknown cookie, e.g. zeroed or overwritten, or too short to hold one, e.g. empty) now re-creates the queue with the requested sizes, with a warning, as builds before the 64-bit update effectively did through `_check_and_clear`. Before the fix, `_detect_format` failed and the writer was blocked until the files were removed by hand. Read-only opens still fail and never re-create. Tested with zeroed V32 and V64, random and empty stat files, and with `FmqTest` (`DsFmq`); valid V32 and V64 queues are still appended to. | `_open_rdwr` | was: minor | done |
 | 9 | **Fixed** (2026-12-29): `GenericQueue::fireTrigger()` now writes the old 136-byte `trigger_32_t` when the times fit in si32 and `says_who` is under 128 characters, else the 64-bit layout; `nextTrigger()` reads both (with `memcpy` and a terminated name). Before, it always wrote the 528-byte 64-bit layout, which older readers cast to the 136-byte struct without a length check, reading time 0 (1970). | `libs/Fmq/src/GenericQueue/GenericQueue.cc` | was: likely bug, mixed sites | done |
 
-Minor and style:
+Minor and style, all **fixed** (2026-12-29):
 
-- `print_stat` shows cookie 88008803 for a V32 queue (it prints the
-  converted in-memory struct). `FmqPrint` prints the layout separately.
-- `TaStr::AddInt(int)` truncates int64 values in `FmqDeviceFile`
-  error messages.
-- The `DEBUG_PRINT` block uses `%d` for int64 values.
-- `_set_sizes_from_existing_queue` attaches 56 bytes but copies 128
-  (safe, since `shmat` maps the whole segment).
-- `Fmq2Fmq`'s `output_buf_size` is an `int`, so it cannot create queues
-  of 2 GB or more; `FmqMon`'s byte counters are `int`.
-- `_recover` dereferences `slot = NULL` in its first loop; unreachable,
-  since `_check_and_recover` is never called.
+- `print_stat` showed cookie 88008803 for a V32 queue; it now prints
+  the cookie stored on disk and the layout.
+- `TaStr::AddInt(int)` truncated int64 values in `FmqDeviceFile` and
+  `FmqDeviceShmem` error messages; they are now formatted as 64-bit.
+- The `DEBUG_PRINT` block in `_write_msg` uses `PRId64` for int64s.
+- `_set_sizes_from_existing_queue` copied 128 bytes from a segment
+  attached for 56; it now checks the segment holds them (#5).
+- `Fmq2Fmq`'s `output_buf_size` is now a TDRP `long` (tested with
+  3000000000); `FmqMon`'s byte counters are `int64_t`.
+- `_recover`: `slot` was NULL in its first loop, and the search for
+  the oldest slot started from ID 0 instead of the youngest ID. Both
+  fixed; still unreachable, since `_check_and_recover` is never called.
+- Found while testing #7: a blocking-mode reader that opened an empty
+  queue printed "Data was skipped even though the fmq is in blocking
+  mode" on its first message, as nothing had been read yet. That path
+  used to end in the heap overflow fixed in §12. Now suppressed until
+  something has been read.
 
 Interop with old builds (behaviour, not defects):
 

@@ -88,9 +88,13 @@ public:
   
   virtual int64_t do_read(ident_t id, void *mess, int64_t len) = 0;
   // write lastIdRead into the stat struct at the given byte offset,
-  // which depends on the queue format and is supplied by Fmq
+  // which depends on the queue format and is supplied by Fmq.
+  // Writes only if the stat magic cookie is expectedCookie, i.e. the
+  // queue is still in the layout the offset is for; returns -1 if not
+  // (the queue has been re-created), so that the reader re-opens it.
 
-  virtual int update_last_id_read(int64_t offsetInStat, int32_t lastIdRead) = 0;
+  virtual int update_last_id_read(int64_t offsetInStat, int32_t lastIdRead,
+                                  int32_t expectedCookie) = 0;
   
   // write
 

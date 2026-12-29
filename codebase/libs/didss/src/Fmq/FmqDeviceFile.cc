@@ -39,6 +39,7 @@
 #include <toolsa/uusleep.h>
 #include <toolsa/Path.hh>
 #include <toolsa/TaStr.hh>
+#include <string>
 #include <toolsa/uusleep.h>
 #include <didss/FmqDeviceFile.hh>
 #include <didss/Fmq.hh>
@@ -204,7 +205,7 @@ off_t FmqDeviceFile::_seek(const string &path, int fd, off_t offset)
   if (lseek(fd, offset, SEEK_SET) < 0) {
     int errNum = errno;
     _errStr += "ERROR - FmqDeviceFile::seek\n";
-    TaStr::AddInt(_errStr, "Cannot seek to offset: ", offset);
+    TaStr::AddStr(_errStr, "Cannot seek to offset: ", std::to_string((long long) offset));
     TaStr::AddStr(_errStr, "file: ", path);
     _errStr += strerror(errNum);
     return -1;
@@ -300,8 +301,8 @@ int64_t FmqDeviceFile::_read(const string &path, int fd, void *mess, int64_t len
         int errNum = errno;
         _errStr += "ERROR - FmqDeviceFile::_read\n";
         TaStr::AddStr(_errStr, "Read error, file: ", path);
-        TaStr::AddInt(_errStr, "  nbytes requested: ", len);
-        TaStr::AddInt(_errStr, "  nbytes read: ", total);
+        TaStr::AddStr(_errStr, "  nbytes requested: ", std::to_string((long long) len));
+        TaStr::AddStr(_errStr, "  nbytes read: ", std::to_string((long long) total));
         _errStr += strerror(errNum);
         return total;
       }
@@ -358,8 +359,8 @@ int64_t FmqDeviceFile::_write(const string &path, int fd, const void *mess, int6
         int errNum = errno;
         _errStr += "ERROR - FmqDeviceFile::_write\n";
         TaStr::AddStr(_errStr, "Write error, file: ", path);
-        TaStr::AddInt(_errStr, "  nbytes requested: ", len);
-        TaStr::AddInt(_errStr, "  nbytes written: ", total);
+        TaStr::AddStr(_errStr, "  nbytes requested: ", std::to_string((long long) len));
+        TaStr::AddStr(_errStr, "  nbytes written: ", std::to_string((long long) total));
         _errStr += strerror(errNum);
         return total;
       }
@@ -438,8 +439,8 @@ int FmqDeviceFile::check_size(ident_t id, int64_t expectedSize)
   if (file_stat.st_size != expectedSize) {
     _errStr += "ERROR - FmqDeviceFile::check_size\n";
     TaStr::AddStr(_errStr, "File is incorrect size: ", _path[id]);
-    TaStr::AddInt(_errStr, "Expected size: ", expectedSize);
-    TaStr::AddInt(_errStr, "Actual   size: ", file_stat.st_size);
+    TaStr::AddStr(_errStr, "Expected size: ", std::to_string((long long) expectedSize));
+    TaStr::AddStr(_errStr, "Actual   size: ", std::to_string((long long) file_stat.st_size));
     return -1;
   }
   
@@ -481,22 +482,50 @@ int64_t FmqDeviceFile::get_size(ident_t id)
 //  Return value:
 //    0 on success, -1 on failure.
 
-int FmqDeviceFile::update_last_id_read(int64_t offsetInStat, int32_t lastIdRead)
+int FmqDeviceFile::update_last_id_read(int64_t offsetInStat, int32_t lastIdRead,
+                                       int32_t expectedCookie)
 
 {
   
-  // need to reopen the file, since it may have been opened read-only
+  clearErrStr();
 
+  // need to reopen the file, since it may have been opened read-only.
+  // The file at the path may not be the one opened, if the queue has
+  // been re-created since: so lock it, as writers do, and check its
+  // magic cookie before writing. (Writers do not hold the lock while
+  // waiting for readers in blocking mode, so this cannot deadlock.)
 
   FILE *stat_file;
   if ((stat_file = fopen(_stat_path.c_str(), "r+")) == NULL) {
+    int errNum = errno;
+    _errStr += "ERROR - FmqDeviceFile::update_last_id_read\n";
+    TaStr::AddStr(_errStr, "  Cannot open stat file: ", _stat_path);
+    _errStr += strerror(errNum);
     return -1;
   }
   
+  int stat_id = fileno(stat_file);
+
+  if (ta_lock_file(_stat_path.c_str(), stat_file, "w")) {
+    _errStr += "ERROR - FmqDeviceFile::update_last_id_read\n";
+    TaStr::AddStr(_errStr, "  Cannot lock stat file: ", _stat_path);
+    fclose(stat_file);
+    return -1;
+  }
+
+  si32 cookie = 0;
+  if (_seek(_stat_path, stat_id, 0) != 0 ||
+      _read(_stat_path, stat_id, &cookie, sizeof(si32)) != sizeof(si32) ||
+      BE_to_si32(cookie) != expectedCookie) {
+    _errStr += "ERROR - FmqDeviceFile::update_last_id_read\n";
+    TaStr::AddStr(_errStr, "  Stat magic cookie not as expected, file: ",
+                  _stat_path);
+    fclose(stat_file); // releases the lock
+    return -1;
+  }
+
   off_t offset = offsetInStat;
 
-  int stat_id = fileno(stat_file);
-  
   if (_seek(_stat_path, stat_id, offset) != offset) {
     fclose(stat_file);
     return -1;
