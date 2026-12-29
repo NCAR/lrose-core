@@ -78,9 +78,10 @@ paramdef int {
   p_descr = "Number of slots in output FMQ.";
 } output_n_slots;
 
-paramdef int {
+paramdef long {
   p_default = 10000;
-  p_descr = "Size of buffer in output FMQ.";
+  p_descr = "Size of buffer in output FMQ (bytes).";
+  p_help = "64-bit, so that buffers of 2 GB or more can be created.";
 } output_buf_size;
 
 paramdef boolean {

@@ -161,8 +161,8 @@ int FmqMon::_run ()
   time_t end = start + _params.monitor_interval;
 
   int count = 0;
-  int nbytesCompressed = 0;
-  int nbytesUncompressed = 0;
+  int64_t nbytesCompressed = 0;
+  int64_t nbytesUncompressed = 0;
   int nMessages = 0;
   
   while (true) {
@@ -198,7 +198,7 @@ int FmqMon::_run ()
       }
       if (_params.mode == Params::ASCII_PRINT) {
         TaArray<char> msg_;
-        int msgLen = input.getMsgLen() + 1;
+        size_t msgLen = input.getMsgLen() + 1;
 	char *msg = msg_.alloc(msgLen);
 	memset(msg, 0, msgLen);
 	memcpy(msg, input.getMsg(), input.getMsgLen());
@@ -251,8 +251,8 @@ int FmqMon::_run ()
 	   << setw(8) << nMessages
 	   << setw(10) << nbytesUncompressed
 	   << setw(10) << nbytesCompressed
-	   << setw(10) << (int) rateUncompressed
-	   << setw(10) << (int) rateCompressed << endl;
+	   << setw(10) << (int64_t) rateUncompressed
+	   << setw(10) << (int64_t) rateCompressed << endl;
 
       cout.flush();
 

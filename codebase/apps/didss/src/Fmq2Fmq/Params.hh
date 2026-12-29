@@ -392,7 +392,7 @@ public:
 
   int output_n_slots;
 
-  int output_buf_size;
+  long output_buf_size;
 
   tdrp_bool_t write_blocking;
 

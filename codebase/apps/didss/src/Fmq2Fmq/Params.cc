@@ -724,15 +724,15 @@
     tt++;
     
     // Parameter 'output_buf_size'
-    // ctype is 'int'
+    // ctype is 'long'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = INT_TYPE;
+    tt->ptype = LONG_TYPE;
     tt->param_name = tdrpStrDup("output_buf_size");
-    tt->descr = tdrpStrDup("Size of buffer in output FMQ.");
-    tt->help = tdrpStrDup("");
+    tt->descr = tdrpStrDup("Size of buffer in output FMQ (bytes).");
+    tt->help = tdrpStrDup("64-bit, so that buffers of 2 GB or more can be created.");
     tt->val_offset = (char *) &output_buf_size - &_start_;
-    tt->single_val.i = 10000;
+    tt->single_val.l = 10000;
     tt++;
     
     // Parameter 'write_blocking'
