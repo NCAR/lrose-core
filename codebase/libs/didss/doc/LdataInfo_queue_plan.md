@@ -420,7 +420,53 @@ Also done:
 Tested: full CMake build; new and old writers and readers on V32 and
 V64 queues; old writer on a V64 queue (§2.5); live polling across the
 XML fallback; `ldata.py` round trip; the review fixes on V32 and V64,
-compressed and not, under ASAN. **Not yet tested:** DataMapper
-registration from `DsFmq` and `DsFmqServer`, `DsFileDist`'s put-thread
-errors end to end, wrap-around with a small queue, and
-`setSaveLatestReadInfo` across a restart.
+compressed and not, under ASAN; DataMapper registration from a local
+`DsFmq` (`FmqTest`) and through `DsFmqServer` (`fmqp:` URL), checked
+with `PrintDataMap` and the DataMapper log. **Not yet tested:**
+`DsFileDist`'s put-thread errors end to end, wrap-around with a small
+queue, and `setSaveLatestReadInfo` across a restart.
+
+## 13. Known issues in Fmq (review of 2026-12-29, not fixed)
+
+From the review of the V32/V64 handling. The V32/V64 logic itself was
+found sound: struct layouts, offsets, swapping, checksums (V32 matches
+toolsa exactly) and format tracking. Interleaved toolsa and `Fmq`
+writers on one V32 queue, and V64 with wrap, passed with 0 mismatches
+under ASAN. The three defects fixed on this branch are listed in §12.
+Line numbers are for `libs/didss/src/Fmq/Fmq.cc` on `ldatainfo-devel`.
+
+| # | Issue | Where | Severity | Suggested fix |
+|---|---|---|---|---|
+| 4 | V32 entries are padded to 8 bytes, not 4 as toolsa does (a 38-byte message: `stored_len` 56, toolsa 52). No interop effect, since readers use `stored_len`, but it contradicts `fmq.doc`. | `_alloc_entry` / entry write: `stored_len` always rounded to `sizeof(si64)` | minor | pad by `_format`, or change the doc |
+| 5 | Shared memory: if the stat segment exists (V32, or other `nslots`) but the buf segment does not, `_open_create` creates the stat with the old sizes and the V64 write runs past the segment. `_open_create` ignores the return of `_prepare_for_writing`, so `init` reports success on a broken queue. | `FmqDeviceShmem::check_exists` -> `_set_sizes_from_existing_queue`; `_open_create` (line 1123) | low | reset `_nbytes` before creating; check the return |
+| 6 | No check that V32 values fit: `slot_64_to_32` truncates `msg_len`, so a compressed message whose uncompressed size is over `INT32_MAX`, in a V32 queue, fails to decompress. | `slot_64_to_32` | minor | reject such a write on V32 |
+| 7 | Race: `_update_last_id_read` writes at the offset for `_format` without the lock. If an old build recreates the queue as V32 in that window, a V64 reader writes 4 bytes at offset 28 (`end_insert` in V32). The reverse lands in padding. | `_update_last_id_read` (line 3202) | minor | re-check the cookie under the lock, or skip if the stat changed |
+| 8 | Behaviour change: a READ_WRITE open of a full-size stat file with a garbage or zero cookie now fails in `_detect_format`, where before `_check_and_clear` re-initialised the queue. The file then blocks writers until deleted. | `_detect_format`, `_open_rdwr` | minor | treat an unknown cookie on READ_WRITE as invalid and clear |
+| 9 | `GenericQueue` always writes the 64-bit `trigger_t` (528 bytes); older readers cast it to the 136-byte struct without a length check and read time 0 (1970). New readers handle both. A TODO in the code notes it. | `libs/Fmq/src/GenericQueue/GenericQueue.cc` (line 91) | likely bug, mixed sites | write the old layout when the values fit, as `DsFmqMsg` does |
+
+Minor and style:
+
+- `print_stat` shows cookie 88008803 for a V32 queue (it prints the
+  converted in-memory struct). `FmqPrint` prints the layout separately.
+- `TaStr::AddInt(int)` truncates int64 values in `FmqDeviceFile`
+  error messages.
+- The `DEBUG_PRINT` block uses `%d` for int64 values.
+- `_set_sizes_from_existing_queue` attaches 56 bytes but copies 128
+  (safe, since `shmat` maps the whole segment).
+- `Fmq2Fmq`'s `output_buf_size` is an `int`, so it cannot create queues
+  of 2 GB or more; `FmqMon`'s byte counters are `int`.
+- `_recover` dereferences `slot = NULL` in its first loop; unreachable,
+  since `_check_and_recover` is never called.
+
+Interop with old builds (behaviour, not defects):
+
+- An old toolsa writer on a V64 queue opens it but every write is
+  rejected; no corruption (§2.5). An old toolsa reader reports checksum
+  and cookie errors rather than returning wrong data.
+- An old C++ `Fmq` writer (pre-64-bit) on a V64 queue: inferred from
+  the code, not tested, that its size check fails and `_check_and_clear`
+  recreates the queue as V32. New readers then get an error and must
+  reopen. `LdataInfo` does: its reader closes on error and reopens on
+  the next read, and its writer opens the queue afresh for each write.
+  Other writers that never re-init after an error will keep failing
+  after a layout change (`Fmq2Fmq` does re-init).
