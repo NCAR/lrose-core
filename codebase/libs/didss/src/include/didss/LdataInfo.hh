@@ -76,6 +76,7 @@
 
 #include <iostream>
 #include <memory>
+#include <sys/types.h>
 #include <string>
 #include <vector>
 #include <toolsa/umisc.h>
@@ -726,8 +727,14 @@ protected:
   string _fmqStatPath;
   string _fmqBufPath;
   int _fmqBufSize;
-  int _bufFileSize;
-  int _statFileSize;
+  // size and identity (device, inode) of the queue files when the
+  // reader opened them, to detect the queue being removed and
+  // recreated (for example by rm_ldata_fmq_files) between reads
+
+  int64_t _bufFileSize;
+  int64_t _statFileSize;
+  dev_t _bufFileDev, _statFileDev;
+  ino_t _bufFileIno, _statFileIno;
   // the queue open for reading, null when closed; owned here, and not
   // copied by copy(), so a copy opens its own queue when it reads
   std::unique_ptr<Fmq> _fmqReader;
@@ -811,6 +818,7 @@ protected:
   int _readFmq(int max_valid_age, bool &newData);
   int _openReadFmq(int max_valid_age);
   void _closeReadFmq();
+  void _seekAfterDelivered(Fmq &fmq);
   void _checkFilesForReading(int max_valid_age,
 			     bool &fmqOK, bool &xmlOK);
   bool _xmlNewerThanPrev() const;

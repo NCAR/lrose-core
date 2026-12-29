@@ -50,6 +50,7 @@
 #include <didss/RapDataDir.hh>
 #include <didss/LdataInfo.hh>
 #include <didss/Fmq.hh>
+#include <cstring>
 #include <utility>
 #include <didss/DataFileNames.hh>
 #include <toolsa/Path.hh>
@@ -196,6 +197,10 @@ LdataInfo &LdataInfo::copy(const LdataInfo &other)
   _fmqBufSize = other._fmqBufSize;
   _bufFileSize = other._bufFileSize;
   _statFileSize = other._statFileSize;
+  _bufFileDev = other._bufFileDev;
+  _statFileDev = other._statFileDev;
+  _bufFileIno = other._bufFileIno;
+  _statFileIno = other._statFileIno;
 
   _dataFileExt = other._dataFileExt;
   _dataType = other._dataType;
@@ -1250,6 +1255,8 @@ void LdataInfo::_init(bool debug, const char *file_name)
   _readFmqFromStart = false;
   _bufFileSize = 0;
   _statFileSize = 0;
+  _bufFileDev = _statFileDev = 0;
+  _bufFileIno = _statFileIno = 0;
 
   char *fmq_str = getenv("LDATA_FMQ_ACTIVE");
   if (fmq_str && STRequal(fmq_str, "false")) {
@@ -1575,6 +1582,20 @@ int LdataInfo::_readFmq(int max_valid_age,
     return -1;
   }
 
+  // a queue removed and recreated with the same sizes since it was
+  // opened: the reader still holds the removed files, so reopen
+
+  if (statFileStats.st_ino != _statFileIno ||
+      statFileStats.st_dev != _statFileDev ||
+      bufFileStats.st_ino != _bufFileIno ||
+      bufFileStats.st_dev != _bufFileDev) {
+    if (_debug) {
+      cerr << "LdataInfo::_readFmq - FMQ files have been replaced, reopening" << endl;
+    }
+    _closeReadFmq();
+    return -1;
+  }
+
   // FMQ is open, read in next message if available
 
   bool gotNew = false;
@@ -1687,6 +1708,10 @@ int LdataInfo::_openReadFmq(int max_valid_age)
   if (_readFmqFromStart) {
     // seek to start
     fmq->seek(Fmq::FMQ_SEEK_START);
+  } else if (_prevModTime > 0) {
+    // reopening, after data has been delivered: the queue was
+    // replaced or resized, or a read failed
+    _seekAfterDelivered(*fmq);
   } else {
     // seek to last entry
     fmq->seek(Fmq::FMQ_SEEK_LAST);
@@ -1695,9 +1720,65 @@ int LdataInfo::_openReadFmq(int max_valid_age)
 
   _statFileSize = statFileStats.st_size;
   _bufFileSize = bufFileStats.st_size;
+  _statFileDev = statFileStats.st_dev;
+  _bufFileDev = bufFileStats.st_dev;
+  _statFileIno = statFileStats.st_ino;
+  _bufFileIno = bufFileStats.st_ino;
 
   return 0;
   
+}
+
+////////////////////////////////////////////////////////////////
+// Position a reopened queue after the entry last delivered.
+//
+// Used when the queue is reopened after data has been delivered:
+// it was replaced (for example removed by rm_ldata_fmq_files and
+// recreated by the next write) or resized, or a read failed. The
+// update that revealed the change has usually been delivered from
+// the XML file already, so seeking to the last entry, as on a first
+// open, would deliver it twice. Instead find the newest entry that
+// matches the info last delivered, and continue after it. If none
+// matches (for example the info came from a writer that writes only
+// the XML file), continue from the end of the queue, rather than
+// deliver entries that may be old.
+
+void LdataInfo::_seekAfterDelivered(Fmq &fmq)
+{
+
+  _loadXmlBuf();
+  string delivered((const char *) _xmlBuf.getPtr(), _xmlBuf.getLen());
+
+  fmq.seek(Fmq::FMQ_SEEK_START);
+  int matchId = -1;
+  LdataInfo entry;
+  bool gotMsg = false;
+  while (fmq.readMsg(&gotMsg) == 0 && gotMsg) {
+    if (entry.disassemble(fmq.getMsg(), (int) fmq.getMsgLen()) == 0) {
+      entry._loadXmlBuf();
+      if (entry._xmlBuf.getLen() == delivered.size() &&
+          memcmp(entry._xmlBuf.getPtr(), delivered.c_str(),
+                 delivered.size()) == 0) {
+        matchId = fmq.getMsgId();
+      }
+    }
+  }
+
+  if (matchId >= 0) {
+    fmq.seekToId(matchId);
+  } else {
+    fmq.seek(Fmq::FMQ_SEEK_END);
+  }
+
+  if (_debug) {
+    cerr << "LdataInfo::_seekAfterDelivered - reopened queue, ";
+    if (matchId >= 0) {
+      cerr << "continuing after entry ID " << matchId << endl;
+    } else {
+      cerr << "last info delivered not found, continuing from the end" << endl;
+    }
+  }
+
 }
 
 ////////////////////////
