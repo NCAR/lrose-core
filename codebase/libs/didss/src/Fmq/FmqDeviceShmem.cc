@@ -38,9 +38,9 @@
 #include <toolsa/file_io.h>
 #include <toolsa/Path.hh>
 #include <toolsa/TaStr.hh>
-#include <Fmq/FmqDeviceShmem.hh>
+#include <didss/FmqDeviceShmem.hh>
 #include <string>
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <semaphore.h>
 #include <sys/sem.h>
 #include <sys/ipc.h>

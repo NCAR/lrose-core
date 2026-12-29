@@ -83,6 +83,10 @@ set (SRCS
       ./DsMessage/DsMsgPart.cc
       ./DsURL/DsURL.cc
       ./DsURL/DsUrlQueue.cc
+      ./Fmq/Fmq.cc
+      ./Fmq/FmqDevice.cc
+      ./Fmq/FmqDeviceFile.cc
+      ./Fmq/FmqDeviceShmem.cc
       ./LdataInfo/LdataInfo.cc
       ./RapDataDir/RapDataDir.cc
       ./RapDataDir/RapDataDir_r.cc

@@ -39,6 +39,7 @@
 #include <toolsa/TaStr.hh>
 #include <toolsa/uusleep.h>
 #include <dsserver/DsLocator.hh>
+#include <dsserver/DmapAccess.hh>
 #include <Fmq/DsFmq.hh>
 using namespace std;
 
@@ -1114,3 +1115,13 @@ int DsFmq::_checkError()
   return 0;
 }
 
+////////////////////////////////////////////////////////////
+// Register the latest info with the data mapper.
+// Called by the base class when setRegisterWithDmap() is on,
+// at the interval set there.
+
+void DsFmq::_dmapRegLatestInfo(time_t now)
+{
+  DmapAccess dmap;
+  dmap.regLatestInfo(now, _fmqPath, "fmq");
+}

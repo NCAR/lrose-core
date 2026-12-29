@@ -52,7 +52,7 @@
 #include <radar/IpsTsInfo.hh>
 #include <radar/IpsTsPulse.hh>
 #include <radar/IpsTsReader.hh>
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 
 using namespace std;
 

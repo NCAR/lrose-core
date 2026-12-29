@@ -34,7 +34,7 @@
 #ifndef _DS_FMQ_MSG_INC_
 #define _DS_FMQ_MSG_INC_
 
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <dsserver/DsServerMsg.hh>
 #include <cstddef>
 #include <cstdint>

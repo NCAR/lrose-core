@@ -40,8 +40,8 @@
 #include <toolsa/Path.hh>
 #include <toolsa/TaStr.hh>
 #include <toolsa/uusleep.h>
-#include <Fmq/FmqDeviceFile.hh>
-#include <Fmq/Fmq.hh>
+#include <didss/FmqDeviceFile.hh>
+#include <didss/Fmq.hh>
 using namespace std;
 
 FmqDeviceFile::FmqDeviceFile(const string &fmqPath, 
@@ -340,7 +340,7 @@ int64_t FmqDeviceFile::_write(const string &path, int fd, const void *mess, int6
   int64_t target_len = len;
   char *ptr = (char *) mess;
   int retries = 100;
-  int total = 0;
+  int64_t total = 0; // write() returns at most ~2 GB per call
   int err_count = 0;
   
   while(target_len > 0) {

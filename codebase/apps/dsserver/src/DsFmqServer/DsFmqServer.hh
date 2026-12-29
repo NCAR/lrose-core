@@ -34,10 +34,20 @@
 #define _DS_FMQ_SERVER_INC_
 
 #include <dsserver/DsProcessServer.hh>
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <Fmq/DsFmqMsg.hh>
 #include "Params.hh"
 using namespace std;
+
+// The local queue: an Fmq that registers with the data mapper when a
+// client asks for it (setRegisterWithDmap). The Fmq base class, in
+// libs/didss, cannot call the data mapper client itself.
+
+class DsFmqServerQueue : public Fmq
+{
+protected:
+  virtual void _dmapRegLatestInfo(time_t now);
+};
 
 class DsFmqServer : public DsProcessServer
 {
@@ -58,7 +68,7 @@ protected:
 
   // local Fmq object, for file operations
 
-  Fmq _fmq;
+  DsFmqServerQueue _fmq;
 
   // local copy of socket
 

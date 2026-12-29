@@ -41,7 +41,7 @@
 #ifndef  HSRL_SIM_HH
 #define  HSRL_SIM_HH
 
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <string>
 #include <dsserver/ProcessServer.hh>
 #include <radar/HsrlRawRay.hh>

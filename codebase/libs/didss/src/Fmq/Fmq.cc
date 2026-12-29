@@ -42,8 +42,8 @@
 #include <toolsa/file_io.h>
 #include <toolsa/uusleep.h>
 #include <toolsa/safe_snprintf.hh>
-#include <dsserver/DmapAccess.hh>
-#include <Fmq/Fmq.hh>
+#include <toolsa/mem.h>
+#include <didss/Fmq.hh>
 #include <climits>
 
 using namespace std;
@@ -66,6 +66,7 @@ Fmq::Fmq()
   _msecBlockingReadTimeout = -1;
 
   _format = FmqFormat::UNKNOWN;
+  _createFormat = FmqFormat::V64;
 
   _dev = NULL;
   _msgLog = NULL;
@@ -1957,7 +1958,7 @@ int Fmq::_read_slot ( int32_t slot_num)
 
   // Make sure we have a valid slot number
 
-  if (slot_num >= _stat.nslots) {
+  if (slot_num < 0 || slot_num >= _stat.nslots) {
     _print_error("_read_slot",
 		 "Invalid slot number %d, nslots = %d\n"
 		 "Make sure writer is not re-creating FMQ repeatedly",
@@ -2311,7 +2312,7 @@ int Fmq::_read_msg (int32_t slot_num)
       // leave data compressed for server to pass on
       _msgBuf.free();
       int64_t msg_len = slot->stored_len - 2 * sizeof(si32);
-      if (_add_read_msg(iptr + 2, msg_len)) {
+      if (_add_read_msg(iptr + 2, msg_len, true)) {
         cerr << "ERROR - _read_msg" << endl;
         return -1;
       }
@@ -2331,18 +2332,21 @@ int Fmq::_read_msg (int32_t slot_num)
 	}
 	return -1;
       }
+      // the length was checked against the slot above; the
+      // uncompressed message may be larger than the buffer
       int64_t msg_len = slot->msg_len;
-      if (_add_read_msg(umsg, msg_len)) {
+      int iret = _add_read_msg(umsg, msg_len, false);
+      ta_compress_free(umsg);
+      if (iret) {
         cerr << "ERROR - _read_msg" << endl;
         return -1;
       }
-      ta_compress_free(umsg);
     }
   } else {
     // data not compressed
     _msgBuf.free();
     int64_t msg_len = slot->msg_len;
-    if (_add_read_msg(iptr + 2, msg_len)) {
+    if (_add_read_msg(iptr + 2, msg_len, true)) {
       cerr << "ERROR - _read_msg" << endl;
       return -1;
     }
@@ -2418,17 +2422,21 @@ int Fmq::_load_read_msg(int32_t msg_type,
 
 ////////////////////////////////////////////////////////////
 //  Add a message to the msg buffer on read
-//  Checks for valid length
+//  Checks for valid length: not negative, and, for a message as
+//  stored (limitToBuf), not larger than the buffer.
+//  The limit is the buffer size in the status struct: _bufSize is
+//  the buf file size when the queue was opened, 0 for a queue
+//  created by this object.
 //  Return value:
 //    0 on success, -1 on failure
 
-int Fmq::_add_read_msg(void *msg, int64_t msg_size)
+int Fmq::_add_read_msg(void *msg, int64_t msg_size, bool limitToBuf)
 {
-  if (msg_size < 0 || msg_size > _bufSize) {
-    cerr << "ERROR - Fmq::_add_to_msg" << endl;
+  if (msg_size < 0 || (limitToBuf && msg_size > _stat.buf_size)) {
+    cerr << "ERROR - Fmq::_add_read_msg" << endl;
     cerr << "  fmq path: " << _fmqPath << endl;
     cerr << "  bad message size on read: " << msg_size << endl;
-    cerr << "  max message size: " << _bufSize << endl;
+    cerr << "  max message size: " << _stat.buf_size << endl;
     return -1;
   }
   _msgBuf.add(msg, msg_size);
@@ -2453,11 +2461,13 @@ int Fmq::_prepare_for_writing(int32_t nslots, int64_t buf_size)
 
   si08 last_byte;
 
-  // a new queue is written in the 64-bit layout; a queue being
-  // re-initialised keeps the layout it was opened in
+  // a new queue is written in the layout set by setCreateFormat(),
+  // 64-bit by default; a queue being re-initialised keeps the layout
+  // it was opened in
 
   if (_format == FmqFormat::UNKNOWN) {
-    _format = FmqFormat::V64;
+    _format = (_createFormat == FmqFormat::V32) ?
+      FmqFormat::V32 : FmqFormat::V64;
   }
 
   // allocate status and slots memory
@@ -3607,6 +3617,11 @@ int Fmq::_detect_format()
 int32_t Fmq::_prev_slot (int32_t slot_num)
   
 {
+  // an empty queue has oldest_slot -1: keep -1 (nothing read), so
+  // that the next read starts at slot 0, where the first message goes
+  if (slot_num < 0) {
+    return -1;
+  }
   if (slot_num == 0) {
     return (_stat.nslots - 1);
   } else {
@@ -4229,13 +4244,36 @@ int Fmq::_doRegisterWithDmap()
   double secsSinceLastReg = (double) now - (double) _dmapPrevRegTime;
   int iret = 0;
   if (secsSinceLastReg >= _dmapRegIntervalSecs) {
-    DmapAccess dmap;
-    dmap.regLatestInfo(now, _fmqPath, "fmq");
+    _dmapRegLatestInfo(now);
     _dmapPrevRegTime = now;
   }
 
   return iret;
   
+}
+
+////////////////////////////////////////////////////////////
+// Register the latest info with the data mapper.
+//
+// The base class is in libs/didss, below libs/dsserver which holds
+// the data mapper client (DmapAccess), so here this does nothing.
+// DsFmq (libs/Fmq) overrides it; so must any other subclass whose
+// users call setRegisterWithDmap().
+
+void Fmq::_dmapRegLatestInfo(time_t now)
+{
+  (void) now;
+}
+
+////////////////////////////////////////////////////////////
+// Fraction of the slots and of the buffer in use.
+// Reads the status and slots from the open queue.
+// Returns 0 on success, -1 on error.
+
+int Fmq::fractionUsed(double *slot_fraction_p,
+                      double *buffer_fraction_p)
+{
+  return _fraction_used(slot_fraction_p, buffer_fraction_p);
 }
 
 ////////////////////////////////////////////////////////////

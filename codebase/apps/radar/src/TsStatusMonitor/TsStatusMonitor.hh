@@ -55,7 +55,7 @@
 #include <radar/IwrfTsReader.hh>
 #include <radar/RadarComplex.hh>
 #include <Radx/RadxTime.hh>
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <Spdb/DsSpdb.hh>
 
 using namespace std;

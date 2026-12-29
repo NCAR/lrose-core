@@ -37,7 +37,7 @@
 #define _DS_FMQ_INC_
 
 #include <deque>
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <Fmq/DsFmqMsg.hh>
 #include <didss/DsURL.hh>
 #include <toolsa/Socket.hh>
@@ -338,6 +338,12 @@ public:
   static const char* FMQ_PROTOCOL;
 
 protected:
+
+  // data mapper registration for a local queue, when
+  // setRegisterWithDmap() is on: the base class (libs/didss) cannot
+  // call the data mapper client, so the registration is done here
+
+  virtual void _dmapRegLatestInfo(time_t now);
 
   // url
 

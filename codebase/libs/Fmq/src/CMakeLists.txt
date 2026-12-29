@@ -76,10 +76,6 @@ set (SRCS
       ./DsFmq/DsFmq.cc
       ./DsFmq/DsFmqMsg.cc
       ./DsRadarQueue/DsRadarQueue.cc
-      ./Fmq/Fmq.cc
-      ./Fmq/FmqDevice.cc
-      ./Fmq/FmqDeviceFile.cc
-      ./Fmq/FmqDeviceShmem.cc
       ./GenericQueue/GenericQueue.cc
       ./NowcastQueue/NowcastProcess.cc
       ./NowcastQueue/NowcastQueue.cc

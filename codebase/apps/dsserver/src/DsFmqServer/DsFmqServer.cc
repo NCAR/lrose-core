@@ -40,6 +40,7 @@
 #include <Fmq/DsFmqMsg.hh>
 #include <toolsa/Socket.hh>
 #include <toolsa/TaStr.hh>
+#include <dsserver/DmapAccess.hh>
 #include "DsFmqServer.hh"
 using namespace std;
 
@@ -575,3 +576,13 @@ int DsFmqServer::_sendReply(int msgType,
 
 }
 
+////////////////////////////////////////////////////////////
+// Register the local queue with the data mapper, for a client
+// that asked for it (setRegisterWithDmap); called by the Fmq
+// base class at the interval set there.
+
+void DsFmqServerQueue::_dmapRegLatestInfo(time_t now)
+{
+  DmapAccess dmap;
+  dmap.regLatestInfo(now, _fmqPath, "fmq");
+}

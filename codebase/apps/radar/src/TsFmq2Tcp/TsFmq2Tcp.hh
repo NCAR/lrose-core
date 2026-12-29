@@ -39,7 +39,7 @@
 #ifndef  _TS_FMQ2TCP_HH_
 #define  _TS_FMQ2TCP_HH_
 
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <string>
 #include <dsserver/ProcessServer.hh>
 #include <didss/DsMessage.hh>

@@ -54,7 +54,7 @@
 #include <radar/IwrfTsPulse.hh>
 #include "MasterReader.hh"
 #include "SlaveReader.hh"
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 
 using namespace std;
 

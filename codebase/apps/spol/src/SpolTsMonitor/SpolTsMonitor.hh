@@ -53,7 +53,7 @@
 #include <radar/IwrfTsPulse.hh>
 #include <radar/IwrfTsReader.hh>
 #include <radar/RadarComplex.hh>
-#include <Fmq/Fmq.hh>
+#include <didss/Fmq.hh>
 #include <Spdb/DsSpdb.hh>
 
 using namespace std;

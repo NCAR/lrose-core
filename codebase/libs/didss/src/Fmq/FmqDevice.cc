@@ -40,8 +40,7 @@
 #include <toolsa/pmu.h>
 #include <toolsa/file_io.h>
 #include <toolsa/uusleep.h>
-#include <dsserver/DmapAccess.hh>
-#include <Fmq/FmqDevice.hh>
+#include <didss/FmqDevice.hh>
 using namespace std;
 
 FmqDevice::FmqDevice(const string &fmqPath,
