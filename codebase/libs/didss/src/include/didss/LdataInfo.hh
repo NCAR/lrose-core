@@ -818,7 +818,7 @@ protected:
   int _readFmq(int max_valid_age, bool &newData);
   int _openReadFmq(int max_valid_age);
   void _closeReadFmq();
-  void _seekAfterDelivered(Fmq &fmq);
+  void _seekAfterDelivered(Fmq &fmq, bool replaced);
   void _checkFilesForReading(int max_valid_age,
 			     bool &fmqOK, bool &xmlOK);
   bool _xmlNewerThanPrev() const;

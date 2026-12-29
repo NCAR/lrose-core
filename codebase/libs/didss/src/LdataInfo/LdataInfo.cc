@@ -368,6 +368,13 @@ void LdataInfo::setSaveLatestReadInfo(const string &label,
 	}
 	if (_openReadFmq(max_valid_age) == 0) {
 	  _fmqReader->seekToId(lastIdRead);
+	  // data up to the state file's save time has been delivered:
+	  // without this, the XML fallback in read() would deliver the
+	  // last entry again when the queue has nothing new
+	  struct stat stateStat;
+	  if (ta_stat(_latestReadInfo->_xmlPath.c_str(), &stateStat) == 0) {
+	    _prevModTime = stateStat.st_mtime;
+	  }
 	}
       }
       if (_debug) {
@@ -1710,8 +1717,13 @@ int LdataInfo::_openReadFmq(int max_valid_age)
     fmq->seek(Fmq::FMQ_SEEK_START);
   } else if (_prevModTime > 0) {
     // reopening, after data has been delivered: the queue was
-    // replaced or resized, or a read failed
-    _seekAfterDelivered(*fmq);
+    // replaced or resized, or a read failed. Replaced if the files
+    // are not the ones opened last time.
+    bool replaced = (statFileStats.st_ino != _statFileIno ||
+                     statFileStats.st_dev != _statFileDev ||
+                     bufFileStats.st_ino != _bufFileIno ||
+                     bufFileStats.st_dev != _bufFileDev);
+    _seekAfterDelivered(*fmq, replaced);
   } else {
     // seek to last entry
     fmq->seek(Fmq::FMQ_SEEK_LAST);
@@ -1738,12 +1750,18 @@ int LdataInfo::_openReadFmq(int max_valid_age)
 // update that revealed the change has usually been delivered from
 // the XML file already, so seeking to the last entry, as on a first
 // open, would deliver it twice. Instead find the newest entry that
-// matches the info last delivered, and continue after it. If none
-// matches (for example the info came from a writer that writes only
-// the XML file), continue from the end of the queue, rather than
-// deliver entries that may be old.
+// matches the info last delivered, and continue after it.
+//
+// If none matches: if the queue files were replaced, the new queue
+// holds only entries written since the old one was removed, so read
+// it from the start; otherwise (same files, after a read error, or
+// info from a writer that writes only the XML file) continue from
+// the end, rather than deliver entries that may be old.
+//
+// prev_mod_time is in the XML but is the reader's own state, not
+// part of the entry, so it is left out of the comparison.
 
-void LdataInfo::_seekAfterDelivered(Fmq &fmq)
+void LdataInfo::_seekAfterDelivered(Fmq &fmq, bool replaced)
 {
 
   _loadXmlBuf();
@@ -1755,6 +1773,7 @@ void LdataInfo::_seekAfterDelivered(Fmq &fmq)
   bool gotMsg = false;
   while (fmq.readMsg(&gotMsg) == 0 && gotMsg) {
     if (entry.disassemble(fmq.getMsg(), (int) fmq.getMsgLen()) == 0) {
+      entry._prevModTime = _prevModTime;
       entry._loadXmlBuf();
       if (entry._xmlBuf.getLen() == delivered.size() &&
           memcmp(entry._xmlBuf.getPtr(), delivered.c_str(),
@@ -1766,6 +1785,8 @@ void LdataInfo::_seekAfterDelivered(Fmq &fmq)
 
   if (matchId >= 0) {
     fmq.seekToId(matchId);
+  } else if (replaced) {
+    fmq.seek(Fmq::FMQ_SEEK_START);
   } else {
     fmq.seek(Fmq::FMQ_SEEK_END);
   }
@@ -1774,6 +1795,8 @@ void LdataInfo::_seekAfterDelivered(Fmq &fmq)
     cerr << "LdataInfo::_seekAfterDelivered - reopened queue, ";
     if (matchId >= 0) {
       cerr << "continuing after entry ID " << matchId << endl;
+    } else if (replaced) {
+      cerr << "new queue, last info delivered not found, reading from the start" << endl;
     } else {
       cerr << "last info delivered not found, continuing from the end" << endl;
     }

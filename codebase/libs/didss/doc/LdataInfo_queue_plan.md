@@ -424,7 +424,8 @@ compressed and not, under ASAN; DataMapper registration from a local
 `DsFmq` (`FmqTest`) and through `DsFmqServer` (`fmqp:` URL), checked
 with `PrintDataMap` and the DataMapper log. **Not yet tested:**
 `DsFileDist`'s put-thread errors end to end, wrap-around with a small
-queue, and `setSaveLatestReadInfo` across a restart.
+queue (since done, §14.2), and `setSaveLatestReadInfo` across a
+restart (since done, §14.2).
 
 ## 13. Known issues in Fmq (review of 2026-12-29)
 
@@ -524,14 +525,29 @@ Reviewing the clean-start case found two problems in the reader
   the XML file, and the reopen, seeking to the last entry, delivered
   it again. This was already so on master for the size-change path.
   A reopen after data has been delivered now finds the newest entry
-  matching the info last delivered and continues after it, or from
-  the end of the queue if none matches (rather than redeliver entries
-  that may be old). `_seekAfterDelivered()`.
+  matching the info last delivered (ignoring `prev_mod_time`, which is
+  the reader's own state) and continues after it. If none matches: a
+  replaced queue (new inode) holds only entries written since the old
+  one was removed, so it is read from the start; the same files (after
+  a read error) are read from the end, rather than redeliver entries
+  that may be old. `_seekAfterDelivered()`.
+- **Duplicate on restart with saved read state** (a regression from the
+  XML fallback of §12, found in testing before a real-time run): with
+  `setSaveLatestReadInfo`, a restarted reader with nothing new in the
+  queue redelivered the last entry from the XML file, because its last
+  delivery time was 0. On resume it is now the state file's
+  modification time.
 
 Tested with `LdataWriter` and a polling reader: queue replaced
-between polls; removed, polled while missing, then recreated; V32
-replaced by V64; and the old-writer XML-only case of §2.5, unchanged.
-Each update is delivered once. **Remaining limit**: if more than one
+between polls; removed, polled while missing, then recreated (with one
+and with two writes before the next poll); replaced, then two writes
+before the reopen; V32 replaced by V64; the old-writer XML-only case of
+§2.5. Each update is delivered once. Also tested: wrap-around in an
+8-slot queue (a reader keeping up gets all 13 entries; one falling
+behind gets the newest 8); resume across reader restarts with
+`setSaveLatestReadInfo`, including no new data and an XML-only update
+while the reader was down; and a zeroed stat file, which the
+`LdataInfo` writer recovers from by recreating the queue. **Remaining limit**: if more than one
 update is written to the new queue before the reader's next poll, the
 reader gets the latest (from the XML file) and skips the earlier ones,
 as it would without the queue. Stopping the readers, or running the
