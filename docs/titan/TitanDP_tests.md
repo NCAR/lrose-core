@@ -694,6 +694,11 @@ dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \
   $TITANDP_PARITY_RUN/storms/20150625.titandp.storms.nc
 ```
 
+In the histogram check, a value within 1e-5 of an inner bin edge
+may land on either side in TitanDP, because Mdvx unpacks the packed
+fields with slightly different rounding (seen with KDP at +-0.5 on the
+two test days), so such a cell is allowed in either bin.
+
 ```
 TITANDP_PARITY_EXTRA=$PWD/TitanDP.dp_all_on \
 TITANDP_PARITY_RUN=<scratch dir> run_titandp_parity.sh
@@ -770,6 +775,17 @@ Both were equal (1,431,512 values, none differing even within the
 tolerance; print diffs only the expected differences),
 `compare_tserver.sh` passed every request and the mixed-format checks,
 and `dpcheck.py` passed on the dp_all_on storms file.
+
+The two-day case was rerun from scratch on 2026-12-28 as well (same
+commit), after all 543 volumes of the two days were regenerated with
+RadxCartDP: a new two-day baseline in `v5_days`, then the parity run,
+plain and with `TitanDP.dp_all_on`. Both were equal on both days, with
+the counts in the table except that the 26th now has 327 scans (one
+more volume, at 23:57:22, with no storms); 1,339,631 and 3,077,429
+values, none differing even within the tolerance. `dpcheck.py` passed
+on both days' dp_all_on storms files, after a fix for values on a
+histogram bin edge (below). See the test log
+for the details.
 
 Found on the way:
 

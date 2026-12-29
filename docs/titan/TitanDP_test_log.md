@@ -24,6 +24,49 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-28: two-day parity on the regenerated volumes (commit c4a6b4a0f)
+
+The KFTG volumes for both test days (543: 228 on the 25th, 315 on the
+26th) were regenerated with
+`lrose-titan/projects/TitanDP/scripts/run_RadxCartDP.kftg`, as 4
+RadxCartDP processes of 12 h each. An earlier attempt with 12
+processes ran the machine (62 GB RAM, 59 GB swap) out of memory: each
+process peaks at about 11 GB. Four peaked at about 44 GB together, with
+no swapping, and took 2 h 20 min. Then, with the debug build (up to
+date with c4a6b4a0f), all with `PARITY_AUTO_RESTART=1` from 25 Jun
+00:00 to 27 Jun 00:00:
+
+- **New two-day v5 baseline**: `run_v5_baseline.sh` to
+  `titan/v5_days`, 647 s. Against the 2026-12-19 baseline it differs
+  only in file times, except that the 26th has one more scan
+  (23:57:22, no storms; 327 scans, was 326). That volume was not among
+  the old volumes. The 25th's `.sd5` and `.td5` files are identical
+  byte for byte.
+- **Two-day parity run**, to `titandp/parity_days`: exact on both
+  days. The 25th: 228 scans, 595 storms, 167 simple and 99 complex
+  tracks, 1,339,631 values. The 26th: 327 scans, 967 storms, 341
+  simple and 131 complex tracks, 3,077,429 values. No value differed,
+  even within the tolerance; the print diffs showed only the expected
+  differences (421,248 and 911,363 lines). 619 s, while the dp_all_on
+  run below ran at the same time.
+- **With `TitanDP.dp_all_on`**, to `titandp/parity_days_dp_on`: exact,
+  the same counts, 4906 s.
+- **`dpcheck.py`** on the dp_all_on storms files: 93 of 94 columns OK
+  on each day; `kdp_hist_vol` failed in 12 bins on the 25th and 6 on
+  the 26th, by up to 0.0053. Each failing storm held one KDP cell
+  within about 1e-6 of the bin edge at +-0.5 (0.49999936, 0.49999372,
+  -0.50000016 as dpcheck unpacks them), which TitanDP put in the other
+  bin: 6 storms on the 25th and 3 on the 26th, two bins each. dpcheck
+  already snaps values near 0 as Mdvx does, but Mdvx's unpacking of
+  the packed KDP rounds differently near other edges too. Unpacking in
+  float32 in dpcheck did not reproduce it, and Mdvx's gridded read
+  path was not traced. The window case has no such cell. dpcheck now
+  allows a cell within 1e-5 of an inner bin edge in either bin (the
+  tolerance of the two bins widened by one cell each). Rerun with
+  that: OK on both days, all 94 columns.
+
+---
+
 ## 2026-12-27: storm properties S5b, echo type (before the commit)
 
 `compute_echo_type_props` (storm properties plan §5.5, §9.12), with

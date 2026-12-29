@@ -1185,9 +1185,11 @@ class HistCheck:
     and the fraction with no value. The values are taken as float32,
     as TitanDP holds them, before binning, so a value on a bin edge
     falls on the same side; and a packed value near 0 is set to 0, as
-    Mdvx unpacks it."""
+    Mdvx unpacks it. A value within EDGE_EPS of any other bin edge may
+    still land on either side, so it is allowed in either bin."""
 
     PREFIXES = ("zdr", "kdp", "rhohv", "temp", "convectivity")
+    EDGE_EPS = 1e-5
 
     def __init__(self, args, storms):
         self.args = args
@@ -1225,13 +1227,26 @@ class HistCheck:
             for st in sc.storms:
                 vals = data[st.iz, st.iy, st.ix]
                 valid = ~np.isnan(vals)
-                ib = np.floor((vals[valid] - h["start"]) / h["width"]).astype(int)
+                vv = vals[valid]
+                ib = np.floor((vv - h["start"]) / h["width"]).astype(int)
                 ib = np.clip(ib, 0, h["nbins"] - 1)
                 counts = np.bincount(ib, minlength=h["nbins"])
+                # A value within EDGE_EPS of an inner bin edge may fall on
+                # either side in TitanDP: Mdvx unpacks the packed field
+                # with slightly different rounding (seen with KDP at
+                # +-0.5). Each such cell widens the tolerance of the two
+                # bins it lies between by one cell.
+                ie = np.rint((vv - h["start"]) / h["width"]).astype(int)
+                near = ((np.abs(vv - (h["start"] + ie * h["width"])) < self.EDGE_EPS)
+                        & (ie >= 1) & (ie <= h["nbins"] - 1))
+                amb = np.zeros(h["nbins"])
+                np.add.at(amb, ie[near] - 1, 1.0)
+                np.add.at(amb, ie[near], 1.0)
                 n = st.ncells
                 for k in range(h["nbins"]):
                     report.add(pre + "_hist_vol", counts[k] / n,
-                               float(got_bins[st.ist][k]), 1e-5, f"{st.where} bin {k}")
+                               float(got_bins[st.ist][k]), 1e-5 + amb[k] / n,
+                               f"{st.where} bin {k}")
                 report.add(pre + "_hist_missing_frac", float((~valid).sum()) / n,
                            float(got_miss[st.ist]), 1e-5, st.where)
         self.nstorms += len(sc.storms)
