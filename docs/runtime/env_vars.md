@@ -138,11 +138,14 @@ The _latest_data_info files are small files which are written to a data director
 
 The following files will be written:
 
-* ```_latest_data_info``` - legacy, original text file. Kept for backward compatibility.
 * ```_latest_data_info.xml``` - XML description of the latest data.
 * ```_latest_data_info.stat``` - status file for a small queue (FMQ) of entries. A queue is needed to ensure that entries are not missed when a number of files are written in rapid succession.
 * ```_latest_data_info.buf``` - buffer file for a small queue (FMQ) of entries. A queue is needed to ensure that entries are not missed when a number of files are written in rapid succession.
 * ```_latest_data_info.lock``` - lock file to prevent simultaneous writes of the queue.
+
+Readers try the queue first, then the XML file. The original text file, ```_latest_data_info```, is no longer written or read (Dec 2026); a copy left in a directory by an older build is ignored.
+
+The queue is handled by the ```Fmq``` class in ```libs/didss```, which reads and writes both the 32-bit queue layout of builds from before Dec 2026 and the 64-bit layout. An existing queue keeps its layout; a new queue is created in the 64-bit layout unless ```LDATA_FMQ_FORMAT``` is set to 32.
 
 ### ***LDATA_FMQ_ACTIVE***
 
@@ -150,7 +153,7 @@ Type: boolean string, lower case (true/false)
 
 Default: true
 
-Action: By default the FMQ is active. If this is set to "false", the FMQ (file message queue) option will be deactivated. If active, the apps write both a text file and an FMQ containing the latest data info. The FMQ option is useful for cases in which data arrives rapidly and the client may miss data information while polling. Since the FMQ is a queue, the client can read the entries without risk of missing an entry. We recommend that you do not set this to false unless you have a really good reason to do so - e.g. perhaps writing across a cross-mount.
+Action: By default the FMQ is active. If this is set to "false", the FMQ (file message queue) option will be deactivated. If active, the apps write both the XML file and an FMQ containing the latest data info. The FMQ option is useful for cases in which data arrives rapidly and the client may miss data information while polling. Since the FMQ is a queue, the client can read the entries without risk of missing an entry. We recommend that you do not set this to false unless you have a really good reason to do so - e.g. perhaps writing across a cross-mount.
 
 Library: didss
 
@@ -161,6 +164,26 @@ Type: integer
 Default: 2500
 
 Action: The number of slots in the FMQ, if it is active. The queue wraps once this number of entries is reached. Increase if data arrives very rapidly and the clients may need more time to read the queue.
+
+Library: didss
+
+### ***LDATA_FMQ_FORMAT***
+
+Type: string, 32 or 64
+
+Default: 64
+
+Action: The layout of a new FMQ. If set to "32", a new queue is created in the 32-bit layout, which builds from before Dec 2026 can read; use this at a site where older and newer builds read the same directories, until all are upgraded. Otherwise a new queue is created in the 64-bit layout. An existing queue is always read and written in its own layout, whatever this is set to. An older build cannot open a 64-bit queue: its readers fall back to the XML file, and its writers fail to write the queue (they report an error, and LdataWriter exits non-zero) but still update the XML file. The queue is left as it is, and newer readers pick up such updates from the XML file.
+
+Library: didss
+
+### ***LDATA_AS_XML***
+
+Type: boolean string, true/false
+
+Default: true
+
+Action: If set to "false", the _latest_data_info.xml file is neither written nor read, and only the FMQ is used. We recommend that you leave this unset.
 
 Library: didss
 

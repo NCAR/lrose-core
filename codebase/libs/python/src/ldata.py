@@ -7,12 +7,22 @@
 # ** 2010/10/7 23:12:29 
 # *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
 # module 'ldata' -- Reading and writing _latest_data_info files.
+#
+# Reads and writes the XML file, _latest_data_info.xml, in the format
+# written by the C++ class LdataInfo (libs/didss). The old ASCII file
+# (_latest_data_info) is no longer written or read by LdataInfo, so it
+# is not used here either. The file message queue (_latest_data_info.stat
+# and .buf) is not written from Python: C++ readers fall back to the XML
+# file when the queue has no new entry.
 
 #
 # Load the needed modules
 #
 
+from __future__ import print_function
+
 import os
+import re
 import stat
 import string
 import sys
@@ -116,7 +126,7 @@ class Ldata:
     def info_read(self, source_str, max_valid_age):
         # Set the file path
 
-        self.file_path = source_str + "/" + self.file_name
+        self.file_path = source_str + "/" + self.file_name + ".xml"
 
         # Check if the info file exists
 
@@ -132,8 +142,7 @@ class Ldata:
             file_age = now - file_stat[stat.ST_MTIME]
             if file_age > max_valid_age:
                 if self.debug and self.too_old_print:
-                    print "LDATA_info_read: info_file ", self.file_path, \
-                          " too old"
+                    print("LDATA_info_read: info_file ", self.file_path, " too old")
                     self.too_old_print = 0
                 return -1
 
@@ -141,9 +150,8 @@ class Ldata:
 
         if file_stat[stat.ST_MTIME] == self.prev_mod_time:
             if self.debug and self.not_modified_print:
-                print "LDATA_info_read: info file ", self.file_path, \
-                      " not modified"
-                print "Last mod time: ", time.ctime(self.prev_mod_time)
+                print("LDATA_info_read: info file ", self.file_path, " not modified")
+                print("Last mod time: ", time.ctime(self.prev_mod_time))
                 self.not_modified_print = 0
             return -1
 
@@ -151,8 +159,7 @@ class Ldata:
 
         if self.read_info_file(self.file_path):
             if self.debug:
-                print "LDATA_info_read: error reading info file ", \
-                      self.file_path
+                print("LDATA_info_read: error reading info file ", self.file_path)
 
                 # Remove bad ldata file
 
@@ -161,7 +168,7 @@ class Ldata:
             return -1
 
         if self.debug:
-            print "LDATA_info_read: success reading ", self.file_path
+            print("LDATA_info_read: success reading ", self.file_path)
 
         # Set prev_mod_time to save it for next iteration
 
@@ -243,8 +250,8 @@ class Ldata:
 
     def info_write(self, source_str, latest_time, file_ext, \
                    user_info_1, user_info_2):
-        self.file_path = source_str + "/_latest_data_info"
-        tmp_path = source_str + "/_latest_data_info.tmp"
+        self.file_path = source_str + "/" + self.file_name + ".xml"
+        tmp_path = self.file_path + ".tmp." + str(os.getpid())
 
         # Fill out the instance information
 
@@ -254,15 +261,48 @@ class Ldata:
         self.info.user_info_1 = user_info_1
         self.info.user_info_2 = user_info_2
 
-        # Write the info
+        # Write the info to a tmp file, then rename it, so that a
+        # reader never sees a partly written file
 
         stream = open(tmp_path, "w")
-        self.info_print(stream)
+        self.xml_print(stream)
         stream.close()
 
-        # Rename the output file
-
         os.rename(tmp_path, self.file_path)
+
+        return 0
+
+
+    #####################################################################
+    # xml_print()
+    #
+    # Prints the info as XML, in the format of LdataInfo (libs/didss)
+    #
+
+    def xml_print(self, stream):
+        if self.info.file_ext:
+            rel_data_path = self.data_subdir() + "/" + self.data_filename()
+        else:
+            rel_data_path = ""
+        stream.write("<latest_data_info>\n")
+        stream.write("  <unix_time>%d</unix_time>\n" % self.ltime.unix_time)
+        stream.write("  <year>%.4d</year>\n" % self.ltime.year)
+        stream.write("  <month>%.2d</month>\n" % self.ltime.month)
+        stream.write("  <day>%.2d</day>\n" % self.ltime.day)
+        stream.write("  <hour>%.2d</hour>\n" % self.ltime.hour)
+        stream.write("  <min>%.2d</min>\n" % self.ltime.minute)
+        stream.write("  <sec>%.2d</sec>\n" % self.ltime.second)
+        stream.write("  <rel_data_path>%s</rel_data_path>\n" % rel_data_path)
+        stream.write("  <file_ext>%s</file_ext>\n" % self.info.file_ext)
+        stream.write("  <data_type>%s</data_type>\n" % self.info.file_ext)
+        stream.write("  <user_info1>%s</user_info1>\n" % self.info.user_info_1)
+        stream.write("  <user_info2>%s</user_info2>\n" % self.info.user_info_2)
+        stream.write("  <is_forecast>false</is_forecast>\n")
+        stream.write("  <forecast_lead_secs>0</forecast_lead_secs>\n")
+        stream.write("  <writer>%s</writer>\n" % self.prog_name)
+        stream.write("  <max_time>0</max_time>\n")
+        stream.write("  <prev_mod_time>0</prev_mod_time>\n")
+        stream.write("</latest_data_info>\n")
 
 
     #####################################################################
@@ -350,8 +390,8 @@ class Ldata:
         try:
             info_file = open(file_path, 'r')
         except IOError:
-            print "ERROR - ", self.prog_name, ":LDATA_info_read"
-            print "Could not open latest data info file"
+            print("ERROR - ", self.prog_name, ":LDATA_info_read")
+            print("Could not open latest data info file")
             return -1
 
         # Perform read
@@ -385,44 +425,50 @@ class Ldata:
     #
 
     def do_read(self, input_file):
-        # Latest time
-
-        ltime_string = input_file.readline()
-        if ltime_string == '':
+        text = input_file.read()
+        if text.find("</latest_data_info>") < 0:
             return -1
-        ltime_string = ltime_string[:string.index(ltime_string, ' ')]
-        #print "ltime_string = ", ltime_string
-        ltime = string.atoi(ltime_string)
+
+        # Latest time - must be present
+
+        unix_time = self.xml_field(text, "unix_time")
+        if unix_time is None:
+            return -1
+        try:
+            ltime = int(unix_time)
+        except ValueError:
+            return -1
         self.info.latest_time = ltime
         self.ltime.set_utime(ltime)
 
-        # file_ext, user_info
+        # file_ext, user_info - optional
 
-        file_ext = input_file.readline()
-        if file_ext == '':
-            return -1
-        self.info.file_ext = string.rstrip(file_ext)
+        self.info.file_ext = self.xml_field(text, "file_ext", "")
+        self.info.user_info_1 = self.xml_field(text, "user_info1", "none")
+        self.info.user_info_2 = self.xml_field(text, "user_info2", "none")
 
-        user_info_1 = input_file.readline()
-        if user_info_1 == '':
-            return -1
-        self.info.user_info_1 = string.rstrip(user_info_1)
+        # forecasts
 
-        user_info_2 = input_file.readline()
-        if user_info_2 == '':
-            return -1
-        self.info.user_info_2 = string.rstrip(user_info_2)
-
-        # number of forecasts
-
-        n_fcasts_string = input_file.readline()
-        if n_fcasts_string == '':
-            return -1
-        n_fcasts_string = string.rstrip(n_fcasts_string)
-        #print "n_fcasts_string = ", n_fcasts_string
-        self.info.n_fcasts = string.atoi(n_fcasts_string)
+        if self.xml_field(text, "is_forecast", "false") == "true":
+            self.info.n_fcasts = 1
+        else:
+            self.info.n_fcasts = 0
 
         return 0
+
+
+    #####################################################################
+    # xml_field()
+    #
+    # returns the text of a field in the XML, stripped, or the default
+    # if the field is not present
+    #
+
+    def xml_field(self, text, name, default=None):
+        match = re.search("<" + name + ">(.*?)</" + name + ">", text, re.S)
+        if match is None:
+            return default
+        return match.group(1).strip()
 
 
 #########################################################################

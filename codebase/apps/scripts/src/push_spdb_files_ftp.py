@@ -47,7 +47,7 @@ def print_usage():
   print "                             Set to -1 to ignore the file time."
   print "                             (default = ", opt_max_valid_age, ")"
   print "   -p | --passive          : Use passive mode in FTP"
-  print "   --push_ldata            : Push the _latest_data_info file from"
+  print "   --push_ldata            : Push the _latest_data_info.xml file from"
   print "                               the input directory after pushing"
   print "                               the data file."
   print "   --sleep_secs <secs>     : Number of seconds to sleep between"
@@ -60,7 +60,7 @@ def print_usage():
 
 ###############################################################
 # push_file(): Push the given file to the appropriate destination.
-#              If opt_push_ldata is set, the _latest_data_info
+#              If opt_push_ldata is set, the _latest_data_info.xml
 #              file is pushed after the data file.
 #
 
@@ -121,14 +121,16 @@ def push_file(input_ldata):
   ftp.rename('_' + indx_filename, indx_filename)
 
   if opt_push_ldata:
-    ldata_path = opt_input_dir + '/_latest_data_info'
+    # the XML file: LdataInfo no longer writes or reads the old
+    # ASCII _latest_data_info file
+    ldata_path = opt_input_dir + '/_latest_data_info.xml'
 
     pmu.force_register('Sending file ' + ldata_path)
 
     ldatafile = open(ldata_path, 'r')
-    ftp.storlines('STOR __latest_data_info', ldatafile)
+    ftp.storlines('STOR __latest_data_info.xml', ldatafile)
     ldatafile.close()
-    ftp.rename('__latest_data_info', '_latest_data_info')
+    ftp.rename('__latest_data_info.xml', '_latest_data_info.xml')
 
   #
   # Close the FTP connection

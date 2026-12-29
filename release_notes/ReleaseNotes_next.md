@@ -59,6 +59,24 @@
 
 * **Titan** - the temperature-override message from the sounding is printed only at the verbose debug level.
 
+# Latest data info and file message queues (FMQ)
+
+* **The `Fmq` base class has moved from `libs/Fmq` to `libs/didss`**, with its storage classes (`FmqDevice`, `FmqDeviceFile`, `FmqDeviceShmem`), so that `LdataInfo` can use it. Include `<didss/Fmq.hh>` in new code; `<Fmq/Fmq.hh>` and the device headers still work, as forwarding headers, and will be removed in a later release. `DsFmq`, `DsRadarQueue` and the other derived classes stay in `libs/Fmq`. The symbols are now in `libdidss`, so programs built outside lrose-core that use FMQs must be rebuilt.
+  * Data mapper registration (`setRegisterWithDmap`) is now done by `DsFmq` and its subclasses; on a plain `Fmq` it does nothing, since `libs/didss` cannot call the data mapper client. Code that registers a plain `Fmq` should use `DsFmq`.
+  * New: `Fmq::setCreateFormat()` chooses the layout of a queue the object creates (64-bit by default, or the 32-bit layout readable by older builds); `Fmq::getFormat()` and `Fmq::fractionUsed()`.
+
+* **The toolsa FMQ C library (`toolsa/fmq.h`, the `FMQ_*` functions) has been removed.** It was limited to 32-bit sizes and times. Code outside lrose-core that used it should move to the `Fmq` class.
+
+* **LdataInfo** (`_latest_data_info` files) now uses the `Fmq` class for its queue (`_latest_data_info.stat`, `.buf`), so it reads and writes both the 32-bit layout of older builds and the 64-bit layout. An existing queue keeps its layout; a new queue is created in the 64-bit layout, unless `LDATA_FMQ_FORMAT=32` is set. **At a site where older and newer builds read the same directories**, set `LDATA_FMQ_FORMAT=32` until all are upgraded: older builds cannot open a 64-bit queue (their readers fall back to the XML file; their writers report an error writing the queue but still update the XML file, leaving the queue as it is, and newer readers pick up those updates from the XML file).
+  * **The old ASCII `_latest_data_info` file is no longer written or read.** Readers use the queue, then `_latest_data_info.xml`. `LDATA_AS_ASCII` and `setUseAscii()` no longer have any effect. The queue entries now hold the XML only, without the old binary struct before it, which all versions decode.
+  * A reader now also picks up an update written only to the XML file (for example by the Python `ldata` module), when the queue has no new entry.
+  * The Python module `libs/python/src/ldata.py` reads and writes `_latest_data_info.xml` instead of the ASCII file, and runs under Python 2 or 3; `push_spdb_files_ftp.py` pushes the XML file.
+  * See `docs/runtime/env_vars.md` for `LDATA_FMQ_FORMAT` and `LDATA_AS_XML`.
+
+* **apps/didss/FmqPrint** replaces `fmq_print`: it prints the status of a queue in either layout, including which layout it is (`-stats`, the default), or the status and every slot (`-slots`).
+
+* **apps/dsserver/DsFileDist** uses the `Fmq` class for its internal error queue.
+
 # MdvSim
 
 * **apps/mdv_utils/MdvSim** - for NetCDF inputs, copies the files and shifts the times in place (`copy_ncf_inputs`, default TRUE), instead of decoding and re-encoding: about 0.1 s per volume instead of about 40 s, and the data are not quantized again. New `output_time_mode` `ARCHIVE_TIMES` (`-archive_times`) keeps the input times, plus `time_offset_secs`, with `replay_rate` setting only the pace. `time_gen` is shifted only for forecast data or when it equals the centroid time. Warns when a product is more than 2 s late.

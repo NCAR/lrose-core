@@ -1,7 +1,10 @@
 # LdataInfo: removing toolsa/fmq, moving the Fmq base class to didss (plan)
 
 Plan, 2026-12-28; revised 2026-12-29 for the user's decision to move
-the `Fmq` base class into `libs/didss` (§3). Review of `LdataInfo`
+the `Fmq` base class into `libs/didss` (§3).
+
+**Status (2026-12-29): implemented on branch `ldatainfo-devel`, all
+in one step.** See §12 for the decisions taken and what was tested. Review of `LdataInfo`
 (`libs/didss`), the toolsa FMQ C code (`libs/toolsa/src/fmq`) and the
 64-bit `Fmq` library (`libs/Fmq`, merged into master as `1d67ca095`).
 Decisions still open are marked **Decision** and listed in §10.
@@ -104,12 +107,13 @@ message, pad, ID) are shared; V64 pads entries to 8 bytes, V32 to 4.
 checked, and cleared if invalid (`_check_and_clear`); a missing queue
 is created.
 
-An old (toolsa) writer that finds a V64 queue: `fmq_open_rdwr` reads
-the stat as V32, so its file size check will most likely fail, and
-`LdataInfo` then calls `FMQ_open_create`, which recreates the queue as
-V32, losing its entries. (Inferred from `fmq_open_rdwr` ->
-`fmq_check_file_sizes`; to be confirmed in testing, §9.) New readers
-see the size change and reopen.
+An old (toolsa) writer that finds a V64 queue: inferred at first to
+recreate it as V32. **Testing showed otherwise** (2026-12-29): the old
+`LdataInfo::write` reports `Cannot write fmq` and returns an error
+(`LdataWriter` exits non-zero), the XML file is still updated, and the
+V64 queue is left intact (its youngest ID unchanged). The new reader
+picks such an update up from the XML file, because it now reads the
+XML file whenever it is newer than the last update seen (§6).
 
 ### 2.6 Dependencies
 
@@ -332,7 +336,7 @@ master, not on `titandp-devel`.
 - **LdataInfo interop, after step 3:**
   - new writer, old (toolsa) reader, on an existing V32 queue;
   - old writer, new reader, V32 and V64;
-  - old writer on a V64 queue: confirm the recreation of §2.5;
+  - old writer on a V64 queue: see §2.5 (no recreation; queue write fails);
   - `FmqMon` reading a queue written by the new `LdataInfo`.
 - **Wrap-around:** a small queue (`LDATA_FMQ_NSLOTS=8`), many writes,
   a reader keeping up and one falling behind by more than the queue.
@@ -356,7 +360,7 @@ master, not on `titandp-devel`.
   different ages against the same directories. If a new writer creates
   a V64 queue, old readers cannot open it and fall back to the XML file
   (so they lose the see-every-update guarantee), and old writers
-  probably recreate it as V32 (§2.5). Options:
+  fail to write it but still update the XML file (§2.5). Options:
   - (a) create V64, as `Fmq` does, plus an option to create V32 at
     mixed sites (for example `LDATA_FMQ_FORMAT=32`). `Fmq` has no way
     to choose today, so this adds a small public setter to `Fmq`
@@ -382,3 +386,41 @@ master, not on `titandp-devel`.
 - **didss uses `libs/Fmq` directly:** circular dependency (§2.6).
 - **Keep toolsa/fmq and fix its 32-bit fields:** a second 64-bit
   implementation to maintain, beside `Fmq`.
+
+## 12. Implementation (2026-12-29)
+
+Decisions:
+
+- **Q1:** (a). `Fmq::setCreateFormat()` added; `LDATA_FMQ_FORMAT=32`
+  makes `LdataInfo` create V32 queues.
+- **Q2:** read order confirmed as FMQ, XML, then ASCII. ASCII is now
+  neither written nor read (`setUseAscii()` is a no-op), since every
+  real-time writer also writes the XML file.
+- **Q3:** `fmq_print` ported to `FmqPrint` (`apps/didss`), with
+  `-stats` (default) and `-slots`.
+- **Q4:** steps 1 to 4 done together on the branch.
+- **Q5:** forwarding headers in `libs/Fmq/src/include/Fmq/`.
+
+Also done:
+
+- `Fmq` registration with the DataMapper moved behind a protected
+  virtual `_dmapRegLatestInfo()`, a no-op in the base class,
+  overridden by `DsFmq` and by `DsFmqServerQueue` in `DsFmqServer`.
+- `DsFileDist`'s error queue ported to `Fmq`.
+- `ldata.py` reads and writes the XML file.
+- When the queue has no new message, the reader reads the XML file if
+  it is newer than the last update seen, so updates by writers that
+  could not write the queue are not missed.
+- Fixes from a review of the V32/V64 handling in `Fmq`: negative slot
+  index on an empty queue (heap overflow), `int` byte count in
+  `FmqDeviceFile::_write` (writes of 2 GB or more), and reads by the
+  object that created the queue failing because its buffer size was
+  still 0.
+
+Tested: full CMake build; new and old writers and readers on V32 and
+V64 queues; old writer on a V64 queue (§2.5); live polling across the
+XML fallback; `ldata.py` round trip; the review fixes on V32 and V64,
+compressed and not, under ASAN. **Not yet tested:** DataMapper
+registration from `DsFmq` and `DsFmqServer`, `DsFileDist`'s put-thread
+errors end to end, wrap-around with a small queue, and
+`setSaveLatestReadInfo` across a restart.
