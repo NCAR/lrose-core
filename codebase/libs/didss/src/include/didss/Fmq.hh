@@ -681,7 +681,7 @@ public:
   ///////////////////////////////////////////////////////////
   //  Print out the status struct.
   
-  void print_stat(FILE *out) const; 
+  void FmqPrintStat(FILE *out) const; 
   
   ///////////////////////////////////////////////////////////
   //  Print out the latest slot read.

@@ -88,7 +88,7 @@
   * A reader in blocking mode no longer writes its read position into a queue that has been re-created under it; the read fails and the reader re-opens the queue.
   * A message too long for a 32-bit layout queue is refused instead of truncated.
   * Shared-memory queues are re-created with the requested sizes, not sizes left over from an old queue.
-  * `print_stat` and `FmqPrint` show the stored magic cookie and the layout; device error messages show 64-bit sizes in full; a spurious "Data was skipped" warning on the first read of an empty blocking queue is gone.
+  * `FmqPrintStat` (was `print_stat`) and `FmqPrint` show the stored magic cookie and the layout; device error messages show 64-bit sizes in full; a spurious "Data was skipped" warning on the first read of an empty blocking queue is gone.
   * `Fmq2Fmq`: `output_buf_size` is now 64-bit, so output queues of 2 GB or more can be created. `FmqMon`: byte counts are 64-bit.
 
 * **GenericQueue trigger messages** are again readable by builds from before the 64-bit update: `fireTrigger()` writes the original 136-byte layout whenever the times are within the 32-bit range (to 2038) and the sender name is under 128 characters, and the 64-bit layout only otherwise. `nextTrigger()` reads both.

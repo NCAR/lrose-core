@@ -713,7 +713,7 @@ bool Fmq::isShmemQueue(const string &fmqPath)
 ////////////////////////////////////////////////////////////
 // Print out the status struct.
 
-void Fmq::print_stat(FILE *out) const
+void Fmq::FmqPrintStat(FILE *out) const
   
 {
 
@@ -839,7 +839,7 @@ int Fmq::print_debug(const char *fmqPath,
    * print status
    */
 
-  qq.print_stat(out);
+  qq.FmqPrintStat(out);
 
   /*
    * print slots
@@ -968,7 +968,7 @@ int Fmq::_free_oldest_slot()
 	    "oldset_slot offset %" PRId64 "\n",
 	    _stat.end_insert, oldest_ptr->offset);
     fprintf(stderr, "\n");
-    print_stat(stderr);
+    FmqPrintStat(stderr);
     fprintf(stderr, "\n");
     _pretty_print_slot(oldest_slot, oldest_ptr, stderr);
     fprintf(stderr, "===============================\n");
@@ -1888,7 +1888,7 @@ int Fmq::_read_stat ()
 	  "checksum is %d, should be %d\n",
 	  storedChecksum, expectedChecksum);
   fprintf(stderr, "  Could not resolve bad checksum, continuing anyway ...\n");
-  print_stat(stderr);
+  FmqPrintStat(stderr);
 
   return 0;
 
@@ -1993,7 +1993,7 @@ int Fmq::_read_slot ( int32_t slot_num)
 		 "Invalid slot number %d, nslots = %d\n"
 		 "Make sure writer is not re-creating FMQ repeatedly",
 		 slot_num, _stat.nslots);
-    print_stat(stderr);
+    FmqPrintStat(stderr);
     return -1;
   }
   
@@ -2161,7 +2161,7 @@ int Fmq::_read_next(int32_t *msg_read)
 	      "buffer wraps. Almost always the number of slots needs to\n"
 	      "be decreased to achieve this, rather than increasing the buffer size.\n");
       fprintf(stderr, "read_next - Fmq: %s\n", _fmqPath.c_str());
-      print_stat(stderr);
+      FmqPrintStat(stderr);
       fprintf(stderr, "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n");
     }
   }

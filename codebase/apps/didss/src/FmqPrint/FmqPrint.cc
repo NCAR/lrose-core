@@ -112,7 +112,7 @@ int main(int argc, char **argv)
     return -1;
   }
 
-  fmq.print_stat(stdout);
+  fmq.FmqPrintStat(stdout);
 
   const char *layout = "unknown";
   if (fmq.getFormat() == Fmq::FmqFormat::V32) {

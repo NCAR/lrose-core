@@ -448,7 +448,7 @@ Line numbers are for `libs/didss/src/Fmq/Fmq.cc` on `ldatainfo-devel`.
 
 Minor and style, all **fixed** (2026-12-29):
 
-- `print_stat` showed cookie 88008803 for a V32 queue; it now prints
+- `FmqPrintStat` (was `print_stat`) showed cookie 88008803 for a V32 queue; it now prints
   the cookie stored on disk and the layout.
 - `TaStr::AddInt(int)` truncated int64 values in `FmqDeviceFile` and
   `FmqDeviceShmem` error messages; they are now formatted as 64-bit.
