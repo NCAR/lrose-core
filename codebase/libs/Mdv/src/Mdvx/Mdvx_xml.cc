@@ -42,6 +42,7 @@
 #include <toolsa/TaStr.hh>
 #include <toolsa/TaArray.hh>
 #include <toolsa/safe_snprintf.hh>
+#include <toolsa/compress.h>
 #include <dataport/bigend.h>
 #include <didss/LdataInfo.hh>
 #include <didss/RapDataDir.hh>

@@ -37,23 +37,8 @@
 // intended for use by programs which must poll to see when
 // new data has been added to some directory or server.
 //
-// The class reads/writes a number of latest data information files:
-//
-//    _latest_data_info: old ASCII format, deprecated
-//    _latest_data_info.xml: XML format, flat file
-//    _latest_data_info.stat |_ old and XML format in
-//    _latest_data_info.buf  |  file message queue (FMQ)
-//
-// The write methods create the data directory if it does not exist.
-//
-// Environment variables:
-//
-//  LDATA_NO_WRITE -    if 'true', do not write _latest_data_info files.
-//                      Default is false.
-//  LDATA_FMQ_ACTIVE  - if 'false', set _useFmq to false. fmq will not be used.
-//                      Default is true.
-//  LDATA_FMQ_NSLOTS -  number of slots in fmq.
-//                      Default is 256.
+// See LdataInfo.hh for the files written and read, and the
+// environment variables.
 //
 /////////////////////////////////////////////////////////////////////
 
@@ -64,6 +49,8 @@
 #include <sys/stat.h>
 #include <didss/RapDataDir.hh>
 #include <didss/LdataInfo.hh>
+#include <didss/Fmq.hh>
+#include <utility>
 #include <didss/DataFileNames.hh>
 #include <toolsa/Path.hh>
 #include <toolsa/str.h>
@@ -165,6 +152,15 @@ LdataInfo &LdataInfo::copy(const LdataInfo &other)
 
   if (this == &other) {
     return *this;
+  }
+
+  // release what this object holds before _init() clears the members:
+  // an open read queue, and the read-state object
+
+  _closeReadFmq();
+  if (_latestReadInfo != NULL) {
+    delete _latestReadInfo;
+    _latestReadInfo = NULL;
   }
   _init(false, LDATA_INFO_FILE_NAME);
 
@@ -366,7 +362,7 @@ void LdataInfo::setSaveLatestReadInfo(const string &label,
 	  cerr << "-------->> seeking to ID: " << lastIdRead << endl;
 	}
 	if (_openReadFmq(max_valid_age) == 0) {
-	  FMQ_seek_to_id (&_fmqReadHandle, lastIdRead);
+	  _fmqReader->seekToId(lastIdRead);
 	}
       }
       if (_debug) {
@@ -568,8 +564,8 @@ int LdataInfo::read(int max_valid_age /* = -1*/ )
 
   // stat files to check which are OK for reading
 
-  bool fmqOK, xmlOK, asciiOK;
-  _checkFilesForReading(max_valid_age, fmqOK, xmlOK, asciiOK);
+  bool fmqOK, xmlOK;
+  _checkFilesForReading(max_valid_age, fmqOK, xmlOK);
 
   // try FMQ first
 
@@ -588,7 +584,13 @@ int LdataInfo::read(int max_valid_age /* = -1*/ )
 	  cerr << "FMQ read successful" << endl;
 	}
 	return 0;
-      } else {
+      }
+      // No new queue entry. A writer that does not write the queue
+      // (for example the Python ldata module) updates only the XML
+      // file, so read that if it is newer than the last data read.
+      // LdataInfo::write() writes the XML file before the queue, so
+      // an update written by LdataInfo is never read twice this way.
+      if (!(_useXml && xmlOK && _xmlNewerThanPrev())) {
 	return -1;
       }
     } else {
@@ -606,24 +608,6 @@ int LdataInfo::read(int max_valid_age /* = -1*/ )
       if (newData) {
 	if (_debug) {
 	  cerr << "XML read successful" << endl;
-	}
-	return 0;
-      } else {
-	return -1;
-      }
-    }
-  }
-  
-  // then try ASCII
-
-  if (_useAscii && asciiOK) {
-    if (_debug) {
-      cerr << "Read - trying ASCII" << endl;
-    }
-    if (_readAscii(max_valid_age, false, newData) == 0) {
-      if (newData) {
-	if (_debug) {
-	  cerr << "ASCII read successful" << endl;
 	}
 	return 0;
       } else {
@@ -699,8 +683,8 @@ int LdataInfo::readForced(int max_valid_age /* = -1*/ ,
 {
 
   bool newData = false;
-  bool fmqOK, xmlOK, asciiOK;
-  _checkFilesForReading(max_valid_age, fmqOK, xmlOK, asciiOK);
+  bool fmqOK, xmlOK;
+  _checkFilesForReading(max_valid_age, fmqOK, xmlOK);
 
   // try the fmq first
   
@@ -708,9 +692,9 @@ int LdataInfo::readForced(int max_valid_age /* = -1*/ ,
     _closeReadFmq();
   }
 
-  if (_useFmq && fmqOK && _fmqReadOpen) {
+  if (_useFmq && fmqOK && _fmqReader) {
     // seek to read last position
-    if (FMQ_seek_back(&_fmqReadHandle) == 0) {
+    if (_fmqReader->seek(Fmq::FMQ_SEEK_BACK) == 0) {
       if (_readFmq(max_valid_age, newData) == 0) {
 	if (newData) {
 	  return 0;
@@ -733,16 +717,6 @@ int LdataInfo::readForced(int max_valid_age /* = -1*/ ,
     }
   }
   
-  // try ASCII
-
-  if (_useAscii && asciiOK) {
-    if (_readAscii(max_valid_age, update_prev_mod_time, newData) == 0) {
-      return 0;
-    } else {
-      return -1;
-    }
-  }
-
   return -1;
 
 }
@@ -753,9 +727,8 @@ int LdataInfo::readForced(int max_valid_age /* = -1*/ ,
 // Writes latest info.
 //
 // The following are written:
-//    _latest_data_info: old ASCII format, deprecated
 //    _latest_data_info.xml: XML format, flat file
-//    _latest_data_info.stat |_ old and XML format in
+//    _latest_data_info.stat |_ XML format in a
 //    _latest_data_info.buf  |  file message queue (FMQ)
 //
 // If latest_time is not specified or is set to 0 (the default)
@@ -811,15 +784,6 @@ int LdataInfo::write(time_t latest_time,
     TaStr::AddStr(_errStr, "ERROR - LdataInfo::write");
     cerr << _errStr;
     return -1;
-  }
-
-  // write the ascii file
-
-  if (_useAscii) {
-    if (_writeAscii()) {
-      _unlockForWrite();
-      return -1;
-    }
   }
 
   // write the XML file if required
@@ -952,30 +916,16 @@ void LdataInfo::assemble(bool xml_only /* = false */) const
 
 {
 
+  // The buffer holds the XML representation only. Until Dec 2026 the
+  // old binary info_t (with its 32-bit time) was put before the XML
+  // unless xml_only was set; disassemble() has always looked for XML
+  // at the start of the buffer first, so readers of all versions
+  // decode an XML-only buffer. xml_only is kept for the API.
+
+  (void) xml_only;
   _buf.free();
-
-  if (!xml_only & _useAscii) {
-
-    // non-XML representation
-
-    info_t info;
-    copyToInfo(info);
-    BEfromInfo(info);
-    _buf.add(&info, sizeof(info));
-    if (_isFcast) {
-      si32 leadTime = _fcastLeadTime;
-      BE_from_array_32(&leadTime, sizeof(leadTime));
-      _buf.add(&leadTime, sizeof(leadTime));
-    }
-
-  }
-
-  // XML representation
-  
-  if (_useXml) {
-    _loadXmlBuf();
-    _buf.add(_xmlBuf.getPtr(), _xmlBuf.getLen());
-  }
+  _loadXmlBuf();
+  _buf.add(_xmlBuf.getPtr(), _xmlBuf.getLen());
   
 }
 
@@ -1276,7 +1226,7 @@ void LdataInfo::_init(bool debug, const char *file_name)
   _notExistPrint = true;
   _tooOldPrint = true;
   _notModifiedPrint = true;
-  _useAscii = true;
+  _useAscii = false;
   _useXml = true;
   _saveLatestReadInfo = false;
   _latestReadInfoLabel.clear();
@@ -1296,7 +1246,7 @@ void LdataInfo::_init(bool debug, const char *file_name)
   // fmq
 
   _useFmq = true;
-  _fmqReadOpen = false;
+  _fmqReader.reset();
   _readFmqFromStart = false;
   _bufFileSize = 0;
   _statFileSize = 0;
@@ -1304,6 +1254,17 @@ void LdataInfo::_init(bool debug, const char *file_name)
   char *fmq_str = getenv("LDATA_FMQ_ACTIVE");
   if (fmq_str && STRequal(fmq_str, "false")) {
     _useFmq = false;
+  }
+
+  // layout of a new queue: 32-bit only if asked for, so that builds
+  // from before Dec 2026 (toolsa FMQ) can still read the queue at
+  // sites running old and new builds; an existing queue keeps its
+  // layout whatever this says
+
+  _fmqCreate32 = false;
+  char *fmq_format = getenv("LDATA_FMQ_FORMAT");
+  if (fmq_format && STRequal(fmq_format, "32")) {
+    _fmqCreate32 = true;
   }
   
   // get number of slots from environment variable if set
@@ -1324,13 +1285,6 @@ void LdataInfo::_init(bool debug, const char *file_name)
   char *asXml = getenv("LDATA_AS_XML");
   if (asXml && STRequal(asXml, "false")) {
     _useXml = false;
-  }
-
-  // support ASCII?
-
-  char *asAscii = getenv("LDATA_AS_ASCII");
-  if (asAscii && STRequal(asAscii, "false")) {
-    _useAscii = false;
   }
 
   // object for latest info
@@ -1411,246 +1365,6 @@ int LdataInfo::_setDirFromUrl(const DsURL &url)
     return -1;
   }
 
-  return 0;
-
-}
-
-/////////////////////////////////////////////////////////////////
-// _readAscii()
-//
-//   max_valid_age:
-//     This is the max age (in secs) for which the 
-//     latest data info is considered valid. If the info is
-//     older than this, we need to wait for new info.
-//     If max_valid_age is set negative, the age test is not done.
-//
-// Side effect:
-//    If new data found, sets newData true and
-//    sets _prevModTime to file modify time.
-//
-// Returns:
-//    0 on success, -1 on failure.
-//
-
-int LdataInfo::_readAscii(int max_valid_age, bool forced, bool &newData)
-
-{
-
-  newData = false;
-
-  // Check if info file exists
-
-  struct stat fileStat;
-  const char *file_path = _infoPath.c_str();
-  if (ta_stat(file_path, &fileStat)) {
-    if (_debug && _notExistPrint) {
-      cerr << "LdataInfo::_readAscii" << endl;
-      cerr << "  File " << _infoPath << " does not exist." << endl;
-      _notExistPrint = false;
-    }
-    return 0;
-  }
-  
-  if (!forced) {
-
-    // check for modified file time
-    
-    if (fileStat.st_mtime == _prevModTime) {
-      if (_debug && _notModifiedPrint) {
-	cerr << "LdataInfo::_readAscii" << endl;
-	cerr << "  File " << _infoPath << " not modified." << endl;
-	cerr << "  Last mod time: " << utimstr(_prevModTime) << endl;
-	_notModifiedPrint = false;
-      }
-      return 0;
-    }
-
-  }
-
-  // new data for forced, so read in file
-
-  if (_doReadAscii(file_path)) {
-    if (_debug) {
-      cerr << "LdataInfo::_readAscii" << endl;
-      cerr << "  Cannot read info file: " << _infoPath << endl;
-    }
-    // Remove bad ldata file.
-    unlink(file_path);
-    return -1;
-  }
-
-  if (_debug) {
-    cerr << "LdataInfo::_readAscii" << endl;
-    cerr << "  Success reading file: " << _infoPath << endl;
-  }
-
-  // set new data flag
-
-  newData = true;
-
-  if (!forced) {
-    // set prev_mod_time to save it for next iteration
-    _prevModTime = fileStat.st_mtime;
-  }
-
-  // reset print flags
-  
-  _notExistPrint = true;
-  _tooOldPrint = true;
-  _notModifiedPrint = true;
-  
-  return 0;
-  
-}
-
-///////////////////////////////////////
-// _doReadAscii()
-//
-// Open, read and close info file.
-//
-// returns 0 on success, -1 on failure
-///
-
-int LdataInfo::_doReadAscii(const char *file_path)
-     
-{
-
-  // open file
-  
-  FILE *info_file;
-  if ((info_file = fopen(file_path, "r")) == NULL) {
-    int errNo = errno;
-    _errStr = "ERROR - LdataInfo::_doReadAscii\n";
-    TaStr::AddStr(_errStr, "Could not open latest data info file: ",
-                  file_path);
-    TaStr::AddStr(_errStr, strerror(errNo));
-    cerr << _errStr;
-    return -1;
-  }
-
-  // perform read
-  
-  if (_scanFileAscii(info_file)) {
-    fclose(info_file);
-    return -1;
-  }
-
-  // debug print
-
-  if (_debug) {
-    print(cerr);
-  }
-  
-  // close file
-
-  fclose(info_file);
-
-  return 0;
-
-}
-
-//////////////////////////////////////////////////////
-// _scanFileAscii()
-//
-// Reads info from open file descriptor
-//
-// returns 0 on success, -1 on failure
-///
-
-int LdataInfo::_scanFileAscii(FILE *in)
-     
-{
-
-  // initialize
-
-  _clearInfo();
-
-  // latest time
-  
-  char line[BUFSIZ];
-  if (fgets(line, BUFSIZ, in) == NULL) {
-    _debugPrint("ASCII file: Cannot find unix time\n");
-    return -1;
-  }
-
-  long ltime;
-  date_time_t dtime;
-  if (sscanf(line, "%ld", &ltime) != 1) {
-    _debugPrint("Cannot decode unix time: %s\n", line);
-    return -1;
-  }
-  if (ltime == -1) {
-    if (sscanf(line, "%ld%d%d%d%d%d%d", &ltime,
-	       &dtime.year, &dtime.month, &dtime.day,
-	       &dtime.hour, &dtime.min, &dtime.sec) != 7) {
-      _debugPrint("ASCII file: Cannot decode unix time: %s\n", line);
-      return -1;
-    }
-    uconvert_to_utime(&dtime);
-    _latestTime = dtime.unix_time;
-  } else {
-    _latestTime = ltime;
-  }
-
-  // read data file ext
-  
-  char tmpStr[LDATA_INFO_STR_LEN];
-  
-  if (fgets(tmpStr, LDATA_INFO_STR_LEN, in) == NULL) {
-    _debugPrint("ASCII file: Cannot read data file ext\n");
-    return -1;
-  }
-  tmpStr[strlen(tmpStr) - 1] = '\0';
-  _dataFileExt = tmpStr;
-  
-  // read user_info
-  
-  if (fgets(tmpStr, LDATA_INFO_STR_LEN, in) == NULL) {
-    _debugPrint("ASCII file: Cannot read user info 1\n");
-    return -1;
-  }
-  tmpStr[strlen(tmpStr) - 1] = '\0';
-  _userInfo1 = tmpStr;
-
-  if (fgets(tmpStr, LDATA_INFO_STR_LEN, in) == NULL) {
-    _debugPrint("ASCII file: Cannot read user info 2\n");
-    return -1;
-  }
-  tmpStr[strlen(tmpStr) - 1] = '\0';
-  _userInfo2 = tmpStr;
-
-  // forecast?
-  
-  int is_fcast;
-  if (fgets(line, BUFSIZ, in) == NULL) {
-    _debugPrint("ASCII file: Cannot read is_fcast flag\n");
-    return -1;
-  }
-  if (sscanf(line, "%d", &is_fcast) != 1) {
-    _debugPrint("ASCII file: Cannot decode is_fcast flag: %s\n", line);
-    return -1;
-  }
-  if (is_fcast == 0) {
-    _isFcast = false;
-  } else {
-    _isFcast = true;
-  }
-
-  // forecast lead time
-
-  if (_isFcast) {
-    if (fgets(line, BUFSIZ, in) == NULL) {
-      _debugPrint("ASCII file: Cannot read lead time\n");
-      return -1;
-    }
-    int itime;
-    if (sscanf(line, "%d", &itime) != 1) {
-      _debugPrint("ASCII file: Cannot decode lead time: %s\n", line);
-      return -1;
-    }
-    _fcastLeadTime = itime;
-  }
-  
   return 0;
 
 }
@@ -1828,7 +1542,7 @@ int LdataInfo::_readFmq(int max_valid_age,
 
   // open fmq if needed
 
-  if (!_fmqReadOpen) {
+  if (!_fmqReader) {
     if (_openReadFmq(max_valid_age)) {
       if (_debug && _tooOldPrint) {
 	cerr << "ERROR - LdataInfo::_readFmq" << endl;
@@ -1863,24 +1577,25 @@ int LdataInfo::_readFmq(int max_valid_age,
 
   // FMQ is open, read in next message if available
 
-  int gotNew = false;
-  if (FMQ_read(&_fmqReadHandle, &gotNew)) {
+  bool gotNew = false;
+  if (_fmqReader->readMsg(&gotNew)) {
     _errStr = "ERROR - LdataInfo::_readFmq\n";
     TaStr::AddStr(_errStr, "  Reading message from fmq: ", _infoPath);
+    TaStr::AddStr(_errStr, "  ", _fmqReader->getErrStr());
     _closeReadFmq();
     cerr << _errStr;
     return -1;
   }
-  int messageId = FMQ_msg_id(&_fmqReadHandle);
 
   if (!gotNew) {
     newData = false;
     return 0;
   }
+  int messageId = _fmqReader->getMsgId();
 
   // disassemble message to load up the object internals
 
-  if (disassemble(FMQ_msg(&_fmqReadHandle), FMQ_msg_len(&_fmqReadHandle))) {
+  if (disassemble(_fmqReader->getMsg(), (int) _fmqReader->getMsgLen())) {
     _errStr = "ERROR - LdataInfo::_readFmq\n";
     TaStr::AddStr(_errStr, "  Cannot disassemble buffer from fmq: ", _infoPath);
     cerr << _errStr;
@@ -1927,7 +1642,7 @@ int LdataInfo::_openReadFmq(int max_valid_age)
   
 {
   
-  if (_fmqReadOpen) {
+  if (_fmqReader) {
     return 0;
   }
 
@@ -1956,33 +1671,27 @@ int LdataInfo::_openReadFmq(int max_valid_age)
     }
   }
   
-  // open fmq
+  // open fmq, read-only; no heartbeat, since LdataInfo never blocks
+  // in the queue
 
-  if (FMQ_init(&_fmqReadHandle, (char *) _infoPath.c_str(),
-	       _debug, "LdataInfo")) {
-    _errStr = "ERROR - LdataInfo::_openReadFmq\n";
-    TaStr::AddStr(_errStr, "  Cannot init fmq: ", _infoPath);
-    cerr << _errStr;
-    return -1;
-  }
-  
-  if (FMQ_open_rdonly(&_fmqReadHandle)) {
+  std::unique_ptr<Fmq> fmq(new Fmq);
+  fmq->setHeartbeat(NULL);
+  if (fmq->initReadOnly(_infoPath.c_str(), "LdataInfo", _debug)) {
     _errStr = "ERROR - LdataInfo::_openReadFmq\n";
     TaStr::AddStr(_errStr, "  Cannot open fmq: ", _infoPath);
+    TaStr::AddStr(_errStr, "  ", fmq->getErrStr());
     cerr << _errStr;
-    FMQ_free(&_fmqReadHandle);
     return -1;
   }
   
-  _fmqReadOpen = true;
-
   if (_readFmqFromStart) {
     // seek to start
-    FMQ_seek_start(&_fmqReadHandle);
+    fmq->seek(Fmq::FMQ_SEEK_START);
   } else {
     // seek to last entry
-    FMQ_seek_last(&_fmqReadHandle);
+    fmq->seek(Fmq::FMQ_SEEK_LAST);
   }
+  _fmqReader = std::move(fmq);
 
   _statFileSize = statFileStats.st_size;
   _bufFileSize = bufFileStats.st_size;
@@ -1996,11 +1705,8 @@ int LdataInfo::_openReadFmq(int max_valid_age)
 
 void LdataInfo::_closeReadFmq()
 {
-  if (_fmqReadOpen) {
-    FMQ_close(&_fmqReadHandle);
-    FMQ_free(&_fmqReadHandle);
-    _fmqReadOpen = false;
-  }
+  // the Fmq destructor closes the queue
+  _fmqReader.reset();
 }
 
 ////////////////////////////////
@@ -2010,17 +1716,15 @@ void LdataInfo::_closeReadFmq()
 
 void LdataInfo::_checkFilesForReading(int max_valid_age,
 				      bool &fmqOK,
-				      bool &xmlOK,
-				      bool &asciiOK)
+				      bool &xmlOK)
   
 {
   
   fmqOK = true;
   xmlOK = true;
-  asciiOK = true;
 
   struct stat statFileStats, bufFileStats;
-  struct stat xmlFileStats, asciiFileStats;
+  struct stat xmlFileStats;
 
   if (ta_stat(_fmqStatPath.c_str(), &statFileStats)) {
     fmqOK = false;
@@ -2030,9 +1734,6 @@ void LdataInfo::_checkFilesForReading(int max_valid_age,
   }
   if (ta_stat(_xmlPath.c_str(), &xmlFileStats)) {
     xmlOK = false;
-  }
-  if (ta_stat(_infoPath.c_str(), &asciiFileStats)) {
-    asciiOK = false;
   }
 
   if (max_valid_age > 0) {
@@ -2046,15 +1747,22 @@ void LdataInfo::_checkFilesForReading(int max_valid_age,
       }
     }
 
-    if (asciiOK) {
-      int age = now - asciiFileStats.st_mtime;
-      if (age > max_valid_age) {
-	asciiOK = false;
-      }
-    }
-
   }
 
+}
+
+////////////////////////////////////////////////////////////////
+// Is the XML file newer than the last data read (_prevModTime)?
+// Used when the queue has no new entry, to pick up updates from
+// writers that write only the XML file.
+
+bool LdataInfo::_xmlNewerThanPrev() const
+{
+  struct stat xmlFileStats;
+  if (ta_stat(_xmlPath.c_str(), &xmlFileStats)) {
+    return false;
+  }
+  return xmlFileStats.st_mtime > _prevModTime;
 }
 
 ///////////////////////////////
@@ -2156,59 +1864,6 @@ void LdataInfo::_closeLockFile() const
 }
   
 ///////////////////////////////////////
-// _writeAscii()
-//
-// Write the ASCII file.
-
-int LdataInfo::_writeAscii() const
-
-{
-
-  // remove tmp file if it exists
-  
-  const char *tmp_path = _tmpInfoPath.c_str();
-  unlink(tmp_path);
-  
-  {
-
-    // open tmp file
-    
-    ofstream out (tmp_path, ios::out);
-    if (!out) {
-      _errStr = "ERROR - LdataInfo::_writeAscii\n";
-      TaStr::AddStr(_errStr, "  Cannot create tmp info file: ", tmp_path);
-      cerr << _errStr;
-      return -1;
-    }
-    
-    // write the info to the tmp file
-    
-    print(out);
-
-  } // out of scope, so file closes
-
-  // remove output file to ensure that NFS cache updates correctly
-  
-  const char *file_path = _infoPath.c_str();
-  unlink(file_path);
-  
-  // rename tmp file to final name
-  
-  if(rename(tmp_path, file_path)) {
-    int errNo = errno;
-    _errStr = "ERROR - LdataInfo::_writeAscii\n";
-    TaStr::AddStr(_errStr, "  Cannot rename tmp file: ", tmp_path);
-    TaStr::AddStr(_errStr, "  to: ", file_path);
-    TaStr::AddStr(_errStr, strerror(errNo));
-    cerr << _errStr;
-    return -1;
-  }
-
-  return 0;
-
-}
-
-///////////////////////////////////////
 // _writeXml()
 //
 // Write in XML format
@@ -2269,37 +1924,41 @@ int LdataInfo::_writeFmq() const
 
 {
 
-  // init handle
+  // The queue is opened, written and closed on each call; writers
+  // are serialized by the lock file (see write()). No heartbeat, since
+  // LdataInfo never blocks in the queue.
 
-  FMQ_handle_t fmq;
-  if (FMQ_init(&fmq, (char *) _infoPath.c_str(),
-	       _debug, "LdataInfo")) {
-    _errStr = "ERROR - LdataInfo::_writeFmq\n";
-    TaStr::AddStr(_errStr, "  Cannot init fmq: ", _infoPath);
-    return -1;
+  Fmq fmq;
+  fmq.setHeartbeat(NULL);
+  if (_fmqCreate32) {
+    // only for a queue created here; an existing queue keeps its layout
+    fmq.setCreateFormat(Fmq::FmqFormat::V32);
   }
 
-  // open
+  // open read-write, creating the queue if it does not exist; an
+  // existing queue that fails its checks is cleared
 
-  if (FMQ_open_rdwr(&fmq, _fmqNSlots, _fmqBufSize)) {
-    if (FMQ_open_create(&fmq, _fmqNSlots, _fmqBufSize)) {
+  if (fmq.initReadWrite(_infoPath.c_str(), "LdataInfo", _debug,
+                        Fmq::END, true, _fmqNSlots, _fmqBufSize)) {
+    // the queue may be unreadable (for example truncated), so try
+    // making it again
+    if (fmq.initCreate(_infoPath.c_str(), "LdataInfo", _debug,
+                       true, _fmqNSlots, _fmqBufSize)) {
       _errStr = "ERROR - LdataInfo::_writeFmq\n";
       TaStr::AddStr(_errStr, "  Cannot open fmq: ", _infoPath);
-      FMQ_free(&fmq);
+      TaStr::AddStr(_errStr, "  ", fmq.getErrStr());
       return -1;
-    } else {
-      if (_debug) {
-        cerr << "--->> Creating new FMQ with requested size" << endl;
-        cerr << "      nslots: " << _fmqNSlots << endl;
-        cerr << "      bufsize: " << _fmqBufSize << endl;
-      }
+    }
+    if (_debug) {
+      cerr << "--->> Creating new FMQ with requested size" << endl;
+      cerr << "      nslots: " << _fmqNSlots << endl;
+      cerr << "      bufsize: " << _fmqBufSize << endl;
     }
   }
 
-  // set compression on
+  // compressed, as before
 
-  FMQ_set_compress(&fmq);
-  FMQ_set_compression_method(&fmq, TA_COMPRESSION_ZLIB);
+  fmq.setCompressionMethod(TA_COMPRESSION_ZLIB);
 
   // assemble the object into the buffer
 
@@ -2307,17 +1966,14 @@ int LdataInfo::_writeFmq() const
   
   // write out serialized object
 
-  if (FMQ_write(&fmq, _buf.getPtr(), _buf.getLen(), 0, 0)) {
+  if (fmq.writeMsg(0, 0, _buf.getPtr(), _buf.getLen())) {
     _errStr = "ERROR - LdataInfo::_writeFmq\n";
     TaStr::AddStr(_errStr, "  Cannot write to fmq: ", _infoPath);
-    FMQ_close(&fmq);
-    FMQ_free(&fmq);
+    TaStr::AddStr(_errStr, "  ", fmq.getErrStr());
     return -1;
   }
 
-  // free up
-
-  FMQ_free(&fmq);
+  // the Fmq destructor closes the queue
 
   return 0;
 

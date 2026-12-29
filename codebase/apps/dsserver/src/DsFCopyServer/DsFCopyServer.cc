@@ -40,6 +40,7 @@
 #include <toolsa/Socket.hh>
 #include <toolsa/DateTime.hh>
 #include <toolsa/Path.hh>
+#include <toolsa/compress.h>
 #include <dsserver/DsLdataInfo.hh>
 #include <sys/stat.h>
 #include <cerrno>

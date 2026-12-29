@@ -40,12 +40,20 @@
 // intended for use by programs which must poll to see when
 // new data has been added to some directory or server.
 //
-// The class reads/writes a number of latest data information files:
+// The class reads/writes these latest data information files:
 //
-//    _latest_data_info: old ASCII format, deprecated
 //    _latest_data_info.xml: XML format, flat file
-//    _latest_data_info.stat |_ old and XML format in
+//    _latest_data_info.stat |_ XML format in a
 //    _latest_data_info.buf  |  file message queue (FMQ)
+//
+// The queue lets a reader see every update in turn, even when data
+// arrives faster than the reader polls. Readers try the queue first,
+// then the XML file. The queue is handled by the Fmq class
+// (didss/Fmq.hh), so it can be in the 32-bit or 64-bit layout; see
+// LDATA_FMQ_FORMAT.
+//
+// The old ASCII file, _latest_data_info, is no longer written or read
+// (Dec 2026).
 //
 // The write methods create the data directory if it does not exist.
 //
@@ -57,18 +65,26 @@
 //                      Default is true.
 //  LDATA_FMQ_NSLOTS -  number of slots in fmq.
 //                      Default is 2500.
+//  LDATA_FMQ_FORMAT -  layout of a NEW queue: '32' for the 32-bit layout,
+//                      readable by builds from before Dec 2026; otherwise
+//                      the 64-bit layout. An existing queue keeps its
+//                      layout. Default is 64.
+//  LDATA_AS_XML -      if 'false', the XML file is not written or read.
+//                      Default is true.
 //
 /////////////////////////////////////////////////////////////////////
 
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 #include <toolsa/umisc.h>
-#include <toolsa/fmq.h>
 #include <toolsa/MemBuf.hh>
 #include <didss/DsURL.hh>
 #include <dataport/port_types.h>
 using namespace std;
+
+class Fmq; // didss/Fmq.hh, used only in LdataInfo.cc
 
 #ifdef LDATA_INFO_FILE_NAME
 #undef LDATA_INFO_FILE_NAME
@@ -376,9 +392,13 @@ public:
   virtual void setFmqNSlots(int nslots);
 
   //////////////////////////////////////
-  // XML and ASCII control
+  // XML control
   //
-  // Both are on by default.
+  // The XML file is on by default.
+  //
+  // setUseAscii() is kept so that existing code, and the DsLdataServer
+  // protocol, are unchanged; it has no effect, since the old ASCII file
+  // is no longer written or read.
 
   virtual void setUseXml(bool use_xml = true) { _useXml = use_xml; }
   virtual void setUseAscii(bool use_ascii = true) { _useAscii = use_ascii; }
@@ -473,9 +493,8 @@ public:
   // Writes latest info.
   //
   // The following are written:
-  //    _latest_data_info: old ASCII format, deprecated
   //    _latest_data_info.xml: XML format, flat file
-  //    _latest_data_info.stat |_ old and XML format in
+  //    _latest_data_info.stat |_ XML format in a
   //    _latest_data_info.buf  |  file message queue (FMQ)
   //
   // If latest_time is not specified or is set to 0 (the default)
@@ -676,7 +695,7 @@ protected:
   string _fileName; // ldata_info file name
 
   bool _useXml; // use XML file
-  bool _useAscii; // use ASCII file
+  bool _useAscii; // no longer used: kept for setUseAscii()
   bool _saveLatestReadInfo; // save latest read info, for restart
   string _latestReadInfoLabel;
 
@@ -709,8 +728,10 @@ protected:
   int _fmqBufSize;
   int _bufFileSize;
   int _statFileSize;
-  bool _fmqReadOpen;
-  FMQ_handle_t _fmqReadHandle;
+  // the queue open for reading, null when closed; owned here, and not
+  // copied by copy(), so a copy opens its own queue when it reads
+  std::unique_ptr<Fmq> _fmqReader;
+  bool _fmqCreate32; // create a new queue in the 32-bit layout
 
   ////////////////////
   // latest read state
@@ -785,21 +806,18 @@ protected:
   void _setLatestTime(time_t latest_time) const;
   int _setDataPath(const string &dataDir);
   int _setDirFromUrl(const DsURL &url);
-  int _readAscii(int max_valid_age, bool forced, bool &newData);
-  int _doReadAscii(const char *file_path);
-  int _scanFileAscii(FILE *in);
   int _readXml(int max_valid_age, bool forced, bool &newData);
   int _doReadXml(const char *file_path, size_t file_len);
   int _readFmq(int max_valid_age, bool &newData);
   int _openReadFmq(int max_valid_age);
   void _closeReadFmq();
   void _checkFilesForReading(int max_valid_age,
-			     bool &useFmq, bool &useXml, bool &useAscii);
+			     bool &fmqOK, bool &xmlOK);
+  bool _xmlNewerThanPrev() const;
   int _makeDir() const;
   int _lockForWrite() const;
   void _unlockForWrite() const;
   void _closeLockFile() const;
-  int _writeAscii() const;
   int _writeXml() const;
   int _writeFmq() const;
   void _writeCatalog() const;
