@@ -426,13 +426,14 @@ with `PrintDataMap` and the DataMapper log. **Not yet tested:**
 `DsFileDist`'s put-thread errors end to end, wrap-around with a small
 queue, and `setSaveLatestReadInfo` across a restart.
 
-## 13. Known issues in Fmq (review of 2026-12-29, not fixed)
+## 13. Known issues in Fmq (review of 2026-12-29)
 
 From the review of the V32/V64 handling. The V32/V64 logic itself was
 found sound: struct layouts, offsets, swapping, checksums (V32 matches
 toolsa exactly) and format tracking. Interleaved toolsa and `Fmq`
 writers on one V32 queue, and V64 with wrap, passed with 0 mismatches
-under ASAN. The three defects fixed on this branch are listed in §12.
+under ASAN. The three defects fixed on this branch are listed in §12;
+#9 has been fixed since. The others are not fixed.
 Line numbers are for `libs/didss/src/Fmq/Fmq.cc` on `ldatainfo-devel`.
 
 | # | Issue | Where | Severity | Suggested fix |
@@ -442,7 +443,7 @@ Line numbers are for `libs/didss/src/Fmq/Fmq.cc` on `ldatainfo-devel`.
 | 6 | No check that V32 values fit: `slot_64_to_32` truncates `msg_len`, so a compressed message whose uncompressed size is over `INT32_MAX`, in a V32 queue, fails to decompress. | `slot_64_to_32` | minor | reject such a write on V32 |
 | 7 | Race: `_update_last_id_read` writes at the offset for `_format` without the lock. If an old build recreates the queue as V32 in that window, a V64 reader writes 4 bytes at offset 28 (`end_insert` in V32). The reverse lands in padding. | `_update_last_id_read` (line 3202) | minor | re-check the cookie under the lock, or skip if the stat changed |
 | 8 | Behaviour change: a READ_WRITE open of a full-size stat file with a garbage or zero cookie now fails in `_detect_format`, where before `_check_and_clear` re-initialised the queue. The file then blocks writers until deleted. | `_detect_format`, `_open_rdwr` | minor | treat an unknown cookie on READ_WRITE as invalid and clear |
-| 9 | `GenericQueue` always writes the 64-bit `trigger_t` (528 bytes); older readers cast it to the 136-byte struct without a length check and read time 0 (1970). New readers handle both. A TODO in the code notes it. | `libs/Fmq/src/GenericQueue/GenericQueue.cc` (line 91) | likely bug, mixed sites | write the old layout when the values fit, as `DsFmqMsg` does |
+| 9 | **Fixed** (2026-12-29): `GenericQueue::fireTrigger()` now writes the old 136-byte `trigger_32_t` when the times fit in si32 and `says_who` is under 128 characters, else the 64-bit layout; `nextTrigger()` reads both (with `memcpy` and a terminated name). Before, it always wrote the 528-byte 64-bit layout, which older readers cast to the 136-byte struct without a length check, reading time 0 (1970). | `libs/Fmq/src/GenericQueue/GenericQueue.cc` | was: likely bug, mixed sites | done |
 
 Minor and style:
 

@@ -77,6 +77,8 @@
 
 * **apps/dsserver/DsFileDist** uses the `Fmq` class for its internal error queue.
 
+* **GenericQueue trigger messages** are again readable by builds from before the 64-bit update: `fireTrigger()` writes the original 136-byte layout whenever the times are within the 32-bit range (to 2038) and the sender name is under 128 characters, and the 64-bit layout only otherwise. `nextTrigger()` reads both.
+
 # MdvSim
 
 * **apps/mdv_utils/MdvSim** - for NetCDF inputs, copies the files and shifts the times in place (`copy_ncf_inputs`, default TRUE), instead of decoding and re-encoding: about 0.1 s per volume instead of about 40 s, and the data are not quantized again. New `output_time_mode` `ARCHIVE_TIMES` (`-archive_times`) keeps the input times, plus `time_offset_secs`, with `replay_rate` setting only the pace. `time_gen` is shifted only for forecast data or when it equals the centroid time. Warns when a product is more than 2 s late.

@@ -46,6 +46,8 @@
  *********************************************************************/
 
 #include <dataport/bigend.h>
+#include <cstdint>
+#include <cstring>
 #include <Fmq/GenericQueue.hh>
 #include <toolsa/pmu.h>
 #include <toolsa/str.h>
@@ -83,22 +85,34 @@ GenericQueue::~GenericQueue(void)
 int GenericQueue::fireTrigger(const string &says_who,
 			      si64 trigger_time, si64 forecast_time)
 {
-  trigger_t trigger;
 
-  // Setup the trigger request
-  // Do the necessary byte swapping
+  // Write the 32-bit layout, which builds from before the 64-bit
+  // update can read, whenever the values fit in it: times within the
+  // si32 range (up to 2038) and says_who shorter than NAME_LEN_32.
+  // Otherwise write the 64-bit layout, which only newer builds read.
+  // nextTrigger() reads both, telling them apart by length.
 
-  trigger.trigger_time = BE_from_si64((si64)trigger_time);
-  trigger.forecast_time = BE_from_si64((si64)forecast_time);
+  bool fits32 =
+    trigger_time >= INT32_MIN && trigger_time <= INT32_MAX &&
+    forecast_time >= INT32_MIN && forecast_time <= INT32_MAX &&
+    says_who.size() < (size_t) NAME_LEN_32;
 
-  // default implementation is 64-bit
-  // TODO: how to handle backward compatibility?
-  // trigger.trigger_time = BE_from_si32((si32)trigger_time);
-  // trigger.forecast_time = BE_from_si32((si32)forecast_time);
+  if (fits32) {
+    trigger_32_t trigger;
+    memset(&trigger, 0, sizeof(trigger));
+    trigger.trigger_time = BE_from_si32((si32) trigger_time);
+    trigger.forecast_time = BE_from_si32((si32) forecast_time);
+    STRncopy(trigger.says_who, says_who.c_str(), NAME_LEN_32);
+    return writeMsg(TRIGGER_MSG, 0, (void*)(&trigger), sizeof(trigger));
+  }
 
-  STRncopy( trigger.says_who, says_who.c_str(), (int)NAME_LEN );
-
+  trigger_64_t trigger;
+  memset(&trigger, 0, sizeof(trigger));
+  trigger.trigger_time = BE_from_si64(trigger_time);
+  trigger.forecast_time = BE_from_si64(forecast_time);
+  STRncopy(trigger.says_who, says_who.c_str(), NAME_LEN_64);
   return writeMsg(TRIGGER_MSG, 0, (void*)(&trigger), sizeof(trigger));
+
 }
 
 
@@ -125,15 +139,19 @@ int GenericQueue::nextTrigger(string &says_who,
     // Do the necessary byte swapping
 
     if (getMsgLen() == sizeof(trigger_64_t)) {
-      trigger_64_t trigger = *((trigger_64_t*)(getMsg()));
-      *trigger_time = (time_t)BE_to_si64(trigger.trigger_time);
-      *forecast_time = (time_t)BE_to_si64(trigger.forecast_time);
+      trigger_64_t trigger;
+      memcpy(&trigger, getMsg(), sizeof(trigger));
+      *trigger_time = BE_to_si64(trigger.trigger_time);
+      *forecast_time = BE_to_si64(trigger.forecast_time);
+      trigger.says_who[NAME_LEN_64 - 1] = '\0';
       says_who = trigger.says_who;
     }
     else if (getMsgLen() == sizeof(trigger_32_t)) {
-      trigger_32_t trigger = *((trigger_32_t*)(getMsg()));
-      *trigger_time = (time_t)BE_to_si32(trigger.trigger_time);
-      *forecast_time = (time_t)BE_to_si32(trigger.forecast_time);
+      trigger_32_t trigger;
+      memcpy(&trigger, getMsg(), sizeof(trigger));
+      *trigger_time = BE_to_si32(trigger.trigger_time);
+      *forecast_time = BE_to_si32(trigger.forecast_time);
+      trigger.says_who[NAME_LEN_32 - 1] = '\0';
       says_who = trigger.says_who;
     }
     else {

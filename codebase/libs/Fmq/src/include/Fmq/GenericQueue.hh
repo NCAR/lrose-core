@@ -157,7 +157,9 @@ private:
     char  says_who[NAME_LEN_32];
   } trigger_32_t;
 
-  // default implementation is 64-bit
+  // fireTrigger() writes trigger_32_t (the layout of builds from
+  // before the 64-bit update) when the values fit in it, otherwise
+  // trigger_64_t; nextTrigger() reads both, by message length.
   typedef trigger_64_t trigger_t;
   static const int NAME_LEN = NAME_LEN_64;
 
