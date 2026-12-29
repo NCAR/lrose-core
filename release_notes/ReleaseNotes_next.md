@@ -81,6 +81,8 @@
 
 * **apps/dsserver/DsFileDist** uses the `Fmq` class for its internal error queue.
 
+* **A corrupt FMQ stat file no longer blocks writers.** A queue whose stat file is not valid in either layout (zeroed, overwritten or empty, for example after a disk filled) is re-created, with a warning, when a writer opens it, as in builds before the 64-bit update. Since that update such a queue could not be opened until its files were removed by hand. Readers still fail on it without changing it. Creating a queue now also reports an error if the queue files cannot be initialized, where before it reported success.
+
 * **GenericQueue trigger messages** are again readable by builds from before the 64-bit update: `fireTrigger()` writes the original 136-byte layout whenever the times are within the 32-bit range (to 2038) and the sender name is under 128 characters, and the 64-bit layout only otherwise. `nextTrigger()` reads both.
 
 # MdvSim

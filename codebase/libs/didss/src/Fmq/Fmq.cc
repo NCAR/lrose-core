@@ -1120,8 +1120,13 @@ int Fmq::_open_create(int32_t nslots, int64_t buf_size)
   // initialize files
   
   _lock_device();
-  _prepare_for_writing(nslots, buf_size);
+  int iret = _prepare_for_writing(nslots, buf_size);
   _unlock_device();
+  if (iret) {
+    _print_error("_open_create", "Cannot initialize the queue: %s",
+                 _fmqPath.c_str());
+    return -1;
+  }
 
   _createdOnOpen = true;
 
@@ -1154,6 +1159,25 @@ int Fmq::_open_rdwr(int32_t nslots, int64_t buf_size)
 
   if (_open_device("r+")) {
     return -1;
+  }
+
+  // If the stat file is not a queue of either layout - an unknown
+  // magic cookie (e.g. zeroed or overwritten), or too short to hold
+  // one (e.g. truncated when a disk filled) - re-create the queue
+  // with the requested sizes. Builds before the 64-bit update did
+  // not check the cookie and re-initialized such a queue in
+  // _check_and_clear(); without this a writer would fail until the
+  // files were removed by hand. Needs the sizes to create with.
+
+  if (_format == FmqFormat::UNKNOWN && _detect_format()) {
+    if (nslots <= 0 || buf_size <= 0) {
+      return -1;
+    }
+    fprintf(stderr, "WARNING  %s:Fmq::_open_rdwr\n", _progName.c_str());
+    fprintf(stderr, "  FMQ path '%s'\n", _fmqPath.c_str());
+    fprintf(stderr, "  Stat file is not a valid FMQ, re-creating the queue\n");
+    _close_device();
+    return _open_create(nslots, buf_size);
   }
 
   // read in status and slots
