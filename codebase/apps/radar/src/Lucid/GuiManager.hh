@@ -381,7 +381,7 @@ private:
   bool _productsEnabled;
   vector<ProdMenuItem *> _productMenuItems;
 
-  // TITAN storms and tracks (docs/titan_display_plan.md): the data,
+  // TITAN storms and tracks (docs/titan/TitanDP_plan.md): the data,
   // and the dialog, created when first shown; both Qt children of
   // this window
 

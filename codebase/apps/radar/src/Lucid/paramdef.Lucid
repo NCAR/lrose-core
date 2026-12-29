@@ -1702,7 +1702,7 @@ commentdef {
 
 commentdef {
   p_header = "<TITAN>";
-  p_text = "TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.titandp.storms.nc and YYYYMMDD.titandp.tracks.nc). IN DEVELOPMENT: with titan_active set, the main menu bar has a TITAN action that opens the TITAN dialog; the storms and tracks are drawn in the plan view, where a track can be selected; time histories follow (docs/titan_display_plan.md). The v5 TITAN files are not supported; use Rview for them.";
+  p_text = "TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.titandp.storms.nc and YYYYMMDD.titandp.tracks.nc). IN DEVELOPMENT: with titan_active set, the main menu bar has a TITAN action that opens the TITAN dialog; the storms and tracks are drawn in the plan view, where a track can be selected, and the selected track's properties are plotted against time in the time-history window (docs/titan/TitanDP_plan.md, section 4). The v5 TITAN files are not supported; use Rview for them.";
 }
 
 paramdef boolean {

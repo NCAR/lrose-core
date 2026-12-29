@@ -24,7 +24,7 @@
 /////////////////////////////////////////////////////////////
 // TitanManager.hh
 //
-// The TITAN data for the display (docs/titan_display_plan.md §3):
+// The TITAN data for the display (docs/titan/TitanDP_plan.md §4.3):
 // which TitanDP days to read, the reads in a worker thread, and the
 // current snapshot. Owned by GuiManager; the TITAN dialog, and later
 // the plan-view layer and the time-history window, read the snapshot
@@ -97,7 +97,7 @@ public:
   const TitanDisplayOptions &options() const { return _options; }
   void setOptions(const TitanDisplayOptions &options);
 
-  // The selected track (§5.2). It is kept across new snapshots, and
+  // The selected track (§4.5.2). It is kept across new snapshots, and
   // cleared when its day or track is no longer loaded.
   const TitanSelection &selection() const { return _selection; }
   void setSelection(const TitanSelection &selection);

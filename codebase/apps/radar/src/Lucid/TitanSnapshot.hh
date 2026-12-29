@@ -25,7 +25,7 @@
 // TitanSnapshot.hh
 //
 // The TITAN storms and tracks for the days Lucid's timeline covers,
-// read from TitanDP day files (docs/titan_display_plan.md §3).
+// read from TitanDP day files (docs/titan/TitanDP_plan.md §4.3).
 //
 // A snapshot is built in a worker thread (TitanReadThread), then
 // handed to the GUI thread whole, as a shared_ptr<const TitanSnapshot>,

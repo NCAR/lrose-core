@@ -172,7 +172,7 @@ class DLL_EXPORT TimeControl : public QDialog {
   // Move the accepted realtime window and selection to the current live edge.
   bool advanceRealtimeToNow();
 
-  // Frames from scan times (docs/titan_display_plan.md §6, the TITAN
+  // Frames from scan times (docs/titan/TitanDP_plan.md §4.6, the TITAN
   // scans). The movie definition (start, frames x interval) still sets
   // the time span; when scan frames are on, the frames are the scans
   // within the span instead of regular intervals: each frame centred

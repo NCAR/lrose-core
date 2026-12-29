@@ -1303,7 +1303,7 @@ Second pass (2026-12-19), the user's decisions:
 - **Next stage** (2026-12-21): merge into master, then DP properties,
   then Lucid displays, then the day boundary (which replaces the
   "Tracks across day files" item above):
-  [TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md).
+  [TitanDP_plan.md](TitanDP_plan.md).
 - **Enhanced storm properties** (stage 2, planned 2026-12-23): the
   Phase 2 item above, widened to model, terrain, ECCO, PID and
   lightning properties:

@@ -24,8 +24,8 @@
 /////////////////////////////////////////////////////////////
 // TitanRenderer.hh
 //
-// Draws the TITAN layer of the plan view (docs/titan_display_plan.md
-// §5.1) into a transparent image: for every complex track alive at
+// Draws the TITAN layer of the plan view (docs/titan/TitanDP_plan.md
+// §4.5.1) into a transparent image: for every complex track alive at
 // the current scan, the past, current and future storm shapes, the
 // forecast shapes, track and forecast vectors, and the annotation of
 // the current storms, as Rview draws them.
@@ -94,7 +94,7 @@ public:
   // shape (as drawn with these options) contains the point, the one
   // with the nearest centroid if several do; else the one whose
   // projected-area centroid is nearest, within a few pixels; else
-  // none (§5.2, D4). Any storm of the scan with a track entry can be
+  // none (§4.5.2, display D4). Any storm of the scan with a track entry can be
   // picked, drawn or not.
   static Pick pick(const WorldPlot &plot,
                    const TitanSnapshot &snapshot,

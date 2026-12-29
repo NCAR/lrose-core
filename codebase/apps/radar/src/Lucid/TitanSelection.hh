@@ -24,7 +24,7 @@
 /////////////////////////////////////////////////////////////
 // TitanSelection.hh
 //
-// The selected TITAN track (docs/titan_display_plan.md §5.2, §5.3).
+// The selected TITAN track (docs/titan/TitanDP_plan.md §4.5.2, §4.5.3).
 //
 // TitanSelection names the track picked: its day and its complex and
 // simple track numbers. Track numbers are those of one day's tracks

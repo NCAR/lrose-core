@@ -2,7 +2,7 @@
 
 Design, 2026-12-21. Status: proposed; the decisions in §9 are open.
 Scheduled after the DP properties and the Lucid displays: stage 4 of
-[TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md).
+[TitanDP_plan.md](TitanDP_plan.md).
 
 Related: [TitanDP_netcdf_io_design.md](TitanDP_netcdf_io_design.md)
 (§4.3 "Day boundary, like v5", which this replaces),

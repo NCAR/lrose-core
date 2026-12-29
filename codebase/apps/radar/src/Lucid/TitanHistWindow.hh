@@ -24,7 +24,7 @@
 /////////////////////////////////////////////////////////////
 // TitanHistWindow.hh
 //
-// The TITAN time-history window (docs/titan_display_plan.md §7): the
+// The TITAN time-history window (docs/titan/TitanDP_plan.md §4.7): the
 // selected track over its life, as a vertical stack of panels sharing
 // the time axis, with a full-height line at the current scan. Panels
 // are time series of storm columns, time-heights of layer columns,

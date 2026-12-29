@@ -2,8 +2,8 @@
 
 Plan, 2026-12-23. Status: decisions D1 to D14 made by the user,
 2026-12-23 (§10); the order of the steps is decided as we go (§9). S1
-is done (§9.1); S2 is in, and S2b fixed the header-read cost, with the
-field-decode cost still open (§9.2); S3a, the temperature properties,
+is done (§9.1); S2 is in, and S2b fixed the header-read cost; the
+field-decode cost is logged, not pass/fail (§9.2, user 2026-12-28); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
 (§9.6); S5a, the PID properties, is done (§9.7); S5b, the echo type
@@ -19,7 +19,7 @@ How each step is implemented, with a reading order for its code, is
 in [TitanDP_storm_props_impl.md](TitanDP_storm_props_impl.md).
 
 This expands stage 2 of
-[TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md) (§3), from the
+[TitanDP_plan.md](TitanDP_plan.md) (§3), from the
 user's notes of 2026-12-23 (`TitanDP_prompt.txt`), the design's
 Phase 2 ([TitanDP_netcdf_io_design.md](TitanDP_netcdf_io_design.md)
 §3.3, §3.6, §6) and a survey of the code (§2).
@@ -1007,15 +1007,17 @@ As planned for stage 2 (next-stage plan §3), made concrete:
   check (§4.2), `TempGrid` crossings (inversion, no crossing, missing
   levels), the PID class table, the lightning assignment rules.
 - **Run time** on the two test days, options off against on, per
-  property group; recorded in the test log. The target is to stay
-  within about 1.3 x the v5 run time with all groups on; the field
-  reads are the expected cost.
+  property group; recorded in the test log. Logged, not pass/fail
+  (user, 2026-12-28): the earlier target of about 1.3 x the v5 run
+  time with all groups on is dropped as a test criterion, and speed
+  optimization waits until the system is more mature. The field reads
+  are the expected cost.
 - **Plausibility** on the test days: plots (Python) of the new
   properties against time for some long tracks, for the user to judge
   before anything is promoted.
 
-**Data still needed:** the KFTG volumes regenerated with the fixed
-ECCO heights (D8; the user, offline); lightning for 2015-06-25/26
+**Data still needed** (the KFTG volumes regenerated with the fixed
+ECCO heights, D8, are done): lightning for 2015-06-25/26
 around KFTG (source deferred, D10); a supercell case with rotation (KFTG data with dealiased
 velocity, or another radar); an MRMS case for path (c).
 
@@ -1028,7 +1030,7 @@ go (D11); S1 comes first, since the rest store into it.
 | Step | Content | Depends on |
 |---|---|---|
 | S1 | Library: 2-D and layer extension columns, `dp_params` group, per-file settings check, PrintTitanDP; unit tests (§4.2). **Done** 2026-12-23 (§9.1) | D1, D2 |
-| S2 | App: `DpFields` registry and read on demand; `DpAccumulator` skeleton in `Props`; option switches; run-time baseline. **Code in** 2026-12-23; the run time with options on is open (§9.2) | S1 |
+| S2 | App: `DpFields` registry and read on demand; `DpAccumulator` skeleton in `Props`; option switches; run-time baseline. **Done** 2026-12-23, S2b 2026-12-26; the run time with options on is logged, not pass/fail (§9.2) | S1 |
 | S3 | `TempGrid` (input volume source); freezing level, -20 C and divergence heights; temperature fractions and volumes; stored model winds and shear (§5.2, §5.3) | S2, D3, D5 |
 | S4 | Precip flux from rate fields (§5.1); terrain and data-quality props (§5.11) | S2 |
 | S5 | PID class table, PID class and group fractions, derived PID props; echo type fractions and convectivity stats (§5.4, §5.5) | S2, S3 |
@@ -1036,7 +1038,7 @@ go (D11); S1 comes first, since the rest store into it.
 | S7 | Lightning (§5.7), after the lightning design review (TBD in §5.7) | S2, lightning data |
 | S8 | Rotation: LLSD `AzShear` added to RadxCartDP, then its storm and layer stats in TitanDP; meso depth; deviant motion, Bunkers and SRH in the tracks (§5.8); the Cartesian fallback only if needed | S3 |
 | S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3) | S3-S5 |
-| S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5-S7 |
+| S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5, S6, and the Lucid TITAN display ([TitanDP_plan.md](TitanDP_plan.md) L7, L8); S7 deferred |
 | S11 | DP regression baseline and check, beside the v5 parity check (§9.3) | S10, regenerated KFTG volumes |
 
 **Order** (D11; user, 2026-12-26): S2b (the header-read fix), then the
@@ -1088,7 +1090,7 @@ Done in S2: a refused append is fatal (§9.2).
 Separately, not blocking: the RadxCartDP terrain crash (§2.2) and
 the `MdvMergeDP` plan (§3.4). The ECCO height fix is done (D8).
 
-### 9.2 S2, code in 2026-12-23; run time open
+### 9.2 S2, code in 2026-12-23; run time logged
 
 In the app (`apps/titan/src/TitanDP`):
 
@@ -1121,7 +1123,8 @@ In the app (`apps/titan/src/TitanDP`):
 Results (test log, 2026-12-23): options off, parity exact on both
 days and `compare_tserver.sh` OK; 616 s for the two days. With every
 group on, the run was stopped at about 9.6 s per scan against 1.1 s,
-so about 8.5 times, far over the 1.3 target (§8).
+so about 8.5 times, far over the 1.3 target then set (§8; dropped as
+a test criterion 2026-12-28).
 
 **Next:** find the cost before S3. Suspect first the per-scan header
 read (`readAllHeaders()` on CF NetCDF may decode the whole file); if
@@ -1132,7 +1135,7 @@ rerun the options-on parity, which has no result yet.
 **S2b, 2026-12-26** (test log): the header read cost about 1.3 s per
 scan; it is now done only after a failed read, with the last check's
 result reused for an hour of data time. The parity run is back to
-about 1.2 s per scan. The options-on parity is exact. Open: each
+about 1.2 s per scan. The options-on parity is exact. Each
 extra field costs about 0.7 to 1.1 s per scan to decode, so all groups
 on is about 7.7 times the parity run; options for the field reads are
 in §3.1 (Run time).

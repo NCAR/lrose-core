@@ -24,7 +24,7 @@
 /////////////////////////////////////////////////////////////
 // TitanDialog.hh
 //
-// The TITAN dialog (docs/titan_display_plan.md §4), opened from the
+// The TITAN dialog (docs/titan/TitanDP_plan.md §4.4), opened from the
 // TITAN action on the main menu bar (present with titan_active): a
 // non-modal dialog, parented to the main window,
 // with a tab per group of controls:

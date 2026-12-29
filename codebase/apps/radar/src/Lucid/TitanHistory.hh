@@ -25,7 +25,7 @@
 // TitanHistory.hh
 //
 // The time history of the selected TITAN track
-// (docs/titan_display_plan.md §7): for any storm column, one trace per
+// (docs/titan/TitanDP_plan.md §4.7): for any storm column, one trace per
 // simple track, and one for the family combined, over the track's
 // scans; with a forecast from the current scan for the columns that
 // have a rate of change in dval_dt.

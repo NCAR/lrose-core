@@ -25,7 +25,7 @@
 // TitanReadThread.hh
 //
 // Reads TitanDP day pairs into a TitanSnapshot, in a worker thread
-// (docs/titan_display_plan.md §3), as SymprodReadThread does for the
+// (docs/titan/TitanDP_plan.md §4.3), as SymprodReadThread does for the
 // symbolic products.
 //
 // The thread works only on its request and its own snapshot; it never

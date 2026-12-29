@@ -90,7 +90,7 @@ bool clampAtZero(const std::string &name)
 } // namespace
 
 /////////////////////////////////////////////////////////////
-// Combining rules (plan §7, D5). Extensive quantities sum: the
+// Combining rules (plan §4.7, display D5). Extensive quantities sum: the
 // storms of a family at one time are parts of one system, so its
 // volume or mass is the sum. They are recognised by their units
 // (volume, area, mass, flux), which spares a list of every *_vol

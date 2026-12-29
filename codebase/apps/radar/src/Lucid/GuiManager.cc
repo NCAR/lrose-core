@@ -1154,7 +1154,7 @@ void GuiManager::_setupWindows()
                 _titanMgr->selectStorm(iday, stormIndex);
               });
     }
-    // Frames from the TITAN scans (§6): the time controller offers the
+    // Frames from the TITAN scans (TitanDP_plan.md §4.6): the time controller offers the
     // switch, and takes the scan times of each new snapshot.
     _timeControl->enableScanFrames(tr("TITAN scans?"),
                                    _params.titan_frames_from_scans);

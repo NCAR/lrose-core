@@ -25,7 +25,7 @@
 // TitanOptions.hh
 //
 // How the TITAN storms and tracks are drawn in the plan view
-// (docs/titan_display_plan.md §4, §5). A plain value: it starts from
+// (docs/titan/TitanDP_plan.md §4.4, §4.5). A plain value: it starts from
 // the titan_* params, the TITAN dialog edits the copy TitanManager
 // holds, and the renderer takes it as an input, so the renderer needs
 // neither Params nor the dialog.
@@ -94,7 +94,7 @@ struct TitanDisplayOptions {
   int currentLineWidth = 2;
   int lineWidth = 1;
 
-  // selection (§5.2, §5.3): what a selected track includes, how it is
+  // selection (§4.5.2, §4.5.3): what a selected track includes, how it is
   // picked, and how it is shown
   TrackType trackType = TrackType::kComplex;
   int partialPastSecs = 1800;
@@ -113,7 +113,7 @@ struct TitanDisplayOptions {
 
 };
 
-// The time-history window's panels and view settings (§7): from the
+// The time-history window's panels and view settings (§4.7): from the
 // params at the start, then as its menus set them. Held by the window.
 
 struct TitanHistOptions {
