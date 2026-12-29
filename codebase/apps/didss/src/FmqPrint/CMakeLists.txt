@@ -2,23 +2,19 @@
 #
 # CMakeLists.txt file for cmake
 #
-# app name: fmq_print
+# app name: FmqPrint
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/didss/src/fmq_print
+# dir: lrose-core/codebase/apps/didss/src/FmqPrint
 ###############################################################
 
-project (fmq_print)
+project (FmqPrint)
 
 # source files
 
 set (SRCS
-      fmq_print.cc
-      parse_args.cc
-      print_all.cc
-      print_slots.cc
-      print_stats.cc
+      FmqPrint.cc
     )
 
 # include directories
@@ -126,7 +122,7 @@ link_libraries (m)
 
 # application
 
-add_executable (fmq_print ${SRCS})
+add_executable (FmqPrint ${SRCS})
 
 # add tdrp_gen as a dependency
 add_dependencies(${PROJECT_NAME} tdrp_gen)
@@ -134,7 +130,7 @@ add_dependencies(${PROJECT_NAME} tdrp_gen)
 # install
 
 install(
-    TARGETS fmq_print
+    TARGETS FmqPrint
     RUNTIME DESTINATION bin
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib
