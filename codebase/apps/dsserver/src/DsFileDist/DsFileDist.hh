@@ -36,7 +36,7 @@
 #define DsFileDist_H
 
 #include <tdrp/tdrp.h>
-#include <toolsa/fmq.h>
+#include <didss/Fmq.hh>
 #include <string>
 #include <map>
 #include <set>
@@ -104,7 +104,7 @@ private:
   int _childCount;
   double _lastDataCheckTime;
 
-  FMQ_handle_t _errorFmq;
+  Fmq _errorFmq; // errors from the put children, read in the main loop
   string _errorFmqPath;
 
   static bool _gotHup;

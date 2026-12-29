@@ -99,19 +99,15 @@ DsFileDist::DsFileDist(int argc, char **argv) :
   _errorFmqPath += "fmq_DsFileDist.";
   _errorFmqPath += _params.instance;
 
-  if (FMQ_init(&_errorFmq, (char *) _errorFmqPath.c_str(),
-               false, "DsFileDist")) {
-    cerr << "ERROR: " << _progName << endl;
-    cerr << "  Cannot initialize error FMQ, path: " << _errorFmqPath << endl;
-    isOK = FALSE;
-    return;
-  }
+  // allow for 2000 messages, 2000 bytes each; no heartbeat, since
+  // the queue is read without blocking
 
-  // allow for 2000 messages, 2000 bytes each
-
-  if (FMQ_open_create(&_errorFmq, 2000, 4000000)) {
+  _errorFmq.setHeartbeat(NULL);
+  if (_errorFmq.initCreate(_errorFmqPath.c_str(), "DsFileDist",
+                           false, false, 2000, 4000000)) {
     cerr << "ERROR: " << _progName << endl;
     cerr << "  Cannot create error FMQ, path: " << _errorFmqPath << endl;
+    cerr << _errorFmq.getErrStr() << endl;
     isOK = FALSE;
     return;
   }
@@ -126,8 +122,7 @@ DsFileDist::~DsFileDist()
 
 {
 
-  FMQ_close(&_errorFmq);
-  FMQ_free(&_errorFmq);
+  _errorFmq.closeMsgQueue();
     
 }
 
@@ -827,11 +822,13 @@ void DsFileDist::_checkErrorFmq()
 
 {
 
-  int msgRead;
-  while (FMQ_read(&_errorFmq, &msgRead) == 0) {
+  bool msgRead = false;
+  while (_errorFmq.readMsg(&msgRead) == 0) {
     if (msgRead) {
-      char *msg = (char *) _errorFmq.msg;
-      if (strlen(msg) > 0) {
+      // the message is the error text, not null-terminated
+      string msg((const char *) _errorFmq.getMsg(),
+                 (size_t) _errorFmq.getMsgLen());
+      if (msg.size() > 0) {
         cerr << "============== Message from put thread =============" << endl;
         cerr << msg << endl;
         cerr << "============== End Message from put thread =========" << endl;
@@ -1336,35 +1333,30 @@ void DsFileDist::_writeErrorFmq(const PutArgs &putArgs,
     
   // initialize FMQ
 
-  FMQ_handle_t errorFmq;
-  if (FMQ_init(&errorFmq, (char *) putArgs.errorFmqPath.c_str(),
-               false, "DsFileDist_put_thread")) {
-    cerr << "ERROR: DsFileDist put thread" << endl;
-    cerr << "  Cannot initialize error FMQ, path: "
-         << putArgs.errorFmqPath << endl;
-    return;
-  }
+  // open the existing FMQ, created by the parent; the child is a
+  // forked process, so it has its own Fmq object and file handles
 
-  // open existing FMQ
-
-  if (FMQ_open_rdwr_nocreate(&errorFmq)) {
+  Fmq errorFmq;
+  errorFmq.setHeartbeat(NULL);
+  if (errorFmq.init(putArgs.errorFmqPath.c_str(), "DsFileDist_put_thread",
+                    false, Fmq::READ_WRITE, Fmq::END)) {
     cerr << "ERROR: DsFileDist put thread" << endl;
-    cerr << "  Cannot open error FMQ for reading, path: "
+    cerr << "  Cannot open error FMQ, path: "
          << putArgs.errorFmqPath << endl;
-    FMQ_free(&errorFmq);
+    cerr << errorFmq.getErrStr() << endl;
     return;
   }
 
   // write error message to FMQ
 
-  if (FMQ_write(&errorFmq, (char *) errStr.c_str(), errStr.size(), 0, 0)) {
+  if (errorFmq.writeMsg(0, 0, errStr.c_str(), errStr.size())) {
     cerr << "ERROR: DsFileDist put thread" << endl;
     cerr << "  Cannot write message to FMQ, path: "
          << putArgs.errorFmqPath << endl;
+    cerr << errorFmq.getErrStr() << endl;
   }
 
-  FMQ_close(&errorFmq);
-  FMQ_free(&errorFmq);
+  // the Fmq destructor closes the queue
 
 }
 
