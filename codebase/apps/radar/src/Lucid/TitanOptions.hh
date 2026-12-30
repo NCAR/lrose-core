@@ -80,6 +80,15 @@ struct TitanDisplayOptions {
   static constexpr const char *kTrackNumbers = "track_numbers";
   static constexpr const char *kSpeed = "speed";
 
+  // the annotation choices offered first (titan_annotation_choices):
+  // spec as titan_annotation spells it, and the label shown (empty:
+  // the name, with units)
+  struct AnnotationChoice {
+    std::string spec;
+    std::string label;
+  };
+  std::vector<AnnotationChoice> annotationChoices;
+
   int annotationFontSize = 9;
   int nodeIconSize = 8;
   int arrowHeadSize = 8;
@@ -110,6 +119,10 @@ struct TitanDisplayOptions {
   // name, with "[index]" for a 2-D column; and back.
   std::string annotationSpec(bool is2D) const;
   void setAnnotationSpec(const std::string &spec);
+
+  // a spec split into the name and the index; index -1 if none given
+  static void splitAnnotationSpec(const std::string &spec,
+                                  std::string &name, long &index);
 
 };
 

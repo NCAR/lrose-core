@@ -280,6 +280,11 @@ public:
   } symprod_prod_info_t;
 
   typedef struct {
+    char* name;
+    char* label;
+  } titan_annotation_choice_t;
+
+  typedef struct {
     titan_panel_type_t type;
     char* columns;
     tdrp_bool_t log_scale;
@@ -1036,6 +1041,9 @@ public:
 
   char* titan_annotation;
 
+  titan_annotation_choice_t *_titan_annotation_choices;
+  int titan_annotation_choices_n;
+
   int titan_annotation_font_size;
 
   int titan_node_icon_size;
@@ -1214,7 +1222,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[345];
+  mutable TDRPtable _table[346];
 
   const char *_className;
 

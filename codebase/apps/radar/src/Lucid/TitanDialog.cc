@@ -371,20 +371,6 @@ QSpinBox *makeSpin(QWidget *parent, int min, int max, const QString &suffix)
   return spin;
 }
 
-// Rview's annotation choices, offered first; any other storm column
-// follows
-struct AnnotationChoice {
-  const char *name;
-  const char *label;
-};
-const AnnotationChoice kRviewChoices[] = {
-  { TitanDisplayOptions::kTrackNumbers, "Track numbers" },
-  { TitanDisplayOptions::kSpeed, "Speed (km/hr)" },
-  { "dbz_max", "Max dBZ" },
-  { "top", "Tops (km)" },
-  { "vil_from_maxz", "VIL (kg/m2)" },
-};
-
 } // namespace
 
 /////////////////////////////////////////////////////////////
@@ -687,10 +673,10 @@ QWidget *TitanDialog::_createPlanViewPage()
   QGroupBox *stormsBox = new QGroupBox("Storms", tab);
   QFormLayout *stormsForm = new QFormLayout(stormsBox);
   _shapeCombo = new QComboBox(stormsBox);
-  _shapeCombo->addItems({ "Ellipse", "Polygon", "Runs", "Node" });
-  _shapeCombo->setToolTip("Ellipse or polygon of the projected area, its"
-                          " runs of grid cells, or a small circle at the"
-                          " centroid");
+  _shapeCombo->addItems({ "Ellipse", "Polygon", "Outline", "Node" });
+  _shapeCombo->setToolTip("Ellipse or polygon of the projected area, the"
+                          " outline of its grid cells, or a small circle"
+                          " at the centroid");
   _fillCheck = new QCheckBox("Fill", stormsBox);
   QHBoxLayout *shapeRow = new QHBoxLayout;
   shapeRow->addWidget(_shapeCombo);
@@ -750,8 +736,9 @@ QWidget *TitanDialog::_createPlanViewPage()
   QFormLayout *annotForm = new QFormLayout(annotBox);
   _annotCombo = new QComboBox(annotBox);
   _annotCombo->setMaxVisibleItems(25);
-  _annotCombo->setToolTip("Rview's choices, then every storm column of"
-                          " the files (see the Data summary window)");
+  _annotCombo->setToolTip("The choices of titan_annotation_choices, then"
+                          " every storm column of the files (see the Data"
+                          " summary window)");
   annotForm->addRow("Value", _annotCombo);
   _annotIndexCombo = new QComboBox(annotBox);
   _annotIndexCombo->setToolTip("The element of a 2-D column");
@@ -816,9 +803,32 @@ void TitanDialog::_fillPlanView()
   _fillingPlanView = false;
 }
 
-// The annotation choices: none, Rview's, then the snapshot's storm
-// columns by name. The option's choice is kept even if the files lack
-// it (it is then drawn blank), so a later read can supply it.
+// The annotation choices: none, the params' choices
+// (titan_annotation_choices, as TitanDisplayOptions holds them), then
+// the snapshot's storm columns by name. An item's data is its spec,
+// as titan_annotation spells it: a choice may name an element of a
+// 2-D column ("name[k]"). The option's choice is kept even if the
+// files lack it (it is then drawn blank), so a later read can supply
+// it.
+
+namespace {
+
+bool isComputedAnnotation(const string &name)
+{
+  return name == TitanDisplayOptions::kTrackNumbers ||
+    name == TitanDisplayOptions::kSpeed;
+}
+
+QString columnLabel(const TitanColumn &col)
+{
+  QString label = QString::fromStdString(col.name);
+  if (!col.units.empty()) {
+    label += QString(" (%1)").arg(QString::fromStdString(col.units));
+  }
+  return label;
+}
+
+} // namespace
 
 void TitanDialog::_fillAnnotationChoices()
 {
@@ -827,9 +837,39 @@ void TitanDialog::_fillAnnotationChoices()
 
   _annotCombo->clear();
   _annotCombo->addItem("None", QString());
-  for (const AnnotationChoice &choice : kRviewChoices) {
-    _annotCombo->addItem(choice.label, QString(choice.name));
+
+  // the params' choices
+  for (const TitanDisplayOptions::AnnotationChoice &choice :
+         opts.annotationChoices) {
+    string name;
+    long index = -1;
+    TitanDisplayOptions::splitAnnotationSpec(choice.spec, name, index);
+    const TitanColumn *col =
+      (snap && !isComputedAnnotation(name)) ? snap->stormColumn(name) : nullptr;
+    QString label = QString::fromStdString(choice.label);
+    if (label.isEmpty()) {
+      label = col ? columnLabel(*col) : QString::fromStdString(name);
+      if (index >= 0) {
+        label.replace(QString::fromStdString(name),
+                      QString::fromStdString(choice.spec));
+      }
+    }
+    const bool missing = snap && !isComputedAnnotation(name) &&
+      (col == nullptr || (index >= 0 && (size_t) index >= col->width));
+    if (missing) {
+      label += " (not in the files)";
+    }
+    _annotCombo->addItem(label, QString::fromStdString(choice.spec));
+    if (col) {
+      QString tip = QString::fromStdString(col->longName);
+      if (index >= 0 && (size_t) index < col->labels.size()) {
+        tip += ": " + QString::fromStdString(col->labels[index]);
+      }
+      _annotCombo->setItemData(_annotCombo->count() - 1, tip, Qt::ToolTipRole);
+    }
   }
+
+  // every storm column of the files
   _annotCombo->insertSeparator(_annotCombo->count());
   vector<const TitanColumn *> cols;
   if (snap) {
@@ -842,33 +882,41 @@ void TitanDialog::_fillAnnotationChoices()
               return a->name < b->name;
             });
   for (const TitanColumn *col : cols) {
-    QString label = QString::fromStdString(col->name);
-    if (!col->units.empty()) {
-      label += QString(" (%1)").arg(QString::fromStdString(col->units));
-    }
-    _annotCombo->addItem(label, QString::fromStdString(col->name));
+    _annotCombo->addItem(columnLabel(*col), QString::fromStdString(col->name));
     _annotCombo->setItemData(_annotCombo->count() - 1,
                              QString::fromStdString(col->longName),
                              Qt::ToolTipRole);
   }
 
-  QString current = QString::fromStdString(opts.annotation);
-  int index = _annotCombo->findData(current);
+  // the current option: a choice naming its element if there is one,
+  // else the column
+  const TitanColumn *col = snap ? snap->stormColumn(opts.annotation) : nullptr;
+  QString spec = QString::fromStdString(
+    opts.annotationSpec((col && col->is2D()) ||
+                        (!col && opts.annotationIndex > 0)));
+  QString name = QString::fromStdString(opts.annotation);
+  int index = _annotCombo->findData(spec);
   if (index < 0) {
-    _annotCombo->addItem(current + " (not in the files)", current);
+    index = _annotCombo->findData(name);
+  }
+  if (index < 0) {
+    _annotCombo->addItem(spec + " (not in the files)", spec);
     index = _annotCombo->count() - 1;
   }
   _annotCombo->setCurrentIndex(index);
 }
 
 // the element choices of a 2-D column, labelled from dp_params where
-// the files label them
+// the files label them; the element a choice names, else the option's
 
 void TitanDialog::_fillAnnotationIndexes()
 {
   const TitanDisplayOptions &opts = _manager->options();
   std::shared_ptr<const TitanSnapshot> snap = _manager->snapshot();
-  string name = _annotCombo->currentData().toString().toStdString();
+  string name;
+  long specIndex = -1;
+  TitanDisplayOptions::splitAnnotationSpec(
+    _annotCombo->currentData().toString().toStdString(), name, specIndex);
   const TitanColumn *col = snap ? snap->stormColumn(name) : nullptr;
 
   _annotIndexCombo->clear();
@@ -884,7 +932,9 @@ void TitanDialog::_fillAnnotationIndexes()
     }
     _annotIndexCombo->addItem(label);
   }
-  if (name == opts.annotation && opts.annotationIndex < col->width) {
+  if (specIndex >= 0 && (size_t) specIndex < col->width) {
+    _annotIndexCombo->setCurrentIndex((int) specIndex);
+  } else if (name == opts.annotation && opts.annotationIndex < col->width) {
     _annotIndexCombo->setCurrentIndex((int) opts.annotationIndex);
   }
 }
@@ -910,9 +960,18 @@ void TitanDialog::_applyPlanView()
   opts.forecastIntervalSecs = _forecastMinsSpin->value() * 60;
   opts.trackVectors = _trackVectorsCheck->isChecked();
   opts.forecastVectors = _forecastVectorsCheck->isChecked();
-  opts.annotation = _annotCombo->currentData().toString().toStdString();
-  opts.annotationIndex = _annotIndexCombo->isEnabled() ?
-    (size_t) std::max(0, _annotIndexCombo->currentIndex()) : 0;
+  long specIndex = -1;
+  TitanDisplayOptions::splitAnnotationSpec(
+    _annotCombo->currentData().toString().toStdString(),
+    opts.annotation, specIndex);
+  if (_annotIndexCombo->isEnabled()) {
+    opts.annotationIndex =
+      (size_t) std::max(0, _annotIndexCombo->currentIndex());
+  } else {
+    // no element choices (the column is not in the files): keep the
+    // element the choice names
+    opts.annotationIndex = specIndex < 0 ? 0 : (size_t) specIndex;
+  }
   _pastMinsSpin->setEnabled(opts.past == TitanDisplayOptions::Extent::kLimited);
   _futureMinsSpin->setEnabled(opts.future ==
                               TitanDisplayOptions::Extent::kLimited);

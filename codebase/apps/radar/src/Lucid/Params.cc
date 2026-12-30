@@ -3871,7 +3871,7 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("titan_shape");
     tt->descr = tdrpStrDup("Shape drawn for each storm.");
-    tt->help = tdrpStrDup("TITAN_SHAPE_ELLIPSE: the ellipse fitted to the projected area. TITAN_SHAPE_POLYGON: the projected-area polygon. TITAN_SHAPE_RUNS: the runs of the projected area, one rectangle per run of grid cells. TITAN_SHAPE_NODE: a small circle at the projected-area centroid.");
+    tt->help = tdrpStrDup("TITAN_SHAPE_ELLIPSE: the ellipse fitted to the projected area. TITAN_SHAPE_POLYGON: the projected-area polygon. TITAN_SHAPE_RUNS: the outline of the projected area's grid cells (its runs), shown as Outline in the Plan view settings window. TITAN_SHAPE_NODE: a small circle at the projected-area centroid.");
     tt->val_offset = (char *) &titan_shape - &_start_;
     tt->enum_def.name = tdrpStrDup("titan_shape_t");
     tt->enum_def.nfields = 4;
@@ -4077,9 +4077,52 @@ Params *Params::_instance = (Params *) NULL;
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("titan_annotation");
     tt->descr = tdrpStrDup("Annotation of the current storms.");
-    tt->help = tdrpStrDup("Empty for none. 'track_numbers': complex/simple track numbers. 'speed': the smoothed speed (km/hr; '*' if the forecast is not valid). Otherwise the name of any storm column the Titan Data summary window lists, with the index of a 2-D column in brackets, for example 'dbz_max', 'dp_zdr_col_ht' or 'pid_vol_frac[4]'. Chosen in the Titan Plan view settings window.");
+    tt->help = tdrpStrDup("Empty for none. 'track_numbers': complex/simple track numbers. 'speed': the smoothed speed (km/hr; '*' if the forecast is not valid). Otherwise the name of any storm column the Titan Data summary window lists, with the index of a 2-D column in brackets, for example 'dbz_max', 'dp_zdr_col_ht' or 'pid_vol_frac[4]'. Chosen in the Titan Plan view settings window, which offers titan_annotation_choices first.");
     tt->val_offset = (char *) &titan_annotation - &_start_;
     tt->single_val.s = tdrpStrDup("");
+    tt++;
+    
+    // Parameter 'titan_annotation_choices'
+    // ctype is '_titan_annotation_choice_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("titan_annotation_choices");
+    tt->descr = tdrpStrDup("The annotation choices offered first in the Titan Plan view settings window.");
+    tt->help = tdrpStrDup("name: as titan_annotation spells it: 'track_numbers', 'speed', or a storm column, with the index of a 2-D column in brackets, for example 'pid_vol_frac[4]'. label: the text shown in the list; empty for the name, with the column's units. The list is: None, these choices, then every storm column of the files, by name. A choice whose column the files lack is marked '(not in the files)'; it draws no annotation.");
+    tt->array_offset = (char *) &_titan_annotation_choices - &_start_;
+    tt->array_n_offset = (char *) &titan_annotation_choices_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(titan_annotation_choice_t);
+    tt->array_n = 5;
+    tt->struct_def.name = tdrpStrDup("titan_annotation_choice_t");
+    tt->struct_def.nfields = 2;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[0].fname = tdrpStrDup("name");
+      tt->struct_def.fields[0].ptype = STRING_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_titan_annotation_choices->name - (char *) _titan_annotation_choices;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("label");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_titan_annotation_choices->label - (char *) _titan_annotation_choices;
+    tt->n_struct_vals = 10;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].s = tdrpStrDup("track_numbers");
+      tt->struct_vals[1].s = tdrpStrDup("Track numbers");
+      tt->struct_vals[2].s = tdrpStrDup("speed");
+      tt->struct_vals[3].s = tdrpStrDup("Speed (km/hr)");
+      tt->struct_vals[4].s = tdrpStrDup("dbz_max");
+      tt->struct_vals[5].s = tdrpStrDup("Max dBZ");
+      tt->struct_vals[6].s = tdrpStrDup("top");
+      tt->struct_vals[7].s = tdrpStrDup("Tops (km)");
+      tt->struct_vals[8].s = tdrpStrDup("vil_from_maxz");
+      tt->struct_vals[9].s = tdrpStrDup("VIL (kg/m2)");
     tt++;
     
     // Parameter 'titan_annotation_font_size'

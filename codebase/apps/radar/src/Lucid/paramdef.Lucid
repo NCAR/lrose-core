@@ -1762,7 +1762,7 @@ typedef enum {
 paramdef enum titan_shape_t {
   p_default = TITAN_SHAPE_POLYGON;
   p_descr = "Shape drawn for each storm.";
-  p_help = "TITAN_SHAPE_ELLIPSE: the ellipse fitted to the projected area. TITAN_SHAPE_POLYGON: the projected-area polygon. TITAN_SHAPE_RUNS: the runs of the projected area, one rectangle per run of grid cells. TITAN_SHAPE_NODE: a small circle at the projected-area centroid.";
+  p_help = "TITAN_SHAPE_ELLIPSE: the ellipse fitted to the projected area. TITAN_SHAPE_POLYGON: the projected-area polygon. TITAN_SHAPE_RUNS: the outline of the projected area's grid cells (its runs), shown as Outline in the Plan view settings window. TITAN_SHAPE_NODE: a small circle at the projected-area centroid.";
 } titan_shape;
 
 paramdef boolean {
@@ -1844,8 +1844,25 @@ paramdef boolean {
 paramdef string {
   p_default = "";
   p_descr = "Annotation of the current storms.";
-  p_help = "Empty for none. 'track_numbers': complex/simple track numbers. 'speed': the smoothed speed (km/hr; '*' if the forecast is not valid). Otherwise the name of any storm column the Titan Data summary window lists, with the index of a 2-D column in brackets, for example 'dbz_max', 'dp_zdr_col_ht' or 'pid_vol_frac[4]'. Chosen in the Titan Plan view settings window.";
+  p_help = "Empty for none. 'track_numbers': complex/simple track numbers. 'speed': the smoothed speed (km/hr; '*' if the forecast is not valid). Otherwise the name of any storm column the Titan Data summary window lists, with the index of a 2-D column in brackets, for example 'dbz_max', 'dp_zdr_col_ht' or 'pid_vol_frac[4]'. Chosen in the Titan Plan view settings window, which offers titan_annotation_choices first.";
 } titan_annotation;
+
+typedef struct {
+  string name;
+  string label;
+} titan_annotation_choice_t;
+
+paramdef struct titan_annotation_choice_t {
+  p_default = {
+    { "track_numbers", "Track numbers" },
+    { "speed", "Speed (km/hr)" },
+    { "dbz_max", "Max dBZ" },
+    { "top", "Tops (km)" },
+    { "vil_from_maxz", "VIL (kg/m2)" }
+  };
+  p_descr = "The annotation choices offered first in the Titan Plan view settings window.";
+  p_help = "name: as titan_annotation spells it: 'track_numbers', 'speed', or a storm column, with the index of a 2-D column in brackets, for example 'pid_vol_frac[4]'. label: the text shown in the list; empty for the name, with the column's units. The list is: None, these choices, then every storm column of the files, by name. A choice whose column the files lack is marked '(not in the files)'; it draws no annotation.";
+} titan_annotation_choices[];
 
 paramdef int {
   p_default = 9;

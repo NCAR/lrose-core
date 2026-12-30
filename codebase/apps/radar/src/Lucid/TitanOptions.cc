@@ -81,6 +81,26 @@ TitanDisplayOptions TitanDisplayOptions::fromParams(const Params &params)
   opts.trackVectors = params.titan_plot_track_vectors;
   opts.forecastVectors = params.titan_plot_forecast_vectors;
   opts.setAnnotationSpec(params.titan_annotation);
+  for (int ii = 0; ii < params.titan_annotation_choices_n; ii++) {
+    const Params::titan_annotation_choice_t &cc =
+      params._titan_annotation_choices[ii];
+    AnnotationChoice choice;
+    choice.spec = cc.name;
+    choice.label = cc.label;
+    // trimmed, and skipped if empty
+    const char *ws = " \t";
+    for (std::string *str : { &choice.spec, &choice.label }) {
+      size_t first = str->find_first_not_of(ws);
+      if (first == std::string::npos) {
+        str->clear();
+      } else {
+        *str = str->substr(first, str->find_last_not_of(ws) - first + 1);
+      }
+    }
+    if (!choice.spec.empty()) {
+      opts.annotationChoices.push_back(choice);
+    }
+  }
   opts.annotationFontSize = params.titan_annotation_font_size;
   opts.nodeIconSize = params.titan_node_icon_size;
   opts.arrowHeadSize = params.titan_arrow_head_size;
@@ -118,13 +138,23 @@ std::string TitanDisplayOptions::annotationSpec(bool is2D) const
 
 void TitanDisplayOptions::setAnnotationSpec(const std::string &spec)
 {
-  annotation = spec;
-  annotationIndex = 0;
+  long index = -1;
+  splitAnnotationSpec(spec, annotation, index);
+  annotationIndex = index < 0 ? 0 : (size_t) index;
+}
+
+void TitanDisplayOptions::splitAnnotationSpec(const std::string &spec,
+                                              std::string &name, long &index)
+{
+  name = spec;
+  index = -1;
   size_t open = spec.find('[');
-  if (open != std::string::npos && spec.back() == ']') {
-    annotation = spec.substr(0, open);
-    annotationIndex = (size_t) std::strtoul(spec.c_str() + open + 1,
-                                            nullptr, 10);
+  if (open != std::string::npos && !spec.empty() && spec.back() == ']') {
+    name = spec.substr(0, open);
+    index = std::strtol(spec.c_str() + open + 1, nullptr, 10);
+    if (index < 0) {
+      index = 0;
+    }
   }
 }
 

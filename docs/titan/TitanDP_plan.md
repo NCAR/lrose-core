@@ -437,8 +437,9 @@ built with one page (`TitanDialog::Page`); they take state from
   - the selection shown (complex/simple number, start, duration), and
     Clear.
 - **Plan view settings:** show TITAN on/off; shape (ellipse / polygon /
-  runs / node); fill; current, past and future (off / limited, with
-  the period / all); forecast (off / limited / all, steps and
+  outline / node; outline is the edge of the storm's grid cells, from
+  its runs, param value `TITAN_SHAPE_RUNS`); fill; current, past and
+  future (off / limited, with the period / all); forecast (off / limited / all, steps and
   interval); track vectors; forecast vectors; annotation (display
   D11); later, colour (Rview's past/current/future scheme, or, in L8,
   the current storms coloured by any column, display D10).
@@ -641,6 +642,15 @@ deferred, or dropped (user's call).
   menu of four separate windows (Plan view settings, Track selection
   settings, Time history, Data summary), in place of the tabbed
   dialog and its Time history menu bar action (§4.4). Done.
+- **2026-12-29, user:** the Track selection settings and Data summary
+  windows open at the width of their tables. Done.
+- **2026-12-29, user:** the time-history volume, area, precip flux and
+  mass panels start on a log scale. Done.
+- **2026-12-29, user:** the annotation choices at the top of the Plan
+  view settings list come from a new param, `titan_annotation_choices`
+  (name and label; the name as `titan_annotation` spells it, with
+  `[k]` for an element of a 2-D column); the default is Rview's five.
+  Done.
 
 ### 4.9 Decisions (user, 2026-12-27)
 
