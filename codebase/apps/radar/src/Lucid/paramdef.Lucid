@@ -2021,7 +2021,7 @@ typedef enum {
 paramdef enum titan_branches_t {
   p_default = TITAN_BRANCHES_BOTH;
   p_descr = "The traces of a track with more than one simple track.";
-  p_help = "TITAN_BRANCHES_SIMPLE: one trace per simple track. TITAN_BRANCHES_TOTAL: the family combined only. TITAN_BRANCHES_BOTH: both. A track of one simple track has one trace.";
+  p_help = "TITAN_BRANCHES_SIMPLE: one trace per simple track. TITAN_BRANCHES_TOTAL: the family combined only. TITAN_BRANCHES_BOTH: both. A track of one simple track has one trace. Changed in the time-history window by the View menu toggles Simple tracks and Family combined.";
 } titan_hist_branches;
 
 paramdef boolean {

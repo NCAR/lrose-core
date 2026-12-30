@@ -41,7 +41,6 @@
 #include <cmath>
 #include <limits>
 
-#include <QActionGroup>
 #include <QContextMenuEvent>
 #include <QDialogButtonBox>
 #include <QFileDialog>
@@ -1141,25 +1140,52 @@ void TitanHistWindow::_createMenus()
     _opts.legend = on;
     _optionsChanged();
   });
-  QMenu *branchMenu = viewMenu->addMenu("Branches");
-  QActionGroup *group = new QActionGroup(this);
+  // A track with more than one simple track (mergers and splits):
+  // a trace per simple track, the family combined, or both, as two
+  // toggles; at least one stays on (turning off the only one shown
+  // turns the other on). A track of one simple track has one trace.
+  viewMenu->addSeparator();
+  _simplesAct = viewMenu->addAction("Simple tracks");
+  _simplesAct->setCheckable(true);
+  _simplesAct->setStatusTip("A trace per simple track, for a track with"
+                            " mergers or splits");
+  _familyAct = viewMenu->addAction("Family combined");
+  _familyAct->setCheckable(true);
+  _familyAct->setStatusTip("The simple tracks combined, for a track with"
+                           " mergers or splits");
+  _setBranchActs();
+  auto branchToggled = [this](QAction *act) {
+    bool simples = _simplesAct->isChecked();
+    bool family = _familyAct->isChecked();
+    if (!simples && !family) {
+      // the other comes on
+      if (act == _simplesAct) {
+        family = true;
+      } else {
+        simples = true;
+      }
+    }
+    using Branches = TitanHistOptions::Branches;
+    _opts.branches = (simples && family) ? Branches::kBoth :
+      (simples ? Branches::kSimple : Branches::kTotal);
+    _setBranchActs();
+    _optionsChanged();
+  };
+  connect(_simplesAct, &QAction::toggled, this,
+          [this, branchToggled](bool) { branchToggled(_simplesAct); });
+  connect(_familyAct, &QAction::toggled, this,
+          [this, branchToggled](bool) { branchToggled(_familyAct); });
+}
+
+// the branch toggles from the options, without signals
+
+void TitanHistWindow::_setBranchActs()
+{
   using Branches = TitanHistOptions::Branches;
-  const std::pair<const char *, Branches> choices[] = {
-    { "Simple tracks", Branches::kSimple },
-    { "Family combined", Branches::kTotal },
-    { "Both", Branches::kBoth } };
-  for (const auto &choice : choices) {
-    QAction *act = branchMenu->addAction(choice.first);
-    act->setCheckable(true);
-    act->setChecked(_opts.branches == choice.second);
-    group->addAction(act);
-    const Branches value = choice.second;
-    connect(act, &QAction::triggered, this, [this, value]() {
-      _opts.branches = value;
-      _optionsChanged();
-    });
-    _branchActs.push_back(act);
-  }
+  const QSignalBlocker blockSimples(_simplesAct);
+  const QSignalBlocker blockFamily(_familyAct);
+  _simplesAct->setChecked(_opts.branches != Branches::kTotal);
+  _familyAct->setChecked(_opts.branches != Branches::kSimple);
 }
 
 // The columns a chooser offers, from the snapshot's catalog. Storm

@@ -40,8 +40,9 @@
 // (save image), Panels (add a time series, time-height or
 // distribution; per panel: columns, traces, log scale, range, move,
 // remove; also on a right click in the panel) and View (forecast,
-// legend, branches). It follows TitanManager: a new snapshot, a new
-// selection, new options or a new scan rebuild the history. Key
+// legend, and the Simple tracks and Family combined toggles). It
+// follows TitanManager: a new snapshot, a new selection, new options
+// or a new scan rebuild the history. Key
 // presses are passed on, so the arrow keys still step time; a double
 // click asks for the scan clicked (timeSelected).
 //
@@ -232,7 +233,9 @@ private:
   QMenu *_panelsMenu = nullptr;
   QAction *_forecastAct = nullptr;
   QAction *_legendAct = nullptr;
-  std::vector<QAction *> _branchActs;
+  QAction *_simplesAct = nullptr;
+  QAction *_familyAct = nullptr;
+  void _setBranchActs();
 
   // what a column chooser offers
   enum class ChooserKind { kStorm, kTraces, kLayer, kDistribution };

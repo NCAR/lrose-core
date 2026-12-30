@@ -555,7 +555,9 @@ shows the selected track:
   distribution.
 - **Branches** (display D5): for a complex or partial track, the time
   series show one trace per simple track (distinct colours, mergers
-  and splits visible), with the family combined; the time-height and
+  and splits visible), with the family combined (each switched on or
+  off by the View menu toggles Simple tracks and Family combined, at
+  least one on; `titan_hist_branches` sets them at the start); the time-height and
   stacked panels show the family combined per scan. Combining follows
   a rule per column (`TitanHistory`): extensive quantities (volume,
   area, mass, flux) summed; maxima (max dBZ, top) maxed; minima
@@ -651,6 +653,10 @@ deferred, or dropped (user's call).
   (name and label; the name as `titan_annotation` spells it, with
   `[k]` for an element of a 2-D column); the default is Rview's five.
   Done.
+- **2026-12-29, user:** a toggle for the simple-track traces in the
+  time histories: the View menu's Branches submenu (Simple tracks /
+  Family combined / Both) becomes two toggles, Simple tracks and
+  Family combined. Done.
 
 ### 4.9 Decisions (user, 2026-12-27)
 
