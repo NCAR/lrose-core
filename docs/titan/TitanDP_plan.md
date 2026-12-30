@@ -472,13 +472,14 @@ property (L8).
 
 #### 4.5.2 Picking a track
 
-- When "Select by clicking" is on in the dialog, a left click in the
-  plan view picks a storm at the **current scan**: the storm whose
-  shape contains the point, else the storm whose projected-area
-  centroid (`proj_area_centroid_x/y`) is nearest, within 12 pixels;
-  nothing if none (display D4). The click report still works as
-  before.
-- The type comes from the dialog, not the mouse button.
+- When "Select by clicking" is on in the Track selection settings
+  window, a left click in the plan view picks a storm at the
+  **current scan**: the storm whose shape contains the point, else
+  the storm whose projected-area centroid (`proj_area_centroid_x/y`)
+  is nearest, within 12 pixels; nothing if none (display D4). The
+  click report still works as before.
+- The type (complex, simple, partial) comes from the Track selection
+  settings window, not the mouse button.
 - Hovering to show the storm under the cursor (track numbers and a
   few properties), as product picking does: L8.
 
@@ -523,16 +524,17 @@ centre on it first.
 ### 4.7 Time-history window
 
 `TitanHistWindow`, a `QMainWindow` like `VertManager`, opened from the
-dialog; key presses forwarded so the arrow keys still step time. It
+Titan menu (Time history); key presses forwarded so the arrow keys still step time. It
 shows the selected track:
 
 - **One window, a vertical stack of panels** sharing the time axis
   (track start to end, plus the forecast), with a full-height line at
   the current scan across all panels, moving with the time controller.
   Double click selects the frame closest to the time clicked.
-- **Menus:** Panels (add by type, remove, move up/down, choose the
-  panel's content), View (log/linear, forecast on/off, legend), File
-  (save image). The panel set is saved in the params
+- **Menus:** Panels (add by type; per panel, also on a right click:
+  columns, traces, log scale, range, move up/down, remove), View
+  (forecast, legend, and the Simple tracks and Family combined
+  toggles), File (save image). The panel set is saved in the params
   (`titan_hist_panels`, with `traces`, `scale_min`, `scale_max`).
 - **Panel types:**
   1. **Time series:** one or more 1-D columns from the catalog (2-D
@@ -594,7 +596,7 @@ same files (Rview reads TitanDP days through `TitanServer`).
 | L4 | Done 2026-12-27. Time: frames from the TITAN scans (§4.6); `TimeControl::selectTime(t)`. The main menu's "Movie" renamed "Time" |
 | L5 | Done 2026-12-27. Time-history window, time-series panels, menus, `titan_hist_*` params; `WorldPlot` time and log10 axes (§4.7) |
 | L6 | Done 2026-12-27. Time-height and stacked-distribution panels; add panel by type; Traces and range settings per panel; TimeHist's default panels (§4.7) |
-| L7 | **Next.** Extensive testing on TitanDP data (§4.8.1); findings into §4.8.2 |
+| L7 | **In progress** (from 2026-12-29). Extensive testing on TitanDP data (§4.8.1); findings and the user's changes into §4.8.2 |
 | L8 | Refinement and polish: the fixes and changes from L7, then colour by property (display D10), the hover readout (§4.5.2), real-time refresh checked live, and docs (Lucid's user docs and help text). Then the sync with master (§2.1), and the display goes to users for testing |
 
 #### 4.8.1 L7: the tests
