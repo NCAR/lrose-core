@@ -962,24 +962,28 @@ QColor TitanHistCanvas::_paletteColor(size_t index)
 
 void TitanHistCanvas::mouseDoubleClickEvent(QMouseEvent *event)
 {
+  // in a panel's data area only; the time under the click, for the
+  // time controller to pick the closest frame
   if (_history.empty() || _plots.empty()) {
     return;
   }
-  const double clicked =
-    _t0 + _plots.front()->getXWorld(event->position().x());
-  std::vector<time_t> times = _history.scanTimes();
-  time_t best = 0;
-  double bestDiff = std::numeric_limits<double>::infinity();
-  for (time_t tt : times) {
-    double diff = fabs((double) tt - clicked);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = tt;
-    }
+  const int index = panelAt(event->pos());
+  if (index < 0) {
+    return;
   }
-  if (best != 0) {
-    emit timeSelected(best);
+  // the panel's pixel limits include its offset on the canvas
+  const WorldPlot &plot = *_plots[index];
+  const double xx = event->position().x();
+  const double yy = event->position().y();
+  const int x0 = std::min(plot.getXMinPixel(), plot.getXMaxPixel());
+  const int x1 = std::max(plot.getXMinPixel(), plot.getXMaxPixel());
+  const int y0 = std::min(plot.getYMinPixel(), plot.getYMaxPixel());
+  const int y1 = std::max(plot.getYMinPixel(), plot.getYMaxPixel());
+  if (xx < x0 || xx > x1 || yy < y0 || yy > y1) {
+    return;
   }
+  const double clicked = _t0 + plot.getXWorld(xx);
+  emit timeSelected((time_t) llround(clicked));
 }
 
 void TitanHistCanvas::contextMenuEvent(QContextMenuEvent *event)

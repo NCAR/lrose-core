@@ -514,8 +514,11 @@ For one scan at a time, two options were considered; the user chose
   Simpler, but with regular frames two scans can share a frame, or a
   frame can have none.
 
-A double click in a time-history panel selects that scan
-(`TimeControl::selectTime(t)`).
+A double click in a time-history panel's data area selects the
+frame closest to the time clicked (`TimeControl::selectTime(t)`: the
+frame whose scan time, with scan frames, or else start time is
+nearest); if the time is outside the timeline, the timeline moves to
+centre on it first.
 
 ### 4.7 Time-history window
 
@@ -526,7 +529,7 @@ shows the selected track:
 - **One window, a vertical stack of panels** sharing the time axis
   (track start to end, plus the forecast), with a full-height line at
   the current scan across all panels, moving with the time controller.
-  Double click selects that scan.
+  Double click selects the frame closest to the time clicked.
 - **Menus:** Panels (add by type, remove, move up/down, choose the
   panel's content), View (log/linear, forecast on/off, legend), File
   (save image). The panel set is saved in the params
@@ -657,6 +660,9 @@ deferred, or dropped (user's call).
   time histories: the View menu's Branches submenu (Simple tracks /
   Family combined / Both) becomes two toggles, Simple tracks and
   Family combined. Done.
+- **2026-12-29, user:** a double click in a time-history panel's data
+  area selects the frame closest to the time clicked; it used to
+  select the frame holding the track's scan nearest the click. Done.
 
 ### 4.9 Decisions (user, 2026-12-27)
 

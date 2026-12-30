@@ -1824,7 +1824,7 @@ void GuiManager::_showTitanHistory()
     connect(_titanHist, &TitanHistWindow::keyPressed,
             this, &GuiManager::keyPressEvent);
     connect(_titanHist, &TitanHistWindow::timeSelected, this,
-            [this](time_t scanTime) { _timeControl->selectTime(scanTime); });
+            [this](time_t clickedTime) { _timeControl->selectTime(clickedTime); });
     _titanHist->move(x() + width() + 5 + 2 * 30, y() + 2 * 30);
   }
   _titanHist->show();

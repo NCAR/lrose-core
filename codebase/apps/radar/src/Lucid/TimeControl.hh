@@ -189,9 +189,10 @@ class DLL_EXPORT TimeControl : public QDialog {
   void setScanTimes(std::vector<time_t> times);
   bool scanFramesActive() const;
 
-  // Select the frame holding time t, in archive mode; if t is outside
-  // the timeline, the span is moved to centre on t first. For a
-  // double click in a time-history plot.
+  // Select the frame whose time (the scan time with scan frames, else
+  // the frame start, as the selected time shows) is closest to t, in
+  // archive mode; if t is outside the timeline, the span is moved to
+  // centre on t first. For a double click in a time-history plot.
   void selectTime(time_t t);
 
   // the frame of the timeline in use with this mid time; null if none

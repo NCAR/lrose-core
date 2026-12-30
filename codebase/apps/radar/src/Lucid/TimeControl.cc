@@ -2244,7 +2244,7 @@ void TimeControl::_updateScanFramesControl()
 }
 
 ////////////////////////////////////////////////////////
-// select the frame holding a time
+// select the frame closest to a time
 
 void TimeControl::selectTime(time_t t)
 {
@@ -2267,7 +2267,20 @@ void TimeControl::selectTime(time_t t)
     _guiStartTime.set(start);
     frames = _guiFrames();
   }
-  _guiFrameIndex = _frameIndexForTime(frames, t);
+  // the frame whose time is closest to t: the scan time with scan
+  // frames, else the frame start
+  const bool scans = scanFramesActive();
+  int best = _frameIndexForTime(frames, t);
+  double bestDiff = std::numeric_limits<double>::infinity();
+  for (size_t ii = 0; ii < frames.size(); ii++) {
+    const time_t frameTime = scans ? frames[ii].mid : frames[ii].start;
+    const double diff = fabs((double) frameTime - (double) t);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = (int) ii;
+    }
+  }
+  _guiFrameIndex = best;
   _updateTimesInGui();
   _acceptGuiSelections();
 }

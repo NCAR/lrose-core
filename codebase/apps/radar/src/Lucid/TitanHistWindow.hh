@@ -44,7 +44,8 @@
 // follows TitanManager: a new snapshot, a new selection, new options
 // or a new scan rebuild the history. Key
 // presses are passed on, so the arrow keys still step time; a double
-// click asks for the scan clicked (timeSelected).
+// click in a panel's data area asks for the time clicked
+// (timeSelected), and the time controller selects the closest frame.
 //
 // EOL, NCAR, Boulder CO
 //
@@ -104,8 +105,8 @@ public:
 
 signals:
 
-  // double click: the scan of the track nearest the time clicked
-  void timeSelected(time_t scanTime);
+  // double click in a panel's data area: the time clicked
+  void timeSelected(time_t clickedTime);
 
   // right click in panel index (or -1 outside the panels)
   void panelMenuRequested(int index, const QPoint &globalPos);
@@ -217,8 +218,8 @@ signals:
 
   void keyPressed(QKeyEvent *event);
 
-  // a double click: show this scan
-  void timeSelected(time_t scanTime);
+  // a double click in a panel's data area: the time clicked
+  void timeSelected(time_t clickedTime);
 
 protected:
 
