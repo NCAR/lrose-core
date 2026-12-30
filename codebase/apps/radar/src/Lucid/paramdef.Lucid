@@ -1984,10 +1984,10 @@ typedef struct {
 
 paramdef struct titan_hist_panel_t {
   p_default = {
-    { TITAN_PANEL_TIME_SERIES, "volume", FALSE, "", 0, 0 },
-    { TITAN_PANEL_TIME_SERIES, "proj_area", FALSE, "", 0, 0 },
-    { TITAN_PANEL_TIME_SERIES, "precip_flux", FALSE, "", 0, 0 },
-    { TITAN_PANEL_TIME_SERIES, "mass", FALSE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "volume", TRUE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "proj_area", TRUE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "precip_flux", TRUE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "mass", TRUE, "", 0, 0 },
     { TITAN_PANEL_TIME_HEIGHT, "dbz_max", FALSE, "top, base, ht_of_dbz_max, dp_freezing_level_ht", 0, 0 },
     { TITAN_PANEL_DISTRIBUTION, "dbz_hist", FALSE, "", 0, 0 }
   };
