@@ -4,10 +4,14 @@ Plan, 2026-12-28; revised 2026-12-29 for the user's decision to move
 the `Fmq` base class into `libs/didss` (§3).
 
 **Status (2026-12-29): implemented on branch `ldatainfo-devel`, all
-in one step.** See §12 for the decisions taken and what was tested. Review of `LdataInfo`
-(`libs/didss`), the toolsa FMQ C code (`libs/toolsa/src/fmq`) and the
-64-bit `Fmq` library (`libs/Fmq`, merged into master as `1d67ca095`).
-Decisions still open are marked **Decision** and listed in §10.
+in one step; every issue of the Fmq review (§13) fixed; next, the
+user's real-time test.** The decisions of §10 were all taken (§12,
+with what was tested). Not yet tested: `DsFileDist` end to end, and
+the V32 refusal of a message over 2 GB (§13, #6).
+
+Review of `LdataInfo` (`libs/didss`), the toolsa FMQ C code
+(`libs/toolsa/src/fmq`) and the 64-bit `Fmq` library (`libs/Fmq`,
+merged into master as `1d67ca095`).
 
 ## 1. Background
 
@@ -448,8 +452,8 @@ Line numbers are for `libs/didss/src/Fmq/Fmq.cc` on `ldatainfo-devel`.
 
 Minor and style, all **fixed** (2026-12-29):
 
-- `FmqPrintStat` (was `print_stat`) showed cookie 88008803 for a V32 queue; it now prints
-  the cookie stored on disk and the layout.
+- `FmqPrintStat` (was `print_stat`) showed cookie 88008803 for a V32
+  queue; it now prints the cookie stored on disk and the layout.
 - `TaStr::AddInt(int)` truncated int64 values in `FmqDeviceFile` and
   `FmqDeviceShmem` error messages; they are now formatted as 64-bit.
 - The `DEBUG_PRINT` block in `_write_msg` uses `PRId64` for int64s.
