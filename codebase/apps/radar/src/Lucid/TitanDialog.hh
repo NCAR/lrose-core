@@ -83,6 +83,12 @@ private:
   TitanManager *_manager;
   Page _page;
 
+  // the Track selection and Data summary windows are widened once,
+  // when their table first has rows, to show the table's columns in
+  // full (the height scrolls)
+  bool _widthFitted = false;
+  void _fitWidthToTable();
+
   // Data summary
   QLineEdit *_dirEdit = nullptr;
   QLabel *_statusLabel = nullptr;

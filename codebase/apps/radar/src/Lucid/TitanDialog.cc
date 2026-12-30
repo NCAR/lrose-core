@@ -47,6 +47,9 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScreen>
+#include <QScrollBar>
+#include <QStyle>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -111,6 +114,75 @@ TitanDialog::TitanDialog(TitanManager *manager, Page page,
 
   }
 
+  _fitWidthToTable();
+
+}
+
+/////////////////////////////////////////////////////////////
+// Widen the window, once, to the width its table needs: each column
+// at the wider of its contents and its label, plus the table's frame
+// and vertical scroll bar, and the page's margins; never narrower
+// than the window's own size hint, never wider than 90% of the
+// screen. The Data summary is fitted when its table first has rows,
+// the Track selection window at once; a window is shown at that
+// width, or, if already shown, widened (not narrowed).
+
+void TitanDialog::_fitWidthToTable()
+{
+  if (_widthFitted) {
+    return;
+  }
+  QTableWidget *table = nullptr;
+  if (_page == Page::kSelection) {
+    table = _trackTable;
+  } else if (_page == Page::kData) {
+    table = _columnTable;
+  }
+  // the track table's width is set mostly by its labels (its cells
+  // are short numbers), so it is fitted even while empty; the column
+  // catalog's by its names and descriptions, so it waits for rows
+  if (table == nullptr ||
+      (_page == Page::kData && table->rowCount() == 0)) {
+    return;
+  }
+  _widthFitted = true;
+
+  // the header sizes each section to the wider of its contents and
+  // its label; the stretched last section (the Data summary's
+  // descriptions) is measured unstretched
+  table->ensurePolished();
+  QHeaderView *header = table->horizontalHeader();
+  const bool stretch = header->stretchLastSection();
+  header->setStretchLastSection(false);
+  header->resizeSections(QHeaderView::ResizeToContents);
+  int tableWidth = 0;
+  for (int col = 0; col < table->columnCount(); col++) {
+    if (!table->isColumnHidden(col)) {
+      tableWidth += header->sectionSize(col);
+    }
+  }
+  header->setStretchLastSection(stretch);
+  tableWidth += 2 * table->frameWidth();
+  tableWidth += table->verticalScrollBar()->sizeHint().width();
+  if (table->verticalHeader()->isVisible()) {
+    tableWidth += table->verticalHeader()->width();
+  }
+  const int margins =
+    style()->pixelMetric(QStyle::PM_LayoutLeftMargin) +
+    style()->pixelMetric(QStyle::PM_LayoutRightMargin);
+
+  int wanted = std::max(sizeHint().width(), tableWidth + margins + 4);
+  QScreen *scr = screen();
+  if (scr) {
+    wanted = std::min(wanted, (int) (scr->availableGeometry().width() * 0.9));
+  }
+  if (isVisible()) {
+    if (wanted > width()) {
+      resize(wanted, height());
+    }
+  } else {
+    resize(wanted, std::max(minimumHeight(), sizeHint().height()));
+  }
 }
 
 QWidget *TitanDialog::_createDataPage()
@@ -255,6 +327,7 @@ void TitanDialog::_updateData()
   addRows(snap->stormColumns());
   addRows(snap->layerColumns());
   _columnTable->resizeColumnsToContents();
+  _fitWidthToTable();
 
 }
 
@@ -599,6 +672,7 @@ void TitanDialog::_updateTrackTable()
             " select its track:")
     .arg(QString::fromStdString(DateTime::strn(ref.time)))
     .arg(_trackTable->rowCount()));
+  _fitWidthToTable();
 }
 
 QWidget *TitanDialog::_createPlanViewPage()
