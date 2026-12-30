@@ -669,8 +669,8 @@ void GuiManager::movieStateChanged()
   if (_productsMenu) {
     _productsMenu->setEnabled(interactive && !building);
   }
-  if (_titanAct) {
-    _titanAct->setEnabled(interactive && !building);
+  if (_titanMenu) {
+    _titanMenu->setEnabled(interactive && !building);
   }
   if (_overlaysMenu) {
     _overlaysMenu->setEnabled(interactive && !building);
@@ -1281,8 +1281,8 @@ void GuiManager::_configureAutomaticImageUi()
   _zoomOutAct->setEnabled(false);
   _mapsMenu->setEnabled(false);
   _productsMenu->setEnabled(false);
-  if (_titanAct) {
-    _titanAct->setEnabled(false);
+  if (_titanMenu) {
+    _titanMenu->setEnabled(false);
   }
   _windsMenu->setEnabled(false);
   _zoomsMenu->setEnabled(false);
@@ -1572,15 +1572,29 @@ void GuiManager::_createMenus()
   _windsMenu = menuBar()->addMenu(tr("Winds"));
   _populateWindsMenu();
 
-  // TITAN storms and tracks, from TitanDP files, with titan_active;
-  // the data directory can be set in the dialog
+  // TITAN storms and tracks, from TitanDP files, with titan_active:
+  // a menu of the Titan windows; the data directory can be set in the
+  // Data summary window
 
   if (_params.titan_active) {
-    _titanAct = new QAction(tr("TITAN"), this);
-    _titanAct->setStatusTip(tr("TITAN storms and tracks"));
-    connect(_titanAct, &QAction::triggered,
-            this, &GuiManager::_showTitanDialog);
-    menuBar()->addAction(_titanAct);
+    _titanMenu = menuBar()->addMenu(tr("Titan"));
+    _titanMenu->setStatusTip(tr("TITAN storms and tracks"));
+    QAction *act = _titanMenu->addAction(tr("Plan view settings"));
+    act->setStatusTip(tr("How the storms and tracks are drawn"));
+    connect(act, &QAction::triggered, this,
+            [this]() { _showTitanDialog((int) TitanDialog::Page::kPlanView); });
+    act = _titanMenu->addAction(tr("Track selection settings"));
+    act->setStatusTip(tr("Track selection, and the tracks at the current scan"));
+    connect(act, &QAction::triggered, this,
+            [this]() { _showTitanDialog((int) TitanDialog::Page::kSelection); });
+    act = _titanMenu->addAction(tr("Time history"));
+    act->setStatusTip(tr("The selected track's properties against time"));
+    connect(act, &QAction::triggered, this, &GuiManager::_showTitanHistory);
+    act = _titanMenu->addAction(tr("Data summary"));
+    act->setStatusTip(tr("The data directory, the days read, and the"
+                         " columns in the files"));
+    connect(act, &QAction::triggered, this,
+            [this]() { _showTitanDialog((int) TitanDialog::Page::kData); });
   }
 
   // add zooms menu
@@ -1770,25 +1784,26 @@ void GuiManager::_populateProductsMenu()
 }
 
 /////////////////////////////////////////////////////////////
-// show the TITAN dialog, created on first use and placed once, beside
-// the main window
+// show a Titan settings or summary window (a TitanDialog::Page),
+// created on first use and placed then, beside the main window,
+// staggered so that the windows do not cover each other exactly
 
-void GuiManager::_showTitanDialog()
+void GuiManager::_showTitanDialog(int page)
 {
-  if (!_titanMgr) {
+  if (!_titanMgr || page < 0 || page > 2) {
     return;
   }
-  if (!_titanDialog) {
-    _titanDialog = new TitanDialog(_titanMgr, this);
-    connect(_titanDialog, &TitanDialog::timeHistoryRequested,
-            this, &GuiManager::_showTitanHistory);
+  TitanDialog *&dialog = _titanDialogs[page];
+  if (!dialog) {
+    dialog = new TitanDialog(_titanMgr, (TitanDialog::Page) page, this);
+    // staggered in the menu's order: plan view, selection, (time
+    // history), data
+    const int step = (page == (int) TitanDialog::Page::kData) ? 3 : page;
+    dialog->move(x() + width() + 5 + step * 30, y() + step * 30);
   }
-  if (!_titanDialogPlaced) {
-    _titanDialog->move(x() + width() + 5, y());
-    _titanDialogPlaced = true;
-  }
-  _titanDialog->show();
-  _titanDialog->raise();
+  dialog->show();
+  dialog->raise();
+  dialog->activateWindow();
 }
 
 /////////////////////////////////////////////////////////////
@@ -1810,10 +1825,11 @@ void GuiManager::_showTitanHistory()
             this, &GuiManager::keyPressEvent);
     connect(_titanHist, &TitanHistWindow::timeSelected, this,
             [this](time_t scanTime) { _timeControl->selectTime(scanTime); });
-    _titanHist->move(x() + width() + 5, y() + 40);
+    _titanHist->move(x() + width() + 5 + 2 * 30, y() + 2 * 30);
   }
   _titanHist->show();
   _titanHist->raise();
+  _titanHist->activateWindow();
 }
 
 ////////////////////////////////////////////////////////////

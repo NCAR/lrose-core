@@ -26,9 +26,9 @@
 //
 // The TITAN data for the display (docs/titan/TitanDP_plan.md §4.3):
 // which TitanDP days to read, the reads in a worker thread, and the
-// current snapshot. Owned by GuiManager; the TITAN dialog, and later
-// the plan-view layer and the time-history window, read the snapshot
-// from it and follow its signals.
+// current snapshot. Owned by GuiManager; the Titan settings and
+// summary windows, the plan-view layer and the time-history window
+// read the snapshot from it and follow its signals.
 //
 // Reads follow ProductMgr's rules: one read in flight, plus the latest
 // request pending; a generation number drops the result of a request

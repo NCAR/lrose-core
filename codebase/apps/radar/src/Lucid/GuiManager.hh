@@ -382,14 +382,14 @@ private:
   vector<ProdMenuItem *> _productMenuItems;
 
   // TITAN storms and tracks (docs/titan/TitanDP_plan.md): the data,
-  // and the dialog, created when first shown; both Qt children of
-  // this window
+  // and the Titan windows, each created when first shown; all Qt
+  // children of this window, shown and raised independently
 
   TitanManager *_titanMgr = nullptr;   // null unless titan_active
-  QAction *_titanAct = nullptr;        // the menu bar action, ditto
-  TitanDialog *_titanDialog = nullptr;
-  bool _titanDialogPlaced = false;
-  TitanHistWindow *_titanHist = nullptr;   // created on first use
+  QMenu *_titanMenu = nullptr;         // the menu bar menu, ditto
+  // the settings and summary windows, indexed by TitanDialog::Page
+  TitanDialog *_titanDialogs[3] = { nullptr, nullptr, nullptr };
+  TitanHistWindow *_titanHist = nullptr;
   
   // zooms
 
@@ -448,7 +448,7 @@ private:
   void _createMenus();
   void _populateMapsMenu();
   void _populateProductsMenu();
-  void _showTitanDialog();
+  void _showTitanDialog(int page);
   void _showTitanHistory();
   bool _titanSettled() const;
   void _populateWindsMenu();

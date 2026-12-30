@@ -401,38 +401,49 @@ display D7).
 - **Build:** `libtitan` linked in Lucid's `CMakeLists.txt`; the
   `titan_*` and `titan_hist_*` params in `paramdef.Lucid`.
 
-### 4.4 The TITAN dialog
+### 4.4 The Titan menu and windows
 
-The **TITAN** action on the main menu bar (present only when the
-param `titan_active` is set, default off; moved out of the Products
-menu after L3, user 2026-12-27) opens a non-modal `TitanDialog`,
-parented to `GuiManager`, placed once beside the main window like
-the click report. It takes state from `TitanManager` and reports
-through signals. Tabs:
+The **Titan** menu on the main menu bar (present only when the param
+`titan_active` is set, default off) opens four windows, in this order
+(user, 2026-12-29; until then a single TITAN dialog with tabs, opened
+by a TITAN action on the menu bar, moved out of the Products menu
+after L3):
 
-- **Data:** the directory (`titan_data_dir`), status (days loaded,
-  scans, latest scan time, errors -- Lucid has no status bar), and
-  "Show TITAN" on/off.
-- **Selection:**
+1. **Plan view settings**
+2. **Track selection settings**
+3. **Time history** (§4.7)
+4. **Data summary**
+
+Each window is separate, a Qt child of the main window (`GuiManager`),
+so each is shown and raised on its own; each is created on first use
+and placed then beside the main window, staggered in the menu's order.
+The three settings and summary windows are one class, `TitanDialog`,
+built with one page (`TitanDialog::Page`); they take state from
+`TitanManager` and report through signals. The time history window is
+`TitanHistWindow`.
+
+- **Data summary:** the directory (`titan_data_dir`), with Apply and
+  Reload; status (days loaded, scans, latest scan time, errors --
+  Lucid has no status bar); the timeline; the days and the track
+  counts; the catalog of the columns in the files.
+- **Track selection settings:**
   - track type: complex / simple / partial (radio buttons); partial
     past and future periods;
   - "Select by clicking in the plan view" (§4.5.2);
+  - all tracks with the others dimmed, or the selected track only;
   - a table of the tracks at the current scan (complex and simple
     numbers, age, volume, max dBZ, ...), sortable, so a track can be
     chosen without clicking;
   - the selection shown (complex/simple number, start, duration), and
     Clear.
-- **Plan view:** which tracks (none / selected / all); shape (ellipse /
-  polygon / runs / node); fill; past and future (off / limited, with
+- **Plan view settings:** show TITAN on/off; shape (ellipse / polygon /
+  runs / node); fill; current, past and future (off / limited, with
   the period / all); forecast (off / limited / all, steps and
   interval); track vectors; forecast vectors; annotation (display
-  D11); colour (Rview's past/current/future scheme, or, in L8, the
-  current storms coloured by any column, display D10); selected
-  highlight (line width, dimming of the others).
-- **Time:** no tab; the time controller holds the scan-frame switch
+  D11); later, colour (Rview's past/current/future scheme, or, in L8,
+  the current storms coloured by any column, display D10).
+- **Time:** no window; the time controller holds the scan-frame switch
   (§4.6).
-- **Time history:** the Time history action on the dialog's menu bar
-  opens the window (§4.7).
 
 Settings are saved in the params file (the `titan_*` params), so a
 session starts as it was left.
@@ -625,6 +636,11 @@ in the test log.
 
 To be filled in during L7: each finding, and whether it is fixed in L8,
 deferred, or dropped (user's call).
+
+- **2026-12-29, user:** the main menu's "TITAN" becomes a **Titan**
+  menu of four separate windows (Plan view settings, Track selection
+  settings, Time history, Data summary), in place of the tabbed
+  dialog and its Time history menu bar action (§4.4). Done.
 
 ### 4.9 Decisions (user, 2026-12-27)
 

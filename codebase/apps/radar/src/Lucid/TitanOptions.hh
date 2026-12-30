@@ -26,7 +26,7 @@
 //
 // How the TITAN storms and tracks are drawn in the plan view
 // (docs/titan/TitanDP_plan.md §4.4, §4.5). A plain value: it starts from
-// the titan_* params, the TITAN dialog edits the copy TitanManager
+// the titan_* params, the Titan settings windows edit the copy TitanManager
 // holds, and the renderer takes it as an input, so the renderer needs
 // neither Params nor the dialog.
 //

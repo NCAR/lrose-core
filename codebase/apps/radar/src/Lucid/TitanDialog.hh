@@ -24,20 +24,25 @@
 /////////////////////////////////////////////////////////////
 // TitanDialog.hh
 //
-// The TITAN dialog (docs/titan/TitanDP_plan.md §4.4), opened from the
-// TITAN action on the main menu bar (present with titan_active): a
-// non-modal dialog, parented to the main window,
-// with a tab per group of controls:
-//  - Data: the data directory, the read status, the days and scans
-//    loaded, and the catalog of the columns in the files;
-//  - Selection: what a selected track includes, click selection, how
-//    the selected track is shown, and a table of the tracks at the
-//    current scan, from which a track can also be selected;
-//  - Plan view: how the storms and tracks are drawn.
-// The Time and Time history tabs come with the later steps.
+// The Titan settings and summary windows (docs/titan/TitanDP_plan.md
+// §4.4), opened from the Titan menu on the main menu bar (present
+// with titan_active). Each is a non-modal dialog, parented to the
+// main window, and shown and raised on its own. One class, one page
+// per window:
+//  - kPlanView, "Plan view settings": how the storms and tracks are
+//    drawn;
+//  - kSelection, "Track selection settings": what a selected track
+//    includes, click selection, how the selected track is shown, and
+//    a table of the tracks at the current scan, from which a track
+//    can also be selected;
+//  - kData, "Data summary": the data directory, the read status, the
+//    days and scans loaded, and the catalog of the columns in the
+//    files.
+// The fourth window of the menu, Time history, is TitanHistWindow.
 //
-// The dialog shows and edits TitanManager's state, and follows its
-// signals; it holds no TITAN data of its own.
+// Each window shows and edits TitanManager's state, and follows its
+// signals; it holds no TITAN data of its own. A window builds and
+// updates only its own page's widgets.
 //
 // EOL, NCAR, Boulder CO
 //
@@ -58,7 +63,6 @@ class QPushButton;
 class QLineEdit;
 class QSpinBox;
 class QTableWidget;
-class QTabWidget;
 class TitanManager;
 
 class TitanDialog : public QDialog {
@@ -67,20 +71,19 @@ class TitanDialog : public QDialog {
 
 public:
 
-  TitanDialog(TitanManager *manager, QWidget *parent);
+  // the windows; the values index GuiManager's array of them
+  enum class Page { kPlanView = 0, kSelection = 1, kData = 2 };
 
-signals:
+  TitanDialog(TitanManager *manager, Page page, QWidget *parent);
 
-  // the Time history menu bar action: open the time-history window
-  void timeHistoryRequested();
+  Page page() const { return _page; }
 
 private:
 
   TitanManager *_manager;
+  Page _page;
 
-  QTabWidget *_tabs = nullptr;
-
-  // Data tab
+  // Data summary
   QLineEdit *_dirEdit = nullptr;
   QLabel *_statusLabel = nullptr;
   QLabel *_rangeLabel = nullptr;
@@ -88,7 +91,7 @@ private:
   QLabel *_tracksLabel = nullptr;
   QTableWidget *_columnTable = nullptr;
 
-  // Selection tab
+  // Track selection settings
   QButtonGroup *_trackTypeGroup = nullptr;
   QSpinBox *_partialPastSpin = nullptr;
   QSpinBox *_partialFutureSpin = nullptr;
@@ -101,7 +104,7 @@ private:
   QTableWidget *_trackTable = nullptr;
   bool _fillingSelection = false;
 
-  // Plan view tab
+  // Plan view settings
   QCheckBox *_showCheck = nullptr;
   QComboBox *_shapeCombo = nullptr;
   QCheckBox *_fillCheck = nullptr;
@@ -121,19 +124,19 @@ private:
   // filling them does not send the options back
   bool _fillingPlanView = false;
 
-  QWidget *_createDataTab();
+  QWidget *_createDataPage();
   void _applyDir();
   void _updateStatus();
   void _updateRange();
   void _updateData();
 
-  QWidget *_createSelectionTab();
+  QWidget *_createSelectionPage();
   void _fillSelectionOptions();
   void _applySelectionOptions();
   void _updateSelection();
   void _updateTrackTable();
 
-  QWidget *_createPlanViewTab();
+  QWidget *_createPlanViewPage();
   void _fillPlanView();
   void _fillAnnotationChoices();
   void _fillAnnotationIndexes();

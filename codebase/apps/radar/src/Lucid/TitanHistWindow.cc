@@ -1088,7 +1088,7 @@ TitanHistWindow::TitanHistWindow(TitanManager *manager,
         _manager(manager),
         _opts(opts)
 {
-  setWindowTitle("TITAN time history");
+  setWindowTitle("Titan time history");
   _canvas = new TitanHistCanvas(this);
   setCentralWidget(_canvas);
   _statusLabel = new QLabel(this);

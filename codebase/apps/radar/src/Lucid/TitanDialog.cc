@@ -34,7 +34,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cmath>
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -43,13 +42,11 @@
 #include <QGroupBox>
 #include <QSpinBox>
 #include <QHBoxLayout>
-#include <QMenuBar>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRadioButton>
-#include <QTabWidget>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -59,57 +56,64 @@
 
 using namespace std;
 
-TitanDialog::TitanDialog(TitanManager *manager, QWidget *parent) :
+TitanDialog::TitanDialog(TitanManager *manager, Page page,
+                         QWidget *parent) :
         QDialog(parent),
-        _manager(manager)
+        _manager(manager),
+        _page(page)
 {
-  setWindowTitle("TITAN");
-  setMinimumSize(520, 480);
-
+  // the page's own layout supplies the margins
   QVBoxLayout *layout = new QVBoxLayout(this);
-  _tabs = new QTabWidget(this);
-  _tabs->addTab(_createDataTab(), "Data");
-  _tabs->addTab(_createSelectionTab(), "Selection");
-  _tabs->addTab(_createPlanViewTab(), "Plan view");
-  layout->addWidget(_tabs);
+  layout->setContentsMargins(0, 0, 0, 0);
 
-  // a menu bar, for the windows the dialog opens; at hand from any tab
-  QMenuBar *menuBar = new QMenuBar(this);
-  QAction *histAct = menuBar->addAction("Time history");
-  histAct->setStatusTip("Open the time-history window for the selected track");
-  histAct->setToolTip(histAct->statusTip());
-  connect(histAct, &QAction::triggered,
-          this, &TitanDialog::timeHistoryRequested);
-  layout->setMenuBar(menuBar);
+  switch (_page) {
 
-  connect(_manager, &TitanManager::statusChanged, this,
-          [this](const QString &, bool) { _updateStatus(); });
-  connect(_manager, &TitanManager::dataChanged,
-          this, &TitanDialog::_updateData);
-  // the annotation choices are the columns of the files read
-  connect(_manager, &TitanManager::dataChanged,
-          this, &TitanDialog::_fillPlanView);
-  connect(_manager, &TitanManager::timeRangeChanged,
-          this, &TitanDialog::_updateRange);
-  // the selection, and the track table at the scan shown
-  connect(_manager, &TitanManager::dataChanged,
-          this, &TitanDialog::_updateSelection);
-  connect(_manager, &TitanManager::selectionChanged,
-          this, &TitanDialog::_updateSelection);
-  connect(_manager, &TitanManager::currentScanChanged,
-          this, &TitanDialog::_updateSelection);
-  connect(_manager, &TitanManager::optionsChanged,
-          this, &TitanDialog::_updateSelection);
+    case Page::kPlanView:
+      setWindowTitle("Titan plan view settings");
+      layout->addWidget(_createPlanViewPage());
+      // the annotation choices are the columns of the files read
+      connect(_manager, &TitanManager::dataChanged,
+              this, &TitanDialog::_fillPlanView);
+      _fillPlanView();
+      break;
 
-  _updateStatus();
-  _updateRange();
-  _updateData();
-  _fillSelectionOptions();
-  _updateSelection();
-  _fillPlanView();
+    case Page::kSelection:
+      setWindowTitle("Titan track selection settings");
+      setMinimumSize(520, 480);
+      layout->addWidget(_createSelectionPage());
+      // the selection, and the track table at the scan shown
+      connect(_manager, &TitanManager::dataChanged,
+              this, &TitanDialog::_updateSelection);
+      connect(_manager, &TitanManager::selectionChanged,
+              this, &TitanDialog::_updateSelection);
+      connect(_manager, &TitanManager::currentScanChanged,
+              this, &TitanDialog::_updateSelection);
+      connect(_manager, &TitanManager::optionsChanged,
+              this, &TitanDialog::_updateSelection);
+      _fillSelectionOptions();
+      _updateSelection();
+      break;
+
+    case Page::kData:
+      setWindowTitle("Titan data summary");
+      setMinimumSize(520, 480);
+      layout->addWidget(_createDataPage());
+      connect(_manager, &TitanManager::statusChanged, this,
+              [this](const QString &, bool) { _updateStatus(); });
+      connect(_manager, &TitanManager::dataChanged,
+              this, &TitanDialog::_updateData);
+      connect(_manager, &TitanManager::timeRangeChanged,
+              this, &TitanDialog::_updateRange);
+      _updateStatus();
+      _updateRange();
+      _updateData();
+      break;
+
+  }
+
 }
 
-QWidget *TitanDialog::_createDataTab()
+QWidget *TitanDialog::_createDataPage()
 {
   QWidget *tab = new QWidget(this);
   QVBoxLayout *layout = new QVBoxLayout(tab);
@@ -255,7 +259,7 @@ void TitanDialog::_updateData()
 }
 
 /////////////////////////////////////////////////////////////
-// Plan view tab: how the storms and tracks are drawn. Every change
+// Plan view settings: how the storms and tracks are drawn. Every change
 // is applied at once (TitanManager::setOptions), and the plan view
 // redraws.
 
@@ -311,7 +315,7 @@ const AnnotationChoice kRviewChoices[] = {
 } // namespace
 
 /////////////////////////////////////////////////////////////
-// Selection tab: what a selected track includes, how it is picked
+// Track selection settings: what a selected track includes, how it is picked
 // and shown, and the tracks at the current scan. The settings apply
 // at once (TitanManager::setOptions); the selection itself is held by
 // the manager, set by a click in the plan view or a row of the table.
@@ -346,7 +350,7 @@ constexpr int kStormRole = Qt::UserRole + 1;
 
 } // namespace
 
-QWidget *TitanDialog::_createSelectionTab()
+QWidget *TitanDialog::_createSelectionPage()
 {
   QWidget *tab = new QWidget(this);
   QVBoxLayout *layout = new QVBoxLayout(tab);
@@ -597,7 +601,7 @@ void TitanDialog::_updateTrackTable()
     .arg(_trackTable->rowCount()));
 }
 
-QWidget *TitanDialog::_createPlanViewTab()
+QWidget *TitanDialog::_createPlanViewPage()
 {
   QWidget *tab = new QWidget(this);
   QVBoxLayout *layout = new QVBoxLayout(tab);
@@ -673,7 +677,7 @@ QWidget *TitanDialog::_createPlanViewTab()
   _annotCombo = new QComboBox(annotBox);
   _annotCombo->setMaxVisibleItems(25);
   _annotCombo->setToolTip("Rview's choices, then every storm column of"
-                          " the files (see the Data tab)");
+                          " the files (see the Data summary window)");
   annotForm->addRow("Value", _annotCombo);
   _annotIndexCombo = new QComboBox(annotBox);
   _annotIndexCombo->setToolTip("The element of a 2-D column");
