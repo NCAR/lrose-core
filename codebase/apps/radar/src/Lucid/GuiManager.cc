@@ -1593,7 +1593,7 @@ void GuiManager::_createMenus()
     connect(act, &QAction::triggered, this, &GuiManager::_showTitanHistory);
     act = _titanMenu->addAction(tr("Data summary"));
     act->setStatusTip(tr("The data directory, the days read, and the"
-                         " columns in the files"));
+                         " properties in the files"));
     connect(act, &QAction::triggered, this,
             [this]() { _showTitanDialog((int) TitanDialog::Page::kData); });
   }

@@ -228,7 +228,7 @@ QWidget *TitanDialog::_createDataPage()
 
   // the column catalog: what the files hold, for the annotation and,
   // later, the plots
-  layout->addWidget(new QLabel("Columns in the files:", tab));
+  layout->addWidget(new QLabel("Properties in the files:", tab));
   _columnTable = new QTableWidget(0, 4, tab);
   _columnTable->setHorizontalHeaderLabels({ "Name", "Units", "Kind",
                                             "Description" });
@@ -737,11 +737,11 @@ QWidget *TitanDialog::_createPlanViewPage()
   _annotCombo = new QComboBox(annotBox);
   _annotCombo->setMaxVisibleItems(25);
   _annotCombo->setToolTip("The choices of titan_annotation_choices, then"
-                          " every storm column of the files (see the Data"
+                          " every storm property of the files (see the Data"
                           " summary window)");
   annotForm->addRow("Value", _annotCombo);
   _annotIndexCombo = new QComboBox(annotBox);
-  _annotIndexCombo->setToolTip("The element of a 2-D column");
+  _annotIndexCombo->setToolTip("The element of a 2-D property");
   annotForm->addRow("Element", _annotIndexCombo);
   layout->addWidget(annotBox);
 

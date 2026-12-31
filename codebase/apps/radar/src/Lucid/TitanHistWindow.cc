@@ -944,7 +944,7 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
 
   std::string label = th.label;
   if (!th.found) {
-    label += " (no such layer column)";
+    label += " (no such layer property)";
   } else {
     if (!th.units.empty() && !categorical) {
       label += " (" + th.units + ")";
@@ -1071,7 +1071,7 @@ void TitanHistCanvas::_drawDistribution(QPainter &painter, size_t index)
 
   std::string label = dist.label;
   if (!dist.found) {
-    label += " (not a 2-D column in the files)";
+    label += " (not a 2-D property in the files)";
   } else {
     label += " - fraction of the volume";
     if (_history.nSimples() > 1) {
@@ -1237,7 +1237,7 @@ TitanColumnChooser::TitanColumnChooser(const std::vector<Entry> &entries,
         QDialog(parent),
         _single(single)
 {
-  setWindowTitle("Panel columns");
+  setWindowTitle("Panel properties");
   resize(460, 560);
   QVBoxLayout *layout = new QVBoxLayout(this);
   QLabel *helpLabel = new QLabel(help, this);
@@ -1493,22 +1493,22 @@ bool TitanHistWindow::_choose(ChooserKind kind,
   bool single = true;
   switch (kind) {
     case ChooserKind::kStorm:
-      help = "Check the storm columns to plot (they share the panel's"
+      help = "Check the storm properties to plot (they share the panel's"
         " y axis).";
       single = false;
       break;
     case ChooserKind::kTraces:
-      help = "Check the storm columns to draw as lines over the"
+      help = "Check the storm properties to draw as lines over the"
         " time-height: heights, such as top, base, ht_of_dbz_max,"
         " vol_centroid_z or dp_freezing_level_ht.";
       single = false;
       break;
     case ChooserKind::kLayer:
-      help = "Choose the layer column to show against time and height.";
+      help = "Choose the layer property to show against time and height.";
       break;
     case ChooserKind::kDistribution:
       help = "Choose the distribution: the dBZ histogram, or a 2-D storm"
-        " column (classes or histogram bins).";
+        " property (classes or histogram bins).";
       break;
   }
   TitanColumnChooser chooser(_entries(kind == ChooserKind::kTraces ?
@@ -1566,7 +1566,7 @@ void TitanHistWindow::_fillPanelMenu(QMenu *menu, int index)
 {
   using PanelType = TitanHistOptions::PanelType;
   const PanelType type = _opts.panels[index].type;
-  menu->addAction(type == PanelType::kTimeSeries ? "Columns..." : "Column...",
+  menu->addAction(type == PanelType::kTimeSeries ? "Properties..." : "Property...",
                   this, [this, index]() { _choosePanelColumns(index); });
   if (type == PanelType::kTimeHeight) {
     menu->addAction("Traces...", this, [this, index]() {
