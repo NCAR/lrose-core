@@ -24,6 +24,34 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-30: dominant PID class and group per layer (commit 051f3e671)
+
+The layer columns `pid_dominant`, `pid_dominant_frac` and
+`pid_dominant_group` (with `compute_layer_props` and
+`compute_pid_props`; groups 1 liquid, 2 ice, 3 mixed, 4 graupel, 5
+hail), and the `pid_group_code`/`pid_group_label` table in
+`dp_params`.
+
+- **Synthetic volume** (before the commit): a 60 x 60 x 12 grid,
+  through TitanDP, `PrintTitanDP` and Lucid offscreen. The dominant
+  class, its fraction and the group matched the expected values in
+  all 10 layers.
+- **Project run**, both test days: `run_TitanDP.kftg`
+  (`lrose-titan/projects/TitanDP`, `params/TitanDP.kftg`, every
+  enhanced property group on) to `~/data/TitanDP/titanDP/kftg/storms`,
+  about 40 min, exit 0. The only warning was that `AzShear` was not
+  read (expected: RadxCartDP does not produce it). The tracks files
+  are the same size as before the change (357912 and 384685 bytes);
+  both storms files have the new columns and the group table.
+- **Results, 26 Jun**: 12799 layers, 905 with `pid_dominant` missing
+  (no weather class). `moderate_rain` is dominant below about 4.5 km;
+  above 5 km, `graupel_small_hail` is dominant in 70-85% of the
+  layers and `dry_snow` in the rest. Hail is never dominant.
+- Not yet checked by `dpcheck.py`, and the Lucid family rule not yet
+  on a track with mergers.
+
+---
+
 ## 2026-12-28: two-day parity on the regenerated volumes (commit c4a6b4a0f)
 
 The KFTG volumes for both test days (543: 228 on the 25th, 315 on the

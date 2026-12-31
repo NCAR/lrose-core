@@ -260,7 +260,7 @@ missing.
 | `dp.lowest_beam_ht_mean` | `dp_lowest_beam_ht_mean` | km | lowest beam height, mean over the projected area |
 | `dp.blocked_frac` | `dp_blocked_frac` |  | volume fraction with beam blockage |
 
-**Rotation**: `compute_rotation`; needs `FIELD_AZ_SHEAR`, which RadxCartDP does not yet produce (storm properties plan, S8).
+**Rotation**: `compute_rotation`; needs `FIELD_AZ_SHEAR`, which RadxCartDP does not yet produce (storm properties plan, S8, deferred).
 
 | Software name | NetCDF name | Units | Description |
 |---|---|---|---|
@@ -269,7 +269,7 @@ missing.
 | `dp.meso_depth` | `dp_meso_depth` | km | depth of rotation above the meso threshold *(reserved)* |
 | `dp.meso_present` | `dp_meso_present` |  | flag: mesocyclone present *(reserved)* |
 
-**Lightning**: reserved for the lightning step (storm properties plan, S7).
+**Lightning**: reserved for the lightning step (storm properties plan, S7, deferred).
 
 | Software name | NetCDF name | Units | Description |
 |---|---|---|---|
@@ -409,7 +409,10 @@ scan's `min_z` + (`base_layer` + *i*) x `delta_z` (`storms/scans`).
 | `convectivity_median` |  | median convectivity |
 
 **Extension properties** (`compute_layer_props`, with the groups
-they belong to). Fractions are of the layer's volume.
+they belong to). Fractions are of the layer's volume. The PID class
+and group of `pid_dominant` and `pid_dominant_group` are labelled by
+the `pid_class_code`/`pid_class_label` and
+`pid_group_code`/`pid_group_label` tables in `storms/dp_params`.
 
 | Name | Units | Description |
 |---|---|---|
@@ -422,6 +425,9 @@ they belong to). Fractions are of the layer's volume.
 | `pid_vol_frac_mixed` |  | layer volume fraction in the mixed-phase PID classes (`compute_pid_props`) |
 | `pid_vol_frac_graupel` |  | layer volume fraction in the graupel PID classes (`compute_pid_props`) |
 | `pid_vol_frac_hail` |  | layer volume fraction in the hail PID classes (`compute_pid_props`) |
+| `pid_dominant` |  | PID code of the weather class with the most volume in the layer, ties to the first in `pid_classes`; missing for a layer with no weather class (`compute_pid_props`) |
+| `pid_dominant_frac` |  | layer volume fraction in the dominant PID class (`compute_pid_props`) |
+| `pid_dominant_group` |  | PID group with the most volume in the layer: 1 liquid, 2 ice, 3 mixed, 4 graupel, 5 hail, ties to the first; a class may be in more than one group (`compute_pid_props`) |
 | `convective_frac` |  | layer volume fraction with a convective echo type (`compute_echo_type_props`) |
 | `stratiform_frac` |  | layer volume fraction with a stratiform echo type (`compute_echo_type_props`) |
 | `echo_type_missing_frac` |  | layer volume fraction with no echo type (`compute_echo_type_props`) |

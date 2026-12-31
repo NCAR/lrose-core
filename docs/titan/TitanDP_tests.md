@@ -36,8 +36,12 @@ and `docs/build/`):
 cd lrose-core
 cmake --preset debug          # once; creates build/debug
 cd build/debug
-make -j16 titan TitanDPTest PrintTitanDP PrintTitanFiles Titan Tstorms2NetCDF
+make -j16 titan TitanDPTest TitanDP PrintTitanDP PrintTitanFiles Titan Tstorms2NetCDF \
+    PrintTitanServer DsTitanServer
 ```
+
+(`TitanDP` for the restart, parity and retracking tests, sections 7 to
+9; `PrintTitanServer` and `DsTitanServer` for section 10.)
 
 When a new app has been added to a manifest, the first `make` reruns
 CMake and then stops with "No rule to make target"; run `make` again.
@@ -47,7 +51,8 @@ After any reconfigure, run `git status` and check that no tracked
 
 ### Libraries: `LD_LIBRARY_PATH`
 
-If `LD_LIBRARY_PATH` holds an installed lrose (for example
+Normally leave `LD_LIBRARY_PATH` unset: the apps' RUNPATH finds the
+build tree's libraries (2026-12-23, see the test log). If it holds an installed lrose (for example
 `~/lrose/lib`), it takes precedence over the RUNPATH of the apps in the
 build tree, and they silently load the installed `libtitan.so`, not the
 one just built. Put the build tree's library directories first:
@@ -63,13 +68,16 @@ Check with `ldd <app> | grep titan`: it must point into `build/debug`.
 
 ### Test data
 
-The real-data checks use one hour of KFTG data, 2015-06-26
-00:00-01:00 UTC (11 volumes), under `$TITANDP_PARITY_DATA`
-(default `~/data/TitanDP`):
+The real-data checks use KFTG Cartesian volumes (RadxCartDP output)
+for the two full test days, 2015-06-25 and 2015-06-26 (543 volumes,
+regenerated 2026-12-28; section 7), under `$TITANDP_PARITY_DATA`
+(default `~/data/TitanDP`). The parity scripts read a part of them by
+default, the window 25 Jun 22:00 to 26 Jun 02:00 (section 8):
 
 ```
 ~/data/TitanDP/
-  mdv/radarCart/kftg/        input volumes (MDV), read by Titan.parity
+  mdv/radarCart/kftg/        input volumes (MDV), YYYYMMDD/ per day,
+                             read by Titan.parity and TitanDP.parity
   titan/v5_window/           written by run_v5_baseline.sh with its
                              defaults (section 4): 25 Jun 22:00 to
                              26 Jun 02:00, no restart (since 2026-12-26)
@@ -78,11 +86,33 @@ The real-data checks use one hour of KFTG data, 2015-06-26
     print/                   PrintTitanFiles dumps
   titan/v5_days/             the two test days, daily restart (section 8)
   titan/v5/                  the earlier default: 26 Jun 00-01, no
-                             restart (case 1 of section 8)
+                             restart (case 1 of section 8); its
+                             netcdf/titan_20150626.nc is used by R1
+                             and section 5
+  titandp/                   TitanDP runs of the scripts: parity/,
+                             parity_dp_on/, parity_days/,
+                             parity_days_dp_on/ (section 8), restart/
+                             (section 7)
 ```
 
 The unit tests T0-T10 need no data: they build a synthetic day in
 memory. Only R1 and the `PrintTitanDP` checks need the files above.
+
+**Project run.** Outside these scripts, the KFTG project in the
+lrose-titan repo (`projects/TitanDP`) runs TitanDP with every
+enhanced storm property group on, over both test days, for the
+displays (Lucid, Rview, TimeHist):
+
+```
+cd ~/git/lrose-titan/projects/TitanDP/scripts
+./run_TitanDP.kftg       # params/TitanDP.kftg, ARCHIVE, 25 Jun 00:00 to 27 Jun 00:00
+```
+
+It writes `~/data/TitanDP/titanDP/kftg/storms/YYYYMMDD.titandp.storms.nc`
+and `.titandp.tracks.nc` (`storm_data_dir`), and takes about 40
+minutes. `run_Titan.kftg` is the v5 counterpart (`params/Titan.kftg`,
+to `~/data/TitanDP/titan/kftg/storms`). `params/Lucid.TitanDP` shows
+the TitanDP output in Lucid.
 
 ---
 
@@ -129,8 +159,10 @@ The output is one line per test, with the number of checks, and a
 summary:
 
 ```
-TitanDPTest: 10 tests run, 0 failed, 265 checks, 0 failed checks
+TitanDPTest: 11 tests run, 0 failed, 306 checks, 0 failed checks
 ```
+
+(T0-T10 with R1 skipped, as last recorded in the test log, 2026-12-27.)
 
 The exit status is 0 if every check passed, 1 if any failed, and 2 for
 a usage error. A full run takes about 10 s, most of it the lock waits
@@ -271,7 +303,7 @@ the saved baseline, write a new one into a scratch directory and diff:
 
 ```
 TITANDP_PARITY_OUT=/tmp/base ./run_v5_baseline.sh
-for f in ~/data/TitanDP/titan/v5/print/*; do
+for f in ~/data/TitanDP/titan/v5_window/print/*; do
   diff $f /tmp/base/print/$(basename $f)
 done
 ```
@@ -421,16 +453,21 @@ compared with an archive run over the same data.
 
 ### Test data
 
-KFTG Cartesian volumes for 2015-06-25 and 2015-06-26 (542 volumes,
+KFTG Cartesian volumes for 2015-06-25 and 2015-06-26 (543 volumes,
 about 400 MB each), in `~/data/TitanDP/mdv/radarCart/kftg/YYYYMMDD/`.
+They were regenerated with RadxCartDP on 2026-12-28; the results of
+2026-12-19 below are on the earlier set of 542, which lacked the
+26th's volume at 23:57:22 (no storms).
 
 - 25 Jun: 228 volumes, with a gap from 14 to 17 UTC (one volume at 14
   and one at 16).
-- 26 Jun: 314 volumes, at about 5 min intervals.
+- 26 Jun: 315 volumes, at about 5 min intervals.
 - 00 UTC is 18 MDT, so the day boundary falls in active convection.
 
-TitanDP processes a volume in about 2.5 s, so a run over both days
-takes about 25 minutes.
+With the storm params only (as here), TitanDP processes a volume in
+about 2.5 s, so a run over both days takes about 25 minutes; with
+every enhanced storm property group on, about 40 minutes (the project
+run, section 1).
 
 ### Tools
 
@@ -661,7 +698,7 @@ as in the restart tests); they must be the same for both. The default
 window 25 Jun 22:00 to 26 Jun 02:00 with no restart: one run that
 crosses midnight, writing one day file pair (`20150625`), about 2
 minutes for TitanDP. It does not exercise the daily restart; the
-restart tests (section 9) do, and the two-day run below does too.
+restart tests (section 7) do, and the two-day run below does too.
 
 With `PARITY_AUTO_RESTART=1`, Titan and TitanDP in ARCHIVE mode start
 at the restart time on or before `PARITY_START` and run whole days
@@ -687,7 +724,10 @@ model winds, `store_model_winds`; the PID properties,
 `compute_zdr_kdp_columns`, with its own clumping; the per-layer
 properties, `compute_layer_props`; the histograms,
 `compute_histograms`; and the field statistics,
-`compute_storm_stats`), and needs only numpy:
+`compute_storm_stats`), and needs only numpy. It does not yet check
+the layers' dominant PID columns (`pid_dominant`,
+`pid_dominant_frac`, `pid_dominant_group`, added 2026-12-30); they
+were checked on a synthetic volume (test log, 2026-12-30).
 
 ```
 dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \
@@ -754,7 +794,7 @@ Tstorms2NetCDF fix below:
 | 25 Jun, daily restart | 228 | 595 | 167 / 99 | 1.3 M | equal |
 | 26 Jun, daily restart (12 overlap scans) | 326 | 967 | 341 / 131 | 3.1 M | equal |
 
-In all three, no value differs at all, not even within the tolerance
+In all four, no value differs at all, not even within the tolerance
 (the script counts those too), and every track has the same number as
 in v5. The print diffs show only the
 expected differences.
@@ -918,7 +958,8 @@ TITANDP_PARITY_RUN=<parity run dir> \
 It writes the outputs to `<parity run dir>/tserver` and takes about
 10 s. Exits 0 if every check passes.
 
-Results (2026-12-20, debug build): all 17 requests agree, locally
+Results (2026-12-20, debug build): all 17 requests of that date (`fail_not_complex`
+was added on 2026-12-21) agree, locally
 and remotely; the mixed-format reads fail as they should; v5 serving
 is unchanged against the build of 2026-12-16. Found on the way:
 
@@ -934,3 +975,4 @@ is unchanged against the build of 2026-12-16. Found on the way:
 ## 11. Still to come
 
 - Restart tests on live NEXRAD ingest.
+- `dpcheck.py` checks of the layers' dominant PID columns (section 8).

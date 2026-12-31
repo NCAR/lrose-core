@@ -3,20 +3,24 @@
 Plan, 2026-12-21; revised 2026-12-26 for the stage 2 decisions, and
 2026-12-28, when the Lucid TITAN display plan (formerly
 `codebase/apps/radar/src/Lucid/docs/titan_display_plan.md`, 2026-12-27)
-was merged in as §4, so that there is one plan.
+was merged in as §4, so that there is one plan; status brought up to
+date 2026-12-30.
 
-Status (2026-12-28):
+Status (2026-12-30):
 
 - **Stage 1** (merge into master): done 2026-12-21, pull request #155
   (§2).
 - **Stage 2** (storm properties): S1 to S6 done on `titandp-devel`,
   S7 to S9 deferred (user, 2026-12-27) until the properties built so
-  far are fully tested and their results displayed. The step status
-  is kept only in the storm properties plan, §9 (§3).
+  far are fully tested and their results displayed. Added 2026-12-30,
+  for the display: the dominant PID class and group per layer. The
+  step status is kept only in the storm properties plan, §9 (§3).
 - **Stage 3** (Lucid TITAN display): L1 to L6 done 2026-12-27; the
-  basic display works. **Next:** test it extensively on TitanDP data
-  (L7) and refine and polish it (L8), before it goes to users for
-  testing (§4.8).
+  basic display works. L7, extensive testing on TitanDP data, **in
+  progress** since 2026-12-29, with the user's changes recorded in
+  §4.8.2 (among them, 2026-12-29, the Titan menu of four windows in
+  place of the tabbed dialog). **Next:** L8, refine and polish,
+  before the display goes to users for testing (§4.8).
 - **Sync with master:** after L8 (§2.1).
 - **Stage 4** (day boundary): after stages 2 and 3 (§5).
 
@@ -142,7 +146,8 @@ log entry.
 
 **Next sync** (user, 2026-12-28): after the Lucid TITAN display has
 been tested and refined (L7 and L8, §4.8). On 2026-12-28 the branch
-was 55 commits ahead of master, with master merged in (`e5209ec21`):
+was 55 commits ahead of master (68 on 2026-12-30, with the L7
+changes and the dominant PID), with master merged in (`e5209ec21`):
 the stage 2 properties (S2b to S6d), the file rename to
 `YYYYMMDD.titandp.storms.nc` and `YYYYMMDD.titandp.tracks.nc`
 (`c4a6b4a0f`), and the Lucid TITAN display (L1 to L6). The release
@@ -182,9 +187,13 @@ How the design's Phase 2 items came out:
 6. **Model winds with the storm**, so retracking needs no model data
    (design §3.6): stored with the storms (S3b, properties D7).
 
-Where stage 2 stands (2026-12-28): S1 to S6 are done (the temperature,
+Where stage 2 stands (2026-12-30): S1 to S6 are done (the temperature,
 precip flux, terrain and data quality, model wind, PID, echo type,
-ZDR/KDP column, layer, histogram and field statistics properties). S7
+ZDR/KDP column, layer, histogram and field statistics properties).
+On 2026-12-30, for the time-height display, the layers gained the
+dominant PID class and group (`pid_dominant`, `pid_dominant_frac`,
+`pid_dominant_group`, with the group table `pid_group_code` /
+`pid_group_label` in `dp_params`; storm properties plan §5.9). S7
 (lightning), S8 (rotation) and S9 (path (c)) are deferred until the
 properties built so far are fully tested and their results displayed
 (user, 2026-12-27). The Lucid work of §4 is how they are displayed,
@@ -367,8 +376,8 @@ display D7).
                 currentScanChanged
         |                     |                         |
   TitanDialog (QDialog)   HorizView TITAN layer    TitanHistWindow
-  controls                 TitanRenderer           (QMainWindow)
-                                                    panels x N
+  settings and summary     TitanRenderer           (QMainWindow)
+  windows, one per page                             panels x N
 ```
 
 - **`TitanSnapshot`** (immutable once built): the `Dataset` and
@@ -389,10 +398,12 @@ display D7).
   library's bounded lock waits, and hands the snapshot to the GUI
   thread. Details (layers, histograms, runs) are read for every scan
   at load (L2).
-- **Real time:** a `TitanManager` timer polls `readCommitInfo()` on
-  the latest day pair (and `_latest_data_info`), and starts a re-read
-  when the modify code or committed scans change. No incremental
-  read; a whole day reads in well under a second.
+- **Real time:** a `TitanManager` timer (`titan_check_interval_secs`)
+  starts a check in a `TitanReadThread`, which calls `readCommitInfo()`
+  on each loaded day's pair and re-reads when a day file appears or a
+  modify code or committed scan count changes (`_latest_data_info` is
+  not used). No incremental read; a whole day reads in well under a
+  second.
 - **Geometry:** storm grid -> lat/lon through `MdvxProj` (from
   `TitanDPToV5::convert(Grid)`), then the display projection; ellipse
   and polygon outlines; run rectangles; forecast shapes from `dval_dt`
@@ -439,9 +450,10 @@ built with one page (`TitanDialog::Page`); they take state from
 - **Plan view settings:** show TITAN on/off; shape (ellipse / polygon /
   outline / node; outline is the edge of the storm's grid cells, from
   its runs, param value `TITAN_SHAPE_RUNS`); fill; current, past and
-  future (off / limited, with the period / all); forecast (off / limited / all, steps and
-  interval); track vectors; forecast vectors; annotation (display
-  D11); later, colour (Rview's past/current/future scheme, or, in L8,
+  future (off / limited, with the period / all); forecast (off /
+  limited / all, steps and interval); track vectors; forecast
+  vectors; annotation (display D11), from a list headed by the
+  `titan_annotation_choices` entries (§4.8.2); later, colour (Rview's past/current/future scheme, or, in L8,
   the current storms coloured by any column, display D10).
 - **Time:** no window; the time controller holds the scan-frame switch
   (§4.6).
@@ -524,18 +536,20 @@ centre on it first.
 ### 4.7 Time-history window
 
 `TitanHistWindow`, a `QMainWindow` like `VertManager`, opened from the
-Titan menu (Time history); key presses forwarded so the arrow keys still step time. It
-shows the selected track:
+Titan menu (Time history), with key presses forwarded so that the
+arrow keys still step time. It shows the selected track:
 
 - **One window, a vertical stack of panels** sharing the time axis
   (track start to end, plus the forecast), with a full-height line at
   the current scan across all panels, moving with the time controller.
   Double click selects the frame closest to the time clicked.
 - **Menus:** Panels (add by type; per panel, also on a right click:
-  columns, traces, log scale, range, move up/down, remove), View
-  (forecast, legend, and the Simple tracks and Family combined
-  toggles), File (save image). The panel set is saved in the params
-  (`titan_hist_panels`, with `traces`, `scale_min`, `scale_max`).
+  columns, traces for a time-height, log scale for a time series, y or
+  colour scale range, move up/down, remove), View (forecast, legend,
+  and the Simple tracks and Family combined toggles), File (save
+  image, close). The panel set is saved in the params
+  (`titan_hist_panels`, with `columns`, `log_scale`, `traces`,
+  `scale_min`, `scale_max`).
 - **Panel types:**
   1. **Time series:** one or more 1-D columns from the catalog (2-D
      elements as `name[k]`), linear or log, own y axis, a legend;
@@ -546,18 +560,24 @@ shows the selected track:
      PID and echo type fractions), as a colour image on one height
      grid, with a colour scale, and storm-column traces: top, base,
      height of max dBZ, centroids, the freezing level
-     (`dp_freezing_level_ht`).
+     (`dp_freezing_level_ht`). The category columns `pid_dominant` and
+     `pid_dominant_group` (2026-12-30) get a colour per class or group
+     and a legend instead of a colour scale. PID and, optionally, dBZ
+     panels take the colours of the main window's fields
+     (`titan_hist_pid_color_field`, `titan_hist_dbz_color_field`,
+     §4.8.2).
   3. **Stacked distribution:** a 2-D column over time, the fraction of
      the family's volume per bin or class at each scan, labelled from
-     `dp_params`: the dBZ histogram (`hist` table), `pid_vol_frac` by
-     class, `echo_type_vol_frac`, the `<field>_hist_vol` bins. Ordered
+     `dp_params`: the dBZ histogram (`dbz_hist`, from the `hist`
+     table), `pid_vol_frac` by class, `echo_type_vol_frac`, the `<field>_hist_vol` bins. Ordered
      bins on a colour ramp, classes in the palette, the legend listing
      those that occur.
   4. **Profile** (later): a 2-D column against height at the current
      scan, for example the model wind profile.
 - **Defaults** reproduce TimeHist's useful plots: four time series
-  (volume, area, precip flux, mass), a max dBZ time-height, a dBZ
-  distribution.
+  (volume, area, precip flux, mass), on a log scale since 2026-12-29;
+  a max dBZ time-height with the top, base, height of max dBZ and
+  freezing level traces; the `dbz_hist` distribution.
 - **Branches** (display D5): for a complex or partial track, the time
   series show one trace per simple track (distinct colours, mergers
   and splits visible), with the family combined (each switched on or
@@ -565,10 +585,13 @@ shows the selected track:
   least one on; `titan_hist_branches` sets them at the start); the time-height and
   stacked panels show the family combined per scan. Combining follows
   a rule per column (`TitanHistory`): extensive quantities (volume,
-  area, mass, flux) summed; maxima (max dBZ, top) maxed; minima
-  minned; fractions and means volume-weighted (per layer, weighted by
-  layer area). The rule comes from a small table by column name
-  pattern, volume-weighted mean by default.
+  area, mass, flux, counts) summed; maxima (max dBZ, top, hail
+  metrics, `*_max`) maxed; minima (base, `*_min`) minned; fractions
+  and means volume-weighted (per layer, weighted by layer area);
+  `pid_dominant`, `pid_dominant_group` and `pid_dominant_frac` the
+  value of the storm with the most area in the layer (2026-12-30).
+  The rule comes from a small table by column name pattern,
+  volume-weighted mean by default.
 - **Drawing:** on `WorldPlot` (display D6): one `WorldPlot` per panel,
   for the world-to-pixel transform, axes and legends, with a time axis
   (from HawkEye) and a log10 axis added; no new Qt module.
@@ -799,3 +822,10 @@ for doing it after stages 2 and 3:
   criterion; speed optimization later, once the system is more mature
   (§3).
 - **Sync with master:** after L8 (§2.1).
+
+2026-12-29 and 2026-12-30:
+
+- **Lucid TITAN display, during L7:** the Titan menu of four windows,
+  log scales, `titan_annotation_choices`, the branch toggles, the
+  double click, the dominant PID panels and the PID and dBZ colour
+  maps; each recorded in §4.8.2.

@@ -1,7 +1,8 @@
 # TitanDP class map
 
-The diagrams describe the implementation through storm-properties step S2
-(repository revision `5d8daa5c2`). App classes live in
+The diagrams were first drawn at storm-properties step S2 (repository
+revision `5d8daa5c2`) and were brought up to date on 2026-12-30, after
+steps S3 to S6 and the layer dominant-PID columns (`051f3e671`). App classes live in
 [`apps/titan/src/TitanDP`](../../codebase/apps/titan/src/TitanDP).
 The reusable `titan_dp` types live under
 [`include/titan/dp`](../../codebase/libs/titan/src/include/titan/dp).
@@ -39,14 +40,17 @@ classDiagram
     StormIdent *-- Identify
     StormIdent ..> DataTimes : scan times and restart timing
     StormIdent *-- Dataset
+    StormIdent *-- StormsFileWriter
     StormIdent ..> StormTrack : creates for a run
     InputMdv *-- DsMdvx
     InputMdv *-- DpFields
+    InputMdv *-- TempGrid
     DpFields ..> DsMdvx : borrows field buffers
+    DpFields ..> DpParams : settings and class tables
     Identify *-- ClumpingMgr
     Identify *-- Props
     Identify *-- Verify
-    Identify *-- StormsFileWriter
+    Identify --> StormsFileWriter : borrows
     Identify ..> OutputMdv : optional gridded output
     Identify ..> Dataset : appends scan and storm rows
     Props *-- Area
@@ -54,8 +58,11 @@ classDiagram
     Props *-- DpAccumulator
     Props ..> ModelProfile : legacy temperature properties
     Props ..> StormRows : computes
+    DpAccumulator *-- DpColumns
     DpAccumulator ..> DpFields : via InputMdv
+    DpAccumulator ..> TempGrid : via InputMdv
     DpAccumulator ..> DpProps : finish output parameter
+    DpAccumulator ..> ExtColumnSet : gprops and layer values
 ```
 
 - `TitanDP` loads command-line arguments and TDRP parameters and dispatches
@@ -64,15 +71,28 @@ classDiagram
   `InputMdv`, `Identify`, `Props`, and `StormTrack`.
 - `InputMdv` owns the active volume. `DpFields` selects fields by role
   and exposes views into that volume following the grid checks. Those views
-  expire when the volume is replaced. `ModelProfile` provides profiles for
-  legacy temperature calculations and the early-motion wind override.
+  expire when the volume is replaced. `DpFields` also fills the
+  `DpParams` settings for the day file, including the PID class table
+  (`pid_class_code`, `pid_class_label` and the group flags) and the
+  PID group table (`pid_group_code`, `pid_group_label`). `TempGrid`
+  holds, per grid column, the heights of the freezing level, -20 C
+  and the divergence level, computed once per scan by `InputMdv`.
+  `ModelProfile` provides profiles for the legacy temperature
+  calculations (the v5 hail metrics) and the early-motion wind override.
 - `Identify` uses `ClumpingMgr` to identify connected storm regions.
   `Props` computes per-storm summaries and detail rows. `StormRows` stages
   the summary, layers, histograms, voxel runs and projected runs before
   `Identify` commits the scan to the day dataset and storms file.
-- At S2, `DpAccumulator` visits storm-cell intervals and counts valid
-  samples for diagnostics. The compiled `DpProps` fields still carry
-  their missing values.
+- `DpAccumulator` visits the storm-cell intervals alongside the v5
+  calculations and fills the compiled `DpProps` (the `dp_` columns:
+  temperature levels and fractions, precip flux, terrain, model winds,
+  PID and echo type fractions) and the gprops and layer extension
+  columns (PID class fractions, histograms, field statistics, model
+  wind profiles, and per-layer means and fractions, including
+  `pid_dominant`, `pid_dominant_frac` and `pid_dominant_group`).
+  `DpColumns` finds the ZDR and KDP columns by clumping in 3-D.
+  (At S2 it only counted valid samples; that skeleton now runs only
+  at `DEBUG_EXTRA`.)
 
 ## Tracking, the in-memory model and file output
 
@@ -148,7 +168,16 @@ common committed coverage. `TitanDPDay` retains a day's summaries and
 loads requested storm details on demand. `TitanDPToV5` converts rows and
 track data into the legacy structures used by the server and v5 print mode.
 `PrintTitanDP` also has a native field view for inspecting DP settings and
-columns.
+columns (`FieldsPrint.hh`).
+
+Lucid (`apps/radar/src/Lucid`) reads the files natively, not through
+`TitanServer`: `TitanReadThread` reads a day's pair with `PairReader`
+in a worker thread, `TitanSnapshot` holds the loaded days and the scan
+list, `TitanManager` coordinates loading and real-time polling, and
+`TitanRenderer`, `TitanSelectedTracks` (`TitanSelection.hh`),
+`TitanTrackHistory` (`TitanHistory.hh`) and `TitanHistWindow` draw the
+plan view and the time histories. See
+[TitanDP_plan.md](TitanDP_plan.md) §4.
 
 ## Library internals
 
@@ -256,13 +285,18 @@ their common scan coverage. [I/O sources](../../codebase/libs/titan/src/TitanDP/
 
 ## Planned additions
 
+Status 2026-12-30: `TempGrid` (S3a) and the Lucid display (stage 3,
+L1 to L6 done, L7 in progress) are built and shown above. The others
+are not built: lightning (S7) and rotation (S8) are deferred, and
+cross-day tracking is stage 4.
+
 | Type or consumer | Planned relationship |
 | --- | --- |
-| `TempGrid` | Supplies radar-grid temperature and crossing heights to the enhanced property calculations. |
-| `LtgCounter` | Runs after a scan's storms have been identified and assigns strikes to storms. |
-| `TrackDpProps` | Computes motion-dependent properties during tracking. |
-| Lucid | Displays native enhanced storm and track properties. |
-| Cross-day tracking | Extends tracking and file readers with previous-day links. Current runs use the v5 overlap restart. |
+| `TempGrid` | Built (S3a): supplies the radar-grid crossing heights to the enhanced property calculations. Temperature from `model_data_url` (S9) is not built. |
+| `LtgCounter` | Runs after a scan's storms have been identified and assigns strikes to storms (S7, deferred). |
+| `TrackDpProps` | Computes motion-dependent properties during tracking (S8, deferred). |
+| Lucid | Built: displays native storm and track properties, including the extension columns. |
+| Cross-day tracking | Extends tracking and file readers with previous-day links (stage 4). Current runs use the v5 overlap restart. |
 
 See the [storm properties plan](TitanDP_storm_properties_plan.md), the
 [v5 server design](TitanDP_v5_server_design.md), and the

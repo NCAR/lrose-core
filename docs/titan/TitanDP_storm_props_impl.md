@@ -15,9 +15,10 @@ step. This document is a companion to:
 
 This document explains how the code is organized and how the
 computations work. It follows the walkthroughs given at each step's
-review, and the review notes that followed. Status at 2026-12-27: S2b,
-S3a, S4, S3b, the hail metrics, S5a, S6a, S6b, S6c and S6d are done
-and pushed on `titandp-devel`, and so is S5b.
+review, and the review notes that followed. Status at 2026-12-30: S2b,
+S3a, S4, S3b, the hail metrics, S5a, S6a, S6b, S6c, S6d and S5b are
+done and pushed on `titandp-devel`, and so is the per-layer dominant
+PID class and group (2026-12-30, §9). S7 to S9 are deferred (§13).
 
 Source paths below are relative to `codebase/apps/titan/src/TitanDP/`
 unless they start with `codebase/` or `docs/`.
@@ -62,8 +63,8 @@ Library types, in `codebase/libs/titan/src/`:
    `addReadFields` add the needed fields to the read, and
    `DpFields::setFields` records each field's data after the read and
    the vertical remap.
-2. If the temperature, PID or column group is on, `InputMdv` computes
-   the `TempGrid` from the model temperature.
+2. If the temperature, PID, column or field statistics group is on,
+   `InputMdv` computes the `TempGrid` from the model temperature.
 3. `Identify` clumps the storms and calls `Props::compute` for each
    one.
 
@@ -153,6 +154,9 @@ Lessons recorded along the way:
   (`MdvxField::_int16_to_float32`). numpy does not. A check that
   compares at 0, such as a precip rate of 0 or a histogram bin edge
   at 0, must do the same.
+
+The "KFTG day" figures in the sections below are from the default
+parity window (25 Jun 22:00 to 26 Jun 02:00, 45 scans, 315 storms).
 
 Parity run times on the default window (45 scans, debug build), as
 measured at each step:
@@ -494,7 +498,9 @@ label and flags: `is_weather`, `is_liquid`, `is_ice`, `is_mixed`,
 1. `paramdef.TitanDP`: the `compute_pid_props` help defines every
    output; then `pid_classes`.
 2. Library: `Rows.hh` and `Fields.cc`, the 8 compiled members.
-3. `DpFields.cc`: `_loadPidClasses`.
+3. `DpFields.cc`: `_loadPidClasses` (since 2026-12-30 it also stores
+   the group table, `pid_group_code` and `pid_group_label`, for the
+   layers' `pid_dominant_group`, §9).
 4. `InputMdv.cc`: the `TempGrid` condition.
 5. `DpAccumulator.cc`:
    - `_setPidClasses` builds a 256-entry code-to-class lookup once,
@@ -689,7 +695,8 @@ table, one value per storm layer.
 | Group switch | Layer columns |
 |---|---|
 | `compute_temp_props` | `temp_mean` (C) |
-| `compute_pid_props` | `pid_weather_frac`, `pid_nonweather_frac`, `pid_missing_frac`, `pid_vol_frac_liquid`, `_ice`, `_mixed`, `_graupel`, `_hail` |
+| `compute_pid_props` | `pid_weather_frac`, `pid_nonweather_frac`, `pid_missing_frac`, `pid_vol_frac_liquid`, `_ice`, `_mixed`, `_graupel`, `_hail`; since 2026-12-30 `pid_dominant`, `pid_dominant_frac`, `pid_dominant_group` |
+| `compute_echo_type_props` (S5b, §12) | `convective_frac`, `stratiform_frac`, `echo_type_missing_frac` |
 | `compute_zdr_kdp_columns` | `zdr_mean` (dB, the mean of the dB values), `kdp_mean` (deg/km) |
 
 **Values.**
@@ -701,6 +708,20 @@ table, one value per storm layer.
 - A value is missing for a layer with no cells, a mean with no valid
   value, and a scan without the field.
 
+**Dominant PID** (added 2026-12-30, `051f3e671`; plan §5.9), for
+time-height plots of storm stage in Lucid:
+- `pid_dominant`: the PID code of the weather class with the most
+  cells in the layer; ties go to the first class in `pid_classes`.
+- `pid_dominant_frac`: that class's fraction of the layer volume.
+- `pid_dominant_group`: the group with the most cells, numbered 1
+  liquid, 2 ice, 3 mixed, 4 graupel, 5 hail; ties go to the first in
+  that order. A class in two groups counts in both.
+- All three are missing for a layer with no weather-class cells.
+- `dp_params` holds the group table (`pid_group_code`,
+  `pid_group_label`, dimension `n_pid_groups`) beside the class table.
+- A median class was considered and dropped: the codes are
+  categories, so a median would depend on their order.
+
 **How.**
 - `DpAccumulator::LayerSums` holds, per layer:
   - the cell count;
@@ -709,7 +730,8 @@ table, one value per storm layer.
 - The sums are indexed by plane from the lowest valid layer, as
   `Props` counts its layers.
 - `_addLayer` keeps the count and the sums for the means; `_addPid`
-  keeps the PID counts.
+  keeps the PID counts, and the cells of each weather class per layer
+  in `_layerPidClass` (layers x classes, for `pid_dominant`).
 - `finishLayers(baseLayer, topLayer, layersExt)` turns them into one
   value per layer for each column.
 - `Identify::_storeLayersExt` adds each column to the `Dataset`
@@ -720,14 +742,16 @@ table, one value per storm layer.
 
 **Reading order.**
 1. `paramdef.TitanDP`: the `compute_layer_props` help.
-2. `DpAccumulator.hh`: `LayerSums`, `finishLayers`.
+2. `DpAccumulator.hh`: `LayerSums`, `_layerPidClass`, `finishLayers`.
 3. `DpAccumulator.cc`: `_addLayer`, the layer counts in `_addPid`,
-   `finishLayers`.
+   `finishLayers` (the dominant class and group at the end of its PID
+   part).
 4. `Props.hh` and `Props.cc`: `StormRows::layersExt`, filled after
    the first pass for the same layers as `rows.layers`.
 5. `Identify.cc`: `_storeLayersExt`.
 6. `DpFields.cc`: `compute_layer_props` in `dp_params`.
-7. `dpcheck.py`: `LayerCheck`.
+7. `dpcheck.py`: `LayerCheck` (it does not yet check the dominant
+   PID columns, which were checked on a synthetic volume).
 
 **On the KFTG day,** for the largest storm (9528 km3, freezing level
 4.9 km):
@@ -792,7 +816,10 @@ columns:
 4. `DpAccumulator.cc`: `_histVol`, `_histMissing`, `_addHist`,
    `_finishHist`.
 5. `dpcheck.py`: `HistCheck`. It bins the values as float32 and uses
-   the Mdvx zero snap (§1.5).
+   the Mdvx zero snap (§1.5). Since the two-day run of 2026-12-28
+   (`1c42b148c`) it also allows a value within 1e-5 of an inner bin
+   edge in either bin: Mdvx put a few KDP cells at +-0.5 in the other
+   bin.
 
 **On the KFTG day** (volume-weighted over all storms):
 - The end bins hold under 1%. The exception is convectivity's last
@@ -819,7 +846,8 @@ columns:
 - stats: a comma-separated list of `MEAN`, `SD`, `MIN`, `MAX`, `P10`,
   `P50`, `P90`, in any case, spaces ignored;
 - region: `ALL`, `BELOW_FREEZING`, `ABOVE_FREEZING` or
-  `MIXED_PHASE_LAYER`.
+  `MIXED_PHASE_LAYER` (and, since S5b, `CONVECTIVE` and `STRATIFORM`,
+  §12).
 
 The defaults are the plan's four example rows:
 
@@ -900,7 +928,8 @@ choice of cell would differ by at least a whole step.
 
 `compute_echo_type_props` (plan §5.5), from `FIELD_ECHO_TYPE_3D`, the
 ECCO categories that RadxCartDP writes as `EchoType3D`. The KFTG
-volumes were regenerated for it on 2026-12-27; only PID, the rates
+volumes were regenerated for it on 2026-12-27 (the default parity
+window; both full test days followed on 2026-12-28); only PID, the rates
 built on it, and the new echo type fields changed, so the v5 parity
 baseline (reflectivity only) did not (test log). S5b also adds the echo type regions to the
 statistics, and echo type columns to the layers.
@@ -1009,9 +1038,14 @@ stratiform rain, or with a lower storm threshold.
 
 ## 13. Still to do
 
-- **Testing and display** of the properties built so far, on the
-  regenerated short window, then on the full two days once the user
-  regenerates them.
+- **Testing and display** of the properties built so far. The KFTG
+  volumes of both full test days were regenerated on 2026-12-28; the
+  two-day parity is exact on them, plain and with every group on, and
+  `dpcheck` is OK on both days (`1c42b148c`; test log). The Lucid
+  TITAN display shows the properties in time series, time-height and
+  distribution panels; its testing (L7 in
+  [TitanDP_plan.md](TitanDP_plan.md) §4.8) is in progress, then the
+  S10 review with the user.
 - **S7 lightning, S8 rotation and S9 model-data temperature,** as in
   the plan's §9 table, deferred by the user (2026-12-27) until the
   testing and display are done.

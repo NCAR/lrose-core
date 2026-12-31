@@ -1,8 +1,8 @@
 # TitanDP: enhanced storm properties (stage 2)
 
-Plan, 2026-12-23. Status: decisions D1 to D14 made by the user,
-2026-12-23 (§10); the order of the steps is decided as we go (§9). S1
-is done (§9.1); S2 is in, and S2b fixed the header-read cost; the
+Plan, 2026-12-23; status updated 2026-12-30. Status: decisions D1 to
+D14 made by the user, 2026-12-23 (§10); the order of the steps is
+decided as we go (§9). S1 is done (§9.1); S2 is in, and S2b fixed the header-read cost; the
 field-decode cost is logged, not pass/fail (§9.2, user 2026-12-28); S3a, the temperature properties,
 is done (§9.4); S4, `dp_precip_flux` and the terrain and data-quality
 properties, is done (§9.5); S3b, the stored model winds, is done
@@ -12,7 +12,13 @@ KDP columns, is done (§9.8); S6b, the per-layer properties, is done
 (§9.9); S6c, the fixed-bin histograms, is done (§9.10); S6d, the field
 statistics, is done (§9.11). The ECCO changes of D3 and D8 are done (§2.2).
 S7, S8 and S9 are deferred (user, 2026-12-27) until the properties
-built so far are fully tested and their results displayed. Open items
+built so far are fully tested and their results displayed. Since
+then (status 2026-12-30): the KFTG volumes of both test days were
+regenerated and the two-day parity is exact on them (2026-12-28,
+§8); the per-layer dominant PID class and group were added
+(2026-12-30, §5.9, §9.9); and the Lucid TITAN display shows the
+properties in time series, time-height and distribution panels, now
+under test (L7 in [TitanDP_plan.md](TitanDP_plan.md) §4.8). Open items
 are marked **TBD**.
 
 How each step is implemented, with a reading order for its code, is
@@ -597,7 +603,9 @@ threshold), the same as the other fractions.
   per-class fractions are the 2-D extension column `pid_vol_frac`
   (n_pid_classes), with the weather classes' codes, labels and group
   flags in `dp_params` (`pid_class_code`, `pid_class_label`,
-  `pid_class_is_<group>`).
+  `pid_class_is_<group>`), and since 2026-12-30 the group numbers and
+  labels used by the layers' `pid_dominant_group` (`pid_group_code`,
+  `pid_group_label`, §5.9).
 - Derived, physically motivated (proposed additions), stored as
   extension columns since they depend on the class table:
   - `graupel_hail_vol_mixed_phase` (km3): volume of the graupel and
@@ -831,7 +839,8 @@ v5 layer rows:
   `pid_dominant_group`, the group with the most cells, numbered 1
   liquid, 2 ice, 3 mixed, 4 graupel, 5 hail (ties to the first; a
   class in two groups counts in both). All three are missing for a
-  layer with no weather class. The group table is stored in
+  layer with no weather class (the group also if none of the layer's
+  classes is in a group). The group table is stored in
   `dp_params` beside the class table (`pid_group_code`,
   `pid_group_label`), so readers can label both. A median class was
   considered and dropped: PID codes are categories, and a median
@@ -967,6 +976,11 @@ One boolean per property group: `compute_temp_props` (§5.2, §5.3),
 `compute_terrain_props` (§5.11) and `store_model_winds` (§5.2), all
 added in S2; `compute_lightning` comes with S7, and the
 `dp_storm_stats`, `dp_layer_stats` and `dp_histograms` arrays with S6.
+As built in S6 (2026-12-26/27): `compute_layer_props` (§5.9; no
+`dp_layer_stats` array, the layer columns follow the group switches),
+`compute_histograms` with `dp_histograms` (§5.10), and
+`compute_storm_stats` with `dp_storm_stats` (§5.6). `compute_rotation`
+is in the params, but its properties stay missing until S8.
 The switches drive which fields are read (§3.1). All default to off,
 so a v5-style params file runs as now. The DP precip flux has no
 switch (§5.1); `compute_precip_from_rate` was dropped 2026-12-26.
@@ -986,19 +1000,25 @@ App (`apps/titan/src/TitanDP`), new classes:
 | `DpFields` | registry, read list, grid checks, field data; owned by `InputMdv` (§3.1) |
 | `TempGrid` | temperature per cell, column freezing and divergence levels (§3.2) |
 | `DpAccumulator` | per-storm and per-layer accumulators, fractions, statistics, histograms; fills the library's `titan_dp::DpProps` members and the extension columns (§5) |
-| `LtgCounter` | reads strikes per scan, label grid, counts per storm (§5.7) |
-| `TrackDpProps` (S8) | motion-dependent entry properties (§5.8) |
+| `DpColumns` | the ZDR and KDP columns, by clumping within the storm (§5.6; added in S6a) |
+| `LtgCounter` (S7, not written) | reads strikes per scan, label grid, counts per storm (§5.7) |
+| `TrackDpProps` (S8, not written) | motion-dependent entry properties (§5.8) |
 
 `Props::compute` calls `DpAccumulator` per cell in the first pass and at
 the end; `Identify` calls `LtgCounter` after all storms of a scan;
 `NcStormsOutput` adds the extension columns. `ModelProfile` gains the
 remap to the radar grid (§3.2) or hands that to `TempGrid`.
+As built: there is no `NcStormsOutput`; `Props` hands each storm's
+extension values to `Identify` (`StormRows::gpropsExt`, `layersExt`),
+which stores them after `addStorm` (`_storeGpropsExt`,
+`_storeLayersExt`; §9.6, §9.9). The model remap of path (c) waits for
+S9.
 
 Library (`libs/titan`): §4.2 only.
 
 ## 8. Testing
 
-As planned for stage 2 (next-stage plan §3), made concrete:
+As planned for stage 2 ([TitanDP_plan.md](TitanDP_plan.md) §3), made concrete:
 
 - **Parity** after every step: `run_titandp_parity.sh` (all options
   off) and `compare_tserver.sh`. Also a parity run with all options
@@ -1030,7 +1050,10 @@ As planned for stage 2 (next-stage plan §3), made concrete:
   before anything is promoted.
 
 **Data still needed** (the KFTG volumes regenerated with the fixed
-ECCO heights, D8, are done): lightning for 2015-06-25/26
+ECCO heights, D8, are done: the default parity window on 2026-12-27,
+both full test days, 2015-06-25 and 26, on 2026-12-28, with the
+two-day parity exact on them, `1c42b148c`; the v5 baseline was
+unchanged by them, `c717c954b`): lightning for 2015-06-25/26
 around KFTG (source deferred, D10); a supercell case with rotation (KFTG data with dealiased
 velocity, or another radar); an MRMS case for path (c).
 
@@ -1044,15 +1067,15 @@ go (D11); S1 comes first, since the rest store into it.
 |---|---|---|
 | S1 | Library: 2-D and layer extension columns, `dp_params` group, per-file settings check, PrintTitanDP; unit tests (§4.2). **Done** 2026-12-23 (§9.1) | D1, D2 |
 | S2 | App: `DpFields` registry and read on demand; `DpAccumulator` skeleton in `Props`; option switches; run-time baseline. **Done** 2026-12-23, S2b 2026-12-26; the run time with options on is logged, not pass/fail (§9.2) | S1 |
-| S3 | `TempGrid` (input volume source); freezing level, -20 C and divergence heights; temperature fractions and volumes; stored model winds and shear (§5.2, §5.3) | S2, D3, D5 |
-| S4 | Precip flux from rate fields (§5.1); terrain and data-quality props (§5.11) | S2 |
-| S5 | PID class table, PID class and group fractions, derived PID props; echo type fractions and convectivity stats (§5.4, §5.5) | S2, S3 |
-| S6 | Generic (field x statistic) columns with regions; ZDR/KDP columns; layer stats; fixed-bin histograms (§5.6, §5.9, §5.10) | S3 |
-| S7 | Lightning (§5.7), after the lightning design review (TBD in §5.7) | S2, lightning data |
-| S8 | Rotation: LLSD `AzShear` added to RadxCartDP, then its storm and layer stats in TitanDP; meso depth; deviant motion, Bunkers and SRH in the tracks (§5.8); the Cartesian fallback only if needed | S3 |
-| S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3) | S3-S5 |
-| S10 | Review on the test days with the user; promote useful extension columns to compiled fields | S5, S6, and the Lucid TITAN display ([TitanDP_plan.md](TitanDP_plan.md) L7, L8); S7 deferred |
-| S11 | DP regression baseline and check, beside the v5 parity check (§9.3) | S10, regenerated KFTG volumes |
+| S3 | `TempGrid` (input volume source); freezing level, -20 C and divergence heights; temperature fractions and volumes; stored model winds and shear (§5.2, §5.3). **Done**: S3a 2026-12-26 (§9.4), S3b 2026-12-26 (§9.6) | S2, D3, D5 |
+| S4 | Precip flux from rate fields (§5.1); terrain and data-quality props (§5.11). **Done** 2026-12-26 (§9.5) | S2 |
+| S5 | PID class table, PID class and group fractions, derived PID props; echo type fractions and convectivity stats (§5.4, §5.5). **Done**: S5a 2026-12-26 (§9.7), S5b 2026-12-27 (§9.12) | S2, S3 |
+| S6 | Generic (field x statistic) columns with regions; ZDR/KDP columns; layer stats; fixed-bin histograms (§5.6, §5.9, §5.10). **Done**: S6a, S6b, S6c 2026-12-26, S6d 2026-12-27 (§9.8 to §9.11); layer dominant PID 2026-12-30 (§9.9) | S3 |
+| S7 | Lightning (§5.7), after the lightning design review (TBD in §5.7). **Deferred** (user, 2026-12-27) | S2, lightning data |
+| S8 | Rotation: LLSD `AzShear` added to RadxCartDP, then its storm and layer stats in TitanDP; meso depth; deviant motion, Bunkers and SRH in the tracks (§5.8); the Cartesian fallback only if needed. **Deferred** (user, 2026-12-27) | S3 |
+| S9 | Path (c): `TempGrid` from `model_data_url`, `precip_rate_url`, in-app ECCO; an MRMS test case (§3.3). **Deferred** (user, 2026-12-27) | S3-S5 |
+| S10 | Review on the test days with the user; promote useful extension columns to compiled fields. **Next**, after L7 (in progress from 2026-12-29) and L8 | S5, S6, and the Lucid TITAN display ([TitanDP_plan.md](TitanDP_plan.md) §4.8, L7, L8); S7 deferred |
+| S11 | DP regression baseline and check, beside the v5 parity check (§9.3) | S10, regenerated KFTG volumes (done 2026-12-28) |
 
 **Order** (D11; user, 2026-12-26): S2b (the header-read fix), then the
 properties that are not dual-pol: S3a (temperature levels, fractions
@@ -1139,7 +1162,7 @@ group on, the run was stopped at about 9.6 s per scan against 1.1 s,
 so about 8.5 times, far over the 1.3 target then set (§8; dropped as
 a test criterion 2026-12-28).
 
-**Next:** find the cost before S3. Suspect first the per-scan header
+**Next** (done in S2b, below): find the cost before S3. Suspect first the per-scan header
 read (`readAllHeaders()` on CF NetCDF may decode the whole file); if
 so, read the field list another way, or try the read and fall back
 only when it fails. Then measure each field group's read cost, and
@@ -1290,7 +1313,8 @@ restart is covered by the library tests (T9, T10).
 ### 9.7 S5a, done 2026-12-26
 
 The PID properties (`compute_pid_props`, §5.4), from `FIELD_PID`; S5b
-(echo type and convectivity) waits for the regenerated volumes.
+(echo type and convectivity) waits for the regenerated volumes (done
+2026-12-27, §9.12).
 
 - **Params**: `pid_classes` (§6.1), with the new `is_graupel` flag;
   graupel and small hail (code 8) is its own group (§5.4; to be
@@ -1358,6 +1382,18 @@ columns of the layers table.
   are used for the first time by the app.
 - **Checks** (test log): see there.
 
+**Dominant PID per layer, 2026-12-30** (`051f3e671`; user, for
+time-height plots in Lucid): with `compute_layer_props` and
+`compute_pid_props`, the layer columns `pid_dominant`,
+`pid_dominant_frac` and `pid_dominant_group` (§5.9).
+`DpAccumulator` counts the cells of each weather class per layer in
+`_addPid` (`_layerPidClass`, layers x classes), and `finishLayers`
+picks the class and the group with the most cells, ties to the first.
+`DpFields::_loadPidClasses` stores the group table
+(`pid_group_code`, `pid_group_label`, dimension `n_pid_groups`) beside
+the class table. Checked on a synthetic volume (TitanDP,
+`PrintTitanDP`, Lucid offscreen); not yet in `dpcheck`'s `LayerCheck`.
+
 ### 9.10 S6c, done 2026-12-26
 
 The fixed-bin histograms (`compute_histograms`, §5.10), as 2-D gprops
@@ -1372,7 +1408,10 @@ extension columns.
 - **Checks** (test log): see there. `dpcheck` bins the values as
   float32, and sets a packed value within 0.05 of a packing step of 0
   to 0, as Mdvx unpacks it: without that, a packed code that decodes
-  to -1e-5 fell in the bin below 0.
+  to -1e-5 fell in the bin below 0. Since the two-day run of
+  2026-12-28 (`1c42b148c`), it also allows a value within 1e-5 of an
+  inner bin edge in either bin: Mdvx rounds a few KDP cells at +-0.5
+  into the other bin.
 
 ### 9.11 S6d, done 2026-12-27
 
