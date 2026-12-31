@@ -665,6 +665,17 @@ deferred, or dropped (user's call).
 - **2026-12-29, user:** a double click in a time-history panel's data
   area selects the frame closest to the time clicked; it used to
   select the frame holding the track's scan nearest the click. Done.
+- **2026-12-30, user:** a dominant PID type per layer, for time-height
+  plots of storm stage. TitanDP writes the layer columns
+  `pid_dominant`, `pid_dominant_frac` and `pid_dominant_group`
+  (`TitanDP_storm_properties_plan.md` §5.9). In Lucid, a time-height
+  panel of `pid_dominant` or `pid_dominant_group` draws a fixed colour
+  per class or group, with a legend of those present, in place of the
+  colour scale; a family's storms are combined by taking, in each
+  layer, the value of the storm with the most area there (and the
+  same for `pid_dominant_frac`). Done; checked on a synthetic volume,
+  not yet on the KFTG days, and the family rule not yet on a track
+  with mergers.
 
 ### 4.9 Decisions (user, 2026-12-27)
 

@@ -263,6 +263,9 @@ private:
     int64_t tempN = 0, zdrN = 0, kdpN = 0;
   };
   std::vector<LayerSums> _layerSums;
+  // and the cells in each weather PID class, per layer, for the
+  // dominant class: [layer * nClasses + class], class as _pidClasses
+  std::vector<int64_t> _layerPidClass;
 
   // Histograms (S6c), in the order of DpFields::histograms(): per
   // storm, the volume in each bin, and with no valid value (km3)

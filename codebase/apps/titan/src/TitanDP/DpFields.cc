@@ -762,6 +762,13 @@ void DpFields::_loadPidClasses(titan_dp::DpParams &dpParams) const
   dpParams.setInts("pid_class_is_mixed", dim, mixed, "", "class is mixed phase");
   dpParams.setInts("pid_class_is_graupel", dim, graupel, "", "class is graupel");
   dpParams.setInts("pid_class_is_hail", dim, hail, "", "class is hail");
+  // the groups, numbered as the layers' pid_dominant_group
+  const string groupDim = "n_pid_groups";
+  dpParams.setInts("pid_group_code", groupDim, { 1, 2, 3, 4, 5 }, "",
+                   "PID group number, as pid_dominant_group");
+  dpParams.setStrings("pid_group_label", groupDim,
+                      { "liquid", "ice", "mixed", "graupel", "hail" },
+                      "PID group label");
 }
 
 /////////////////////////////////////////////////////////////

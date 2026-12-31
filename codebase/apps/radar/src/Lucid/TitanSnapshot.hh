@@ -122,6 +122,17 @@ struct TitanColumn {
   std::vector<std::string> labels;   // one per index of a 2-D column,
                                      // from dp_params; may be empty
 
+  // a column of category codes (the layers' pid_dominant and
+  // pid_dominant_group): each code with its label, from the tables in
+  // dp_params (pid_class_code/label, pid_group_code/label); empty for
+  // a column of values
+  struct Category {
+    int code = 0;
+    std::string label;
+  };
+  std::vector<Category> categories;
+  bool isCategorical() const { return !categories.empty(); }
+
   // compiled columns: the value from the row (missing as NaN)
   std::function<double(const titan_dp::GpropsRow &)> gpropsValue;
   std::function<double(const titan_dp::EntryRow &)> entryValue;
@@ -213,6 +224,8 @@ private:
 
   void _buildScans();
   void _buildCatalog();
+  static void _setCategories(TitanColumn &col,
+                             const titan_dp::DpParams &dpp);
   std::vector<std::string> _labelsFor(const std::string &dimName) const;
 
 };

@@ -108,6 +108,13 @@ TitanCombine titanCombineRule(const std::string &columnName)
   }
   const std::string &nn = columnName;
 
+  // category codes, and the fraction that goes with the dominant
+  // class: the largest storm's
+  if (nn == "pid_dominant" || nn == "pid_dominant_group" ||
+      nn == "pid_dominant_frac") {
+    return TitanCombine::kLargest;
+  }
+
   // minima
   if (nn == "base" || nn == "dp_base_agl" || endsWith(nn, "_min")) {
     return TitanCombine::kMin;
@@ -148,6 +155,7 @@ const char *titanCombineLabel(TitanCombine rule)
     case TitanCombine::kSum: return "sum";
     case TitanCombine::kMax: return "max";
     case TitanCombine::kMin: return "min";
+    case TitanCombine::kLargest: return "the largest storm's";
     default: return "volume-weighted mean";
   }
 }
@@ -348,7 +356,8 @@ double TitanTrackHistory::_combine(const std::vector<double> &values,
                                    const std::vector<int64_t> &storms,
                                    TitanCombine rule) const
 {
-  if (rule == TitanCombine::kVolumeWeighted) {
+  if (rule == TitanCombine::kVolumeWeighted ||
+      rule == TitanCombine::kLargest) {
     return _combineWeighted(values, _volumes(storms), rule);
   }
   return _combineWeighted(values, {}, rule);
@@ -361,6 +370,8 @@ double TitanTrackHistory::_combineWeighted(const std::vector<double> &values,
   double sum = 0.0, wsum = 0.0, wtotal = 0.0;
   double vmax = -std::numeric_limits<double>::infinity();
   double vmin = std::numeric_limits<double>::infinity();
+  // kLargest: the value with the largest weight, else the first
+  double vLargest = kNan, wLargest = -1.0;
   int nValid = 0;
   for (size_t ii = 0; ii < values.size(); ii++) {
     const double vv = values[ii];
@@ -368,6 +379,9 @@ double TitanTrackHistory::_combineWeighted(const std::vector<double> &values,
       continue;
     }
     nValid++;
+    if (nValid == 1) {
+      vLargest = vv;
+    }
     sum += vv;
     vmax = std::max(vmax, vv);
     vmin = std::min(vmin, vv);
@@ -376,6 +390,10 @@ double TitanTrackHistory::_combineWeighted(const std::vector<double> &values,
       if (std::isfinite(ww) && ww > 0.0) {
         wsum += ww * vv;
         wtotal += ww;
+        if (ww > wLargest) {
+          wLargest = ww;
+          vLargest = vv;
+        }
       }
     }
   }
@@ -386,6 +404,7 @@ double TitanTrackHistory::_combineWeighted(const std::vector<double> &values,
     case TitanCombine::kSum: return sum;
     case TitanCombine::kMax: return vmax;
     case TitanCombine::kMin: return vmin;
+    case TitanCombine::kLargest: return vLargest;
     default:
       return wtotal > 0.0 ? wsum / wtotal : sum / nValid;
   }
@@ -418,6 +437,7 @@ TitanTimeHeight TitanTrackHistory::timeHeight(const std::string &spec) const
   }
   out.found = true;
   out.units = col->units;
+  out.categories = col->categories;
   if (col->is2D()) {
     out.label = name + "[" + std::to_string(index) + "]";
     if (index < col->labels.size()) {

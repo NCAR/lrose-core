@@ -98,6 +98,7 @@ std::string familyLabel(TitanCombine rule)
     case TitanCombine::kSum: return "family total";
     case TitanCombine::kMax: return "family max";
     case TitanCombine::kMin: return "family min";
+    case TitanCombine::kLargest: return "family: largest storm";
     default: return "family mean (vol-wtd)";
   }
 }
@@ -748,6 +749,21 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
   double zPad = std::max(0.25, (zHigh - zLow) * 0.03);
   plot.setWorldLimitsY(std::max(0.0, zLow - zPad), zHigh + zPad);
 
+  // a column of category codes (pid_dominant, pid_dominant_group):
+  // a colour per category, and a legend of the categories that occur,
+  // in place of the colour scale
+  const bool categorical = !th.categories.empty();
+  std::vector<bool> occurs(th.categories.size(), false);
+  auto categoryIndex = [&](double vv) -> int {
+    const int icode = (int) std::lround(vv);
+    for (size_t ic = 0; ic < th.categories.size(); ic++) {
+      if (th.categories[ic].code == icode) {
+        return (int) ic;
+      }
+    }
+    return -1;
+  };
+
   // the colour range: as set, or the data's
   double vMin = std::numeric_limits<double>::infinity(), vMax = -vMin;
   for (double vv : th.values) {
@@ -785,8 +801,21 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
       double zc = th.zMin + iz * th.dz;
       int y0 = (int) lround(plot.getYPixel(zc + th.dz / 2.0));
       int y1 = (int) lround(plot.getYPixel(zc - th.dz / 2.0));
+      QColor color;
+      if (categorical) {
+        const int ic = categoryIndex(vv);
+        if (ic < 0) {
+          // a code not in the table: grey
+          color = QColor("gray50");
+        } else {
+          occurs[ic] = true;
+          color = _categoryColor(th.categories[ic].label, (size_t) ic);
+        }
+      } else {
+        color = _rampColor((vv - vMin) / (vMax - vMin));
+      }
       painter.fillRect(QRect(x0, y0, std::max(1, x1 - x0), std::max(1, y1 - y0)),
-                       _rampColor((vv - vMin) / (vMax - vMin)));
+                       color);
     }
   }
   painter.setRenderHint(QPainter::Antialiasing, true);
@@ -810,7 +839,17 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
   painter.restore();
 
   _drawFrame(painter, plot, lastPanel, false);
-  if (th.found) {
+  if (th.found && categorical) {
+    // the categories that occur, in table order, top down
+    std::vector<LegendItem> classes;
+    for (size_t ic = 0; ic < th.categories.size(); ic++) {
+      if (occurs[ic]) {
+        classes.push_back({ th.categories[ic].label, QPen(Qt::NoPen),
+                            _categoryColor(th.categories[ic].label, ic) });
+      }
+    }
+    _drawLegend(painter, plot, classes, true);
+  } else if (th.found) {
     _drawColorScale(painter, plot, vMin, vMax, th.units);
   }
 
@@ -818,7 +857,7 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
   if (!th.found) {
     label += " (no such layer column)";
   } else {
-    if (!th.units.empty()) {
+    if (!th.units.empty() && !categorical) {
       label += " (" + th.units + ")";
     }
     label += " by height (km MSL)";
@@ -948,6 +987,49 @@ QColor TitanHistCanvas::_simpleColor(int simpleNum) const
   std::vector<int> nums = _history.simpleNums();
   auto it = std::lower_bound(nums.begin(), nums.end(), simpleNum);
   return _paletteColor(it == nums.end() ? 0 : (size_t) (it - nums.begin()));
+}
+
+// The colour of a category: fixed for the PID classes and groups (as
+// TitanDP's default pid_classes labels them), so a class looks the same
+// in every panel and track: liquid in blues, ice in pale cyan and
+// purple, mixed phase in yellows, graupel orange, hail red. Any other
+// label takes a colour by its place in the table, from a palette of
+// 20 that does not repeat for the PID table.
+QColor TitanHistCanvas::_categoryColor(const std::string &label, size_t index)
+{
+  static const std::map<std::string, const char *> kFixed = {
+    // PID classes
+    { "cloud", "#9e9e9e" },
+    { "drizzle", "#b3e5fc" },
+    { "light_rain", "#4fc3f7" },
+    { "moderate_rain", "#1e88e5" },
+    { "heavy_rain", "#5c6bc0" },
+    { "hail", "#e53935" },
+    { "rain_hail_mixture", "#f06292" },
+    { "graupel_small_hail", "#ff9800" },
+    { "graupel_rain", "#ffd54f" },
+    { "dry_snow", "#e0f7fa" },
+    { "wet_snow", "#80deea" },
+    { "ice_crystals", "#ce93d8" },
+    { "irreg_ice_crystals", "#9575cd" },
+    { "supercooled_drops", "#66bb6a" },
+    // PID groups
+    { "liquid", "#1e88e5" },
+    { "ice", "#80deea" },
+    { "mixed", "#ffd54f" },
+    { "graupel", "#ff9800" },
+  };
+  auto it = kFixed.find(label);
+  if (it != kFixed.end()) {
+    return QColor(it->second);
+  }
+  static const char *colors[] = {
+    "#4fc3f7", "#ffb74d", "#81c784", "#e57373", "#ba68c8",
+    "#fff176", "#4db6ac", "#f06292", "#a1887f", "#9fa8da",
+    "#aed581", "#ff8a65", "#90a4ae", "#ce93d8", "#80deea",
+    "#ffd54f", "#bcaaa4", "#c5e1a5", "#ef9a9a", "#b39ddb"
+  };
+  return QColor(colors[index % (sizeof(colors) / sizeof(colors[0]))]);
 }
 
 // Qualitative colours, light enough to show on black, cycled.
@@ -1096,8 +1178,11 @@ TitanHistWindow::TitanHistWindow(TitanManager *manager,
   setCentralWidget(_canvas);
   _statusLabel = new QLabel(this);
   statusBar()->addWidget(_statusLabel, 1);
-  statusBar()->showMessage("Double click: show that scan."
-                           "  Right click: panel options.", 0);
+  // the hint on the right, kept apart from the track status: a
+  // status bar message would hide the label, or be drawn over it
+  statusBar()->addPermanentWidget(
+    new QLabel("Double click: go to the closest frame."
+               "  Right click: panel options.", this));
   _createMenus();
   resize(_opts.width, _opts.height);
 
@@ -1347,7 +1432,15 @@ void TitanHistWindow::_fillPanelMenu(QMenu *menu, int index)
       _optionsChanged();
     });
   }
-  if (type != PanelType::kDistribution) {
+  // no colour range for a time-height of category codes
+  bool categorical = false;
+  if (type == PanelType::kTimeHeight && !_opts.panels[index].columns.empty()) {
+    auto snap = _manager->snapshot();
+    const TitanColumn *col =
+      snap ? snap->layerColumn(_opts.panels[index].columns[0]) : nullptr;
+    categorical = col && col->isCategorical();
+  }
+  if (type != PanelType::kDistribution && !categorical) {
     menu->addAction(type == PanelType::kTimeSeries ?
                     "Y range..." : "Colour scale range...",
                     this, [this, index]() { _setScaleRange(index); });

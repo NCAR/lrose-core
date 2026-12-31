@@ -170,6 +170,7 @@ void DpAccumulator::initStorm(const ClumpProps &cprops)
 
   if (_params.compute_layer_props) {
     _layerSums.assign(_inputMdv.grid.nz, LayerSums());
+    _layerPidClass.assign((size_t) _inputMdv.grid.nz * _pidClasses.size(), 0);
   }
 
   const vector<DpFields::Hist> &hists = _inputMdv.dpFields.histograms();
@@ -381,6 +382,7 @@ void DpAccumulator::_addPid(int iz, int64_t planeOffset, int len, double dVol)
     const PidClass &cls = _pidClasses[icls];
     if (ls) {
       ls->pidWeather++;
+      _layerPidClass[(size_t) layer * _pidClasses.size() + icls]++;
       if (cls.liquid) ls->pidGroup[kLiquid]++;
       if (cls.ice) ls->pidGroup[kIce]++;
       if (cls.mixed) ls->pidGroup[kMixed]++;
@@ -1393,6 +1395,56 @@ void DpAccumulator::finishLayers(int baseLayer, int topLayer,
                          cc.group == -3 ? ls->pidMissing :
                          ls->pidGroup[cc.group]);
         frac[il] = (float) ((double) count / ls->n);
+      }
+    }
+
+    // The dominant weather class and group of each layer: the most
+    // cells (every cell of a layer has the same volume), ties to the
+    // first in pid_classes, or in the group order liquid, ice, mixed,
+    // graupel, hail. pid_dominant is the class's PID code;
+    // pid_dominant_group the group's number, 1 to 5 in that order (the
+    // pid_group_code and pid_group_label tables in dp_params);
+    // pid_dominant_frac the class's fraction of the storm volume in the
+    // layer. Missing for a layer with no weather class. A class may be
+    // in more than one group, so the group counts may add to more than
+    // the weather cells.
+    vector<float> &domClass = layersExt[addColumn(
+      "pid_dominant", "",
+      "PID code of the weather class with the most volume in the layer")].values;
+    vector<float> &domFrac = layersExt[addColumn(
+      "pid_dominant_frac", "",
+      "layer volume fraction in the dominant PID class")].values;
+    vector<float> &domGroup = layersExt[addColumn(
+      "pid_dominant_group", "",
+      "PID group with the most volume in the layer: 1 liquid, 2 ice,"
+      " 3 mixed, 4 graupel, 5 hail")].values;
+    const size_t nClasses = _pidClasses.size();
+    if (havePid && nClasses > 0) {
+      for (int il = 0; il < nLayers; il++) {
+        const LayerSums *ls = sums(il);
+        if (!ls || ls->pidWeather == 0) {
+          continue;
+        }
+        const int64_t *counts =
+          &_layerPidClass[(size_t) (baseLayer + il) * nClasses];
+        size_t best = 0;
+        for (size_t ic = 1; ic < nClasses; ic++) {
+          if (counts[ic] > counts[best]) {
+            best = ic;
+          }
+        }
+        domClass[il] = (float) _pidClasses[best].code;
+        domFrac[il] = (float) ((double) counts[best] / ls->n);
+        int bestGroup = -1;
+        for (int ig = 0; ig < kNPidGroups; ig++) {
+          if (ls->pidGroup[ig] > 0 &&
+              (bestGroup < 0 || ls->pidGroup[ig] > ls->pidGroup[bestGroup])) {
+            bestGroup = ig;
+          }
+        }
+        if (bestGroup >= 0) {
+          domGroup[il] = (float) (bestGroup + 1);
+        }
       }
     }
   }

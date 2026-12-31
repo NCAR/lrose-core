@@ -57,11 +57,16 @@
 #include <string>
 #include <vector>
 
+#include "TitanSnapshot.hh"
+
 class TitanSnapshot;
 class TitanSelectedTracks;
 struct TitanColumn;
 
-enum class TitanCombine { kSum, kMax, kMin, kVolumeWeighted };
+// kLargest: the value of the storm with the most volume (time series)
+// or layer area (time-height); for category codes, which cannot be
+// averaged
+enum class TitanCombine { kSum, kMax, kMin, kVolumeWeighted, kLargest };
 
 // the rule for combining a column over a family's storms
 TitanCombine titanCombineRule(const std::string &columnName);
@@ -102,6 +107,8 @@ struct TitanTimeHeight {
   double dz = 1.0;
   int nLevels = 0;
   std::vector<double> values;   // times.size() x nLevels, NaN if none
+  // a column of category codes: its codes and labels; else empty
+  std::vector<TitanColumn::Category> categories;
   double at(size_t itime, int iz) const {
     return values[itime * nLevels + iz];
   }

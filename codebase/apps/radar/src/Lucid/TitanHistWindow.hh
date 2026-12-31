@@ -159,6 +159,7 @@ private:
                   const std::vector<double> &values,
                   bool logScale, const QPen &pen) const;
   QColor _simpleColor(int simpleNum) const;
+  static QColor _categoryColor(const std::string &label, size_t index);
   static QColor _paletteColor(size_t index);
 
 };

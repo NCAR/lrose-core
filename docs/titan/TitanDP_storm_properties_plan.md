@@ -823,6 +823,19 @@ v5 layer rows:
   `pid_vol_frac_liquid`, `_ice`, `_mixed`, `_graupel`, `_hail`. Every
   cell in a layer has the same volume, so the fractions are cell
   counts over the layer's.
+  Also the dominant class and group (user, 2026-12-30), for
+  time-height plots of storm stage: `pid_dominant`, the PID code of
+  the weather class with the most cells in the layer (ties to the
+  first in `pid_classes`); `pid_dominant_frac`, that class's fraction
+  of the layer volume, which shows how dominant it is; and
+  `pid_dominant_group`, the group with the most cells, numbered 1
+  liquid, 2 ice, 3 mixed, 4 graupel, 5 hail (ties to the first; a
+  class in two groups counts in both). All three are missing for a
+  layer with no weather class. The group table is stored in
+  `dp_params` beside the class table (`pid_group_code`,
+  `pid_group_label`), so readers can label both. A median class was
+  considered and dropped: PID codes are categories, and a median
+  would depend on the arbitrary code order.
 - `compute_zdr_kdp_columns`: `zdr_mean` (dB, the mean of the dB
   values) and `kdp_mean` (deg/km), over the cells with a valid value.
 

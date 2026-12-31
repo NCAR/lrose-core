@@ -311,11 +311,47 @@ void TitanSnapshot::_buildCatalog()
             }
           }
         }
+        _setCategories(col, day.ds.dpParams());
         ss.cols.push_back(std::move(col));
       }
     }
   }
 
+}
+
+// The category columns, by name, with the dp_params tables of their
+// codes and labels. A column whose tables are missing, or of unequal
+// length, is left as a column of values.
+
+void TitanSnapshot::_setCategories(TitanColumn &col,
+                                   const titan_dp::DpParams &dpp)
+{
+  static const struct {
+    const char *column;
+    const char *codes;
+    const char *labels;
+  } kTables[] = {
+    { "pid_dominant", "pid_class_code", "pid_class_label" },
+    { "pid_dominant_group", "pid_group_code", "pid_group_label" },
+  };
+  for (const auto &table : kTables) {
+    if (col.name != table.column) {
+      continue;
+    }
+    auto codes = dpp.entries().find(table.codes);
+    auto labels = dpp.entries().find(table.labels);
+    if (codes == dpp.entries().end() || labels == dpp.entries().end() ||
+        codes->second.type != titan_dp::DpParam::Type::kInt ||
+        labels->second.type != titan_dp::DpParam::Type::kString ||
+        codes->second.ints.size() != labels->second.strings.size()) {
+      return;
+    }
+    for (size_t ii = 0; ii < codes->second.ints.size(); ii++) {
+      col.categories.push_back({ codes->second.ints[ii],
+                                 labels->second.strings[ii] });
+    }
+    return;
+  }
 }
 
 const TitanColumn *TitanSnapshot::stormColumn(const std::string &name) const
