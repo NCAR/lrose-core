@@ -147,19 +147,26 @@ int DestUrlArray::load(const string &dest_host_list_file_path,
   GetHost getHost;
   char line[256];
   while (fgets(line, 256, hostFile) != NULL) {
-   
+
     size_t len = strlen(line);
-    if(len == 0 || line[len -1] != '\n'){
-      break;
-   }
- 
- 
-    if (line[0] == '#') continue; // comment line
+    if (len == 0) continue;
+    if (line[len - 1] != '\n' && !feof(hostFile)) {
+      // line longer than the buffer: skip the rest of it
+      int cc;
+      while ((cc = fgetc(hostFile)) != '\n' && cc != EOF) {}
+      continue;
+    }
 
-    char hostName[256];
-    if ( snprintf(hostName, 256, "%s", line) < 0 ) continue; // cannot parse
+    // the host name is the first word on the line, without the
+    // newline or other white space (as the original sscanf "%s";
+    // copying the whole line put the newline into the URL)
 
-    if (strlen(hostName) == 0) continue; // zero-length hostname
+    char *start = line;
+    while (*start && isspace((unsigned char) *start)) start++;
+    if (*start == '#') continue; // comment line
+    size_t hostLen = strcspn(start, " \t\r\n\f\v");
+    if (hostLen == 0) continue; // blank line
+    string hostName(start, hostLen);
 
     if (_ignoreLocal) {
       if (_strictLocalCheck) {
