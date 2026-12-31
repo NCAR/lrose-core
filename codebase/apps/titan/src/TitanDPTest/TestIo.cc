@@ -315,6 +315,20 @@ void testTolerantReader(const Options &opts)
   Dataset back2(1000);
   TDPT_CHECK_MSG(sr.read(sw.path(), back2, readAll()) == 0, sr.errStr());
   TDPT_CHECK(compareStorms(back, back2, true) == 0);
+
+  // the writer refuses an extension column with the name of a compiled
+  // field, which it would write over
+  for (int table = 0; table < 2; table++) {
+    Dataset clash = src;
+    if (table == 0) {
+      clash.gpropsExt().addColumn("dp_hail_top_ht", "km");
+    } else {
+      clash.addLayersExtColumn("zdr_mean", "dB");
+    }
+    StormsFileWriter cw(testDir(opts, table == 0 ? "T2/clash_gprops" : "T2/clash_layers"));
+    TDPT_CHECK(cw.append(clash) != 0);
+    TDPT_CHECK(cw.errStr().find("compiled field") != std::string::npos);
+  }
 }
 
 /////////////////////////////////////////////////////////////

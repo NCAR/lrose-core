@@ -771,7 +771,7 @@ class PidCheck:
         self.flags = {g: np.atleast_1d(dp_param(storms, "pid_class_is_" + g)).astype(bool)
                       if self.codes else np.zeros(0, bool) for g in self.GROUPS}
         self.gp = gprops(storms, (
-            "pid_vol_frac", "graupel_hail_vol_mixed_phase", "hail_top_ht",
+            "pid_vol_frac", "dp_graupel_hail_vol_mixed_phase", "dp_hail_top_ht",
             "dp_pid_weather_frac", "dp_pid_nonweather_frac", "dp_pid_missing_frac") +
             tuple("dp_pid_vol_frac_" + g for g in self.GROUPS))
         self.nstorms = 0
@@ -824,14 +824,14 @@ class PidCheck:
             cold, nodata = at_or_above(frz_h, frz_s)
             above_div, _ = at_or_above(div_h, div_s)
             n_gh = int((is_gh & ~nodata & cold & ~above_div).sum())
-            report.add("graupel_hail_vol_mixed_phase", n_gh * sc.cell_vol,
-                       float(gp["graupel_hail_vol_mixed_phase"][ist]),
+            report.add("dp_graupel_hail_vol_mixed_phase", n_gh * sc.cell_vol,
+                       float(gp["dp_graupel_hail_vol_mixed_phase"][ist]),
                        1e-4 * max(1.0, n_gh * sc.cell_vol), where)
 
             hail_cls = self.flags["hail"] if ncls else np.zeros(0, bool)
             is_hail = np.array([c >= 0 and hail_cls[c] for c in cls], bool)
             exp_top = float(zc[is_hail].max()) if is_hail.any() else None
-            report.add("hail_top_ht", exp_top, float(gp["hail_top_ht"][ist]), 1e-4, where)
+            report.add("dp_hail_top_ht", exp_top, float(gp["dp_hail_top_ht"][ist]), 1e-4, where)
             self.nstorms += 1
 
     def summary(self):
@@ -882,7 +882,8 @@ class EchoCheck:
         self.names1 = ("convective_vol_frac", "stratiform_vol_frac",
                        "echo_type_missing_frac", "convective_area_frac",
                        "stratiform_area_frac", "echo_type_missing_area_frac")
-        names = self.names1
+        # in gprops.dp, so with the prefix dp_
+        names = tuple("dp_" + k for k in self.names1)
         if self.types.codes:
             names += ("echo_type_vol_frac", "echo_type_area_frac")
         self.gp = gprops(storms, names)
@@ -914,7 +915,7 @@ class EchoCheck:
             exp["stratiform_area_frac"] = a_type[tp.strat].sum() / ncols if nt else 0.0
             exp["echo_type_missing_area_frac"] = float((cidx == -2).sum()) / ncols
             for k in self.names1:
-                report.add(k, exp[k], float(self.gp[k][ist]), 1e-5, where)
+                report.add("dp_" + k, exp[k], float(self.gp["dp_" + k][ist]), 1e-5, where)
             if nt:
                 gv = self.gp["echo_type_vol_frac"][ist]
                 ga = self.gp["echo_type_area_frac"][ist]

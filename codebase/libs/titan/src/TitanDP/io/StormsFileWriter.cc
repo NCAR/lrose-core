@@ -149,6 +149,22 @@ DpParams readFileDpParams(int ncid)
   return dp;
 }
 
+// Throw if an extension column has the name of a compiled field of
+// Row: it would be written over the field's variable, and read back
+// as the field.
+
+template <class Row>
+void checkExtNames(const ExtColumnSet &ext, const char *table)
+{
+  forEachField<Row>([&](const FieldInfo &info, auto) {
+    if (ext.findColumn(info.name) >= 0) {
+      throw nc::Error(std::string("titan_dp::StormsFileWriter: ") + table +
+                      " extension column " + info.name +
+                      " has the name of a compiled field");
+    }
+  });
+}
+
 } // namespace
 
 /////////////////////////////////////////////////////////////
@@ -188,6 +204,9 @@ int StormsFileWriter::append(Dataset &ds)
   _path = stormsFilePath(_dir, dayTime);
 
   try {
+
+    checkExtNames<GpropsRow>(ds.gpropsExt(), "gprops");
+    checkExtNames<LayerRow>(ds.layersExtSchema(), "layers");
 
     nc::File file;
     CommitInfo prev;

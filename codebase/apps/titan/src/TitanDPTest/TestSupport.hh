@@ -164,7 +164,7 @@ void replay(const Dataset &src, Dataset &dst, int from, int to);
 // merge); complex track 5 holds 5. Every field of every row is filled
 // with distinct values. Gprops extension columns: zdr_mean from the
 // start, kdp_max from scan 3, and the 2-D pid_vol_frac (n_pid_classes
-// 4) in every scan but scan 1. Layer extension columns: zdr_mean and
+// 4) in every scan but scan 1. Layer extension columns: rhohv_mean and
 // the 2-D pid_vol_frac, in every scan but scan 1. DP settings: a PID
 // class table on n_pid_classes, and int, double and string scalars.
 

@@ -25,20 +25,21 @@ They differ only for:
   dual-polarisation and environment properties `GpropsRow::dp`
   (`dp.zdr_col_vol` is `dp_zdr_col_vol`), the rates of change
   `EntryRow::dval_dt` (`dval_dt.volume` is `entry_dval_dt_volume`),
-  and the forecast verification of `ComplexTrackRow`;
-- not at all for the extension columns (sections 1.3 to 1.5, and
-  part of 1.7), which have no struct member: the software names them
-  by the same string as the file (`ExtColumnSet`,
-  `Dataset::layersExtSchema()`).
+  and the forecast verification of `ComplexTrackRow`; the layer
+  properties `LayerRow::dp` are embedded without a prefix
+  (`dp.zdr_mean` is `zdr_mean`);
+- not at all for the extension columns (sections 1.3 to 1.5), which
+  have no struct member: the software names them by the same string
+  as the file (`ExtColumnSet`).
 
 **Compiled and extension properties.** The compiled properties
 (sections 1.1, 1.2, 1.6, 1.7, 1.8, 2) are always in the files; those
 of an option that is off, or of an input that is absent, are missing
 (`_FillValue` -999999). The extension properties (sections 1.3 to
-1.5, and the layer extension columns in 1.7) are written only when
-their option is on, and some take their names and sizes from the
-params (the histograms, the statistics, the PID classes and echo
-types). The names listed for those are the ones the KFTG test
+1.5) are those that take their number, names or sizes from the
+params or the grid (the histograms, the statistics, the PID classes
+and echo types, the model profiles); they are written only when
+their option is on. The names listed for those are the ones the KFTG test
 configuration produces, with every option on.
 
 **Units.** Horizontal positions and lengths are in km on a flat
@@ -221,6 +222,19 @@ missing.
 | `dp.pid_vol_frac_mixed` | `dp_pid_vol_frac_mixed` |  | volume fraction in the mixed-phase PID classes |
 | `dp.pid_vol_frac_graupel` | `dp_pid_vol_frac_graupel` |  | volume fraction in the graupel PID classes |
 | `dp.pid_vol_frac_hail` | `dp_pid_vol_frac_hail` |  | volume fraction in the hail PID classes |
+| `dp.graupel_hail_vol_mixed_phase` | `dp_graupel_hail_vol_mixed_phase` | km3 | graupel and hail volume between the freezing and divergence levels |
+| `dp.hail_top_ht` | `dp_hail_top_ht` | km | height of the highest cell with a hail PID class |
+
+**Echo type**: `compute_echo_type_props`, with `echo_types`; the ECCO convective/stratiform categories.
+
+| Software name | NetCDF name | Units | Description |
+|---|---|---|---|
+| `dp.convective_vol_frac` | `dp_convective_vol_frac` |  | volume fraction with a convective echo type |
+| `dp.stratiform_vol_frac` | `dp_stratiform_vol_frac` |  | volume fraction with a stratiform echo type |
+| `dp.echo_type_missing_frac` | `dp_echo_type_missing_frac` |  | volume fraction with no echo type |
+| `dp.convective_area_frac` | `dp_convective_area_frac` |  | projected area fraction whose column echo type is convective |
+| `dp.stratiform_area_frac` | `dp_stratiform_area_frac` |  | projected area fraction whose column echo type is stratiform |
+| `dp.echo_type_missing_area_frac` | `dp_echo_type_missing_area_frac` |  | projected area fraction with no echo type in the column |
 
 **ZDR and KDP columns**: `compute_zdr_kdp_columns`, with `zdr_column` and `kdp_column`.
 
@@ -283,24 +297,6 @@ missing.
 
 Gprops extension columns, one value per storm, written only when
 their option is on. The software and NetCDF names are the same.
-
-**Particle ID**: `compute_pid_props`.
-
-| Name | Units | Description |
-|---|---|---|
-| `graupel_hail_vol_mixed_phase` | km3 | graupel and hail volume between the freezing and divergence levels |
-| `hail_top_ht` | km | height of the highest cell with a hail PID class |
-
-**Echo type**: `compute_echo_type_props`, with `echo_types`; the ECCO convective/stratiform categories.
-
-| Name | Units | Description |
-|---|---|---|
-| `convective_vol_frac` |  | volume fraction with a convective echo type |
-| `stratiform_vol_frac` |  | volume fraction with a stratiform echo type |
-| `echo_type_missing_frac` |  | volume fraction with no echo type |
-| `convective_area_frac` |  | projected area fraction whose column echo type is convective |
-| `stratiform_area_frac` |  | projected area fraction whose column echo type is stratiform |
-| `echo_type_missing_area_frac` |  | projected area fraction with no echo type in the column |
 
 **Field statistics** (`compute_storm_stats`, with `dp_storm_stats`).
 One column per field, statistic and region, named
@@ -408,31 +404,32 @@ scan's `min_z` + (`base_layer` + *i*) x `delta_z` (`storms/scans`).
 | `vorticity` | /s | vorticity |
 | `convectivity_median` |  | median convectivity |
 
-**Extension properties** (`compute_layer_props`, with the groups
-they belong to). Fractions are of the layer's volume. The PID class
+**Dual-polarisation properties**: `LayerRow::dp` (`LayerDpProps`),
+embedded without a prefix; `compute_layer_props`, with the groups
+they belong to. Fractions are of the layer's volume. The PID class
 and group of `pid_dominant` and `pid_dominant_group` are labelled by
 the `pid_class_code`/`pid_class_label` and
 `pid_group_code`/`pid_group_label` tables in `storms/dp_params`.
 
-| Name | Units | Description |
-|---|---|---|
-| `temp_mean` | C | mean temperature of the storm cells in the layer (`compute_temp_props`) |
-| `pid_weather_frac` |  | layer volume fraction with a weather PID class (`compute_pid_props`) |
-| `pid_nonweather_frac` |  | layer volume fraction with another PID code (`compute_pid_props`) |
-| `pid_missing_frac` |  | layer volume fraction with no PID (`compute_pid_props`) |
-| `pid_vol_frac_liquid` |  | layer volume fraction in the liquid PID classes (`compute_pid_props`) |
-| `pid_vol_frac_ice` |  | layer volume fraction in the ice PID classes (`compute_pid_props`) |
-| `pid_vol_frac_mixed` |  | layer volume fraction in the mixed-phase PID classes (`compute_pid_props`) |
-| `pid_vol_frac_graupel` |  | layer volume fraction in the graupel PID classes (`compute_pid_props`) |
-| `pid_vol_frac_hail` |  | layer volume fraction in the hail PID classes (`compute_pid_props`) |
-| `pid_dominant` |  | PID code of the weather class with the most volume in the layer, ties to the first in `pid_classes`; missing for a layer with no weather class (`compute_pid_props`) |
-| `pid_dominant_frac` |  | layer volume fraction in the dominant PID class (`compute_pid_props`) |
-| `pid_dominant_group` |  | PID group with the most volume in the layer: 1 liquid, 2 ice, 3 mixed, 4 graupel, 5 hail, ties to the first; a class may be in more than one group (`compute_pid_props`) |
-| `convective_frac` |  | layer volume fraction with a convective echo type (`compute_echo_type_props`) |
-| `stratiform_frac` |  | layer volume fraction with a stratiform echo type (`compute_echo_type_props`) |
-| `echo_type_missing_frac` |  | layer volume fraction with no echo type (`compute_echo_type_props`) |
-| `zdr_mean` | dB | mean ZDR of the storm cells in the layer (`compute_zdr_kdp_columns`) |
-| `kdp_mean` | deg/km | mean KDP of the storm cells in the layer (`compute_zdr_kdp_columns`) |
+| Software name | NetCDF name | Units | Description |
+|---|---|---|---|
+| `dp.temp_mean` | `temp_mean` | C | mean temperature of the storm cells in the layer (`compute_temp_props`) |
+| `dp.pid_weather_frac` | `pid_weather_frac` |  | layer volume fraction with a weather PID class (`compute_pid_props`) |
+| `dp.pid_nonweather_frac` | `pid_nonweather_frac` |  | layer volume fraction with another PID code (`compute_pid_props`) |
+| `dp.pid_missing_frac` | `pid_missing_frac` |  | layer volume fraction with no PID (`compute_pid_props`) |
+| `dp.pid_vol_frac_liquid` | `pid_vol_frac_liquid` |  | layer volume fraction in the liquid PID classes (`compute_pid_props`) |
+| `dp.pid_vol_frac_ice` | `pid_vol_frac_ice` |  | layer volume fraction in the ice PID classes (`compute_pid_props`) |
+| `dp.pid_vol_frac_mixed` | `pid_vol_frac_mixed` |  | layer volume fraction in the mixed-phase PID classes (`compute_pid_props`) |
+| `dp.pid_vol_frac_graupel` | `pid_vol_frac_graupel` |  | layer volume fraction in the graupel PID classes (`compute_pid_props`) |
+| `dp.pid_vol_frac_hail` | `pid_vol_frac_hail` |  | layer volume fraction in the hail PID classes (`compute_pid_props`) |
+| `dp.pid_dominant` | `pid_dominant` |  | PID code of the weather class with the most volume in the layer, ties to the first in `pid_classes`; missing for a layer with no weather class (`compute_pid_props`) |
+| `dp.pid_dominant_frac` | `pid_dominant_frac` |  | layer volume fraction in the dominant PID class (`compute_pid_props`) |
+| `dp.pid_dominant_group` | `pid_dominant_group` |  | PID group with the most volume in the layer: 1 liquid, 2 ice, 3 mixed, 4 graupel, 5 hail, ties to the first; a class may be in more than one group (`compute_pid_props`) |
+| `dp.convective_frac` | `convective_frac` |  | layer volume fraction with a convective echo type (`compute_echo_type_props`) |
+| `dp.stratiform_frac` | `stratiform_frac` |  | layer volume fraction with a stratiform echo type (`compute_echo_type_props`) |
+| `dp.echo_type_missing_frac` | `echo_type_missing_frac` |  | layer volume fraction with no echo type (`compute_echo_type_props`) |
+| `dp.zdr_mean` | `zdr_mean` | dB | mean ZDR of the storm cells in the layer (`compute_zdr_kdp_columns`) |
+| `dp.kdp_mean` | `kdp_mean` | deg/km | mean KDP of the storm cells in the layer (`compute_zdr_kdp_columns`) |
 
 ### 1.8 Shape
 

@@ -317,6 +317,21 @@ void TitanSnapshot::_buildCatalog()
     }
   }
 
+  // the compiled category columns (the layers' pid_dominant and
+  // pid_dominant_group): codes and labels from the first day whose
+  // dp_params has their tables
+  for (TitanColumn &col : _layerColumns) {
+    if (col.source != TitanColumn::Source::kLayer) {
+      continue;
+    }
+    for (const auto &day : _days) {
+      _setCategories(col, day->ds.dpParams());
+      if (col.categoryKind != TitanColumn::CategoryKind::kNone) {
+        break;
+      }
+    }
+  }
+
 }
 
 // The category columns, by name, with the dp_params tables of their

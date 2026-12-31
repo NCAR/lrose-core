@@ -683,7 +683,7 @@ void DpAccumulator::finish(int stormNum, titan_dp::GpropsRow &gprops,
     _finishPid(gprops, ext);
   }
   if (_params.compute_echo_type_props) {
-    _finishEcho(ext);
+    _finishEcho(gprops, ext);
   }
   _finishPrecip(gprops);
   if (_params.compute_terrain_props) {
@@ -1136,11 +1136,10 @@ void DpAccumulator::finishWinds(titan_dp::GpropsRow &gprops,
 // PID properties (plan §5.4). Every fraction is of the whole storm
 // volume; the weather, non-weather and missing fractions add to 1,
 // and a group is the sum of its classes. All are missing for a scan
-// without the PID field. The extension columns are added for every
-// storm, missing where not computed, so every storm has them:
-// pid_vol_frac (one value per weather class; not added if the table
-// has no weather class), graupel_hail_vol_mixed_phase and
-// hail_top_ht.
+// without the PID field. The extension column pid_vol_frac (one value
+// per weather class; not added if the table has no weather class) is
+// added for every storm, missing where not computed, so every storm
+// has it.
 
 void DpAccumulator::_finishPid(titan_dp::GpropsRow &gprops,
                                std::vector<GpropsExtValues> &ext) const
@@ -1151,8 +1150,6 @@ void DpAccumulator::_finishPid(titan_dp::GpropsRow &gprops,
                   _vol > 0.0);
   size_t nClasses = _pidClasses.size();
   vector<float> classFrac(nClasses, kMissingFloat);
-  float graupelHailMixed = kMissingFloat;
-  float hailTop = kMissingFloat;
 
   if (havePid) {
 
@@ -1181,10 +1178,11 @@ void DpAccumulator::_finishPid(titan_dp::GpropsRow &gprops,
     dp.pid_vol_frac_hail = (float) (volHail / _vol);
 
     if (_pidTempKnown) {
-      graupelHailMixed = (float) _volGraupelHailMixed;
+      dp.graupel_hail_vol_mixed_phase = (float) _volGraupelHailMixed;
     }
     if (_hailTopIz >= 0) {
-      hailTop = (float) (_inputMdv.grid.minz + _hailTopIz * _inputMdv.grid.dz);
+      dp.hail_top_ht =
+        (float) (_inputMdv.grid.minz + _hailTopIz * _inputMdv.grid.dz);
     }
 
   }
@@ -1198,31 +1196,20 @@ void DpAccumulator::_finishPid(titan_dp::GpropsRow &gprops,
     ext.push_back(frac);
   }
 
-  GpropsExtValues ghm;
-  ghm.name = "graupel_hail_vol_mixed_phase";
-  ghm.units = "km3";
-  ghm.longName = "graupel and hail volume between the freezing and divergence levels";
-  ghm.values.assign(1, graupelHailMixed);
-  ext.push_back(ghm);
-
-  GpropsExtValues top;
-  top.name = "hail_top_ht";
-  top.units = "km";
-  top.longName = "height of the highest cell with a hail PID class";
-  top.values.assign(1, hailTop);
-  ext.push_back(top);
-
 }
 
 /////////////////////////////////////////////////////////////
-// Echo type columns (plan §5.5), all gprops extension columns. The
-// volume fractions are of the whole storm volume; the area fractions
-// of the projected area, counted in grid columns (every column of a
-// storm has the same area, dAreaAtCentroid). All are missing for a
-// scan without the echo type, and added for every storm, so every
-// storm has the same columns.
+// Echo type properties (plan §5.5): the convective, stratiform and
+// missing fractions in gprops.dp, and the per-type fractions as 2-D
+// extension columns. The volume fractions are of the whole storm
+// volume; the area fractions of the projected area, counted in grid
+// columns (every column of a storm has the same area,
+// dAreaAtCentroid). All are missing for a scan without the echo type;
+// the extension columns are added for every storm, so every storm has
+// the same columns.
 
-void DpAccumulator::_finishEcho(std::vector<GpropsExtValues> &ext) const
+void DpAccumulator::_finishEcho(titan_dp::GpropsRow &gprops,
+                                std::vector<GpropsExtValues> &ext) const
 
 {
 
@@ -1232,10 +1219,7 @@ void DpAccumulator::_finishEcho(std::vector<GpropsExtValues> &ext) const
     (_inputMdv.dpFields.data(DpFields::kEchoType3D).vol != nullptr &&
      _vol > 0.0 && !_cols.empty());
 
-  float convVol = kMissingFloat, stratVol = kMissingFloat;
-  float missVol = kMissingFloat;
-  float convArea = kMissingFloat, stratArea = kMissingFloat;
-  float missArea = kMissingFloat;
+  titan_dp::DpProps &dp = gprops.dp;
   vector<float> typeVol(nTypes, kMissingFloat);
   vector<float> typeArea(nTypes, kMissingFloat);
 
@@ -1247,9 +1231,9 @@ void DpAccumulator::_finishEcho(std::vector<GpropsExtValues> &ext) const
       if (types[ii].convective) cv += _volEchoType[ii];
       if (types[ii].stratiform) sv += _volEchoType[ii];
     }
-    convVol = (float) (cv / _vol);
-    stratVol = (float) (sv / _vol);
-    missVol = (float) (_volEchoMissing / _vol);
+    dp.convective_vol_frac = (float) (cv / _vol);
+    dp.stratiform_vol_frac = (float) (sv / _vol);
+    dp.echo_type_missing_frac = (float) (_volEchoMissing / _vol);
 
     vector<int64_t> nType(nTypes, 0);
     int64_t nConv = 0, nStrat = 0, nMiss = 0;
@@ -1271,28 +1255,11 @@ void DpAccumulator::_finishEcho(std::vector<GpropsExtValues> &ext) const
     for (size_t ii = 0; ii < nTypes; ii++) {
       typeArea[ii] = (float) (nType[ii] / nCols);
     }
-    convArea = (float) (nConv / nCols);
-    stratArea = (float) (nStrat / nCols);
-    missArea = (float) (nMiss / nCols);
+    dp.convective_area_frac = (float) (nConv / nCols);
+    dp.stratiform_area_frac = (float) (nStrat / nCols);
+    dp.echo_type_missing_area_frac = (float) (nMiss / nCols);
 
   }
-
-  auto add1 = [&](const char *name, const char *longName, float value) {
-    GpropsExtValues ev;
-    ev.name = name;
-    ev.longName = longName;
-    ev.values.assign(1, value);
-    ext.push_back(ev);
-  };
-  add1("convective_vol_frac", "volume fraction with a convective echo type", convVol);
-  add1("stratiform_vol_frac", "volume fraction with a stratiform echo type", stratVol);
-  add1("echo_type_missing_frac", "volume fraction with no echo type", missVol);
-  add1("convective_area_frac",
-       "projected area fraction whose column echo type is convective", convArea);
-  add1("stratiform_area_frac",
-       "projected area fraction whose column echo type is stratiform", stratArea);
-  add1("echo_type_missing_area_frac",
-       "projected area fraction with no echo type in the column", missArea);
 
   // a dimension of length 0 cannot be written
   if (nTypes > 0) {
@@ -1313,37 +1280,24 @@ void DpAccumulator::_finishEcho(std::vector<GpropsExtValues> &ext) const
 }
 
 /////////////////////////////////////////////////////////////
-// Per-layer properties (plan §5.9), for the layers table. Every
-// column of a group that is on is added for every storm, missing
-// where not computed, so every storm has the same columns: a layer
-// with no storm cells, a mean with no valid value, or a scan without
-// the field. The fractions are of the storm volume in the layer (user,
-// 2026-12-26); the weather, non-weather and missing fractions add to
-// 1 in each layer with cells.
+// Per-layer properties (plan §5.9), into the dp member of each layer
+// row. Each group that is on is computed for every storm; a value
+// stays missing for a layer with no storm cells, a mean with no valid
+// value, or a scan without the field. The fractions are of the storm
+// volume in the layer (user, 2026-12-26); the weather, non-weather
+// and missing fractions add to 1 in each layer with cells.
 
 void DpAccumulator::finishLayers(int baseLayer, int topLayer,
-                                 std::vector<GpropsExtValues> &layersExt) const
+                                 std::vector<titan_dp::LayerRow> &layers) const
 
 {
 
   if (!_params.compute_layer_props || topLayer < baseLayer) {
     return;
   }
-  int nLayers = topLayer - baseLayer + 1;
+  int nLayers = std::min(topLayer - baseLayer + 1, (int) layers.size());
   const DpFields &fields = _inputMdv.dpFields;
 
-  // a new column, all missing; returns its index in layersExt (an
-  // index, since a later push_back may move the values)
-  auto addColumn = [&](const char *name, const char *units,
-                       const char *longName) -> size_t {
-    GpropsExtValues ev;
-    ev.name = name;
-    ev.units = units;
-    ev.longName = longName;
-    ev.values.assign(nLayers, kMissingFloat);
-    layersExt.push_back(ev);
-    return layersExt.size() - 1;
-  };
   auto sums = [&](int il) -> const LayerSums * {
     int layer = baseLayer + il;
     if (layer < 0 || layer >= (int) _layerSums.size() ||
@@ -1353,48 +1307,44 @@ void DpAccumulator::finishLayers(int baseLayer, int topLayer,
     return &_layerSums[layer];
   };
 
+  using titan_dp::LayerDpProps;
+
   if (_params.compute_temp_props) {
-    vector<float> &tempMean = layersExt[
-      addColumn("temp_mean", "C", "mean temperature of the storm cells in the layer")].values;
     for (int il = 0; il < nLayers; il++) {
       const LayerSums *ls = sums(il);
       if (ls && ls->tempN > 0) {
-        tempMean[il] = (float) (ls->tempSum / ls->tempN);
+        layers[il].dp.temp_mean = (float) (ls->tempSum / ls->tempN);
       }
     }
   }
 
-  if (_params.compute_pid_props) {
-    bool havePid = (fields.data(DpFields::kPid).vol != nullptr);
+  if (_params.compute_pid_props &&
+      fields.data(DpFields::kPid).vol != nullptr) {
+
     struct {
-      const char *name;
-      const char *longName;
+      float LayerDpProps::*member;
       int group;         // -1: weather, -2: non-weather, -3: missing
     } cols[] = {
-      { "pid_weather_frac", "layer volume fraction with a weather PID class", -1 },
-      { "pid_nonweather_frac", "layer volume fraction with another PID code", -2 },
-      { "pid_missing_frac", "layer volume fraction with no PID", -3 },
-      { "pid_vol_frac_liquid", "layer volume fraction in the liquid PID classes", kLiquid },
-      { "pid_vol_frac_ice", "layer volume fraction in the ice PID classes", kIce },
-      { "pid_vol_frac_mixed", "layer volume fraction in the mixed-phase PID classes", kMixed },
-      { "pid_vol_frac_graupel", "layer volume fraction in the graupel PID classes", kGraupel },
-      { "pid_vol_frac_hail", "layer volume fraction in the hail PID classes", kHail },
+      { &LayerDpProps::pid_weather_frac, -1 },
+      { &LayerDpProps::pid_nonweather_frac, -2 },
+      { &LayerDpProps::pid_missing_frac, -3 },
+      { &LayerDpProps::pid_vol_frac_liquid, kLiquid },
+      { &LayerDpProps::pid_vol_frac_ice, kIce },
+      { &LayerDpProps::pid_vol_frac_mixed, kMixed },
+      { &LayerDpProps::pid_vol_frac_graupel, kGraupel },
+      { &LayerDpProps::pid_vol_frac_hail, kHail },
     };
-    for (const auto &cc : cols) {
-      vector<float> &frac = layersExt[addColumn(cc.name, "", cc.longName)].values;
-      if (!havePid) {
+    for (int il = 0; il < nLayers; il++) {
+      const LayerSums *ls = sums(il);
+      if (!ls) {
         continue;
       }
-      for (int il = 0; il < nLayers; il++) {
-        const LayerSums *ls = sums(il);
-        if (!ls) {
-          continue;
-        }
+      for (const auto &cc : cols) {
         int64_t count = (cc.group == -1 ? ls->pidWeather :
                          cc.group == -2 ? ls->pidNonWeather :
                          cc.group == -3 ? ls->pidMissing :
                          ls->pidGroup[cc.group]);
-        frac[il] = (float) ((double) count / ls->n);
+        layers[il].dp.*cc.member = (float) ((double) count / ls->n);
       }
     }
 
@@ -1408,23 +1358,14 @@ void DpAccumulator::finishLayers(int baseLayer, int topLayer,
     // layer. Missing for a layer with no weather class. A class may be
     // in more than one group, so the group counts may add to more than
     // the weather cells.
-    vector<float> &domClass = layersExt[addColumn(
-      "pid_dominant", "",
-      "PID code of the weather class with the most volume in the layer")].values;
-    vector<float> &domFrac = layersExt[addColumn(
-      "pid_dominant_frac", "",
-      "layer volume fraction in the dominant PID class")].values;
-    vector<float> &domGroup = layersExt[addColumn(
-      "pid_dominant_group", "",
-      "PID group with the most volume in the layer: 1 liquid, 2 ice,"
-      " 3 mixed, 4 graupel, 5 hail")].values;
     const size_t nClasses = _pidClasses.size();
-    if (havePid && nClasses > 0) {
+    if (nClasses > 0) {
       for (int il = 0; il < nLayers; il++) {
         const LayerSums *ls = sums(il);
         if (!ls || ls->pidWeather == 0) {
           continue;
         }
+        LayerDpProps &dp = layers[il].dp;
         const int64_t *counts =
           &_layerPidClass[(size_t) (baseLayer + il) * nClasses];
         size_t best = 0;
@@ -1433,8 +1374,8 @@ void DpAccumulator::finishLayers(int baseLayer, int topLayer,
             best = ic;
           }
         }
-        domClass[il] = (float) _pidClasses[best].code;
-        domFrac[il] = (float) ((double) counts[best] / ls->n);
+        dp.pid_dominant = (float) _pidClasses[best].code;
+        dp.pid_dominant_frac = (float) ((double) counts[best] / ls->n);
         int bestGroup = -1;
         for (int ig = 0; ig < kNPidGroups; ig++) {
           if (ls->pidGroup[ig] > 0 &&
@@ -1443,54 +1384,34 @@ void DpAccumulator::finishLayers(int baseLayer, int topLayer,
           }
         }
         if (bestGroup >= 0) {
-          domGroup[il] = (float) (bestGroup + 1);
+          dp.pid_dominant_group = (float) (bestGroup + 1);
         }
       }
     }
   }
 
-  if (_params.compute_echo_type_props) {
-    bool haveEcho = (fields.data(DpFields::kEchoType3D).vol != nullptr);
-    struct {
-      const char *name;
-      const char *longName;
-      int64_t LayerSums::*count;
-    } cols[] = {
-      { "convective_frac", "layer volume fraction with a convective echo type",
-        &LayerSums::echoConv },
-      { "stratiform_frac", "layer volume fraction with a stratiform echo type",
-        &LayerSums::echoStrat },
-      { "echo_type_missing_frac", "layer volume fraction with no echo type",
-        &LayerSums::echoMissing },
-    };
-    for (const auto &cc : cols) {
-      vector<float> &frac = layersExt[addColumn(cc.name, "", cc.longName)].values;
-      if (!haveEcho) {
-        continue;
-      }
-      for (int il = 0; il < nLayers; il++) {
-        const LayerSums *ls = sums(il);
-        if (ls) {
-          frac[il] = (float) ((double) (ls->*cc.count) / ls->n);
-        }
+  if (_params.compute_echo_type_props &&
+      fields.data(DpFields::kEchoType3D).vol != nullptr) {
+    for (int il = 0; il < nLayers; il++) {
+      const LayerSums *ls = sums(il);
+      if (ls) {
+        LayerDpProps &dp = layers[il].dp;
+        double nn = (double) ls->n;
+        dp.convective_frac = (float) (ls->echoConv / nn);
+        dp.stratiform_frac = (float) (ls->echoStrat / nn);
+        dp.echo_type_missing_frac = (float) (ls->echoMissing / nn);
       }
     }
   }
 
   if (_params.compute_zdr_kdp_columns) {
-    size_t izdr =
-      addColumn("zdr_mean", "dB", "mean ZDR of the storm cells in the layer");
-    size_t ikdp =
-      addColumn("kdp_mean", "deg/km", "mean KDP of the storm cells in the layer");
-    vector<float> &zdrMean = layersExt[izdr].values;
-    vector<float> &kdpMean = layersExt[ikdp].values;
     for (int il = 0; il < nLayers; il++) {
       const LayerSums *ls = sums(il);
       if (ls && ls->zdrN > 0) {
-        zdrMean[il] = (float) (ls->zdrSum / ls->zdrN);
+        layers[il].dp.zdr_mean = (float) (ls->zdrSum / ls->zdrN);
       }
       if (ls && ls->kdpN > 0) {
-        kdpMean[il] = (float) (ls->kdpSum / ls->kdpN);
+        layers[il].dp.kdp_mean = (float) (ls->kdpSum / ls->kdpN);
       }
     }
   }

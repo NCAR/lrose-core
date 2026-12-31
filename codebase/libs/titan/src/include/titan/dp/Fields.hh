@@ -129,7 +129,8 @@ using RowMember = std::variant<float Row::*,
                                Embed<Row, Grid>,
                                Embed<Row, FcastProps>,
                                Embed<Row, Contingency>,
-                               Embed<Row, DpProps>>;
+                               Embed<Row, DpProps>,
+                               Embed<Row, LayerDpProps>>;
 
 // For an Embed entry, name is the prefix put in front of the names of
 // the embedded fields, and longName the prefix of their long names;
@@ -150,6 +151,7 @@ const std::vector<LeafField<Grid>> &gridFields();
 const std::vector<LeafField<FcastProps>> &fcastPropsFields();
 const std::vector<LeafField<Contingency>> &contingencyFields();
 const std::vector<LeafField<DpProps>> &dpPropsFields();
+const std::vector<LeafField<LayerDpProps>> &layerDpPropsFields();
 
 const std::vector<Field<StormParams>> &stormParamsFields();
 const std::vector<Field<ScanRow>> &scanFields();

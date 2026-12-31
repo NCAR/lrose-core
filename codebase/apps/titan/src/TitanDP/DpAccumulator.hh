@@ -177,13 +177,14 @@ public:
   void finishWinds(titan_dp::GpropsRow &gprops,
                    std::vector<GpropsExtValues> &ext) const;
 
-  // The per-layer values (compute_layer_props), one per storm layer
-  // from baseLayer to topLayer (planes counted from the lowest valid
-  // layer, as Props counts them; layer 0 of the layers table is
-  // baseLayer), into layersExt, each entry with dimName empty and one
-  // value per layer. Call after the first pass.
+  // The per-layer values (compute_layer_props), into the dp member of
+  // the layer rows, one per storm layer from baseLayer to topLayer
+  // (planes counted from the lowest valid layer, as Props counts them;
+  // layer 0 of the layers table is baseLayer). Sets only what it
+  // computes: the caller resets the dp members first. Call after the
+  // first pass.
   void finishLayers(int baseLayer, int topLayer,
-                    std::vector<GpropsExtValues> &layersExt) const;
+                    std::vector<titan_dp::LayerRow> &layers) const;
 
   // the depth of the bulk shear layer: its top is this far above the
   // terrain, or above the layer's base without the terrain (km)
@@ -294,7 +295,8 @@ private:
   void _addQuality(int iz, int64_t planeOffset, int len, double dVol);
   void _addPid(int iz, int64_t planeOffset, int len, double dVol);
   void _addEcho(int iz, int64_t planeOffset, int len, double dVol);
-  void _finishEcho(std::vector<GpropsExtValues> &ext) const;
+  void _finishEcho(titan_dp::GpropsRow &gprops,
+                   std::vector<GpropsExtValues> &ext) const;
   // the echo type index of a cell's value (-1: not in the table), or
   // -2 for no echo type (no value, or code 0)
   int _echoTypeIndex(const DpFields::Data &echo, fl32 val) const;

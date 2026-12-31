@@ -274,8 +274,6 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   rows.layersExt.clear();
   if (_dpAccum.active()) {
     _dpAccum.finish(storm_num, _gprops, rows.gpropsExt);
-    // the same layers as rows.layers, below
-    _dpAccum.finishLayers(_baseLayer, _topLayer, rows.layersExt);
   }
 
   // heights of the freezing level and -20C at this storm: from the
@@ -353,6 +351,13 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   rows.layers.resize(_topLayer - _baseLayer + 1);
   for (int iz = _baseLayer; iz <= _topLayer; iz++) {
     _loadLprops(_layer + iz, &rows.layers[iz - _baseLayer]);
+    rows.layers[iz - _baseLayer].dp = titan_dp::LayerDpProps();
+  }
+
+  // the enhanced layer properties, from the first-pass sums
+  
+  if (_dpAccum.active()) {
+    _dpAccum.finishLayers(_baseLayer, _topLayer, rows.layers);
   }
   
   // load dbz histogram struct, for each histogram interval

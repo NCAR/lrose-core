@@ -25,11 +25,15 @@
 // titan/dp/ExtColumns.hh
 //
 // Extension columns: per-row float columns created at run time, for
-// exploratory properties (for example dual-pol statistics driven by
-// params) that are not yet compiled into a row struct (design doc
-// §3.3). In the file they look exactly like compiled fields. The
+// properties whose number, names or sizes come from the params or the
+// grid, so cannot be members of a row struct: PID class and echo type
+// fractions, field statistics, histograms, model profiles (design doc
+// §3.3). A property with a fixed definition belongs in a row struct
+// (Rows.hh). In the file they look exactly like compiled fields. The
 // tolerant reader also loads variables it doesn't know as extension
-// columns, so they survive a read-modify-write (§3.4).
+// columns, so they survive a read-modify-write (§3.4). An extension
+// column must not take the name of a compiled field of its table;
+// the writer refuses one that does.
 //
 // An ExtColumnSet belongs to one table and has one entry per row of
 // that table in every column. An entry is one value, or for a 2-D

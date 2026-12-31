@@ -69,6 +69,7 @@ const char *const kMmPerHr = "mm/hr";
 const char *const kPerMin = "/min";
 const char *const kDb = "dB";
 const char *const kDegPerKm = "deg/km";
+const char *const kDegC = "C";
 
 } // namespace
 
@@ -230,6 +231,22 @@ const std::vector<LeafField<DpProps>> &dpPropsFields()
       "volume fraction in the graupel PID classes" },
     { "pid_vol_frac_hail", &D::pid_vol_frac_hail, kNone,
       "volume fraction in the hail PID classes" },
+    { "graupel_hail_vol_mixed_phase", &D::graupel_hail_vol_mixed_phase, kKm3,
+      "graupel and hail volume between the freezing and divergence levels" },
+    { "hail_top_ht", &D::hail_top_ht, kKm,
+      "height of the highest cell with a hail PID class" },
+    { "convective_vol_frac", &D::convective_vol_frac, kNone,
+      "volume fraction with a convective echo type" },
+    { "stratiform_vol_frac", &D::stratiform_vol_frac, kNone,
+      "volume fraction with a stratiform echo type" },
+    { "echo_type_missing_frac", &D::echo_type_missing_frac, kNone,
+      "volume fraction with no echo type" },
+    { "convective_area_frac", &D::convective_area_frac, kNone,
+      "projected area fraction whose column echo type is convective" },
+    { "stratiform_area_frac", &D::stratiform_area_frac, kNone,
+      "projected area fraction whose column echo type is stratiform" },
+    { "echo_type_missing_area_frac", &D::echo_type_missing_area_frac, kNone,
+      "projected area fraction with no echo type in the column" },
     { "zdr_col_vol", &D::zdr_col_vol, kKm3, "ZDR column volume" },
     { "zdr_col_ht", &D::zdr_col_ht, kKm, "ZDR column top" },
     { "zdr_col_depth", &D::zdr_col_depth, kKm,
@@ -429,6 +446,48 @@ const std::vector<Field<GpropsRow>> &gpropsFields()
   return table;
 }
 
+const std::vector<LeafField<LayerDpProps>> &layerDpPropsFields()
+{
+  using D = LayerDpProps;
+  static const std::vector<LeafField<D>> table = {
+    { "temp_mean", &D::temp_mean, kDegC,
+      "mean temperature of the storm cells in the layer" },
+    { "pid_weather_frac", &D::pid_weather_frac, kNone,
+      "layer volume fraction with a weather PID class" },
+    { "pid_nonweather_frac", &D::pid_nonweather_frac, kNone,
+      "layer volume fraction with another PID code" },
+    { "pid_missing_frac", &D::pid_missing_frac, kNone,
+      "layer volume fraction with no PID" },
+    { "pid_vol_frac_liquid", &D::pid_vol_frac_liquid, kNone,
+      "layer volume fraction in the liquid PID classes" },
+    { "pid_vol_frac_ice", &D::pid_vol_frac_ice, kNone,
+      "layer volume fraction in the ice PID classes" },
+    { "pid_vol_frac_mixed", &D::pid_vol_frac_mixed, kNone,
+      "layer volume fraction in the mixed-phase PID classes" },
+    { "pid_vol_frac_graupel", &D::pid_vol_frac_graupel, kNone,
+      "layer volume fraction in the graupel PID classes" },
+    { "pid_vol_frac_hail", &D::pid_vol_frac_hail, kNone,
+      "layer volume fraction in the hail PID classes" },
+    { "pid_dominant", &D::pid_dominant, kNone,
+      "PID code of the weather class with the most volume in the layer" },
+    { "pid_dominant_frac", &D::pid_dominant_frac, kNone,
+      "layer volume fraction in the dominant PID class" },
+    { "pid_dominant_group", &D::pid_dominant_group, kNone,
+      "PID group with the most volume in the layer: 1 liquid, 2 ice,"
+      " 3 mixed, 4 graupel, 5 hail" },
+    { "convective_frac", &D::convective_frac, kNone,
+      "layer volume fraction with a convective echo type" },
+    { "stratiform_frac", &D::stratiform_frac, kNone,
+      "layer volume fraction with a stratiform echo type" },
+    { "echo_type_missing_frac", &D::echo_type_missing_frac, kNone,
+      "layer volume fraction with no echo type" },
+    { "zdr_mean", &D::zdr_mean, kDb, "mean ZDR of the storm cells in the layer" },
+    { "kdp_mean", &D::kdp_mean, kDegPerKm,
+      "mean KDP of the storm cells in the layer" },
+  };
+  return table;
+}
+
 const std::vector<Field<LayerRow>> &layerFields()
 {
   using L = LayerRow;
@@ -445,6 +504,7 @@ const std::vector<Field<LayerRow>> &layerFields()
     { "rad_vel_sd", &L::rad_vel_sd, kMPerSec, "sdev of radial velocity" },
     { "vorticity", &L::vorticity, kPerSec, "vorticity" },
     { "convectivity_median", &L::convectivity_median, kNone, "median convectivity" },
+    { "", Embed<L, LayerDpProps>{ &L::dp, &layerDpPropsFields, false }, kNone, "" },
   };
   return table;
 }

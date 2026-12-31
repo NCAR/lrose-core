@@ -353,7 +353,7 @@ void buildSynthetic(Dataset &ds, TrackSet &ts)
   size_t kdp = ds.gpropsExt().addColumn("kdp_max", "deg/km", "max KDP");
   size_t pid = ds.gpropsExt().addColumn2D("pid_vol_frac", 4, "n_pid_classes", "",
                                           "PID class volume fraction");
-  size_t lzdr = ds.addLayersExtColumn("zdr_mean", "dB", "layer mean ZDR");
+  size_t lzdr = ds.addLayersExtColumn("rhohv_mean", "", "layer mean RHOHV");
   size_t lpid = ds.addLayersExtColumn2D("pid_vol_frac", 4, "n_pid_classes", "",
                                         "layer PID class volume fraction");
   ds.dpParams().setInts("pid_class_code", "n_pid_classes", {3, 4, 6, 10}, "",

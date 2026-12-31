@@ -164,9 +164,10 @@ struct ScanRow {
 // Derived storm properties with a fixed definition (storm properties
 // plan §4.1, §5), embedded in gprops with the prefix dp_. Each group
 // is computed only if its option is on, and is missing otherwise.
-// Properties driven by class tables or other params (PID class
-// fractions, generic field statistics, histograms) are extension
-// columns instead.
+// Properties whose number or names come from class tables or other
+// params (PID class and echo type fractions, field statistics,
+// histograms, model profiles) are extension columns instead
+// (ExtColumns.hh).
 //
 // Heights are km MSL unless the name says otherwise. Volume fractions
 // are of the storm volume.
@@ -223,6 +224,22 @@ struct DpProps {
   float pid_vol_frac_mixed = kMissingFloat;
   float pid_vol_frac_graupel = kMissingFloat;
   float pid_vol_frac_hail = kMissingFloat;
+  // graupel and hail volume between the freezing and divergence
+  // levels (the charging region), and the top of the hail classes
+  float graupel_hail_vol_mixed_phase = kMissingFloat;  // km3
+  float hail_top_ht = kMissingFloat;             // km
+
+  // echo type (§5.5): fractions of the storm volume, and of the
+  // projected area by the column's largest echo type, that are
+  // convective, stratiform or have no echo type; the per-type
+  // fractions are 2-D extension columns
+
+  float convective_vol_frac = kMissingFloat;
+  float stratiform_vol_frac = kMissingFloat;
+  float echo_type_missing_frac = kMissingFloat;
+  float convective_area_frac = kMissingFloat;
+  float stratiform_area_frac = kMissingFloat;
+  float echo_type_missing_area_frac = kMissingFloat;
 
   // ZDR and KDP columns (§5.6): the largest 3-D clump of the storm's
   // cells at or above a threshold, below a temperature limit (settings
@@ -390,6 +407,49 @@ struct GpropsRow {
 };
 
 /////////////////////////////////////////////////////////////
+// Derived layer properties (storm properties plan §5.9), embedded in
+// the layers table without a prefix. Each group is computed only if
+// compute_layer_props and the group's option are on, and is missing
+// otherwise, and for a layer with no storm cells. The fractions are
+// of the storm volume in the layer; fraction x the layer's area x the
+// scan's delta_z gives the volume.
+
+struct LayerDpProps {
+
+  float temp_mean = kMissingFloat;               // C
+
+  // PID: as the storm properties of the same names, and the weather
+  // class and group with the most volume in the layer (missing for a
+  // layer with no weather class). pid_dominant is a PID code;
+  // pid_dominant_group 1 liquid, 2 ice, 3 mixed, 4 graupel, 5 hail.
+  // The codes and labels are in dp_params.
+
+  float pid_weather_frac = kMissingFloat;
+  float pid_nonweather_frac = kMissingFloat;
+  float pid_missing_frac = kMissingFloat;
+  float pid_vol_frac_liquid = kMissingFloat;
+  float pid_vol_frac_ice = kMissingFloat;
+  float pid_vol_frac_mixed = kMissingFloat;
+  float pid_vol_frac_graupel = kMissingFloat;
+  float pid_vol_frac_hail = kMissingFloat;
+  float pid_dominant = kMissingFloat;
+  float pid_dominant_frac = kMissingFloat;
+  float pid_dominant_group = kMissingFloat;
+
+  // echo type
+
+  float convective_frac = kMissingFloat;
+  float stratiform_frac = kMissingFloat;
+  float echo_type_missing_frac = kMissingFloat;
+
+  // means over the cells with a valid value
+
+  float zdr_mean = kMissingFloat;                // dB
+  float kdp_mean = kMissingFloat;                // deg/km
+
+};
+
+/////////////////////////////////////////////////////////////
 // Storm layer properties: one row per storm layer, storms/layers.
 
 struct LayerRow {
@@ -406,6 +466,8 @@ struct LayerRow {
   float rad_vel_sd = 0.0f;       // m/s
   float vorticity = 0.0f;        // /s
   float convectivity_median = 0.0f;
+
+  LayerDpProps dp;
 
 };
 

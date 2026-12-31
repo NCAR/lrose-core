@@ -125,7 +125,7 @@ TitanCombine titanCombineRule(const std::string &columnName)
     "volume", "area", "area_mean", "precip_flux", "mass", "precip_area",
     "proj_area", "hail_hailMassAloft", "dp_precip_flux",
     "dp_vol_above_frz", "dp_vol_mixed_phase_layer",
-    "dp_zdr_col_vol", "dp_kdp_col_vol", "graupel_hail_vol_mixed_phase",
+    "dp_zdr_col_vol", "dp_kdp_col_vol", "dp_graupel_hail_vol_mixed_phase",
     "dp_ltg_rate", "dp_ltg_count", "dp_ltg_count_cg", "dp_ltg_count_ic",
     "dp_zdr_col_n", "dp_kdp_col_n"
   };
