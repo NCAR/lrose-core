@@ -131,7 +131,12 @@ struct TitanColumn {
     std::string label;
   };
   std::vector<Category> categories;
-  bool isCategorical() const { return !categories.empty(); }
+  // what the codes are: PID classes (pid_dominant, and the classes of
+  // pid_vol_frac, one per index) or PID groups (pid_dominant_group)
+  enum class CategoryKind { kNone, kPidClass, kPidGroup };
+  CategoryKind categoryKind = CategoryKind::kNone;
+  // a column of codes (not a 2-D column of fractions per class)
+  bool isCategorical() const { return !categories.empty() && !is2D(); }
 
   // compiled columns: the value from the row (missing as NaN)
   std::function<double(const titan_dp::GpropsRow &)> gpropsValue;

@@ -1091,6 +1091,10 @@ public:
 
   tdrp_bool_t titan_hist_legend;
 
+  char* titan_hist_pid_color_field;
+
+  char* titan_hist_dbz_color_field;
+
   int titan_hist_width;
 
   int titan_hist_height;
@@ -1222,7 +1226,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[346];
+  mutable TDRPtable _table[348];
 
   const char *_className;
 

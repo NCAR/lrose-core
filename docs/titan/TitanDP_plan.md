@@ -673,9 +673,20 @@ deferred, or dropped (user's call).
   per class or group, with a legend of those present, in place of the
   colour scale; a family's storms are combined by taking, in each
   layer, the value of the storm with the most area there (and the
-  same for `pid_dominant_frac`). Done; checked on a synthetic volume,
-  not yet on the KFTG days, and the family rule not yet on a track
-  with mergers.
+  same for `pid_dominant_frac`). Done; checked on a synthetic volume
+  and on the KFTG days (a track of 35 simple tracks), not yet on a
+  track with mergers in particular.
+- **2026-12-30, user:** the PID panels in the colours of the PID field
+  in the main window, and optionally the dBZ panels in those of the
+  DBZ field. New params `titan_hist_pid_color_field` (default `auto`:
+  the first field with "pid" in its name or colour map) and
+  `titan_hist_dbz_color_field` (default `none`: the ramp over the
+  data's range, which the user likes for dbz_max and dbz_mean). The
+  PID classes take the map's colour at their codes, in the
+  `pid_dominant` time-heights and the `pid_vol_frac` distributions;
+  the PID groups the colour of a representative class. A dBZ map
+  colours the dBZ layer columns and `dbz_hist`, with the map's
+  colour scale and range. Done; checked on the KFTG days.
 
 ### 4.9 Decisions (user, 2026-12-27)
 

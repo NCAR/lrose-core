@@ -39,10 +39,12 @@
 #ifndef TitanOptions_HH
 #define TitanOptions_HH
 
+#include <memory>
 #include <string>
 #include <vector>
 #include <QColor>
 
+class ColorMap;
 class Params;
 
 struct TitanDisplayOptions {
@@ -153,6 +155,12 @@ struct TitanHistOptions {
   bool legend = true;
   int width = 700;
   int height = 800;
+
+  // colour maps from the main window's fields
+  // (titan_hist_pid_color_field, titan_hist_dbz_color_field), set by
+  // GuiManager when the window opens; null for Lucid's own colours
+  std::shared_ptr<const ColorMap> pidColors;
+  std::shared_ptr<const ColorMap> dbzColors;
 
   static TitanHistOptions fromParams(const Params &params);
 

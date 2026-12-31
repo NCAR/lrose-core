@@ -326,16 +326,21 @@ void TitanSnapshot::_buildCatalog()
 void TitanSnapshot::_setCategories(TitanColumn &col,
                                    const titan_dp::DpParams &dpp)
 {
+  using Kind = TitanColumn::CategoryKind;
   static const struct {
-    const char *column;
+    const char *column;   // the column, or for a 2-D column its dimension
     const char *codes;
     const char *labels;
+    Kind kind;
   } kTables[] = {
-    { "pid_dominant", "pid_class_code", "pid_class_label" },
-    { "pid_dominant_group", "pid_group_code", "pid_group_label" },
+    { "pid_dominant", "pid_class_code", "pid_class_label", Kind::kPidClass },
+    { "pid_dominant_group", "pid_group_code", "pid_group_label",
+      Kind::kPidGroup },
+    { "n_pid_classes", "pid_class_code", "pid_class_label", Kind::kPidClass },
   };
   for (const auto &table : kTables) {
-    if (col.name != table.column) {
+    if (col.name != table.column &&
+        !(col.is2D() && col.dimName == table.column)) {
       continue;
     }
     auto codes = dpp.entries().find(table.codes);
@@ -346,10 +351,14 @@ void TitanSnapshot::_setCategories(TitanColumn &col,
         codes->second.ints.size() != labels->second.strings.size()) {
       return;
     }
+    if (col.is2D() && codes->second.ints.size() != col.width) {
+      return;
+    }
     for (size_t ii = 0; ii < codes->second.ints.size(); ii++) {
       col.categories.push_back({ codes->second.ints[ii],
                                  labels->second.strings[ii] });
     }
+    col.categoryKind = table.kind;
     return;
   }
 }

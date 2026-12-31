@@ -37,8 +37,12 @@
 #include "TitanSelection.hh"
 #include "TitanSnapshot.hh"
 
+#include <qtplot/ColorMap.hh>
+
 #include <algorithm>
+#include <map>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 
 #include <QContextMenuEvent>
@@ -711,6 +715,81 @@ void TitanHistCanvas::_drawColorScale(QPainter &painter, const WorldPlot &plot,
   painter.restore();
 }
 
+// The colour of a value from a field's colour map (as the main window
+// draws that field): clamped to the map's range.
+QColor TitanHistCanvas::_mapColor(const ColorMap &cmap, double val)
+{
+  int rr = 0, gg = 0, bb = 0;
+  cmap.dataColor(val, rr, gg, bb);
+  return QColor(rr, gg, bb);
+}
+
+// The dBZ colour map from the main window, for values in dBZ, when
+// titan_hist_dbz_color_field names one; else null, for the ramp.
+const ColorMap *TitanHistCanvas::_dbzMap(const std::string &units) const
+{
+  if (_opts.dbzColors && units == "dBZ") {
+    return _opts.dbzColors.get();
+  }
+  return nullptr;
+}
+
+// A colour scale in the right margin from a field's colour map: the
+// map's entries in order, each its share of the map's range, with
+// ticks along it.
+void TitanHistCanvas::_drawMapScale(QPainter &painter, const WorldPlot &plot,
+                                    const ColorMap &cmap,
+                                    const std::string &units)
+{
+  const double minVal = cmap.rangeMin(), maxVal = cmap.rangeMax();
+  if (!(maxVal > minVal)) {
+    return;
+  }
+  painter.save();
+  const double top = plot.getYMaxPixel(), bottom = plot.getYMinPixel();
+  const double left = plot.getXMaxPixel() + 8, width = 12;
+  auto yOf = [&](double val) {
+    return bottom - (bottom - top) * (val - minVal) / (maxVal - minVal);
+  };
+  for (const auto &entry : cmap.getEntries()) {
+    double y0 = yOf(std::min(maxVal, entry.maxVal));
+    double y1 = yOf(std::max(minVal, entry.minVal));
+    if (y1 > y0) {
+      painter.fillRect(QRectF(left, y0, width, y1 - y0 + 0.5),
+                       QColor(entry.red, entry.green, entry.blue));
+    }
+  }
+  QFont font(painter.font());
+  font.setPointSizeF(8);
+  painter.setFont(font);
+  painter.setPen(QColor(kTextColor));
+  QFontMetrics fm(font);
+  int nTicks = std::max(2, (int) ((bottom - top) / (fm.height() * 1.6)));
+  std::vector<double> ticks =
+    WorldPlot::linearTicks(minVal, maxVal, std::min(nTicks, 7));
+  for (double tick : ticks) {
+    if (tick < minVal || tick > maxVal) {
+      continue;
+    }
+    double yy = yOf(tick);
+    if (!units.empty() && yy - fm.height() / 2.0 < top - 2) {
+      // would overlap the units, above the scale
+      continue;
+    }
+    painter.drawLine(QLineF(left + width, yy, left + width + 3, yy));
+    QString text = QString::number(tick, 'g', 4);
+    painter.drawText(QRectF(left + width + 5, yy - fm.height() / 2.0,
+                            kWideRightMargin - width - 14, fm.height()),
+                     Qt::AlignLeft | Qt::AlignVCenter, text);
+  }
+  if (!units.empty()) {
+    painter.drawText(QRectF(left, plot.getYPixOffset(), kWideRightMargin - 8,
+                            kPanelTopMargin),
+                     Qt::AlignLeft | Qt::AlignVCenter, units.c_str());
+  }
+  painter.restore();
+}
+
 // A time-height panel: the family's layer column as a colour image of
 // time (a column per scan) against height (a cell per layer), with a
 // colour scale; traces of storm columns (heights) over it, each with a
@@ -753,6 +832,8 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
   // a colour per category, and a legend of the categories that occur,
   // in place of the colour scale
   const bool categorical = !th.categories.empty();
+  // a dBZ column, with the main window's dBZ map in place of the ramp
+  const ColorMap *dbzMap = categorical ? nullptr : _dbzMap(th.units);
   std::vector<bool> occurs(th.categories.size(), false);
   auto categoryIndex = [&](double vv) -> int {
     const int icode = (int) std::lround(vv);
@@ -809,8 +890,11 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
           color = QColor("gray50");
         } else {
           occurs[ic] = true;
-          color = _categoryColor(th.categories[ic].label, (size_t) ic);
+          color = _categoryColor(th.categoryKind, th.categories[ic],
+                                 (size_t) ic);
         }
+      } else if (dbzMap) {
+        color = _mapColor(*dbzMap, vv);
       } else {
         color = _rampColor((vv - vMin) / (vMax - vMin));
       }
@@ -845,10 +929,13 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
     for (size_t ic = 0; ic < th.categories.size(); ic++) {
       if (occurs[ic]) {
         classes.push_back({ th.categories[ic].label, QPen(Qt::NoPen),
-                            _categoryColor(th.categories[ic].label, ic) });
+                            _categoryColor(th.categoryKind,
+                                           th.categories[ic], ic) });
       }
     }
     _drawLegend(painter, plot, classes, true);
+  } else if (th.found && dbzMap) {
+    _drawMapScale(painter, plot, *dbzMap, th.units);
   } else if (th.found) {
     _drawColorScale(painter, plot, vMin, vMax, th.units);
   }
@@ -896,7 +983,19 @@ void TitanHistCanvas::_drawDistribution(QPainter &painter, size_t index)
   }
   plot.setWorldLimitsY(0.0, std::max(1.0, sumMax));
 
+  // the main window's colours: the PID map for the PID classes (by
+  // code), the dBZ map for the dBZ histogram (at each bin's centre)
+  const bool classes = dist.binCategories.size() == nBins && nBins > 0;
+  const ColorMap *dbzMap =
+    (dist.binWidth > 0.0) ? _dbzMap(dist.binUnits) : nullptr;
   auto binColor = [&](size_t ib) {
+    if (classes) {
+      return _categoryColor(dist.categoryKind, dist.binCategories[ib], ib);
+    }
+    if (dbzMap) {
+      return _mapColor(*dbzMap,
+                       atof(dist.binLabels[ib].c_str()) + dist.binWidth / 2.0);
+    }
     if (dist.ordered) {
       return _rampColor(nBins > 1 ? (double) ib / (nBins - 1) : 0.5);
     }
@@ -995,7 +1094,8 @@ QColor TitanHistCanvas::_simpleColor(int simpleNum) const
 // purple, mixed phase in yellows, graupel orange, hail red. Any other
 // label takes a colour by its place in the table, from a palette of
 // 20 that does not repeat for the PID table.
-QColor TitanHistCanvas::_categoryColor(const std::string &label, size_t index)
+QColor TitanHistCanvas::_fixedCategoryColor(const std::string &label,
+                                            size_t index)
 {
   static const std::map<std::string, const char *> kFixed = {
     // PID classes
@@ -1030,6 +1130,36 @@ QColor TitanHistCanvas::_categoryColor(const std::string &label, size_t index)
     "#ffd54f", "#bcaaa4", "#c5e1a5", "#ef9a9a", "#b39ddb"
   };
   return QColor(colors[index % (sizeof(colors) / sizeof(colors[0]))]);
+}
+
+// The colour of a category, as the main window draws it when
+// titan_hist_pid_color_field gives the PID field's colour map: a PID
+// class takes the map's colour at its code, a PID group the colour of
+// a class representative of the group. Without the map, or for other
+// categories, the fixed colours above.
+QColor TitanHistCanvas::_categoryColor(TitanColumn::CategoryKind kind,
+                                       const TitanColumn::Category &category,
+                                       size_t index) const
+{
+  using Kind = TitanColumn::CategoryKind;
+  if (_opts.pidColors) {
+    if (kind == Kind::kPidClass) {
+      return _mapColor(*_opts.pidColors, category.code);
+    }
+    if (kind == Kind::kPidGroup) {
+      // NCAR PID codes: moderate_rain, ice_crystals, wet_snow,
+      // graupel_small_hail, hail
+      static const std::map<std::string, int> kRepresentative = {
+        { "liquid", 4 }, { "ice", 12 }, { "mixed", 11 },
+        { "graupel", 8 }, { "hail", 6 }
+      };
+      auto it = kRepresentative.find(category.label);
+      if (it != kRepresentative.end()) {
+        return _mapColor(*_opts.pidColors, it->second);
+      }
+    }
+  }
+  return _fixedCategoryColor(category.label, index);
 }
 
 // Qualitative colours, light enough to show on black, cycled.
@@ -1433,12 +1563,15 @@ void TitanHistWindow::_fillPanelMenu(QMenu *menu, int index)
     });
   }
   // no colour range for a time-height of category codes
+  // nor for one coloured by the main window's dBZ map, which has its
+  // own range
   bool categorical = false;
   if (type == PanelType::kTimeHeight && !_opts.panels[index].columns.empty()) {
     auto snap = _manager->snapshot();
     const TitanColumn *col =
       snap ? snap->layerColumn(_opts.panels[index].columns[0]) : nullptr;
-    categorical = col && col->isCategorical();
+    categorical = col && (col->isCategorical() ||
+                          (_opts.dbzColors && col->units == "dBZ"));
   }
   if (type != PanelType::kDistribution && !categorical) {
     menu->addAction(type == PanelType::kTimeSeries ?

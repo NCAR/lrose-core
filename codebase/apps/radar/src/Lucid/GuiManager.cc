@@ -33,6 +33,7 @@
 ///////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <cctype>
 #include <string>
 #include <cmath>
 #include <cstdlib>
@@ -1818,9 +1819,12 @@ void GuiManager::_showTitanHistory()
     return;
   }
   if (!_titanHist) {
-    _titanHist = new TitanHistWindow(_titanMgr,
-                                     TitanHistOptions::fromParams(_params),
-                                     this);
+    TitanHistOptions histOpts = TitanHistOptions::fromParams(_params);
+    histOpts.pidColors =
+      _titanFieldColors(_params.titan_hist_pid_color_field, "pid");
+    histOpts.dbzColors =
+      _titanFieldColors(_params.titan_hist_dbz_color_field, "dbz");
+    _titanHist = new TitanHistWindow(_titanMgr, histOpts, this);
     connect(_titanHist, &TitanHistWindow::keyPressed,
             this, &GuiManager::keyPressEvent);
     connect(_titanHist, &TitanHistWindow::timeSelected, this,
@@ -1830,6 +1834,60 @@ void GuiManager::_showTitanHistory()
   _titanHist->show();
   _titanHist->raise();
   _titanHist->activateWindow();
+}
+
+/////////////////////////////////////////////////////////////
+// The colour map of a field, for the TITAN time-history panels: spec
+// 'auto' takes the first field whose field name, button label or
+// colour map file name contains autoKey (any case); otherwise the
+// field with spec as its button label, legend label or field name.
+// 'none', empty, or no such field with a colour map: null. A copy,
+// as the field's map may be edited later.
+
+std::shared_ptr<const ColorMap>
+  GuiManager::_titanFieldColors(const std::string &spec,
+                                const std::string &autoKey) const
+{
+  auto lower = [](std::string str) {
+    std::transform(str.begin(), str.end(), str.begin(),
+                   [](unsigned char cc) { return (char) std::tolower(cc); });
+    return str;
+  };
+  const std::string want = lower(spec);
+  if (want.empty() || want == "none") {
+    return nullptr;
+  }
+  for (int ii = 0; ii < _gd.num_datafields; ii++) {
+    const MdvReader *reader = _gd.mread[ii];
+    if (reader == nullptr || reader->color_file.empty() ||
+        reader->colorMap.getEntries().empty()) {
+      continue;
+    }
+    bool match = false;
+    if (want == "auto") {
+      match = lower(reader->field_label).find(autoKey) != std::string::npos ||
+        lower(reader->button_name).find(autoKey) != std::string::npos ||
+        lower(reader->color_file).find(autoKey) != std::string::npos;
+    } else {
+      match = lower(reader->button_name) == want ||
+        lower(reader->legend_name) == want ||
+        lower(reader->field_label) == want;
+    }
+    if (match) {
+      if (_params.debug) {
+        cerr << "TITAN time history: colours for '" << autoKey
+             << "' panels from field " << reader->button_name
+             << " (" << reader->color_file << ")" << endl;
+      }
+      return std::make_shared<const ColorMap>(reader->colorMap);
+    }
+  }
+  if (want != "auto") {
+    cerr << "WARNING - Lucid: no field '" << spec
+         << "' with a colour map, for the TITAN " << autoKey
+         << " panels; using Lucid's own colours" << endl;
+  }
+  return nullptr;
 }
 
 ////////////////////////////////////////////////////////////

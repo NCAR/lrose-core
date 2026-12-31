@@ -42,6 +42,7 @@
 #ifndef GuiManager_HH
 #define GuiManager_HH
 
+#include <memory>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -85,6 +86,7 @@ class ProdMenuItem;
 class WindMenuItem;
 class ZoomMenuItem;
 class TimeControl;
+class ColorMap;
 class TitanDialog;
 class TitanHistWindow;
 class TitanManager;
@@ -450,6 +452,8 @@ private:
   void _populateProductsMenu();
   void _showTitanDialog(int page);
   void _showTitanHistory();
+  std::shared_ptr<const ColorMap> _titanFieldColors(const std::string &spec,
+                                                   const std::string &autoKey) const;
   bool _titanSettled() const;
   void _populateWindsMenu();
   void _populateZoomsMenu();

@@ -4533,6 +4533,30 @@ Params *Params::_instance = (Params *) NULL;
     tt->single_val.b = pTRUE;
     tt++;
     
+    // Parameter 'titan_hist_pid_color_field'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_pid_color_field");
+    tt->descr = tdrpStrDup("The field whose colour map colours the PID panels of the time-history window.");
+    tt->help = tdrpStrDup("The PID panels: time-heights of pid_dominant and pid_dominant_group, and stacked distributions of pid_vol_frac. 'auto': the first field in 'fields' whose field_name, button_label or color_map contains 'pid' (any case) and that has a colour map. Otherwise the button_label, legend_label or field_name of a field. 'none', or no such field: Lucid's own colours for the PID classes and groups. A PID class takes the map's colour at its PID code; a group the colour of a class that stands for it (liquid: moderate rain, 4; ice: ice crystals, 12; mixed: wet snow, 11; graupel: graupel and small hail, 8; hail: hail, 6). The map is copied when the time-history window opens; later edits of the field's colour scale do not change it.");
+    tt->val_offset = (char *) &titan_hist_pid_color_field - &_start_;
+    tt->single_val.s = tdrpStrDup("auto");
+    tt++;
+    
+    // Parameter 'titan_hist_dbz_color_field'
+    // ctype is 'char*'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRING_TYPE;
+    tt->param_name = tdrpStrDup("titan_hist_dbz_color_field");
+    tt->descr = tdrpStrDup("The field whose colour map colours the dBZ panels of the time-history window.");
+    tt->help = tdrpStrDup("The dBZ panels: time-heights of the layer columns in dBZ (dbz_max, dbz_mean), and the stacked distribution of dbz_hist. 'none': a colour ramp over the range of the data, or the panel's range if set. 'auto': the first field in 'fields' whose field_name, button_label or color_map contains 'dbz' (any case) and that has a colour map. Otherwise the button_label, legend_label or field_name of a field. With a map, its colours and range are used, with its colour scale beside the panel. The map is copied when the time-history window opens.");
+    tt->val_offset = (char *) &titan_hist_dbz_color_field - &_start_;
+    tt->single_val.s = tdrpStrDup("none");
+    tt++;
+    
     // Parameter 'titan_hist_width'
     // ctype is 'int'
     

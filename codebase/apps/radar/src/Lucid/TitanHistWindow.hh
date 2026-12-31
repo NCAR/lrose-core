@@ -151,6 +151,9 @@ private:
   void _drawColorScale(QPainter &painter, const WorldPlot &plot,
                        double minVal, double maxVal,
                        const std::string &units);
+  void _drawMapScale(QPainter &painter, const WorldPlot &plot,
+                     const ColorMap &cmap, const std::string &units);
+  const ColorMap *_dbzMap(const std::string &units) const;
   std::vector<std::pair<double, double>>
     _cellEdges(const std::vector<time_t> &times) const;
   static QColor _rampColor(double frac);
@@ -159,7 +162,11 @@ private:
                   const std::vector<double> &values,
                   bool logScale, const QPen &pen) const;
   QColor _simpleColor(int simpleNum) const;
-  static QColor _categoryColor(const std::string &label, size_t index);
+  QColor _categoryColor(TitanColumn::CategoryKind kind,
+                        const TitanColumn::Category &category,
+                        size_t index) const;
+  static QColor _fixedCategoryColor(const std::string &label, size_t index);
+  static QColor _mapColor(const ColorMap &cmap, double val);
   static QColor _paletteColor(size_t index);
 
 };

@@ -437,7 +437,10 @@ TitanTimeHeight TitanTrackHistory::timeHeight(const std::string &spec) const
   }
   out.found = true;
   out.units = col->units;
-  out.categories = col->categories;
+  if (!col->is2D()) {
+    out.categories = col->categories;
+    out.categoryKind = col->categoryKind;
+  }
   if (col->is2D()) {
     out.label = name + "[" + std::to_string(index) + "]";
     if (index < col->labels.size()) {
@@ -531,11 +534,16 @@ TitanDistribution TitanTrackHistory::distribution(const std::string &spec) const
     }
     out.ordered = true;
     out.binUnits = "dBZ";
+    out.binWidth = step;
     out.label = "reflectivity histogram (dbz_hist)";
   } else {
     nBins = col->width;
     out.binLabels = col->labels;
     out.binLabels.resize(nBins);
+    if (col->categories.size() == nBins) {
+      out.binCategories = col->categories;
+      out.categoryKind = col->categoryKind;
+    }
     // numeric labels are histogram bin edges, in order
     out.ordered = !col->labels.empty() &&
       std::all_of(col->labels.begin(), col->labels.end(),

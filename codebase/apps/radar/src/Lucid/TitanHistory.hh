@@ -107,8 +107,10 @@ struct TitanTimeHeight {
   double dz = 1.0;
   int nLevels = 0;
   std::vector<double> values;   // times.size() x nLevels, NaN if none
-  // a column of category codes: its codes and labels; else empty
+  // a column of category codes: its codes and labels, and what they
+  // are; else empty
   std::vector<TitanColumn::Category> categories;
+  TitanColumn::CategoryKind categoryKind = TitanColumn::CategoryKind::kNone;
   double at(size_t itime, int iz) const {
     return values[itime * nLevels + iz];
   }
@@ -125,6 +127,12 @@ struct TitanDistribution {
   std::vector<std::string> binLabels;
   bool ordered = false;
   std::string binUnits;
+  // classes with codes (pid_vol_frac): one per bin, and what they are;
+  // else empty
+  std::vector<TitanColumn::Category> binCategories;
+  TitanColumn::CategoryKind categoryKind = TitanColumn::CategoryKind::kNone;
+  // dbz_hist: the bin width, for a colour at each bin's centre
+  double binWidth = 0.0;
   std::vector<time_t> times;
   std::vector<std::vector<double>> fractions;   // [time][bin], NaN missing
 };
