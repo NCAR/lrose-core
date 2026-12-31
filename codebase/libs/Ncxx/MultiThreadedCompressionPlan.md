@@ -6,6 +6,12 @@ switch on multi-threaded compression for all the netCDF-4 writers in Radx and
 Mdv with **no API changes** at first, controlled by environment variables. It
 can become the default once it has been proven in operations.
 
+The same technique also works in reverse, for reading: phase 5 below
+decompresses the chunks on threads. Faster writing helps the programs that
+produce the files (such as RadxCartDP); faster reading helps the programs that
+consume them (such as TitanDP, which spends about half of its read time in
+decompression).
+
 ## Guiding principles
 
 1. **Same output, faster.** Turning the feature on must not change what a file
@@ -273,6 +279,75 @@ Separately, `H5Dread_chunk` + `H5Dwrite_chunk` make it cheap to merge
 per-process files (the `NcxxWriteMult.cc` idea), because chunks are copied
 without being decompressed. That is worth doing if multi-process writing is
 ever pursued.
+
+## Phase 5: multi-threaded decompression on read
+
+Phases 1 to 4 make files faster to **write**. They don't make them faster to
+**read**: the files hold the same compressed chunks, and every reader still
+inflates them one at a time on one thread. For programs that read many large
+compressed volumes, that is now the main cost.
+
+**Why it matters.** The TitanDP threading review
+(`docs/titan/TitanDP_threading_review.md`, 2026-12-31) sampled TitanDP on the
+KFTG case, reading the CF netCDF volumes that RadxCartDP writes. About 95% of
+the run time was in reading the input volumes, and about half of that was
+HDF5 reading chunks and zlib inflating them. (Most of the rest was repeated
+min/max scans in `MdvxField`, a separate fix in libs/Mdv; once that is fixed,
+decompression becomes an even larger share.) The same applies to any program
+that reads compressed netCDF-4 through Mdvx or Radx.
+
+**The approach: the read-side mirror of compress on copy.** All HDF5 calls
+stay on one thread, as in phase 1; only zlib runs on worker threads.
+
+1. Open the file with HDF5, read-only, and find the variable's dataset. Check
+   its filter pipeline (`H5Pget_filter2` on the creation property list). Use
+   the threaded path only for deflate, with or without shuffle. Anything else
+   (szip, fletcher32, unknown filters), an unchunked or uncompressed dataset,
+   or any HDF5 error goes back to the normal `nc_get_vara` read.
+2. The **main thread** reads each chunk the request covers with
+   `H5Dread_chunk`, which returns the stored, still compressed bytes and the
+   chunk's filter mask. It uses `H5Dget_chunk_info` to skip chunks that were
+   never written, which hold the fill value.
+3. A **bounded queue** (about 4 × nThreads chunks) feeds the worker threads.
+   Each inflates its chunk with zlib (`uncompress`), undoes shuffle if it was
+   used, honours the per-chunk filter mask (a chunk stored unfiltered is only
+   copied), and copies the part of the chunk that the request covers into the
+   caller's array. Edge chunks are cropped to the variable's size. Each worker
+   writes to a part of the array no other worker touches, so no locking is
+   needed beyond the queue.
+4. Byte order: convert if the stored type is not native, as netCDF does.
+
+**Where it goes.** A new reading entry point in Ncxx, next to
+`NcxxMtCompress`, for example
+`NcxxMtDecompress::readVar(path, varName, start, count, buf, nThreads)`, plus
+one call in each of the readers that matter:
+
+* Mdv: `Ncf2MdvField::_setGridData`, which today reads each field with
+  `Nc3Var::get` (that is, `nc_get_vara`, single-threaded).
+* Radx: the CfRadial readers' `NcxxVar::getVal` calls for the large field
+  variables.
+
+Controlled the same way as the writing side: `NCXX_MT_DECOMPRESS` (default
+`FALSE` until proven), sharing `NCXX_MT_COMPRESS_THREADS` for the thread
+count.
+
+**Questions to settle first.**
+
+* **Finding the dataset.** netCDF-C doesn't expose the HDF5 dataset handle of
+  an open variable. Two options: open the file a second time with `H5Fopen`
+  read-only (HDF5 shares the open file inside one process), or do the whole
+  variable read with HDF5. Either way the dataset name must follow netCDF's
+  naming, including its `_nc4_non_coord_` prefix for a variable named like a
+  dimension, and groups.
+* **The gain.** This is worth doing only if inflate dominates over the serial
+  `H5Dread_chunk` calls. First measure the split on the KFTG volumes, for
+  example with a small test program like the phase 1 one. In the TitanDP
+  samples, inflate was about two thirds of the HDF5 time (43 of 67 samples).
+* **Exactness.** The data read must be identical to `nc_get_vara`'s,
+  including the fill value and missing chunks. Test against it, variable by
+  variable, on real files.
+* **Order.** Do this after the libs/Mdv min/max fix, so that the
+  measurements show what's left.
 
 ## Risks and open questions
 
