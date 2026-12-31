@@ -1392,7 +1392,8 @@ picks the class and the group with the most cells, ties to the first.
 `DpFields::_loadPidClasses` stores the group table
 (`pid_group_code`, `pid_group_label`, dimension `n_pid_groups`) beside
 the class table. Checked on a synthetic volume (TitanDP,
-`PrintTitanDP`, Lucid offscreen); not yet in `dpcheck`'s `LayerCheck`.
+`PrintTitanDP`, Lucid offscreen), and by `dpcheck`'s `LayerCheck`
+on the 26 Jun project output (2026-12-31, all OK).
 
 ### 9.10 S6c, done 2026-12-26
 

@@ -724,10 +724,11 @@ model winds, `store_model_winds`; the PID properties,
 `compute_zdr_kdp_columns`, with its own clumping; the per-layer
 properties, `compute_layer_props`; the histograms,
 `compute_histograms`; and the field statistics,
-`compute_storm_stats`), and needs only numpy. It does not yet check
-the layers' dominant PID columns (`pid_dominant`,
-`pid_dominant_frac`, `pid_dominant_group`, added 2026-12-30); they
-were checked on a synthetic volume (test log, 2026-12-30).
+`compute_storm_stats`), and needs only numpy. It checks the layers'
+dominant PID columns (`pid_dominant`, `pid_dominant_frac`,
+`pid_dominant_group`, added 2026-12-30) when the file has them
+(from 2026-12-31). On the 26 Jun project storms file, a full run
+(327 scans) takes about 45 minutes.
 
 ```
 dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \
@@ -975,4 +976,3 @@ is unchanged against the build of 2026-12-16. Found on the way:
 ## 11. Still to come
 
 - Restart tests on live NEXRAD ingest.
-- `dpcheck.py` checks of the layers' dominant PID columns (section 8).

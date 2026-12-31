@@ -42,8 +42,10 @@
 #            and depth above the freezing level of the largest.
 #   layers   (S6b, compute_layer_props) the layers table's extension
 #            columns: temp_mean, the PID and echo type fractions of the
-#            layer volume and zdr_mean, kdp_mean, for the groups that
-#            are on.
+#            layer volume, the dominant PID class, its fraction and the
+#            dominant PID group (pid_dominant, pid_dominant_frac,
+#            pid_dominant_group, when the file has them), and zdr_mean,
+#            kdp_mean, for the groups that are on.
 #   hist     (S6c, compute_histograms) the fraction of the storm
 #            volume in each bin of each histogram (bins from dp_params,
 #            first and last open-ended) and the missing fraction.
@@ -1092,6 +1094,12 @@ class LayerCheck:
             self.flags = {g: np.atleast_1d(dp_param(storms, "pid_class_is_" + g)).astype(bool)
                           for g in self.GROUPS}
             self.pid_field = dp_param(storms, "field_pid")
+            # the dominant class and group columns (2026-12-30); older
+            # files do not have them
+            self.dom_on = storms.has("storms/layers/pid_dominant")
+            if self.dom_on:
+                names += ["pid_dominant", "pid_dominant_frac", "pid_dominant_group"]
+                self.codes = [int(c) for c in codes]
         if self.echo_on:
             names += ["convective_frac", "stratiform_frac", "echo_type_missing_frac"]
             self.echo_types = EchoTypes(storms)
@@ -1167,11 +1175,33 @@ class LayerCheck:
                                got["pid_nonweather_frac"], 1e-5, w)
                     report.add("layer pid_missing_frac", float(missing.sum()) / n,
                                got["pid_missing_frac"], 1e-5, w)
+                    gcnt = []
                     for g in self.GROUPS:
                         fl = self.flags[g]
                         cnt = sum(1 for c in cls if c >= 0 and fl[c])
+                        gcnt.append(cnt)
                         report.add("layer pid_vol_frac_" + g, cnt / n,
                                    got["pid_vol_frac_" + g], 1e-5, w)
+                    if self.dom_on:
+                        # the weather class with the most cells, ties to
+                        # the first in pid_classes; the group with the
+                        # most cells, ties to the first of liquid, ice,
+                        # mixed, graupel, hail, numbered 1 to 5; missing
+                        # with no weather cells in the layer
+                        exp_cls = exp_frac = exp_grp = None
+                        if (cls >= 0).any():
+                            ncls = np.bincount(cls[cls >= 0], minlength=len(self.codes))
+                            best = int(np.argmax(ncls))
+                            exp_cls = float(self.codes[best])
+                            exp_frac = float(ncls[best]) / n
+                            if max(gcnt) > 0:
+                                exp_grp = float(int(np.argmax(gcnt)) + 1)
+                        report.add("layer pid_dominant", exp_cls,
+                                   got["pid_dominant"], 0.0, w)
+                        report.add("layer pid_dominant_frac", exp_frac,
+                                   got["pid_dominant_frac"], 1e-5, w)
+                        report.add("layer pid_dominant_group", exp_grp,
+                                   got["pid_dominant_group"], 0.0, w)
             self.nstorms += 1
 
     def summary(self):

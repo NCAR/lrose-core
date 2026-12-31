@@ -24,6 +24,25 @@ scratchpad and is not kept.
 
 ---
 
+## 2026-12-31: dpcheck of the dominant PID layer columns (before the commit)
+
+`dpcheck.py`'s `LayerCheck` now recomputes `pid_dominant` (the
+weather class with the most cells in the layer, ties to the first in
+`pid_class_code`), `pid_dominant_frac` and `pid_dominant_group` (the
+group with the most cells, ties to the first of liquid, ice, mixed,
+graupel, hail, numbered 1 to 5), all missing with no weather cells;
+only when the storms file has the columns.
+
+- **Run** on the project output from commit 051f3e671,
+  `~/data/TitanDP/titanDP/kftg/storms/20150626.titandp.storms.nc`,
+  against `~/data/TitanDP/mdv/radarCart/kftg`: 327 scans, 967
+  storms, 12799 layers, about 44 minutes.
+- **Result**: `dpcheck: OK`, all 97 columns. `pid_dominant` and
+  `pid_dominant_group` match exactly (max diff 0, the missing layers
+  included); `pid_dominant_frac` max diff 3e-8.
+
+---
+
 ## 2026-12-30: dominant PID class and group per layer (commit 051f3e671)
 
 The layer columns `pid_dominant`, `pid_dominant_frac` and
@@ -47,8 +66,8 @@ hail), and the `pid_group_code`/`pid_group_label` table in
   (no weather class). `moderate_rain` is dominant below about 4.5 km;
   above 5 km, `graupel_small_hail` is dominant in 70-85% of the
   layers and `dry_snow` in the rest. Hail is never dominant.
-- Not yet checked by `dpcheck.py`, and the Lucid family rule not yet
-  on a track with mergers.
+- Checked by `dpcheck.py` on 2026-12-31 (entry above). The Lucid
+  family rule not yet seen on a track with mergers.
 
 ---
 

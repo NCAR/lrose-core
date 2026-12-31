@@ -750,8 +750,8 @@ time-height plots of storm stage in Lucid:
    the first pass for the same layers as `rows.layers`.
 5. `Identify.cc`: `_storeLayersExt`.
 6. `DpFields.cc`: `compute_layer_props` in `dp_params`.
-7. `dpcheck.py`: `LayerCheck` (it does not yet check the dominant
-   PID columns, which were checked on a synthetic volume).
+7. `dpcheck.py`: `LayerCheck`, including the dominant PID columns
+   (from 2026-12-31).
 
 **On the KFTG day,** for the largest storm (9528 km3, freezing level
 4.9 km):
