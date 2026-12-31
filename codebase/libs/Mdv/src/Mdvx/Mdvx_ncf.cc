@@ -1057,12 +1057,36 @@ int Mdvx::_readNcf(const string &path)
   _internalFormat = FORMAT_MDV;
 
   // convert the output fields appropriately
+  //
+  // The translator has already converted each field with these
+  // settings (Ncf2MdvTrans::_finalizeFields), except for a vertical
+  // section. A field still in its file encoding was not converted
+  // then: its min and max were computed from its data as it is now,
+  // and if it is also in the requested encoding and compression,
+  // convertType() would only compute them again, so it is skipped.
+  // A converted field is passed to convertType() as before, which
+  // computes its min and max from the converted values.
 
   for (int ii = 0; ii < (int) _fields.size(); ii++) {
-    _fields[ii]->convertType(readEncodingType,
-                             readCompressionType,
-                             readScalingType,
-                             readScale, readBias);
+    MdvxField *fld = _fields[ii];
+    const field_header_t &fhdr = fld->getFieldHeader();
+    const field_header_t *fhdrFile = fld->getFieldHeaderFile();
+    int encoding = (readEncodingType == ENCODING_ASIS ?
+                    fhdr.encoding_type : readEncodingType);
+    int compression = (readCompressionType == COMPRESSION_ASIS ?
+                       fhdr.compression_type : readCompressionType);
+    if (_vsectWayPts.size() == 0 &&
+        fhdrFile != NULL &&
+        fld->getVolLen() > 0 &&
+        fhdrFile->encoding_type == fhdr.encoding_type &&
+        encoding == fhdr.encoding_type &&
+        compression == fhdr.compression_type) {
+      continue;
+    }
+    fld->convertType(readEncodingType,
+                     readCompressionType,
+                     readScalingType,
+                     readScale, readBias);
   }
 
   // copy the main headers to file headers

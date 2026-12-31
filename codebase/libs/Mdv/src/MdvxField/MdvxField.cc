@@ -55,6 +55,9 @@
 #include <cerrno>
 using namespace std;
 
+// warning for NaN and infinite values replaced (defined below)
+static void reportNans(const Mdvx::field_header_t &fhdr, int64_t numNans);
+
 #define PSEUDO_RADIUS 8533.0
 // #define DEBUG_PRINT
 
@@ -588,14 +591,13 @@ void MdvxField::setHdrsAndVolData(const Mdvx::field_header_t &f_hdr,
       requestCompression(compression_type);
     }
     
-    // Check for NaN, infinity values.
-    
-    _check_finite(_volBuf.getPtr());
-    
-    // compute min and max
+    // Check for NaN, infinity values, and compute min and max.
+    // computeMinAndMax() does the NaN check in the same pass.
     
     if (compute_min_and_max) {
       computeMinAndMax(true);
+    } else {
+      _check_finite(_volBuf.getPtr());
     }
 
   }
@@ -881,6 +883,26 @@ int MdvxField::convertType
    double output_bias /* = 0.0*/ )
      
 {
+  return _convertType(output_encoding, output_compression,
+                      output_scaling, output_scale, output_bias, false);
+}
+
+//////////////////////////////////////////////////////////////
+// _convertType: convertType(), for library code.
+//
+// If min_max_current is true, the caller knows that the header's min
+// and max were computed from the data as it is now (and its NaNs
+// replaced), so they are not computed again. convertType() passes
+// false: a caller may have changed the data since.
+
+int MdvxField::_convertType(Mdvx::encoding_type_t output_encoding,
+                            Mdvx::compression_type_t output_compression,
+                            Mdvx::scaling_type_t output_scaling,
+                            double output_scale,
+                            double output_bias,
+                            bool min_max_current)
+     
+{
 
   clearErrStr();
   char errstr[128];
@@ -978,7 +1000,7 @@ int MdvxField::convertType
 
     if (output_compression == _fhdr.compression_type) {
 
-      if (computeMinAndMax()) {
+      if (!min_max_current && computeMinAndMax()) {
 	return -1;
       }
       return 0;
@@ -991,7 +1013,7 @@ int MdvxField::convertType
 	return -1;
       }
       
-      if (computeMinAndMax()) {
+      if (!min_max_current && computeMinAndMax()) {
 	return -1;
       }
       requestCompression(output_compression);
@@ -1007,7 +1029,7 @@ int MdvxField::convertType
     return -1;
   }
   
-  if (computeMinAndMax()) {
+  if (!min_max_current && computeMinAndMax()) {
     return -1;
   }
 
@@ -6353,13 +6375,28 @@ void MdvxField::_set_data_element_nbytes()
 //////////////////////
 // computeMinAndMax
 //
-// Set min and max value for the field, if not already done
+// Set min and max value for the field, from the data.
+//
+// The data is always scanned. An earlier version tried to skip the
+// scan when the header already held a min and max, but its test was
+// inverted (it skipped only when both were not finite), so in effect
+// it always scanned, and callers came to rely on that: a header copied
+// from another field, with the data then changed through getVol(),
+// still gets the right min and max, and so the right scaling in
+// convertType(). The header cannot tell whether its min and max match
+// the data, so the skip is gone, and force no longer changes anything.
+// Library code that knows the min and max are current avoids the call
+// instead (see _convertType() and _apply_read_constraints()).
+//
+// For uncompressed FLOAT32 data, NaN and infinite values are replaced
+// by the bad data value in the same pass, as _check_finite() does.
 //
 // Returns 0 on success, -1 on failure
 
 int MdvxField::computeMinAndMax(bool force /* = false*/ ) const
 
 {
+  (void) force;
   
   if (!_volbufSizeValid()) {
     _errStr += "ERROR - MdvxField::computeMinAndMax()\n";
@@ -6374,20 +6411,11 @@ int MdvxField::computeMinAndMax(bool force /* = false*/ ) const
     }
   }
 
-  // don't do it if already done
-  
-  if (!force) {
-    if ((_fhdr.min_value != 0.0 || _fhdr.max_value != 0.0) && 
-        (_fhdr.min_value != _fhdr.max_value) &&
-        !std::isfinite(_fhdr.min_value) &&
-        !std::isfinite(_fhdr.max_value)) {
-      return 0;
-    }
-  }
+  // NaNs are checked for under the same condition as in
+  // _check_finite(), taken before isCompressed() may change the header
 
-  // check we do not have nans or inf
-
-  _check_finite(_volBuf.getPtr());
+  bool checkFinite = (_fhdr.compression_type == Mdvx::COMPRESSION_NONE &&
+                      _volBuf.getPtr() != NULL);
 
   // decompress data if necessary
 
@@ -6457,12 +6485,31 @@ int MdvxField::computeMinAndMax(bool force /* = false*/ ) const
     fl32 missing = _fhdr.missing_data_value;
     fl32 bad = _fhdr.bad_data_value;
     
-    for (int64_t i = 0; i < npoints; i++, val++) {
-      fl32 this_val = *val;
-      if (this_val != missing && this_val != bad) {
-	min_val = MIN(min_val, this_val);
-	max_val = MAX(max_val, this_val);
+    if (!checkFinite) {
+      // as before, data that arrived compressed is not checked for NaNs
+      for (int64_t i = 0; i < npoints; i++, val++) {
+        fl32 this_val = *val;
+        if (this_val != missing && this_val != bad) {
+          min_val = MIN(min_val, this_val);
+          max_val = MAX(max_val, this_val);
+        }
       }
+    } else {
+      // replace NaN and infinite values with bad, in the same pass
+      int64_t numNans = 0;
+      for (int64_t i = 0; i < npoints; i++, val++) {
+        fl32 this_val = *val;
+        if (!std::isfinite(this_val)) {
+          *val = bad;
+          numNans++;
+          continue;
+        }
+        if (this_val != missing && this_val != bad) {
+          min_val = MIN(min_val, this_val);
+          max_val = MAX(max_val, this_val);
+        }
+      }
+      reportNans(_fhdr, numNans);
     }
 
     if (min_val <= max_val) {
@@ -6639,7 +6686,8 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
                                        bool is_vsection,
                                        bool is_rhi,
                                        double vsection_min_lon,
-                                       double vsection_max_lon)
+                                       double vsection_max_lon,
+                                       bool min_max_current /* = false */)
   
 {
 
@@ -6663,17 +6711,27 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
     }
   }
   
-  // compute min and max
+  // compute min and max, unless the caller knows they are current
+  // (decompressing does not change the values)
 
-  computeMinAndMax(true);
+  if (!min_max_current) {
+    computeMinAndMax(true);
+  }
+
+  // From here the min and max are current. They stay so until a
+  // constraint below changes the data; the final convert then need
+  // not compute them again.
+
+  bool dataChanged = false;
     
   if (is_rhi) {
     if (do_final_convert) {
-      if (convertType(mdvx._readEncodingType,
-                      output_compression,
-                      mdvx._readScalingType,
-                      mdvx._readScale,
-                      mdvx._readBias)) {
+      if (_convertType(mdvx._readEncodingType,
+                       output_compression,
+                       mdvx._readScalingType,
+                       mdvx._readScale,
+                       mdvx._readBias,
+                       true)) {
         _errStr += "ERROR - MdvxField::_apply_read_constraints\n";
         return -1;
       }
@@ -6685,12 +6743,14 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
   
   if (mdvx._readSpecifyVlevelType) {
     convertVlevelType(mdvx._readVlevelType);
+    dataChanged = true;
   }
   
   // composite if needed
   
   if (mdvx._readComposite) {
     
+    dataChanged = true;
     int iret;
     if (mdvx._readVlevelLimitsSet) {
       iret = convert2Composite(mdvx._readMinVlevel, mdvx._readMaxVlevel);
@@ -6709,6 +6769,7 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
     
     if (mdvx._readVlevelLimitsSet || mdvx._readPlaneNumLimitsSet) {
       constrainVertical(mdvx);
+      dataChanged = true;
     }
     
   } // if (mdvx._readComposite) 
@@ -6718,8 +6779,10 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
   if (_fhdr.proj_type == Mdvx::PROJ_LATLON) {
     if (is_vsection) {
       _check_lon_domain(vsection_min_lon, vsection_max_lon);
+      dataChanged = true;
     } else if (mdvx._readHorizLimitsSet) {
       _check_lon_domain(mdvx._readMinLon, mdvx._readMaxLon);
+      dataChanged = true;
     }
   }
   
@@ -6727,11 +6790,13 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
   
   if (mdvx._readHorizLimitsSet && !is_vsection) {
     constrainHorizontal(mdvx);
+    dataChanged = true;
   }
   
   // fill missing value as required
 
   if (fill_missing) {
+    dataChanged = true;
     if (_planes_fill_missing()) {
       _errStr += "ERROR - MdvxField::_apply_read_constraints\n";
       return -1;
@@ -6741,6 +6806,7 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
   // decimate if required
   
   if (do_decimate) {
+    dataChanged = true;
     if (decimate(mdvx._readDecimateMaxNxy)) {
       _errStr += "ERROR - MdvxField::_apply_read_constraints.\n";
       _errStr += "  Decimating field.\n";
@@ -6751,6 +6817,7 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
   // remap if required
   
   if (mdvx._readRemapSet) {
+    dataChanged = true;
     MdvxProj proj(mdvx._readRemapCoords);
     if (remap(remapLut, proj)) {
       _errStr += "ERROR - MdvxField::_apply_read_constraints.\n";
@@ -6760,6 +6827,7 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
   }
 
   if (mdvx._readAutoRemap2LatLon) {
+    dataChanged = true;
     if (autoRemap2Latlon(remapLut)) {
       _errStr += "ERROR - MdvxField::_apply_read_constraints.\n";
       _errStr += "  Remapping field.\n";
@@ -6770,11 +6838,12 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
   // convert as required
 
   if (do_final_convert) {
-    if (convertType(mdvx._readEncodingType,
-		    output_compression,
-		    mdvx._readScalingType,
-		    mdvx._readScale,
-		    mdvx._readBias)) {
+    if (_convertType(mdvx._readEncodingType,
+                     output_compression,
+                     mdvx._readScalingType,
+                     mdvx._readScale,
+                     mdvx._readBias,
+                     !dataChanged)) {
       _errStr += "ERROR - MdvxField::_apply_read_constraints\n";
       return -1;
     }
@@ -8359,6 +8428,21 @@ double MdvxField::_round_dz(double dz)
 
 }
 
+//////////////////////////////////////////////////////////
+// Warn about NaN and infinite values replaced by the bad
+// data value (_check_finite() and computeMinAndMax()).
+
+static void reportNans(const Mdvx::field_header_t &fhdr, int64_t numNans)
+{
+  if (numNans > 0) {
+    cerr << "WARNING - MdvxField::MdvxField" << endl;
+    cerr << "  " << numNans << " NaNs found in data volume for field ";
+    cerr << "  " << fhdr.field_name << " (";
+    cerr << 100.0*double(numNans)/double(fhdr.nx *  fhdr.ny *  fhdr.nz);
+    cerr << " % NaNs) - replaced with bad_data_value" << endl;
+  }
+}
+
 ///////////////////////////////////////////////////////////////////
 // Check for NaNs and infinities. If any are found, replace them with the
 // bad data value and print a warning message. This is only done for
@@ -8380,11 +8464,12 @@ void MdvxField::_check_finite(const void *vol_data) const
     return;
   }
   
-  int numNans = 0;
+  int64_t numNans = 0;
   fl32 *floatData = (fl32 *) vol_data;
   fl32 bad = _fhdr.bad_data_value;
+  int64_t npoints = (int64_t) _fhdr.nx * _fhdr.ny * _fhdr.nz;
 
-  for (int i=0; i <  _fhdr.nx *  _fhdr.ny *  _fhdr.nz; i++, floatData++) {
+  for (int64_t i = 0; i < npoints; i++, floatData++) {
 
     // The finite() function returns a non-zero value if value is
     // neither infinite nor a "not-a-number" (NaN) value,  and  0
@@ -8399,13 +8484,7 @@ void MdvxField::_check_finite(const void *vol_data) const
 
   // If any NaNs or infinites were found, say so.
 
-  if (numNans > 0) {
-    cerr << "WARNING - MdvxField::MdvxField" << endl;
-    cerr << "  " << numNans << " NaNs found in data volume for field ";
-    cerr << "  " << _fhdr.field_name << " (";
-    cerr << 100.0*double(numNans)/double(_fhdr.nx *  _fhdr.ny *  _fhdr.nz);
-    cerr << " % NaNs) - replaced with bad_data_value" << endl;
-  }
+  reportNans(_fhdr, numNans);
   
   return;
 

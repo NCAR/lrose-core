@@ -1411,9 +1411,12 @@ int Ncf2MdvTrans::_finalizeFields()
       MdvxField *fld = _mdv->getField(ifield);
       
       // apply read constraints, do not compress etc
+      // (min and max are current: the MdvxField constructor
+      // computed them, and the data has not changed since)
       
       fld->_apply_read_constraints(*_mdv, false, false, false,
-				   remapLut, false, false, minLon, maxLon);
+				   remapLut, false, false, minLon, maxLon,
+                                   true);
       
       // convert to vert section
       
@@ -1449,9 +1452,11 @@ int Ncf2MdvTrans::_finalizeFields()
   MdvxRemapLut remapLut;
   for (int ifield = 0; ifield < (int) _mdv->getNFields(); ifield++) {
     MdvxField *fld = _mdv->getField(ifield);
+    // min and max are current, from the MdvxField constructor
     fld->_apply_read_constraints(*_mdv, _mdv->_readFillMissing,
 				 _mdv->_readDecimate, true,
-				 remapLut, false, false, -360.0, 360.0);
+				 remapLut, false, false, -360.0, 360.0,
+                                 true);
     fld->requestCompression(Mdvx::COMPRESSION_GZIP);
   }
 
@@ -1487,9 +1492,11 @@ int Ncf2MdvTrans::_finalizeFieldsRhi(bool respectUserDistance /* = false*/)
   for (int ifield = 0; ifield < (int) _mdv->getNFields(); ifield++) {
     MdvxField *fld = _mdv->getField(ifield);
 
+    // min and max are current, from the MdvxField constructor
     fld->_apply_read_constraints(*_mdv, _mdv->_readFillMissing,
 				 _mdv->_readDecimate, true,
-				 remapLut, false, true, -360.0, 360.0);
+				 remapLut, false, true, -360.0, 360.0,
+                                 true);
     fld->requestCompression(Mdvx::COMPRESSION_GZIP);
 
   }

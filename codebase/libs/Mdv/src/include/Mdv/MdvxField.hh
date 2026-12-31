@@ -991,6 +991,10 @@ protected:
 		   double vsection_min_lon,
 		   double vsection_max_lon);
 
+  // min_max_current: the caller knows that the min and max in the
+  // header were computed from the data as it is now (as Ncf2MdvTrans
+  // does, from the constructor), so they are not computed again
+
   int _apply_read_constraints(const Mdvx &mdvx,
                               bool fill_missing,
                               bool do_decimate,
@@ -999,7 +1003,17 @@ protected:
                               bool is_vsection,
                               bool is_rhi,
                               double vsection_min_lon,
-                              double vsection_max_lon);
+                              double vsection_max_lon,
+                              bool min_max_current = false);
+
+  // convertType(), skipping the min and max if min_max_current
+
+  int _convertType(Mdvx::encoding_type_t output_encoding,
+                   Mdvx::compression_type_t output_compression,
+                   Mdvx::scaling_type_t output_scaling,
+                   double output_scale,
+                   double output_bias,
+                   bool min_max_current);
   
   int _write_volume(TaFile &outfile,
 		    int64_t this_offset,
