@@ -1183,6 +1183,13 @@ The larger cost in the chain is probably RadxCartDP's NetCDF
 compression as it writes the volumes, so TitanDP's reads may be minor
 beside it. Timing tests are deferred.
 
+**Threading review, 2026-12-31**
+([TitanDP_threading_review.md](TitanDP_threading_review.md)): stack
+sampling of the release build puts about 95% of the run time in the
+input read and no measurable time in the storm properties, so
+per-storm threading would save under 2%. The review ranks what would
+pay off instead.
+
 ### 9.3 S11, the DP regression check (planned)
 
 The v5 parity check covers only the v5 columns. Once the DP properties
