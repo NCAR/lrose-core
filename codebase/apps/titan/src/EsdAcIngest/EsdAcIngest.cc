@@ -38,6 +38,7 @@
 /////////////////////////////////////////////////////////////
 
 #include <iomanip>
+#include <cstddef>
 #include <toolsa/umisc.h>
 #include <toolsa/pmu.h>
 #include <toolsa/str.h>
@@ -150,6 +151,10 @@ int EsdAcIngest::Run ()
 
     PMU_auto_register("Reading data");
 
+    // strip any nulls
+    
+    _stripNulls(line);
+    
     if (line[strlen(line)-1] == '\n') {
       line[strlen(line)-1] = '\0';
     }
@@ -1300,6 +1305,29 @@ void EsdAcIngest::_computeRh(ac_posn_wmod_t &ac_posn)
       ac_posn.dew_pt != AC_POSN_MISSING_FLOAT) {
     ac_posn.rh = PHYrelh(ac_posn.temp, ac_posn.dew_pt);
   }
+}
+
+
+///////////////////////////////////////////////////////////////
+// Strip nulls from an ASCII line
+
+std::size_t EsdAcIngest::_stripNulls(char *line)
+{
+    char *src = line;
+    char *dst = line;
+
+    while (*src != '\n') {
+        if (*src != '\0') {
+            *dst++ = *src;
+        }
+        ++src;
+    }
+
+    // Preserve the newline
+    *dst++ = '\n';
+
+    // Return the new length, including the newline
+    return dst - line;
 }
 
 #ifdef JUNK

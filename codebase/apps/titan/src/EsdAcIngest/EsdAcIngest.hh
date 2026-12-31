@@ -149,6 +149,8 @@ private:
 
   void _computeRh(ac_posn_wmod_t &ac_posn);
 
+  std::size_t _stripNulls(char *line);
+  
 };
 
 #endif
