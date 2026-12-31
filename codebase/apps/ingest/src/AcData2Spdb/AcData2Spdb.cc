@@ -163,6 +163,8 @@ int AcData2Spdb::Run ()
 
     PMU_auto_register("Reading data");
 
+    _stripNulls(line);
+    
     if (line[strlen(line)-1] == '\n') {
       line[strlen(line)-1] = '\0';
     }
@@ -1814,5 +1816,27 @@ void AcData2Spdb::_computeRh(ac_posn_wmod_t &ac_posn)
       ac_posn.rh = PHYrelh(ac_posn.temp, ac_posn.dew_pt);
     }
   }
+}
+
+///////////////////////////////////////////////////////////////
+// Strip nulls from an ASCII line
+
+std::size_t AcData2Spdb::_stripNulls(char *line)
+{
+    char *src = line;
+    char *dst = line;
+
+    while (*src != '\n') {
+        if (*src != '\0') {
+            *dst++ = *src;
+        }
+        ++src;
+    }
+
+    // Preserve the newline
+    *dst++ = '\n';
+
+    // Return the new length, including the newline
+    return dst - line;
 }
 
