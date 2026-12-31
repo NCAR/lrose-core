@@ -165,6 +165,8 @@ private:
   QColor _categoryColor(TitanColumn::CategoryKind kind,
                         const TitanColumn::Category &category,
                         size_t index) const;
+  std::string _categoryLabel(TitanColumn::CategoryKind kind,
+                             const TitanColumn::Category &category) const;
   static QColor _fixedCategoryColor(const std::string &label, size_t index);
   static QColor _mapColor(const ColorMap &cmap, double val);
   static QColor _paletteColor(size_t index);

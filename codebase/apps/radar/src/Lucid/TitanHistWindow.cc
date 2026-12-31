@@ -928,7 +928,9 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
     std::vector<LegendItem> classes;
     for (size_t ic = 0; ic < th.categories.size(); ic++) {
       if (occurs[ic]) {
-        classes.push_back({ th.categories[ic].label, QPen(Qt::NoPen),
+        classes.push_back({ _categoryLabel(th.categoryKind,
+                                           th.categories[ic]),
+                            QPen(Qt::NoPen),
                             _categoryColor(th.categoryKind,
                                            th.categories[ic], ic) });
       }
@@ -1053,7 +1055,9 @@ void TitanHistCanvas::_drawDistribution(QPainter &painter, size_t index)
     if (!occurs[ib]) {
       continue;
     }
-    std::string text = dist.binLabels[ib];
+    std::string text = classes ?
+      _categoryLabel(dist.categoryKind, dist.binCategories[ib]) :
+      dist.binLabels[ib];
     if (dist.ordered) {
       text = (ib + 1 < nBins) ? text + " to " + dist.binLabels[ib + 1] :
         "> " + text;
@@ -1160,6 +1164,26 @@ QColor TitanHistCanvas::_categoryColor(TitanColumn::CategoryKind kind,
     }
   }
   return _fixedCategoryColor(category.label, index);
+}
+
+// The legend label of a category: for a PID class, with the PID
+// field's colour map, the map's label for its code (pid.colors:
+// "gr/sm-hail" for graupel_small_hail), as the main window's colour
+// scale shows it; else the label from the file's table.
+std::string TitanHistCanvas::_categoryLabel(TitanColumn::CategoryKind kind,
+                                            const TitanColumn::Category &category) const
+{
+  if (_opts.pidColors && kind == TitanColumn::CategoryKind::kPidClass) {
+    for (const auto &entry : _opts.pidColors->getEntries()) {
+      if (category.code >= entry.minVal && category.code < entry.maxVal) {
+        if (!entry.label.empty()) {
+          return entry.label;
+        }
+        break;
+      }
+    }
+  }
+  return category.label;
 }
 
 // Qualitative colours, light enough to show on black, cycled.

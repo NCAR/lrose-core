@@ -687,6 +687,11 @@ deferred, or dropped (user's call).
   the PID groups the colour of a representative class. A dBZ map
   colours the dBZ layer columns and `dbz_hist`, with the map's
   colour scale and range. Done; checked on the KFTG days.
+- **2026-12-30, user:** the main window's colour scales show the labels
+  in the colour scale file (text after `!`, as in `pid.colors`),
+  centred in each swatch, as CIDD did; the qtplot `ColorMap` reader
+  had dropped them. The time-history PID legends name the classes by
+  the same labels ("gr/sm-hail"), which fit the margin. Done.
 
 ### 4.9 Decisions (user, 2026-12-27)
 

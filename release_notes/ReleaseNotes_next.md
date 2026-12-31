@@ -82,6 +82,8 @@
 
 * **apps/mdv_utils/Mdv2Image is back**, also rewritten with Qt. It writes each field and plane of an MDV file as an image: RGBA fields with their own colours, data fields through CIDD/Lucid colour scales (new: the old version only wrote RGBA fields). It can write a world file with each image, so Image2Mdv reads the image back onto the same grid. See its `README.md`.
 
+* **Lucid: colour scale labels from the colour scale file.** In a CIDD/RAL `.colors` file, text after `!` on an entry is that entry's label (as in `pid.colors`: `7.5 8.5 #1fa51f !gr/sm-hail`). The qtplot `ColorMap` reader used to fold the label into the colour name, losing it (and turning a named colour with a label, such as `red !rain`, black); it now keeps it as `CmapEntry::label`. Lucid's colour scales show the labels centred in their swatches, in place of the values, when at least half the entries have one, as CIDD did.
+
 # Deprecated applications
 
 * **apps/tdrp/tdrp_test, apps/titan/bearing2latlon and apps/titan/verify_grid** - moved to `deprecated/`. They used the old C version of TDRP.

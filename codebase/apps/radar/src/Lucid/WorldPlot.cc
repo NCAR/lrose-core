@@ -2059,8 +2059,58 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
   QRect tRect(painter.fontMetrics().tightBoundingRect("1.0"));
   int textHt = tRect.height();
   
-  if (colorMap.labelsSetByValue()) {
-  
+  size_t nLabelled = 0;
+  for (const auto &entry : cmap) {
+    if (!entry.label.empty()) {
+      nLabelled++;
+    }
+  }
+
+  if (nLabelled * 2 >= cmap.size()) {
+
+    // labels given per entry in the color scale file (the text after
+    // '!', as in pid.colors), centred in each swatch: the widest label
+    // sets the font, shrunk to fit the swatch width and height. An
+    // entry without a label shows its lower value. Only when at least
+    // half the entries have one: a stray label in a scale of values
+    // (as in ht.colors) leaves the values at the transitions.
+
+    vector<QString> texts;
+    for (size_t ii = 0; ii < cmap.size(); ii++) {
+      const ColorMap::CmapEntry &entry = cmap[ii];
+      texts.push_back(entry.label.empty() ?
+                      QString("%1").arg(entry.minVal, 0, format, ndecimals) :
+                      QString::fromStdString(entry.label));
+    }
+    QFont labelFont(scaledFont);
+    double labelSize = fontSize;
+    const double minLabelSize = 5.0;
+    while (labelSize > minLabelSize) {
+      labelFont.setPointSizeF(labelSize);
+      QFontMetrics fm(labelFont);
+      int widest = 0;
+      for (const QString &text : texts) {
+        widest = std::max(widest, fm.horizontalAdvance(text));
+      }
+      if (widest <= width - 2 && fm.height() <= patchHt) {
+        break;
+      }
+      labelSize -= 0.5;
+    }
+    labelFont.setPointSizeF(std::max(labelSize, minLabelSize));
+    painter.setFont(labelFont);
+    QFontMetrics fm(labelFont);
+    for (size_t ii = 0; ii < cmap.size(); ii++) {
+      // too long even at the smallest size: elided, within the strip
+      QString text = fm.elidedText(texts[ii], Qt::ElideRight, width);
+      painter.drawText(QRectF(xStart, topY[ii], width, patchHt),
+                       Qt::AlignCenter, text);
+    }
+    // the units label, below, at the usual size
+    painter.setFont(scaledFont);
+
+  } else if (colorMap.labelsSetByValue()) {
+
     // label values specified in the color scale file
     
     const vector<ColorMap::CmapLabel> &labels = colorMap.getSpecifiedLabels();
