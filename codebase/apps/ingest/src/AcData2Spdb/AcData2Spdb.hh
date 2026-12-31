@@ -175,7 +175,9 @@ private:
 
   void _computeDewPt(ac_posn_wmod_t &posn);
   void _computeRh(ac_posn_wmod_t &posn);
-
+  
+  std::size_t _stripNulls(char *line);
+  
 };
 
 #endif
