@@ -31,7 +31,7 @@ add_subdirectory (interp)
 add_subdirectory (radar)
 add_subdirectory (refractt)
 add_subdirectory (Radx)
-add_subdirectory (cidd)
+add_subdirectory (displays)
 add_subdirectory (spol)
 add_subdirectory (xpol)
 
