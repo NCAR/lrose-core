@@ -37,6 +37,7 @@
 #include <cstdlib>
 
 #include <dsserver/ProcessServer.hh>
+#include <toolsa/uprivilege.hh>
 
 using namespace std;
 
@@ -68,6 +69,10 @@ ProcessServer::ProcessServer(const string & executableName,
 	_commTimeoutMsecs(60)
 
 {
+
+  // Servers must never run with privilege - exit if privileged
+
+  uprivilege_require_unprivileged(executableName.c_str());
 
   // Make sure that the messaging flags are consistent.
   // Can't have verbose without debug.
