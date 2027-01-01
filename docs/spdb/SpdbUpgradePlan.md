@@ -414,7 +414,7 @@ it. This helps the legacy backend as much as the new one.
 | In-memory refs | `chunk_ref_t` (32-bit) | new `Spdb::ChunkRef64`; `chunk_t` with `int64` times and `size_t` len |
 | `addPutChunk(int chunk_len)` | `int` | `size_t` overload; the `int` version stays |
 | `getChunkRefs()`/`getAuxRefs()` | return the 32-bit structs | stay for compatibility (values checked and clamped, with a warning); `getChunkRefs64()` added; the 14 callers migrated |
-| Wire (`DsSpdbMsg`) | `ti32` refs, `si32` time list | 64-bit ref and time-list parts added, written **only when the values do not fit** in the legacy layout. This is the approach the 64-bit FMQ work took (legacy layout when the values fit), so old clients, including Jazz, keep working until 2038 |
+| Wire (`DsSpdbMsg`) | `ti32` refs, `si32` time list | 64-bit ref and time-list parts added, written **only when the values do not fit** in the legacy layout. This is the approach of the LdataInfo work on `ldatainfo-devel`, which is built on the 64-bit FMQ now in master: `GenericQueue` writes the pre-64-bit trigger layout when the values fit (f2957d4ba). Old clients, including Jazz, keep working until 2038 |
 | Payload structs | mostly `si32` times | unchanged in the legacy bytes. NetCDF stores the times as `int64`. New 64-bit payload variants are per-product work, needed only where a product must outlive 2038 in binary form |
 
 `data_type`/`data_type2` stay `int32`. They are keys, not quantities, and
