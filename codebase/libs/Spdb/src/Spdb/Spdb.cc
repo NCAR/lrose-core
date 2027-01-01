@@ -3814,6 +3814,12 @@ int Spdb::_readChunk(chunk_ref_t &ref,
   // the ref comes from a file: it must lie within the data file
   // (review C10), so that a bad len cannot size a huge allocation
 
+  // in write mode, chunks written during this put may still be in
+  // the stdio buffer: flush so that the file size includes them
+
+  if (_openMode == WriteMode) {
+    fflush(_dataFile);
+  }
   struct stat fileStat;
   if (fstat(fileno(_dataFile), &fileStat) ||
       (ui64) ref.offset + (ui64) ref.len > (ui64) fileStat.st_size) {
@@ -3997,13 +4003,20 @@ int Spdb::_storeChunk(const chunk_ref_t *input_ref,
     new_ref = true;
     break;
 
-  case putModeAddUnique:
-    if (_checkStored(inref, input_data)) {
+  case putModeAddUnique: {
+    int stored = _checkStored(inref, input_data);
+    if (stored < 0) {
+      // the check failed, and may have closed the files
+      _errStr += "ERROR - Spdb::_storeChunk\n";
+      _errStr += "  Cannot check for an identical stored chunk\n";
+      return -1;
+    } else if (stored) {
       return 0;
     } else {
       new_ref = true;
     }
     break;
+  }
 
   case putModeOver:
     posn = _storedPosn(inref.valid_time,
@@ -4338,7 +4351,7 @@ int Spdb::_storedPosn(time_t valid_time,
 //
 // Check if given chunk had already been stored.
 //
-// Returns true if stored, false if not.
+// Returns 1 if stored, 0 if not, -1 if the check failed.
 
 int Spdb::_checkStored(const chunk_ref_t &inref,
 		       const void *input_data)
@@ -4353,7 +4366,7 @@ int Spdb::_checkStored(const chunk_ref_t &inref,
 			 inref.data_type,
 			 inref.data_type2);
   if (iret) {
-    return false;
+    return -1;
   }
   
   // check through the returned chunks for a match
