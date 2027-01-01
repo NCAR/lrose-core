@@ -922,12 +922,13 @@ void *DsMdvxMsg::assembleCompileTimeHeightReturn(const DsMdvx &mdvx)
       
     } else {
       
+      _compressFields(mdvx);
+
       if (_use32BitHeaders) {
         // 32-bit
         _addMasterHeader32(mdvx.getMasterHeader(), MDVP_MASTER_HEADER_PART_32);
         for (size_t i = 0; i < mdvx.getNFields(); i++) {
           MdvxField *field = mdvx.getFieldByNum(i);
-          field->compressIfRequested();
           Mdvx::field_header_t fhdr = field->getFieldHeader();
           Mdvx::vlevel_header_t vhdr = field->getVlevelHeader();
           _addFieldHeader32(fhdr, MDVP_FIELD_HEADER_PART_32);
@@ -940,7 +941,6 @@ void *DsMdvxMsg::assembleCompileTimeHeightReturn(const DsMdvx &mdvx)
         _addMasterHeader64(mdvx.getMasterHeader(), MDVP_MASTER_HEADER_PART_64);
         for (size_t i = 0; i < mdvx.getNFields(); i++) {
           MdvxField *field = mdvx.getFieldByNum(i);
-          field->compressIfRequested();
           Mdvx::field_header_t fhdr = field->getFieldHeader();
           Mdvx::vlevel_header_t vhdr = field->getVlevelHeader();
           _addFieldHeader64(fhdr, MDVP_FIELD_HEADER_PART_64);
@@ -2020,11 +2020,27 @@ void DsMdvxMsg::_printReturnHeaderType(ostream &out) const
   }
 }
 
+////////////////////////////////////////////////////////////
+// compress the fields as requested, before their data is
+// added to the message.
+// The fields are independent of each other.
+
+void DsMdvxMsg::_compressFields(const DsMdvx &mdvx)
+{
+  for (size_t i = 0; i < mdvx.getNFields(); i++) {
+    mdvx.getFieldByNum(i)->compressIfRequested();
+  }
+}
+
 ////////////////////////
 // add headers and data
 
 void DsMdvxMsg::_addHdrsAndData(const DsMdvx &mdvx)
 {
+
+  // compress the fields as requested
+
+  _compressFields(mdvx);
 
   // add mdv headers and data
 
@@ -2033,7 +2049,6 @@ void DsMdvxMsg::_addHdrsAndData(const DsMdvx &mdvx)
     _addMasterHeader32(mdvx.getMasterHeader(), MDVP_MASTER_HEADER_PART_32);
     for (size_t i = 0; i < mdvx.getNFields(); i++) {
       MdvxField *field = mdvx.getFieldByNum(i);
-      field->compressIfRequested();
       Mdvx::field_header_t fhdr = field->getFieldHeader();
       Mdvx::vlevel_header_t vhdr = field->getVlevelHeader();
       _addFieldHeader32(fhdr, MDVP_FIELD_HEADER_PART_32);
@@ -2051,7 +2066,6 @@ void DsMdvxMsg::_addHdrsAndData(const DsMdvx &mdvx)
     _addMasterHeader64(mdvx.getMasterHeader(), MDVP_MASTER_HEADER_PART_64);
     for (size_t i = 0; i < mdvx.getNFields(); i++) {
       MdvxField *field = mdvx.getFieldByNum(i);
-      field->compressIfRequested();
       Mdvx::field_header_t fhdr = field->getFieldHeader();
       Mdvx::vlevel_header_t vhdr = field->getVlevelHeader();
       _addFieldHeader64(fhdr, MDVP_FIELD_HEADER_PART_64);
@@ -2115,6 +2129,10 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
     
   } else {
     
+    // compress the fields as requested
+
+    _compressFields(mdvx);
+
     if (_use32BitHeaders) {
 
       // 32-bit
@@ -2124,7 +2142,6 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
       // add fields
       for (size_t i = 0; i < mdvx.getNFields(); i++) {
         MdvxField *field = mdvx.getFieldByNum(i);
-        field->compressIfRequested();
         // field headers
         Mdvx::field_header_t fhdr = field->getFieldHeader();
         Mdvx::vlevel_header_t vhdr = field->getVlevelHeader();
@@ -2157,7 +2174,6 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
       // fields
       for (size_t i = 0; i < mdvx.getNFields(); i++) {
         MdvxField *field = mdvx.getFieldByNum(i);
-        field->compressIfRequested();
         // field headers
         Mdvx::field_header_t fhdr = field->getFieldHeader();
         Mdvx::vlevel_header_t vhdr = field->getVlevelHeader();

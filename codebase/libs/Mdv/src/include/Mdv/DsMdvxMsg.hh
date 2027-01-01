@@ -567,6 +567,10 @@ protected:
   void _printReturnHeaderType(ostream &out) const;
   
   void _addHdrsAndData(const DsMdvx &mdvx);
+
+  // compress the fields as requested, before their data is added
+  // to the message. The fields are independent of each other.
+  void _compressFields(const DsMdvx &mdvx);
   void _addHdrsAndDataExtended(const DsMdvx &mdvx);
 
   void _addReadFormat(Mdvx::mdv_format_t read_format);

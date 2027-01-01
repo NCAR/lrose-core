@@ -1015,9 +1015,21 @@ protected:
                    double output_bias,
                    bool min_max_current);
   
+  // prepare the field for writing to a native MDV file:
+  // compute min and max, then compress if requested.
+  // Fields are independent, so this may be done for all fields
+  // before the file is written.
+  // Returns 0 on success, -1 on failure.
+
+  int _prepare_for_write() const;
+
+  // write the field data volume to a native MDV file.
+  // If prepared is false, _prepare_for_write() is called first.
+
   int _write_volume(TaFile &outfile,
 		    int64_t this_offset,
-		    int64_t &next_offset) const;
+		    int64_t &next_offset,
+                    bool prepared = false) const;
   
   // Convert data buffer to/from BE byte ordering
   

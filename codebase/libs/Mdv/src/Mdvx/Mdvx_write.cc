@@ -425,16 +425,39 @@ int Mdvx::_writeAsMdv32(const string &outputPath)
 
   int64_t nextOffset = writeOffset;
 
-  // write field data - this also sets the field data offset in
-  // the field headers
-  
+  // first prepare the fields - compute min and max, and compress
+  // as requested. The fields are independent of each other, so
+  // this does not depend on the order of the writes below.
+
   for (int i = 0; i < _mhdr.n_fields; i++) {
 
     if (_heartbeatFunc != NULL) {
       _heartbeatFunc("Mdvx::_writeAsMdv32");
     }
 
-    if (_fields[i]->_write_volume(outfile, writeOffset, nextOffset)) {
+    if (_fields[i]->_prepare_for_write()) {
+      _errStr += _fields[i]->getErrStr();
+      char field_string[32];
+      snprintf(field_string, 31, "%d", i);
+      _errStr += "ERROR - Mdvx::_writeAsMdv32\n";
+      _errStr += string("  Error preparing volume for field ")
+	+ field_string + "\n";
+      _errStr += "  Path: " + outputPath + "\n";
+      return -1;
+    }
+
+  }
+
+  // then write the field data - this also sets the field data
+  // offset in the field headers
+
+  for (int i = 0; i < _mhdr.n_fields; i++) {
+
+    if (_heartbeatFunc != NULL) {
+      _heartbeatFunc("Mdvx::_writeAsMdv32");
+    }
+
+    if (_fields[i]->_write_volume(outfile, writeOffset, nextOffset, true)) {
 
       _errStr += _fields[i]->getErrStr();
       char field_string[32];
@@ -583,16 +606,39 @@ int Mdvx::_writeAsMdv64(const string &outputPath)
 
   int64_t nextOffset = writeOffset;
 
-  // write field data - this also sets the field data offset in
-  // the field headers
-  
+  // first prepare the fields - compute min and max, and compress
+  // as requested. The fields are independent of each other, so
+  // this does not depend on the order of the writes below.
+
   for (int i = 0; i < _mhdr.n_fields; i++) {
 
     if (_heartbeatFunc != NULL) {
       _heartbeatFunc("Mdvx::_writeAsMdv64");
     }
 
-    if (_fields[i]->_write_volume(outfile, writeOffset, nextOffset)) {
+    if (_fields[i]->_prepare_for_write()) {
+      _errStr += _fields[i]->getErrStr();
+      char field_string[32];
+      snprintf(field_string, 31, "%d", i);
+      _errStr += "ERROR - Mdvx::_writeAsMdv64\n";
+      _errStr += string("  Error preparing volume for field ")
+	+ field_string + "\n";
+      _errStr += "  Path: " + outputPath + "\n";
+      return -1;
+    }
+
+  }
+
+  // then write the field data - this also sets the field data
+  // offset in the field headers
+
+  for (int i = 0; i < _mhdr.n_fields; i++) {
+
+    if (_heartbeatFunc != NULL) {
+      _heartbeatFunc("Mdvx::_writeAsMdv64");
+    }
+
+    if (_fields[i]->_write_volume(outfile, writeOffset, nextOffset, true)) {
 
       _errStr += _fields[i]->getErrStr();
       char field_string[32];

@@ -7067,23 +7067,15 @@ int MdvxField::_apply_read_constraints(const Mdvx &mdvx,
 }
 
 /////////////////////////////////////////////////////////////////////////
+// Prepare the field for writing to a native MDV file:
+// compute min and max, then compress if requested.
 //
-// Write field data volume to a file.
-//
-// The volume data is swapped as appropriate, and then written to
-// the file.
-//
-// Passed in is 'this_offset', the starting offset for the write.
-//
-// Side effects:
-//  1: field_data_offset is set in the field header.
-//  2: arg next_offset is set - it is the offset for the next write.
+// Fields are independent, so this may be done for all of the
+// fields before the file is written - see Mdvx::_writeAsMdv32/64.
 //
 // Returns 0 on success, -1 on failure.
 
-int MdvxField::_write_volume(TaFile &outfile,
-			     int64_t this_offset,
-			     int64_t &next_offset) const
+int MdvxField::_prepare_for_write() const
 
 {
 
@@ -7096,12 +7088,50 @@ int MdvxField::_write_volume(TaFile &outfile,
   // compress if previously requested
 
   if (compressIfRequested()) {
-    _errStr += "ERROR - MdvxField::_write_volume.\n";
+    _errStr += "ERROR - MdvxField::_prepare_for_write.\n";
     _errStr += "  Cannot compress field: ";
     _errStr += _fhdr.field_name;
     _errStr += "\n";
     return -1;
   }
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////////////////
+//
+// Write field data volume to a file.
+//
+// The volume data is swapped as appropriate, and then written to
+// the file.
+//
+// Passed in is 'this_offset', the starting offset for the write.
+//
+// If prepared is false, _prepare_for_write() is called first, to
+// compute min and max and compress as requested. If the caller has
+// already called _prepare_for_write(), pass prepared as true.
+//
+// Side effects:
+//  1: field_data_offset is set in the field header.
+//  2: arg next_offset is set - it is the offset for the next write.
+//
+// Returns 0 on success, -1 on failure.
+
+int MdvxField::_write_volume(TaFile &outfile,
+			     int64_t this_offset,
+			     int64_t &next_offset,
+                             bool prepared /* = false */) const
+
+{
+
+  if (!prepared) {
+    if (_prepare_for_write()) {
+      return -1;
+    }
+  }
+
+  clearErrStr();
 
   // get sizes
 
@@ -7123,14 +7153,15 @@ int MdvxField::_write_volume(TaFile &outfile,
   _fhdr.field_data_offset = this_offset + sizeof(ui32);
   next_offset = this_offset + volume_size + 2 * sizeof(ui32);
 
-  // make copy of the data
+  // compressed data is already in BE byte order, and is written
+  // as it is; uncompressed data is copied and swapped to BE
 
-  MemBuf copyBuf = _volBuf;
-
-  // swap data to BE byte ordering as appropriate
-  
+  MemBuf copyBuf;
+  const void *writePtr = _volBuf.getPtr();
   if (!isCompressed()) {
+    copyBuf = _volBuf;
     buffer_to_BE(copyBuf.getPtr(), copyBuf.getLen(), _fhdr.encoding_type);
+    writePtr = copyBuf.getPtr();
   }
 
   // seek to starting offset
@@ -7160,15 +7191,15 @@ int MdvxField::_write_volume(TaFile &outfile,
 
   // Write out the data.
 
-  nwritten = outfile.fwrite(copyBuf.getPtr(), 1, volume_size);
+  nwritten = outfile.fwrite(writePtr, 1, volume_size);
   if (nwritten != volume_size) {
     int errNum = errno;
     char errstr[1024];
     _errStr += "ERROR - MdvxField::writeVol\n";
     _errStr += string("  Cannot write data for field: ")
       + _fhdr.field_name + "\n";
-    snprintf(errstr, 1024, "%ld", (long) copyBuf.getLen());
-    _errStr += string("    copyBuf has ") + errstr + " bytes\n";
+    snprintf(errstr, 1024, "%ld", (long) _volBuf.getLen());
+    _errStr += string("    volBuf has ") + errstr + " bytes\n";
     snprintf(errstr, 1024, "%ld", (long) volume_size);
     _errStr += string("    should have ") + errstr + " bytes.\n";
     snprintf(errstr, 1024, "%ld", (long) nwritten);

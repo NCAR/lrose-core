@@ -938,23 +938,25 @@ void DsMdvxMsg::_addChunkHeader32(const Mdvx::chunk_header_t &header,
 void DsMdvxMsg::_addFieldData(const MdvxField& field)
 {
 
-  // tmp memory buffer for data
+  if (_debug) {
+    cerr << "Adding field data, len: " << field.getVolLen() << endl;
+  }
+
+  // compressed data is already in BE byte order, add it as it is
+
+  if (field.isCompressed()) {
+    addPart(MDVP_FIELD_DATA_PART, field.getVolLen(), field.getVol());
+    return;
+  }
+
+  // uncompressed data: copy, and swap to BE byte order
 
   MemBuf buf;
   if (field.getVolLen() > 0) {
     buf.add(field.getVol(), field.getVolLen());
   }
-  
-  // swap if data is not compressed
-
-  if (!field.isCompressed()) {
-    MdvxField::buffer_to_BE(buf.getPtr(), buf.getLen(),
-			    field.getFieldHeader().encoding_type);
-  }
-
-  if (_debug) {
-    cerr << "Adding field data, len: " << field.getVolLen() << endl;
-  }
+  MdvxField::buffer_to_BE(buf.getPtr(), buf.getLen(),
+                          field.getFieldHeader().encoding_type);
 
   // Add to the message.
   addPart(MDVP_FIELD_DATA_PART, buf.getLen(), buf.getPtr());
@@ -963,27 +965,8 @@ void DsMdvxMsg::_addFieldData(const MdvxField& field)
 
 void DsMdvxMsg::_addFieldData64(const MdvxField& field)
 {
-
-  // tmp memory buffer for data
-  
-  MemBuf buf;
-  if (field.getVolLen() > 0) {
-    buf.add(field.getVol(), field.getVolLen());
-  }
-  
-  // swap if data is not compressed
-  if (!field.isCompressed()) {
-    MdvxField::buffer_to_BE(buf.getPtr(), buf.getLen(),
-			    field.getFieldHeader().encoding_type);
-  }
-  
-  if (_debug) {
-    cerr << "Adding field data, len: " << field.getVolLen() << endl;
-  }
-  
-  // Add to the message.
-  addPart(MDVP_FIELD_DATA_PART, buf.getLen(), buf.getPtr());
-
+  // the field data part is the same for 32-bit and 64-bit headers
+  _addFieldData(field);
 }
 
 //////////////////////
