@@ -2,6 +2,11 @@
 
 Companion to [SpdbReview.md](SpdbReview.md) and [SpdbUpgradePlan.md](SpdbUpgradePlan.md). Branch `spdb-devel`, 2027-01-01.
 
+**Policy (decided 2027-01-01): no product ID is retired.** "Obsolete" below
+means only that lrose-core has no current writer. Such IDs stay in
+`Product_defines.hh` as a record of past products, and are stored in the
+NetCDF backend through the raw-bytes tier (tier 4) unless a codec is written.
+
 Purpose: inventory every SPDB product type and propose a NetCDF storage
 mapping (CF 1.14 DSG ch.9, CF geometries 7.6, plain table-like variables, or
 opaque/structured blob).
@@ -26,7 +31,7 @@ one row per chunk, alongside the chunk header columns).
 | ID | Constant / label | Class / struct | Fixed/var | Users | Proposed mapping |
 |---:|---|---|---|---:|---|
 | 50 | SPDB_ASCII_ID "ASCII generic data" | raw text (METAR/TAF/SIGMET/AIREP text) | var (NUL-term string) | 14 | BLOB (string var) |
-| 51 | SPDB_AUDIO_ID "Audio data" | none | var | 0 | drop (obsolete) |
+| 51 | SPDB_AUDIO_ID "Audio data" | none | var | 0 | BLOB (obsolete, no users) |
 | 55 | SPDB_XML_ID "XML data" | free XML (radar monitoring stats, thresholds, pirepXml, Tstorms XML) | var (XML text) | 26 | BLOB (string var); optional per-app TAB |
 | 60 | SPDB_GENERIC_POINT_ID "Generic point data" | GenPt | var (hdr + n_fields*n_levels fl32 + name + field-info + text) | 14 | DSG point (n_levels=1) / profile (n_levels>1) |
 | 61 | SPDB_COMBO_POINT_ID "Combination generic point data" | ComboPt (MultBuf of 1D+2D GenPt) | var, nested | 2 | DSG point + profile pair; or BLOB |
@@ -34,21 +39,21 @@ one row per chunk, alongside the chunk header columns).
 | 80 | SPDB_GENERIC_POLYLINE_ID "Generic polyline data" | GenPoly / GenPolyStats | var | 10 | GEOM line/polygon + per-geometry data vars |
 | 100 | SPDB_TREC_PT_FORECAST_ID "CTREC Reflectivity Forecast" | trec_gauge_hdr_t + dbz[] (same as 20200) | var | 2 | TAB (obsolete, WSDDM) |
 | 101 | SPDB_STATION_REPORT_ID "Mesonet Station Report Data" | station_report_t / WxObs (XML or struct+XML) | fixed 88B, or struct+XML, or XML only | 24 | DSG timeSeries, indexed ragged |
-| 102 | SPDB_IRSA_FORECAST_ID "Snow Rate Forecast Data" | none | ? | 0 | drop (obsolete) |
+| 102 | SPDB_IRSA_FORECAST_ID "Snow Rate Forecast Data" | none | ? | 0 | BLOB (obsolete, no users) |
 | 103 | SPDB_STATION_REPORT_ARRAY_ID | station_report_array_header_t + N reports | var | 2 | used only as Symprod chunk type; not stored |
 | 110 | SPDB_RAW_METAR_ID "Raw METAR Text" | text | var | 2 | BLOB (string) |
 | 118-128 | SPDB_WAFS_SIGWX_*_ID (6 ids) | decoded BUFR as XML | var XML | 1 each | BLOB (no writer in repo) |
 | 130 | SPDB_TAIWAN_AWOS_REPORT_ID | TaiwanAwos | var (hdr + strings + history) | 1 | DSG timeSeries or BLOB (obsolete) |
 | 200 | SPDB_LTG_ID / SPDB_KAV_LTG_ID / SPDB_TWN_LTG_ID | LTG_strike_t[] or LTG_extended_t[] (cookie) ; old KAVLTG_strike_t | array of fixed records | 9 (+2 KAV, 0 TWN) | DSG point |
 | 201 | SPDB_SIGMET_ID "NWS SIGMET Data" | SIGMET_spdb_t (fos.h) | var (vertices + text) | 2 | GEOM polygon (obsolete, superseded by 203) |
-| 202 | SPDB_CONTOUR_ID "Contours" | contour lib | ? | 0 | drop (obsolete) |
+| 202 | SPDB_CONTOUR_ID "Contours" | contour lib | ? | 0 | BLOB (obsolete, no users) |
 | 203 | SPDB_SIGAIRMET_ID "SIGMET and AIRMET Data" | SigAirMet (hdr + vertices + forecasts + outlooks + text) | var | 5 | GEOM polygon + TAB forecasts/text |
 | 204 | SPDB_LTG_GROUP_ID "Lightning Group Data" | LtgGroup spdb_group_t[] (GLM) | array of fixed | 1 | DSG point |
 | 205 | SPDB_TAF_ID "TAF Data" | Taf (XML) | var XML | 2 | BLOB (XML string), keyed by station |
 | 300 | SPDB_BDRY_ID "Boundary Data" | BDRY_spdb_product_t / Bdry | var, nested (polylines -> points) | 4 | GEOM line (multipart) + node vars |
 | 301 | SPDB_SNDG_ID "Sounding Data" (DEPRECATED) | SNDG_spdb_product_t + SNDG_spdb_point_t[] | var | 4 (SoundingPut used by 11 apps) | DSG profile (contiguous ragged) |
 | 302 | SPDB_SNDG_PLUS_ID "Sndg Plus Data" | Sndg header_t + point_t[] | var | 4 | DSG profile (contiguous ragged) |
-| 400 | SPDB_ALERT_META_ID | hydro AlertMeta (lib gone) | ? | 0 | drop (obsolete) |
+| 400 | SPDB_ALERT_META_ID | hydro AlertMeta (lib gone) | ? | 0 | BLOB (obsolete, no users) |
 | 500 | SPDB_HYDRO_STATION_ID | HydroStation hydro_station_spdb_t | fixed | 1 | DSG timeSeries (obsolete) |
 | 600 | SPDB_EDR_POINT_ID | Edr edr_t | fixed | 1 | DSG trajectory/point (no writer) |
 | 650 | SPDB_EDR_VER2_POINT_ID | Edr_expanded Edr_t | fixed | 1 | DSG trajectory/point (no writer) |
@@ -82,7 +87,7 @@ one row per chunk, alongside the chunk header columns).
 | 20650 | SPDB_CHECKTIME_ID | ChecktimeReport hdr + fluids[] | var | 1 | TAB (obsolete, WSDDM) |
 | (55) | XML via lib classes: ThresholdBiasMapping, MultiThreshBiasMapping, FiltAlg Info | XML | var | — | BLOB |
 
-Obsolete / no-writer-in-repo candidates: 51, 69, 100, 102, 103 (not stored),
+No current writer in the repo (kept; see the policy above): 51, 69, 100, 102, 103 (not stored),
 118-128, 130, 200-TWN/KAV variants, 201, 202, 400, 500, 600, 650, 10000,
 10001, 10002, 20005, 20011, 20100, 20200, 20300-20430, 20510, 20610, 20650.
 
@@ -248,7 +253,7 @@ order. NetCDF removes all of this.
   variable per XML tag (they are effectively single-station time series).
 
 ### 4.2 SPDB_AUDIO_ID 51, IRSA_FORECAST 102, CONTOUR 202, ALERT_META 400
-No code references (`PD:44,83,164,221`). **Drop**, obsolete.
+No code references (`PD:44,83,164,221`). Obsolete, but kept as IDs; tier 4 if ever stored.
 
 ### 4.3 SPDB_GENERIC_POINT_ID 60 – GenPt
 * `RF/GenPt.hh:85-98` `header_t`: ti32 time, fl32 lat/lon, si32 n_fields,
@@ -513,7 +518,7 @@ No code references (`PD:44,83,164,221`). **Drop**, obsolete.
   indexed ragged (`trajectory_index`) since multiple aircraft interleave in
   time; trajectory dim holds callsign (cf_role=trajectory_id). ac_data
   client_data -> vlen ubyte var + type var. ac_route -> **GEOM line** +
-  node-level `name` var. acPosVector -> TAB (2-point segments) or drop.
+  node-level `name` var. acPosVector -> TAB (2-point segments) or BLOB.
 
 ### 4.22 SPDB_PIREP_ID 20010 – pirep_t / Pirep / pirepXml
 * `RF/pirep.h:72-105`: ti32 time, fl32 lat, lon, alt, si32 spare1[7], fl32
@@ -591,7 +596,7 @@ No code references (`PD:44,83,164,221`). **Drop**, obsolete.
 * Users: mostly SpdbQuery only. **Obsolete** except ZR_PARAMS (still read).
 * Mapping: zr_params -> **TAB**; trec_gauge/zrpf -> **TAB** (or DSG
   timeSeries of stations with a `forecast_period` ragged dim); ZvisCal/
-  ZvisFcast -> BLOB; Checktime -> TAB or drop.
+  ZvisFcast -> BLOB; Checktime -> TAB or BLOB.
 
 ### 4.29 SPDB_VERGRID_REGION_ID 20500 – VerGridRegion
 * `RF/VerGridRegion.hh:49-80` hdr {si32 n_regions, forecast_time,
@@ -664,5 +669,5 @@ No code references (`PD:44,83,164,221`). **Drop**, obsolete.
    conversion – the NetCDF writer should normalize (e.g. LTG_strike ->
    extended schema with fill values).
 5. Roughly half of the product IDs have no writer in lrose-core and many are
-   project-specific legacy (WSDDM, Wyndemere, OCND, UAE, Taiwan); these can
-   be dropped or supported only through the generic BLOB path.
+   project-specific legacy (WSDDM, Wyndemere, OCND, UAE, Taiwan). They are
+   kept, and supported through the generic BLOB path (tier 4).

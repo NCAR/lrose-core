@@ -229,7 +229,8 @@ Full detail: [SpdbDataTypes.md](SpdbDataTypes.md).
 
 * There are about 60 product IDs in `Product_defines.hh`. **About half have no
   writer in lrose-core** or belong to finished projects (WSDDM, Wyndemere,
-  Taiwan, UAE). They can go through a generic path, or be dropped.
+  Taiwan, UAE). All IDs are kept (plan §12, decision 6); those without a
+  codec are stored through the generic raw-bytes path.
 * The high-value types fit CF well:
   * station reports and `WxObs`: `timeSeries`
   * lightning: `point`

@@ -1,6 +1,7 @@
 # SPDB upgrade plan: NetCDF backend, 64-bit, CF conventions
 
-Status: **draft for iteration**, branch `spdb-devel`, 2027-01-01.
+Status: **draft for iteration**, branch `spdb-devel`, 2027-01-01. The first
+round of open questions was settled on 2027-01-01 (§12).
 Supporting documents: [SpdbReview.md](SpdbReview.md),
 [SpdbServerReview.md](SpdbServerReview.md), [SpdbDataTypes.md](SpdbDataTypes.md),
 [SpdbUsage.md](SpdbUsage.md). The server-layer plan is in `docs/servers` on
@@ -111,7 +112,7 @@ what lets both backends be tested against the same mode logic.
 
 ### 3.2 Backend selection
 
-* **Reading is automatic, per day.** If `YYYYMMDD.nc` exists, read it (plus
+* **Reading is automatic, per day.** If `YYYYMMDD.spdb.nc` exists, read it (plus
   its journal); otherwise read the legacy pair. One directory can hold legacy
   days and NetCDF days together, so conversion can be gradual and archives
   never have to be converted.
@@ -128,12 +129,18 @@ what lets both backends be tested against the same mode logic.
 
 ### 4.1 Overview
 
-One file per directory per UTC day: `dir/YYYYMMDD.nc`, NetCDF-4 (HDF5)
-format. NetCDF-4 is needed for `int64`, `string` and compression. Each file is
+One file per directory per UTC day: `dir/YYYYMMDD.spdb.nc`, NetCDF-4 (HDF5)
+format. The `.spdb.nc` suffix keeps day files distinct from any other NetCDF
+files in the tree, for automatic format detection, Janitor rules and the
+`_latest_data_info` extension. NetCDF-4 is needed for `int64`, `string` and compression. Each file is
 a self-contained CF dataset (`Conventions = "CF-1.14 SPDB-1.0"`) with two
 layers:
 
-1. **The chunk index.** One row per SPDB chunk, sorted by `valid_time`, with
+Everything is in the **root group**, because ERDDAP, THREDDS and most DSG
+readers look only there. The SPDB index variables carry an `spdb_` prefix so
+they cannot clash with the CF payload variables (`time`, `lat`, …).
+
+1. **The chunk index.** One row per SPDB chunk, sorted by `spdb_valid_time`, with
    insertion order kept for equal times. This is what gives fast lookup, and
    it is the same for every product.
 2. **The payload.** Stored in one of four tiers (§4.3), chosen per product
@@ -150,18 +157,19 @@ compression. There is no fragmentation, so there is no defrag.
 dimensions:
   chunk = 1343 ;
 variables:
-  int64 valid_time(chunk) ;
-    valid_time:standard_name = "time" ;
-    valid_time:units = "seconds since 1970-01-01T00:00:00Z" ;
-    valid_time:calendar = "standard" ;
-  int64 expire_time(chunk) ;        // same units
-  int64 write_time(chunk) ;         // same units
-  int   data_type(chunk) ;
-  int   data_type2(chunk) ;
-  string tag(chunk) ;
-  byte  payload_tier(chunk) ;       // 1 CF, 2 table, 3 text, 4 bytes (§4.3)
-  int64 payload_start(chunk) ;      // first row in the payload dimension
-  int64 payload_count(chunk) ;      // rows in the payload dimension (0 = empty chunk)
+  int64 spdb_valid_time(chunk) ;
+    spdb_valid_time:standard_name = "time" ;
+    spdb_valid_time:units = "seconds since 1970-01-01T00:00:00Z" ;
+    spdb_valid_time:calendar = "standard" ;
+  int64 spdb_expire_time(chunk) ;        // same units
+  int64 spdb_write_time(chunk) ;         // same units
+  int   spdb_data_type(chunk) ;
+  int   spdb_data_type2(chunk) ;
+  string spdb_tag(chunk) ;
+  byte  spdb_payload_tier(chunk) ;       // 1 CF, 2 table, 3 text, 4 bytes (§4.3)
+  byte  spdb_payload_variant(chunk) ;    // codec-defined, e.g. SNDG 301 vs 302 (§4.4)
+  int64 spdb_payload_start(chunk) ;      // first row in the payload dimension
+  int64 spdb_payload_count(chunk) ;      // rows in the payload dimension (0 = empty chunk)
 
 // global attributes
   :Conventions = "CF-1.14 SPDB-1.0" ;
@@ -177,7 +185,7 @@ variables:
 
 Notes:
 
-* **Lookup is a binary search on `valid_time`**, which replaces
+* **Lookup is a binary search on `spdb_valid_time`**, which replaces
   `minute_posn`. Reading the index for a large day (17,000 aircraft positions)
   means reading about 400 kB of columns, compressed. That is the same order as
   today's index read, and it can be cached per open file in the servers.
@@ -203,7 +211,7 @@ product uses the richest tier its codec supports:
 | **1. CF** | CF discrete sampling geometry (ch. 9) and/or CF geometry (§7.6) variables | Station obs, lightning, soundings, aircraft, GenPt, GenPoly, SIGMET/AIRMET, boundaries, TITAN storms | Yes: standard CF tools understand the features |
 | **2. Table** | Fixed-layout structs flattened into one variable per field along a `record` dimension, with `units`/`long_name`/fill values. CF-valid variables, but not a CF feature type | Fixed records without a natural geometry: radar sweep and power stats, VerGrid regions, etc. | Yes: ncdump, xarray |
 | **3. Text** | A `string` variable, one element per chunk (UTF-8) | XML (ID 55, used by the monitoring apps), ASCII, raw METAR, TAF | Yes |
-| **4. Bytes** | One contiguous `ubyte` array holding all chunk bytes; `payload_start`/`payload_count` give each chunk's byte range | Any product without a codec: Symprod, radar spectra, legacy and external product IDs | Container only; the bytes are labelled but opaque |
+| **4. Bytes** | One contiguous `ubyte` array holding all chunk bytes; `spdb_payload_start`/`spdb_payload_count` give each chunk's byte range | Any product without a codec: Symprod, radar spectra, legacy and external product IDs | Container only; the bytes are labelled but opaque |
 
 Why tier 4 is a contiguous `ubyte` array rather than NetCDF `VLEN` or
 `OPAQUE` types:
@@ -222,7 +230,7 @@ are at least documented.
 from the first day, so the new backend supports everything the old one did
 before any codec exists. A codec can also reject a single chunk it does not
 recognise (an unknown variant, a bad length). That chunk is then stored in
-tier 4 in the same file, with `payload_tier` saying so. Data is never lost
+tier 4 in the same file, with `spdb_payload_tier` saying so. Data is never lost
 because a codec is incomplete.
 
 ### 4.4 How chunks map to CF features
@@ -234,9 +242,9 @@ all three:
 
 | Pattern | Chunk is… | Examples | Index link |
 |---|---|---|---|
-| **A. chunk = element** | one observation | station report, aircraft position, PIREP | the chunk dimension *is* the observation dimension; `payload_start = i`, `payload_count = 1` |
+| **A. chunk = element** | one observation | station report, aircraft position, PIREP | the chunk dimension *is* the observation dimension; `spdb_payload_start = i`, `spdb_payload_count = 1` |
 | **B. chunk = instance** | one feature | one sounding (profile), one polygon (geometry) | the chunk dimension *is* the instance dimension; CF `row_size`/`node_count` are indexed by chunk |
-| **C. chunk = batch** | many elements | a lightning buffer (N strikes), a TITAN scan (N storms) | elements along `obs`; `payload_start`/`payload_count` give the range |
+| **C. chunk = batch** | many elements | a lightning buffer (N strikes), a TITAN scan (N storms) | elements along `obs`; `spdb_payload_start`/`spdb_payload_count` give the range |
 
 Sketches for the main types follow. Full per-type detail is in
 [SpdbDataTypes.md](SpdbDataTypes.md) §4.
@@ -248,7 +256,7 @@ dimensions: chunk = 1343 ; obs = 487211 ;
   int64 time(obs) ; int nanosecs(obs) ; float lat(obs) ; float lon(obs) ;
   float amplitude(obs) ; short type(obs) ;
   float altitude(obs) ; short n_sensors(obs) ; ...  // LTG_extended only; fill values for LTG_strike
-  ... index variables (§4.2) with payload_start/count into obs
+  ... index variables (§4.2) with spdb_payload_start/count into obs
   :featureType = "point" ;
 ```
 
@@ -268,6 +276,10 @@ dimensions: chunk = 2712 ; station = 38 ;
 ```
 
 **Soundings, IDs 301/302: `profile`, contiguous ragged, pattern B.**
+One profile schema, based on 302 (`Sndg`), the richer format. Each chunk's
+original format is kept in `spdb_payload_variant`, so a 301 directory still
+returns SNDG structs to the apps that read it. Moving `SoundingPut` (11 app
+directories) from 301 to 302 is separate cleanup in phase 7.
 
 ```
 dimensions: chunk = 513 ; obs = 41200 ;
@@ -277,8 +289,8 @@ dimensions: chunk = 513 ; obs = 41200 ;
   :featureType = "profile" ;
 ```
 
-Here the CF `row_size` and the SPDB `payload_count` are the same values; the
-file keeps both, because `payload_count` is in every file.
+Here the CF `row_size` and `spdb_payload_count` are the same values; the
+file keeps both, because `spdb_payload_count` is in every file.
 
 **Aircraft positions, IDs 20001/20003/20004: `trajectory`, indexed ragged, pattern A.**
 One trajectory per callsign, with `trajectory_index(chunk)`. The
@@ -298,8 +310,9 @@ One element per storm: centroid, properties and forecast vectors, plus a
 
 **GenPt, ID 60: `point` or `profile`.** GenPt carries its own field list, so
 the codec uses the union of the fields seen in the day, with fill values where
-a chunk lacks a field. If one directory mixes very different field lists, the
-codec falls back to tier 2 with a long-format `(field_name, value)` layout.
+a chunk lacks a field. Only when the union is very wide (more than about 64
+fields) does the codec fall back to tier 2 with a long-format
+`(field_name, value)` layout.
 
 **XML, ID 55: tier 3 first.** Later, a per-schema codec could pull the numeric
 tags of the monitoring XML into `timeSeries` columns. That would make
@@ -314,6 +327,33 @@ be byte-identical. Known exceptions (spare fields, struct padding,
 uninitialised bytes) must be listed per codec. Each codec ships with a
 round-trip test over real data (§8), and a codec that cannot guarantee this
 for a variant sends that variant to tier 4 (§4.3).
+
+The standard is **the same values after `disassemble`**, not byte identity.
+Codecs zero spare fields and padding when encoding.
+
+**Consequence for `putModeAddUnique`.** Today AddUnique skips a put when the
+stored bytes match the new chunk exactly (`memcmp` in `_checkStored`). After
+a NetCDF round trip, stored chunks come back normalized, so a raw `memcmp`
+against an incoming chunk would miss real duplicates and store them again.
+AddUnique therefore compares **normalized** forms: the incoming chunk is
+passed through the codec (encode, then decode) before the comparison, and
+chunks still in the journal are normalized the same way. For tier 3 and 4
+products normalization is the identity. This matters: AddUnique is used by
+`Ltg2Spdb`, `MetarCsv2Spdb`, `PirepCsv2Spdb`, `Taf2Spdb`, `sndgIngest`,
+`AcarsNc2GenPt`, `TsStatusMonitor` and others.
+
+### 4.6 Metadata and compression
+
+* **Standard names.** Codecs set CF `standard_name` wherever one exists
+  (`air_temperature`, `wind_speed`, `air_pressure`, …), and `long_name` plus
+  `units` everywhere else. No new standard names will be proposed to CF for
+  now. Later, users will be able to set or override the standard name (and
+  `long_name`/`units`) per variable, through a mapping that the writer reads
+  per directory or from its params.
+* **Compression.** zlib level 4 with shuffle on every variable. This works
+  with netCDF 4.8.1 (the version here). zstd would need netCDF 4.9 or later
+  and plugins. Multi-threaded compression is not needed at current day sizes;
+  revisit it if a product's day files grow past about 100 MB.
 
 ---
 
@@ -339,24 +379,29 @@ about 12 GB of writing per day, which is too much.
 
 The plan combines an immutable day file with an append-only journal:
 
-* **`YYYYMMDD.nc`** is immutable. It is only ever replaced whole: write a
+* **`YYYYMMDD.spdb.nc`** is immutable. It is only ever replaced whole: write a
   temp file, `fsync`, `rename`.
-* **`YYYYMMDD.jnl`** is an append-only journal of operations not yet
-  compacted into the `.nc`. Each record is framed with a magic number, a
+* **`YYYYMMDD.spdb.jnl`** is an append-only journal of operations not yet
+  compacted into the `.spdb.nc`. Each record is framed with a magic number, a
   version, a 64-bit length and a CRC32C, and holds one put (mode, 64-bit
   times, types, tag, payload bytes) or one erase.
 * **A put** takes the directory write lock, appends one record per chunk to
-  the journal, optionally `fsync`s, updates the summary, writes
+  the journal, calls `fdatasync` (by default; a parameter can relax this to a
+  time interval for busy directories or NFS), updates the summary, writes
   `_latest_data_info`, and releases the lock. This is O(chunk size).
-* **Compaction** (done by a writer, holding the lock) reads the `.nc` and the
+* **Compaction** (done by a writer, holding the lock) reads the day file and the
   journal and replays the operations in order, applying the put-mode
-  semantics exactly as today. It writes a new `.nc` (with the generation
+  semantics exactly as today. It writes a new day file (with the generation
   number incremented) and starts a new, empty journal carrying the same
-  generation number. It runs when the journal passes a size, record-count or
-  age threshold, when a day is finished, or on demand (`SpdbCompact` tool).
-* **A reader needs no lock.** It opens the `.nc`, reads the journal records
+  generation number. **The writer compacts**: when the journal passes about
+  1,000 records, 16 MB or 10 minutes, and when a day is finished. The
+  `SpdbCompact` tool handles directories whose writer has stopped. There is
+  no separate daemon; this is to be reviewed once real-time trials have run.
+  A journal that is never compacted is still fully readable, so compaction
+  affects speed, not correctness.
+* **A reader needs no lock.** It opens the day file, reads the journal records
   whose generation matches, and stops at the first incomplete or bad-CRC
-  record (a write in progress). If the `.nc` was replaced while it was
+  record (a write in progress). If the day file was replaced while it was
   reading (the inode changed), it starts again. Because every file change is
   an append or an atomic rename, a reader never sees a half-written file.
 
@@ -389,7 +434,7 @@ it. This helps the legacy backend as much as the new one.
 ### 5.5 Reads
 
 * **EXACT, CLOSEST, INTERVAL, FIRST_BEFORE, FIRST_AFTER, LATEST**: binary
-  search on `valid_time` in each day's index, then read only the needed
+  search on `spdb_valid_time` in each day's index, then read only the needed
   payload rows. The interval loop runs over days that exist (from the
   summary), not over every calendar day (P2).
 * **LATEST with a data type** walks back day by day until it finds a match,
@@ -401,6 +446,11 @@ it. This helps the legacy backend as much as the new one.
 * **TIMES/TIME_LIST** come from the summary and the index columns only.
 * One unreadable chunk produces a warning and is skipped, not a failed get
   (C8).
+* **Outside LROSE** (Python and other CF tools), compacted `.spdb.nc` files
+  are read directly, for example with xarray. A journal holds only the last
+  few minutes, so the documentation will say to run `SpdbCompact` before
+  analysis. No Python journal reader is planned; the journal format is simple
+  enough to add one later if users ask.
 
 ---
 
@@ -434,7 +484,7 @@ From [SpdbUsage.md](SpdbUsage.md):
 | `DsSpdbServer`, translators | bug fixes (phase 0); otherwise unchanged, because they call `Spdb` |
 | ~150 apps | none |
 | `SpdbQuery`, `spdb_merge` and other tools | `spdb_merge` fixes; new `SpdbConvert`, `SpdbCompact`, `SpdbCheck` |
-| Janitor | must not gzip `.nc` day files (they are already compressed) and must treat `.nc` + `.jnl` as a pair |
+| Janitor | must not gzip `.spdb.nc` day files (they are already compressed) and must treat `.spdb.nc` + `.spdb.jnl` as a pair |
 | `push_spdb_files_ftp.py` | learn the new file names |
 | Jazz | none until the wire changes; it must learn the 64-bit parts before 2038 or before the server upgrade replaces the protocol |
 | Lucid, CIDD | none (they go through translators) |
@@ -445,7 +495,8 @@ From [SpdbUsage.md](SpdbUsage.md):
 
 1. **Golden mode test (`SpdbModeTest`)** before any backend work. It
    generates deterministic chunks covering every put mode (duplicates,
-   overwrite smaller and larger, once, add-unique, erase by type and by
+   overwrite smaller and larger, once, add-unique (including duplicates that
+   differ only in spare or padding bytes, §4.5), erase by type and by
    wildcard), then runs every get mode with every type-filter, unique and
    write-time combination. The expected results are recorded from the
    current code. The same test then runs against each backend, locally and
@@ -473,9 +524,9 @@ From [SpdbUsage.md](SpdbUsage.md):
 | **2. NetCDF container** | `SpdbStoreNc` with the chunk index, tier 3 and tier 4 only, journal and compaction, automatic reading, `SPDB_WRITE_FORMAT`, and `SpdbConvert` (both directions), `SpdbCompact` and `SpdbCheck`. **Every product can now be stored in NetCDF.** | Opt-in |
 | **3. Real-time trial** | Run NetCDF writers in parallel with legacy ones on real feeds (for example the 48-hour KFTG setup used for TitanDP, plus lightning and station feeds); compare; measure. Janitor and script updates. | Opt-in |
 | **4. CF codecs** | Tier 1 and 2 codecs in priority order: station reports/WxObs, lightning, soundings, aircraft, TITAN storms, GenPt, GenPoly, SIGMET/AIRMET, BDRY; then the monitoring XML. Each has its own round-trip and CF-checker tests. | Codec by codec |
-| **5. Default switch** | `SPDB_WRITE_FORMAT` default becomes `NETCDF`. The legacy writer is deprecated; **the legacy reader stays indefinitely** for archives. | Default |
+| **5. Default switch** | `SPDB_WRITE_FORMAT` default becomes `NETCDF`. The legacy writer stays available through `SPDB_WRITE_FORMAT=LEGACY` for one release, then is removed. **The legacy reader stays permanently** for archives. | Default |
 | **6. Wire 64-bit** | 64-bit `DsSpdbMsg` parts (only when needed); Jazz update. Or, if the server upgrade lands first, fold this into its new protocol. | Wire |
-| **7. Cleanup** | Retire unused product IDs (list from the catalogue), the orphan `DsSpdbServer.hh`, `SpdbMultSim`, and the forwarding `ds_spdbp_*.msg` files nothing reads. | No |
+| **7. Cleanup** | Move `SoundingPut` from SNDG 301 to 302. Remove the orphan `DsSpdbServer.hh`, `SpdbMultSim`, and the forwarding `ds_spdbp_*.msg` files nothing reads. | No |
 
 Phases 0 and 1 are worth doing even if the NetCDF work were to stop there.
 
@@ -508,32 +559,32 @@ Phases 0 and 1 are worth doing even if the NetCDF work were to stop there.
 
 ---
 
-## 12. Open questions
+## 12. Decisions and open questions
 
-1. **File name**: `YYYYMMDD.nc`, or something that cannot be confused with
-   other NetCDF files in the same tree, such as `YYYYMMDD.spdb.nc`?
-2. **Root group or subgroup?** The plan puts the CF content in the root group
-   so generic CF tools see it, and the SPDB index variables beside it. An
-   alternative is to put the index variables in an `/spdb` group.
-3. **Journal `fsync` policy**: every put (safest, slower) or every N
-   seconds? Per directory, or global?
-4. **Compaction thresholds and who compacts**: the writer app only, or also a
-   background service (to keep real-time writers fast)?
-5. **Byte identity**: is semantic round-trip (same values after
-   `disassemble`) enough, or must some products be byte-identical?
-6. **Product IDs to retire**: confirm the list in
-   [SpdbDataTypes.md](SpdbDataTypes.md) (no writer in lrose-core, finished
-   projects).
-7. **Deprecated SNDG (301)**: convert it to the 302 schema at compaction
-   (one sounding schema in NetCDF), or keep both?
-8. **GenPt with mixed field lists**: union of fields, or long format?
-9. **CF standard names**: which variables need standard names, and do any
-   need new names proposed to CF (some aviation and lightning quantities have
-   none)?
-10. **Compression**: zlib + shuffle is portable (netCDF 4.8.1 here). zstd
-    needs netCDF ≥ 4.9 and plugins. The multi-threaded compression from
-    `mdvfix-devel` (`NcxxMtCompress`) could speed up compaction of large days.
-11. **Python access**: should LROSE ship a small Python reader that merges
-    the journal, or is reading compacted `.nc` files enough for Python users?
-12. **Legacy writer retirement date**: when, if ever, do we stop writing
-    `.indx`/`.data`?
+### 12.1 Settled, 2027-01-01
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | File names | `YYYYMMDD.spdb.nc` day files, `YYYYMMDD.spdb.jnl` journals (§4.1, §5.2) |
+| 2 | Root group or `/spdb` group | Root group; SPDB index variables prefixed `spdb_` (§4.1, §4.2) |
+| 3 | Journal `fsync` | `fdatasync` after every put by default; a parameter can relax it to an interval (§5.2) |
+| 4 | Who compacts | The writer, at thresholds (~1,000 records, 16 MB, 10 minutes) and at day end; `SpdbCompact` for stopped writers; no daemon. To be reviewed after the real-time trials (§5.2) |
+| 5 | Byte identity | Same values after `disassemble` is enough; spare and padding bytes are zeroed. AddUnique compares normalized chunks (§4.5) |
+| 6 | Product IDs to retire | None. All existing IDs stay, including those with no current writer (see below) |
+| 7 | SNDG 301 vs 302 | One profile schema based on 302; each chunk's original format is kept so 301 readers still get 301; `SoundingPut` moves to 302 in phase 7 (§4.4) |
+| 8 | GenPt mixed fields | Union of fields, with fill values; long format only above ~64 fields (§4.4) |
+| 9 | CF standard names | Use them where they exist; eventually users can set or override them per variable (§4.6) |
+| 10 | Compression | zlib level 4 + shuffle; no zstd for now (§4.6) |
+| 11 | Python access | Read compacted files directly; no Python journal reader for now (§5.5) |
+| 12 | Legacy writer | Available via `SPDB_WRITE_FORMAT=LEGACY` for one release after the default switch, then removed; legacy reader kept permanently (§9) |
+
+**No product IDs are retired** (decision 6). Every ID in
+`Product_defines.hh` stays, used or not: each one documents a product that
+was useful in the past, and the list is too short for removal to simplify
+anything. An ID without a codec is stored in tier 4 (§4.3), so keeping it
+costs nothing.
+
+### 12.2 Still open
+
+None from the first round. New questions will be added here as the work
+proceeds.
