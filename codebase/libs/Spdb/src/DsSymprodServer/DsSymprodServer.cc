@@ -330,6 +330,35 @@ int DsSymprodServer::_handleGet(const void *localParams,
 
       replyMsg.assembleGetTimesSuccessReturn(inMsg.getSpdbMode(), getInfo);
 
+    } else if (inMsg.getMode() == DsSpdbMsg::DS_SPDB_GET_MODE_TIME_LIST) {
+
+      // review C2: a time list was served as an empty data reply
+
+      _setProductId(getInfo, localParams);
+      replyMsg.assembleCompileTimeListSuccessReturn
+        (inMsg.getSpdbMode(), getInfo, spdb.getTimeList());
+
+    } else if (getInfo.get_refs_only || spdb.getChunkData() == NULL) {
+
+      // review A8: a refs-only get has no chunk data to transform,
+      // so return the refs as they are
+
+      if (_unique == Spdb::UniqueLatest) {
+        spdb.makeUniqueLatest();
+      } else if (_unique == Spdb::UniqueEarliest) {
+        spdb.makeUniqueEarliest();
+      }
+      MemBuf refBufOut, auxBufOut, dataBufOut;
+      refBufOut.add(spdb.getChunkRefs(),
+                    spdb.getNChunks() * sizeof(Spdb::chunk_ref_t));
+      auxBufOut.add(spdb.getAuxRefs(),
+                    spdb.getNChunks() * sizeof(Spdb::aux_ref_t));
+      _setProductId(getInfo, localParams);
+      getInfo.n_chunks = spdb.getNChunks();
+      replyMsg.assembleGetDataSuccessReturn
+        (inMsg.getSpdbMode(), getInfo, refBufOut, auxBufOut,
+         dataBufOut, inMsg.getDataBufCompression());
+
     } else {
 
       if (_unique == Spdb::UniqueLatest) {

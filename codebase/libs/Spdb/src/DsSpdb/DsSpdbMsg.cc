@@ -176,10 +176,12 @@ void *DsSpdbMsg::assemblePut(const string &app_name,
   BEfromInfo2(info2);
 
   MemBuf refBuf(_refBuf);
-  Spdb::chunk_refs_to_BE((Spdb::chunk_ref_t *) refBuf.getPtr(), n_chunks);
+  Spdb::chunk_refs_to_BE((Spdb::chunk_ref_t *) refBuf.getPtr(),
+                         refBuf.getLen() / sizeof(Spdb::chunk_ref_t));
 
   MemBuf auxBuf(_auxBuf);
-  Spdb::aux_refs_to_BE((Spdb::aux_ref_t *) auxBuf.getPtr(), n_chunks);
+  Spdb::aux_refs_to_BE((Spdb::aux_ref_t *) auxBuf.getPtr(),
+                       auxBuf.getLen() / sizeof(Spdb::aux_ref_t));
 
   // add parts
   
@@ -483,6 +485,7 @@ void *DsSpdbMsg::assembleGetFirstAfter(const string &url_str,
   _info.data_type2 = data_type2;
   _info.get_refs_only = get_refs_only;
   _info.get_unique = get_unique;
+  _info.respect_zero_types = respect_zero_types;
 
   _info2.check_write_time_on_get = check_write_time_on_get;
   _info2.latest_valid_write_time = latest_valid_write_time;
@@ -567,10 +570,12 @@ void *DsSpdbMsg::assembleGetDataSuccessReturn(mode_enum_t request_mode,
   BEfromInfo2(locInfo2);
 
   MemBuf refCopy(_refBuf);
-  Spdb::chunk_refs_to_BE((Spdb::chunk_ref_t *) refCopy.getPtr(), _info.n_chunks);
+  Spdb::chunk_refs_to_BE((Spdb::chunk_ref_t *) refCopy.getPtr(),
+                         refCopy.getLen() / sizeof(Spdb::chunk_ref_t));
 
   MemBuf auxCopy(_auxBuf);
-  Spdb::aux_refs_to_BE((Spdb::aux_ref_t *) auxCopy.getPtr(), _info.n_chunks);
+  Spdb::aux_refs_to_BE((Spdb::aux_ref_t *) auxCopy.getPtr(),
+                       auxCopy.getLen() / sizeof(Spdb::aux_ref_t));
 
   // clear message parts
 
@@ -696,6 +701,10 @@ void *DsSpdbMsg::assembleCompileTimeListSuccessReturn
   _info = info;
   info_t locInfo(info);
   BEfromInfo(locInfo);
+
+  // keep the list, so that getTimeList() works on the reply
+  
+  _timeList = time_list;
   
   // load up time list in BE byte order
   
@@ -738,6 +747,10 @@ void *DsSpdbMsg::assembleGetErrorReturn(mode_enum_t request_mode,
 {
 
   clearData();
+  _errorOccurred = true;
+  if (errorStr != NULL) {
+    _errorStr = errorStr;
+  }
 
   // set header attributes
   
@@ -800,10 +813,12 @@ void *DsSpdbMsg::assemble(int subtype,
   // load up local refs to BE byte order
   
   MemBuf locRefBuf(_refBuf);
-  Spdb::chunk_refs_to_BE((Spdb::chunk_ref_t *) locRefBuf.getPtr(), _info.n_chunks);
+  Spdb::chunk_refs_to_BE((Spdb::chunk_ref_t *) locRefBuf.getPtr(),
+                         locRefBuf.getLen() / sizeof(Spdb::chunk_ref_t));
 
   MemBuf locAuxBuf(_auxBuf);
-  Spdb::aux_refs_to_BE((Spdb::aux_ref_t *) locAuxBuf.getPtr(), _info.n_chunks);
+  Spdb::aux_refs_to_BE((Spdb::aux_ref_t *) locAuxBuf.getPtr(),
+                       locAuxBuf.getLen() / sizeof(Spdb::aux_ref_t));
   
   // clear message parts
 

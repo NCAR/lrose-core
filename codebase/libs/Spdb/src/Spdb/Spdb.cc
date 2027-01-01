@@ -2036,7 +2036,7 @@ void Spdb::uncompressGetChunks()
   {
     aux_ref_t *aux  = (aux_ref_t *) _getAuxBuf.getPtr();
     bool needUncompress = false;
-    for (int i = 0; i < _hdr.n_chunks; i++, aux++) {
+    for (int i = 0; i < _nGetChunks; i++, aux++) {
       if (aux->compression != 0) {
         needUncompress = true;
         break;
@@ -2071,23 +2071,32 @@ void Spdb::uncompressGetChunks()
     
     // uncompress chunk if it is compressed
     // otherwise add it unchanged to the buffers
+    // (review A9: the uncompressed bytes were copied over the
+    // compressed slot in the get buffer, overflowing it)
     
-    if (ta_is_compressed(chunk, refCopy.len)) {
+    string compErr;
+    if (compression != 0 && ta_is_compressed(chunk, refCopy.len) &&
+        DsSpdbMsg::checkCompressedBuf(chunk, refCopy.len, compErr) == 0) {
       ui64 nbytesUncompressed;
       void *uncompressed  = ta_decompress(chunk, &nbytesUncompressed);
       if (uncompressed != NULL) {
-        memcpy(chunk, uncompressed, nbytesUncompressed);
         refCopy.len = nbytesUncompressed;
         refCopy.offset = dataBuf.getLen();
         auxCopy.compression = 0;
+        nChunks++;
+        refBuf.add(&refCopy, sizeof(chunk_ref_t));
+        auxBuf.add(&auxCopy, sizeof(aux_ref_t));
+        dataBuf.add(uncompressed, nbytesUncompressed);
+        storedCompression.push_back(compression);
         ta_compress_free(uncompressed);
-      } else {
-        cerr << "WARNING - Spdb::uncompressGetChunks" << endl;
-        cerr << "  Cannot uncompress chunk, offset, len: "
-             << refCopy.offset << ", " << refCopy.len << endl;
+        continue;
       }
+      cerr << "WARNING - Spdb::uncompressGetChunks" << endl;
+      cerr << "  Cannot uncompress chunk, offset, len: "
+           << refCopy.offset << ", " << refCopy.len << endl;
     }
 
+    refCopy.offset = dataBuf.getLen();
     nChunks++;
     refBuf.add(&refCopy, sizeof(chunk_ref_t));
     auxBuf.add(&auxCopy, sizeof(aux_ref_t));

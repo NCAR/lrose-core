@@ -43,6 +43,7 @@
 #include <toolsa/DateTime.hh>
 #include <didss/RapDataDir.hh>
 #include <dsserver/DsLocator.hh>
+#include <Spdb/DsSpdb.hh>
 #include <dsserver/DsServerMsg.hh>
 #include <rapformats/ac_posn.h>
 #include <rapformats/ac_data.h>
@@ -311,6 +312,34 @@ int Server::_handleGet(const Params &params, const DsSpdbMsg &inMsg,
   DsSpdbMsg::info_t get_info;
   time_t requestTime, startTime, endTime;
   DsSpdbMsg replyMsg;
+
+  // TIMES and TIME_LIST are not data gets: serve them from the
+  // data base directly (review C2)
+
+  if (inMsg.getMode() == DsSpdbMsg::DS_SPDB_GET_MODE_TIMES ||
+      inMsg.getMode() == DsSpdbMsg::DS_SPDB_GET_MODE_TIME_LIST) {
+    DsSpdb dsSpdb;
+    if (dsSpdb.doMsgGet(inMsg, get_info)) {
+      errStr += dsSpdb.getErrStr();
+      errStr += "  URL: ";
+      errStr += inMsg.getUrlStr();
+      errStr += "\n";
+      replyMsg.assembleGetErrorReturn(inMsg.getSpdbMode(), errStr.c_str());
+    } else if (inMsg.getMode() == DsSpdbMsg::DS_SPDB_GET_MODE_TIMES) {
+      replyMsg.assembleGetTimesSuccessReturn(inMsg.getSpdbMode(), get_info);
+    } else {
+      replyMsg.assembleCompileTimeListSuccessReturn
+        (inMsg.getSpdbMode(), get_info, dsSpdb.getTimeList());
+    }
+    if (socket.writeMessage(DsSpdbMsg::DS_MESSAGE_TYPE_SPDB,
+                            replyMsg.assembledMsg(),
+                            replyMsg.lengthAssembled(), 1000)) {
+      cerr << "ERROR - COMM - Server::_handleGet" << endl;
+      cerr << "  Writing reply" << endl;
+      return -1;
+    }
+    return 0;
+  }
   
   if (_doGet(params, spdb, dirPath,
 	     inMsg.getMode(), inMsg.getInfo(),

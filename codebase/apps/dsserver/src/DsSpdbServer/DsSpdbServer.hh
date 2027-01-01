@@ -88,6 +88,9 @@ private:
   static bool _isInParamsDir(const string &paramPath);
   void _sendErrorReply(const DsSpdbMsg &inMsg, Socket &socket,
                        const string &errStr);
+  static bool _replyHasData(const DsSpdbMsg &getMsg,
+                            const DsSpdbMsg::info_t &getInfo,
+                            const DsSpdbMsg &replyMsg);
   
   int _handleGetSingle(const DsSpdbMsg &inMsg, 
                        Socket &socket,

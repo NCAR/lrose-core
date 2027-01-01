@@ -490,7 +490,7 @@ int DsSpdbServer::_handleGetWithFailover(const DsSpdbMsg &inMsg,
     iret = _handleGetSingle(getMsg, socket, getInfo,
                             false, replyMsg);
     
-    if (iret == 0 && getInfo.n_chunks > 0) {
+    if (iret == 0 && _replyHasData(getMsg, getInfo, replyMsg)) {
       found = true;
       cerr << "Found data for url: " << url << endl;
     }
@@ -559,7 +559,7 @@ int DsSpdbServer::_handleGetWithSearch(const DsSpdbMsg &inMsg,
     iret = _handleGetSingle(getMsg, socket, getInfo,
                             false, replyMsg);
 
-    if (iret == 0 && getInfo.n_chunks > 0) {
+    if (iret == 0 && _replyHasData(getMsg, getInfo, replyMsg)) {
       found = true;
       cerr << "Found data for url: " << url << endl;
     }
@@ -605,7 +605,19 @@ void DsSpdbServer::_selectGetData(const int n_chunks_in,
                                   MemBuf &dataBufOut)
   
 {
-  int i, dataType;
+
+  n_chunks_out = 0;
+  refBufOut.free();
+  auxBufOut.free();
+  dataBufOut.free();
+
+  // nothing to select from (review A6: MIN and MAX read
+  // chunk_refs_in[0] on an empty result)
+
+  if (n_chunks_in <= 0 || chunk_refs_in == NULL) {
+    return;
+  }
+
   int selectIndex = 0;
   
   // Allow for selection of multiple chunks based on data type
@@ -626,84 +638,63 @@ void DsSpdbServer::_selectGetData(const int n_chunks_in,
       selectIndex = n_chunks_in - 1;
       break;
       
-    case Params::MIN:
+    case Params::MIN: {
       // only use the chunk with the smallest data_type value
-      selectIndex = 0;
-      dataType = chunk_refs_in[0].data_type;
-      for( i=1; i < n_chunks_in; i++ ) {
+      int dataType = chunk_refs_in[0].data_type;
+      for (int i = 1; i < n_chunks_in; i++) {
         if ( chunk_refs_in[i].data_type < dataType ) {
           selectIndex = i;
           dataType = chunk_refs_in[i].data_type;
         }
       }
       break;
+    }
       
-    case Params::MAX:
+    case Params::MAX: {
       // only use the chunk with the largest data_type value
-      selectIndex = 0;
-      dataType = chunk_refs_in[0].data_type;
-      for( i=1; i < n_chunks_in; i++ ) {
+      int dataType = chunk_refs_in[0].data_type;
+      for (int i = 1; i < n_chunks_in; i++) {
         if ( chunk_refs_in[i].data_type > dataType ) {
           selectIndex = i;
           dataType = chunk_refs_in[i].data_type;
         }
       }
       break;
+    }
   }
+
+  // the range of chunks to serve
   
+  int startIndex = 0;
+  int endIndex = n_chunks_in - 1;
   if ( n_chunks_in > 1  &&  _params->data_type_select != Params::ALL ) {
-    
     if (_isVerbose) {
-      cerr << "DsSpdbServer::transformData() - searching for chunk." << endl;
+      cerr << "DsSpdbServer::_selectGetData() - selecting one chunk." << endl;
       cerr << "  n_chunks_in: " << n_chunks_in << endl;
       cerr << "  selectIndex: " << selectIndex << endl;
     }
-    
-    // We're only going to serve one of the input chunks
-    
-    char   *dataPos;
-    size_t  dataLen;
-    
-    // Calculate the position of the selected chunk
-    
-    dataPos = (char*)chunk_data_in;
-    for( i=0; i < selectIndex; i++ ) {
-      dataPos += chunk_refs_in[i].len;
-    }
-    
-    // Copy the single selected input chunk to the output chunk
-    
-    Spdb::chunk_ref_t outRef = chunk_refs_in[selectIndex];
-    n_chunks_out = 1;
-    dataLen = outRef.len;
-    outRef.offset = 0;
-    refBufOut.free();
+    startIndex = selectIndex;
+    endIndex = selectIndex;
+  }
+
+  // Copy the chunks, each by its own offset, rebasing the offsets
+  // onto the output buffer. The get buffer need not be contiguous
+  // or in ref order.
+
+  const char *data = (const char *) chunk_data_in;
+  for (int i = startIndex; i <= endIndex; i++) {
+    Spdb::chunk_ref_t outRef = chunk_refs_in[i];
+    const char *src = (data == NULL ? NULL : data + outRef.offset);
+    outRef.offset = (ui32) dataBufOut.getLen();
     refBufOut.add(&outRef, sizeof(Spdb::chunk_ref_t));
-    Spdb::aux_ref_t outAux = aux_refs_in[selectIndex];
-    auxBufOut.add(&outAux, sizeof(Spdb::aux_ref_t));
-    dataBufOut.free();
-    dataBufOut.add(dataPos, dataLen);
-    
-  } else {
-    
-    // Default behavior - copy the data unchanged
-    
-    n_chunks_out = n_chunks_in;
-    
-    refBufOut.free();
-    refBufOut.add(chunk_refs_in, n_chunks_in * sizeof(Spdb::chunk_ref_t));
-    
-    auxBufOut.free();
-    auxBufOut.add(aux_refs_in, n_chunks_in * sizeof(Spdb::aux_ref_t));
-    
-    int dataLen = 0;
-    for (int i = 0; i < n_chunks_in; i++) {
-      dataLen += chunk_refs_in[i].len;
+    if (aux_refs_in != NULL) {
+      auxBufOut.add(aux_refs_in + i, sizeof(Spdb::aux_ref_t));
     }
-    dataBufOut.free();
-    dataBufOut.add(chunk_data_in, dataLen);
-    
-  } // if ( n_chunks_in ...
+    if (src != NULL && outRef.len > 0) {
+      dataBufOut.add(src, outRef.len);
+    }
+    n_chunks_out++;
+  }
   
 }
 
@@ -858,7 +849,7 @@ int DsSpdbServer::_putForward(const DsSpdbMsg &inMsg,
     } // i
   }
 
-  if (_isDebug >= Params::DEBUG_VERBOSE) {
+  if (_isVerbose) {
     urlArray.print(cerr);
   }
   
@@ -1174,7 +1165,7 @@ void DsSpdbServer::_performQueuedPuts(const DsSpdbMsg &inMsg)
     
     PutArgs *putArgs = (*ii);
     
-    if (putArgs->childPid == 0) {
+    if (putArgs->childPid == 0 && !putArgs->childDone) {
 
       // not put yet
 
@@ -1212,22 +1203,36 @@ void DsSpdbServer::_doPutInChild(PutArgs *putArgs,
 
 {
 
+  // In no_threads mode, or if fork fails, the put is done here in
+  // this process, and childPid stays 0 (review C4: the no_threads
+  // path ran _exit(0) and killed the server, and a failed fork left
+  // childPid at -1, which waitpid/kill treat as "all processes").
+
+  bool inChild = false;
+  putArgs->childPid = 0;
+
   if (!_params->no_threads) {
     
     // spawn a child for doing the put
     
-    putArgs->childPid = fork();
+    pid_t pid = fork();
     
-    // check for parent or child
-    
-    if (putArgs->childPid != 0) {
+    if (pid > 0) {
       // parent - return now
+      putArgs->childPid = pid;
       return;
+    } else if (pid == 0) {
+      inChild = true;
+    } else {
+      int errNum = errno;
+      cerr << "WARNING - DsSpdbServer::_doPutInChild" << endl;
+      cerr << "  fork failed, doing put in this process: "
+           << strerror(errNum) << endl;
     }
 
   }
   
-  // child
+  // child, or this process
 
   // set the URL
 
@@ -1272,7 +1277,9 @@ void DsSpdbServer::_doPutInChild(PutArgs *putArgs,
 
   putArgs->childDone = true;
 
-  _exit(0);
+  if (inChild) {
+    _exit(0);
+  }
 
 }
 
@@ -1367,6 +1374,19 @@ void DsSpdbServer::_purgeCompletedPuts()
     for (ii = _putList.begin(); ii != _putList.end(); ii++) {
       PutArgs *putArgs = (*ii);
 
+      // put done in this process - no child to wait for or kill
+
+      if (putArgs->childPid <= 0) {
+        if (putArgs->childDone) {
+          _nPutChildren--;
+          delete putArgs;
+          _putList.erase(ii);
+          done = false;
+          break;
+        }
+        continue;
+      }
+
       // check if done
       
       if (waitpid(putArgs->childPid,
@@ -1432,7 +1452,10 @@ void DsSpdbServer::_logRemoteForwarding(const string &label,
   }
   int nchunks = putMsg.getNChunks();
   int nbytes = putMsg.lengthAssembled();
-  time_t valid_time = putMsg.getChunkRefs()[nchunks-1].valid_time;
+  time_t valid_time = 0;
+  if (nchunks > 0 && putMsg.getNRefs() >= nchunks) {
+    valid_time = putMsg.getChunkRefs()[nchunks-1].valid_time;
+  }
   time_t now = time(NULL);
 
   MsgLog log(logName);
@@ -1450,4 +1473,28 @@ void DsSpdbServer::_logRemoteForwarding(const string &label,
 	      DateTime::str(valid_time, false).c_str(),
 	      url.getFile().c_str());
 
+}
+
+//////////////////////////////////////////////////
+// Does a get reply carry data?
+// Used to stop the failover and search loops at the first
+// entry with data. TIMES and TIME_LIST replies have no chunks,
+// so n_chunks alone is not enough (review C3).
+
+bool DsSpdbServer::_replyHasData(const DsSpdbMsg &getMsg,
+                                 const DsSpdbMsg::info_t &getInfo,
+                                 const DsSpdbMsg &replyMsg)
+  
+{
+  if (replyMsg.errorOccurred()) {
+    return false;
+  }
+  switch (getMsg.getMode()) {
+    case DsSpdbMsg::DS_SPDB_GET_MODE_TIMES:
+      return (getInfo.last_valid_time > 0 || getInfo.end_time > 0);
+    case DsSpdbMsg::DS_SPDB_GET_MODE_TIME_LIST:
+      return (replyMsg.getTimeList().size() > 0);
+    default:
+      return (getInfo.n_chunks > 0);
+  }
 }
