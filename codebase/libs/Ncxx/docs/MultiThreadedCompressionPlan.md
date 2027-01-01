@@ -3,8 +3,9 @@
 This plan builds on [MultiThreadedCompression.md](MultiThreadedCompression.md),
 which explains the technique and gives the measurements. The goal is to
 switch on multi-threaded compression for all the netCDF-4 writers in Radx and
-Mdv with **no API changes** at first, controlled by environment variables. It
-can become the default once it has been proven in operations.
+Mdv with **no API changes**, controlled by environment variables. It can
+become the default once it has been proven in operations, with the
+environment variables kept as off switches.
 
 The same technique also works in reverse, for reading: phase 5 below
 decompresses the chunks on threads. Faster writing helps the programs that
@@ -339,16 +340,17 @@ low-level Ncxx behaviour unchanged for other users.
 * Choose the default thread count from what we see. A machine running several
   processes needs a lower default than one running a single process.
 
-## Phase 3: make it the default, and add APIs
+## Phase 3: make it the default
 
-* Change the default of `NCXX_MT_COMPRESS` to `TRUE`. The variable stays as
-  an off switch (`FALSE`) for operations.
-* Add explicit API controls, which the environment variables override
-  (as with the existing `MDV_*` variables):
-  * `RadxFile::setNcMtCompress(bool enable, int nThreads)`
-  * `Mdvx::setWriteNcfMtCompress(bool enable, int nThreads)`
-  * TDRP parameters in the main apps (RadxConvert, Radx2Grid, RadxCartDP,
-    Mdv2NetCDF), e.g. `netcdf_compression_threads`.
+**Decided 2026-12-31:** control stays with the environment variables, and
+the library APIs stay as they are. No new API calls or TDRP parameters.
+
+* For now, test with the environment variables set (`NCXX_MT_COMPRESS`,
+  `NCXX_MT_DECOMPRESS`).
+* If the testing holds up, change the defaults of `NCXX_MT_COMPRESS` and
+  `NCXX_MT_DECOMPRESS` to `TRUE`. The variables then stay as off switches
+  (`FALSE`) for anyone who wants the single-threaded behaviour, and
+  `NCXX_MT_COMPRESS_THREADS` still sets the thread count.
 * Optional, separate decision: turn on **shuffle** for float fields. It
   usually improves float compression noticeably and speeds up deflate. It
   changes the output (still readable everywhere), so it deserves its own
