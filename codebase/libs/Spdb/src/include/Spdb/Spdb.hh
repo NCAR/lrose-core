@@ -180,6 +180,13 @@ public:
   
   void setLeadTimeStorage(lead_time_storage_t storage_type);
 
+  // get the lead time storage, as read from the data base by the
+  // most recent get
+
+  lead_time_storage_t getLeadTimeStorage() const {
+    return _leadTimeStorage;
+  }
+
   ////////////////////////////////////////////////////
   // Set chunk compression for put operations.
   // The following compression types can be specified:
@@ -228,6 +235,19 @@ public:
   void addPutChunks(int n_chunks,
 		    const chunk_ref_t *chunk_refs,
 		    const void *chunk_data);
+
+  // Add chunks with their aux refs, as returned by a get
+  // (getNChunks(), getChunkRefs(), getAuxRefs(), getChunkData()).
+  // Keeps each chunk's write_time, tag and compression state,
+  // so that copies and merges preserve them.
+  // No change in compression. aux_refs may be NULL.
+
+  void addPutChunks(int n_chunks,
+		    const chunk_ref_t *chunk_refs,
+		    const aux_ref_t *aux_refs,
+		    const void *chunk_data) {
+    _addPutChunks(n_chunks, chunk_refs, aux_refs, chunk_data);
+  }
 
   
   //////////////////////////////////////////////

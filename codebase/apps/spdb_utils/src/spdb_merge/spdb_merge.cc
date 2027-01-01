@@ -63,19 +63,11 @@ char *end_time_string;
 int main(int argc, char **argv)
 {
   // basic declarations
-  DsSpdb input1_spdb;
-  DsSpdb input2_spdb;
   DsSpdb output_spdb;
   output_spdb.setAppName("spdb_merge");
 
   time_t start_time, end_time;
   time_t begin_time, span_time;
-
-  int  nchunks1,nchunks2;
-  int pr_id;
-  int i;
-
-  string pr_label;
 
   if (parse_args(argc, argv) != 0) exit(-1);
 
@@ -94,11 +86,16 @@ int main(int argc, char **argv)
        tidy_and_exit( -1 );
   }
 
-  //
-  // Initialize input spdb objects
-  //
-  output_spdb.addUrl(output_db_url);  // Set the output
-  output_spdb.setPutMode(Spdb::putModeOver);  // Write over - avoid duplicates
+  // Add-unique mode: keep every entry of both inputs, including
+  // entries that share (valid_time, data_type, data_type2), as in
+  // add-mode data bases such as lightning. Only identical entries,
+  // e.g. the same entry in both inputs, are stored once.
+  // (Over mode collapsed such entries to the last one.)
+
+  output_spdb.setPutMode(Spdb::putModeAddUnique);
+
+  string inputUrls[2] = { input1_db_url, input2_db_url };
+  int iret = 0;
 
   // Process database
 
@@ -108,69 +105,58 @@ int main(int argc, char **argv)
      span_time = begin_time + INTERVAL_TIME;
      if( span_time > end_time ) span_time = end_time;
 
-     input1_spdb.clearPutChunks();     // Clean out input1 buffer
-     input2_spdb.clearPutChunks();     // Clean out input2 buffer
-
      output_spdb.clearPutChunks();     // Start each span with a clean output buffer
 
-     // READ
-     if( input1_spdb.getInterval(input1_db_url, begin_time, span_time)) {
-	fprintf(stderr,
-		"Problems getting Interval from source 1 between %s and %s\n",
-		asctime(gmtime(&begin_time)),
-		asctime(gmtime(&span_time)));
-     }
+     // the product id and label come from the first input with data
 
-     nchunks1 = input1_spdb.getNChunks();
-     if(nchunks1 > 0) printf("Read %d chunks from source 1\n",nchunks1);
+     int pr_id = 0;
+     string pr_label;
 
-     // Get the Chunk vector ref
-     const vector< Spdb::chunk_t > &chunks = input1_spdb.getChunks();
+     for (int in = 0; in < 2; in++) {
 
-     pr_id = input1_spdb.getProdId();
-     pr_label = input1_spdb.getProdLabel();
+       DsSpdb input_spdb;
+       if (input_spdb.getInterval(inputUrls[in], begin_time, span_time)) {
+         fprintf(stderr,
+                 "Problems getting Interval from source %d between %s and %s\n",
+                 in + 1,
+                 utimstr(begin_time), utimstr(span_time));
+         fprintf(stderr, "%s\n", input_spdb.getErrStr().c_str());
+         iret = -1;
+         continue;
+       }
 
-     // PUT INTO BUFFER
-     for( i = 0; i < nchunks1; i++ ) {
-	 output_spdb.addPutChunk(chunks[i].data_type,
-	                      chunks[i].valid_time,
-	                      chunks[i].expire_time,
-	                      chunks[i].len,
-	                      chunks[i].data,
-	                      chunks[i].data_type2);
-     }
+       int nchunks = input_spdb.getNChunks();
+       if (nchunks <= 0) {
+         continue;
+       }
+       printf("Read %d chunks from source %d\n", nchunks, in + 1);
 
-     //READ
-     if( input2_spdb.getInterval(input2_db_url, begin_time, span_time)) {
-	fprintf(stderr,
-		"Problems getting Interval from source 2 between %s and %s\n",
-		asctime(gmtime(&begin_time)),
-		asctime(gmtime(&span_time)));
-     }
+       if (pr_id == 0) {
+         pr_id = input_spdb.getProdId();
+         pr_label = input_spdb.getProdLabel();
+       }
+       if (input_spdb.getLeadTimeStorage() != Spdb::LEAD_TIME_NOT_APPLICABLE) {
+         output_spdb.setLeadTimeStorage(input_spdb.getLeadTimeStorage());
+       }
 
-     nchunks2 = input2_spdb.getNChunks();
-     if(nchunks2 > 0) printf("Read %d chunks from source 2\n",nchunks2);
+       // copy the chunks with their aux refs: write time, tag
+       // and compression state are kept
 
-     const vector< Spdb::chunk_t > &chunks2 = input2_spdb.getChunks();
-     pr_id = input2_spdb.getProdId();
-     pr_label = input2_spdb.getProdLabel();
+       output_spdb.addPutChunks(nchunks,
+                                input_spdb.getChunkRefs(),
+                                input_spdb.getAuxRefs(),
+                                input_spdb.getChunkData());
 
-     // ADD TO BUFFER
-     for( i = 0; i < nchunks2; i++ ) {
-	 output_spdb.addPutChunk(chunks2[i].data_type,
-	                      chunks2[i].valid_time,
-	                      chunks2[i].expire_time,
-	                      chunks2[i].len,
-	                      chunks2[i].data,
-	                      chunks2[i].data_type2);
-     }
+     } // in
 
      // WRITE
-     if( output_spdb.put(output_db_url, pr_id,pr_label)) {
+     if (output_spdb.nPutChunks() > 0 &&
+         output_spdb.put(output_db_url, pr_id, pr_label)) {
 	fprintf(stderr,
 		"Problems Putting Interval between %s and %s\n",
-		asctime(gmtime(&begin_time)),
-		asctime(gmtime(&span_time)));
+		utimstr(begin_time), utimstr(span_time));
+        fprintf(stderr, "%s\n", output_spdb.getErrStr().c_str());
+        iret = -1;
      }
 
      // Move to the next time span
@@ -178,7 +164,7 @@ int main(int argc, char **argv)
      
   }// End of while( begin_time < end_time )
     
-  tidy_and_exit(0);
+  tidy_and_exit(iret);
 }
 
 
