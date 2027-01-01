@@ -221,6 +221,42 @@ def read_field(nc, name):
     data[bad] = np.nan
     return data
 
+
+def read_field_mdvx(nc, name):
+    """A data field as TitanDP holds it: float32 values (returned as
+    float64, NaN for missing), unpacked with Mdvx's own arithmetic and
+    zero snap. Ncf2MdvField stores a packed int16 (int8) variable as
+    ui16 = raw + 32768 (ui08 = raw + 128) with
+    bias = add_offset - 32768 * scale_factor (128), computed in double
+    and stored as fl32. MdvxField::_int16_to_float32 (_int8_to_float32)
+    then computes ui * scale + bias in float32 and sets a value within
+    0.05 of a packing step of 0 to 0, unless min_value == max_value.
+    Unpacking as raw * scale + offset instead differs by a few parts in
+    a million, which decides the snap when a packed zero lies close to
+    the 0.05-step threshold."""
+    raw = nc.read(name)
+    if raw.dtype not in (np.int16, np.int8) or nc.att_double(name, "scale_factor") is None:
+        return read_field(nc, name).astype(np.float32).astype(np.float64)
+    bad = np.zeros(raw.shape, dtype=bool)
+    for att in ("_FillValue", "missing_value"):
+        val = nc.att_double(name, att)
+        if val is not None:
+            bad |= (raw == np.array(val).astype(raw.dtype))
+    shift = 32768 if raw.dtype == np.int16 else 128
+    scale_d = float(np.float32(nc.att_double(name, "scale_factor")))
+    offset_d = float(np.float32(nc.att_double(name, "add_offset", 0.0)))
+    scale = np.float32(scale_d)
+    bias = np.float32(offset_d - shift * scale_d)
+    ui = (raw.astype(np.int32) + shift).astype(np.float32)
+    data = (ui * scale).astype(np.float32) + bias
+    data = data.astype(np.float32).astype(np.float64)
+    vmin = nc.att_double(name, "min_value")
+    vmax = nc.att_double(name, "max_value")
+    if vmin is None or vmax is None or vmin != vmax:
+        data[np.abs(data) < abs(float(scale) * 0.05)] = 0.0
+    data[bad] = np.nan
+    return data
+
 # ---------------------------------------------------------------------
 # the checks
 
@@ -1243,12 +1279,10 @@ class HistCheck:
 
     def scan(self, sc, report):
         for h in self.hists:
-            data = read_field(sc.vol, h["field"])[0].astype(np.float32).astype(np.float64)
             # Mdvx sets an unpacked value within 0.05 of a packing step
             # of 0 to 0 (MdvxField::_int16_to_float32), which moves it
-            # across the bin edge at 0
-            snap = 0.05 * abs(sc.vol.att_double(h["field"], "scale_factor", 0.0))
-            data[np.abs(data) < snap] = 0.0
+            # across the bin edge at 0: use its exact arithmetic
+            data = read_field_mdvx(sc.vol, h["field"])[0]
             if h["prefix"] == "temp" and sc.vol.att_text(h["field"], "units") in (
                     "K", "degK", "deg_K", "Kelvin", "kelvin"):
                 data = data - 273.15
@@ -1325,9 +1359,8 @@ class StatsCheck:
         data = {}
         tols = {}
         for f, name in self.names.items():
-            vals = read_field(sc.vol, name)[0].astype(np.float32).astype(np.float64)
+            vals = read_field_mdvx(sc.vol, name)[0]
             step = abs(sc.vol.att_double(name, "scale_factor", 0.0))
-            vals[np.abs(vals) < 0.05 * step] = 0.0
             data[f] = vals
             tols[f] = max(1e-6, 0.01 * step)
         if self.need_temp:
