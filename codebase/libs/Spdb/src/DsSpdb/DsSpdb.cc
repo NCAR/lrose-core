@@ -436,7 +436,20 @@ int DsSpdb::doMsgPut(const DsSpdbMsg &inMsg)
 
   // uncompress data if needed
 
-  putMsg.uncompressDataBuf();
+  if (putMsg.uncompressDataBuf()) {
+    _errStr += "ERROR - DsSpdb::doMsgPut\n";
+    _errStr += "  Cannot uncompress data buffer\n";
+    return -1;
+  }
+
+  // check the chunk refs against the data buffer
+
+  string boundsErr;
+  if (putMsg.checkChunkBounds(boundsErr, true)) {
+    _errStr += "ERROR - DsSpdb::doMsgPut\n";
+    _errStr += boundsErr;
+    return -1;
+  }
   
   // set up the put args
 
@@ -447,7 +460,10 @@ int DsSpdb::doMsgPut(const DsSpdbMsg &inMsg)
   const string &prod_label = putMsg.getInfo().prod_label;
   int n_chunks = putMsg.getNChunks();
   const Spdb::chunk_ref_t *chunk_refs = putMsg.getChunkRefs();
-  const Spdb::aux_ref_t *aux_refs = putMsg.getAuxRefs();
+  const Spdb::aux_ref_t *aux_refs = NULL;
+  if (putMsg.getNAuxRefs() == n_chunks) {
+    aux_refs = putMsg.getAuxRefs();
+  }
   const void *chunk_data = putMsg.getChunkData();
   bool respect_zero_types = putMsg.getInfo().respect_zero_types;
 

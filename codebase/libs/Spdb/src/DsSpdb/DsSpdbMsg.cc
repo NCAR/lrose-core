@@ -823,7 +823,7 @@ void *DsSpdbMsg::assemble(int subtype,
   }
   if (_errorOccurred) {
     if (_errorStr.size() > 0) {
-      addPart(DS_SPDB_URL_PART, _errorStr.size() + 1, _errorStr.c_str());
+      addPart(DS_SPDB_ERRORSTR_PART, _errorStr.size() + 1, _errorStr.c_str());
     }
   }
   
@@ -897,77 +897,193 @@ int DsSpdbMsg::disassemble(const void *in_msg, ssize_t msg_len,
     _errorOccurred = true;
   }
 
+  // Reset the members that come from message parts, so that a
+  // message without a given part does not inherit a value from a
+  // previous message handled by this object.
+
+  _appName.clear();
+  _urlStr.clear();
+  _auxXml.clear();
+  MEM_zero(_info);
+  MEM_zero(_info2);
+  MEM_zero(_horizLimits);
+  MEM_zero(_vertLimits);
+  _horizLimitsSet = false;
+  _vertLimitsSet = false;
+
   // set data members to parts
+  // Every part is checked against its length before use, because
+  // the message may come from an untrusted client.
 
   if (partExists(DS_SPDB_URL_PART)) {
-    _urlStr = (char *) getPartByType(DS_SPDB_URL_PART)->getBuf();
+    _urlStr = _partStr(getPartByType(DS_SPDB_URL_PART));
   }
   if (partExists(DS_SPDB_APP_NAME_PART)) {
-    _appName = (char *) getPartByType(DS_SPDB_APP_NAME_PART)->getBuf();
+    _appName = _partStr(getPartByType(DS_SPDB_APP_NAME_PART));
   }
   if (partExists(DS_SPDB_ERRORSTR_PART)) {
-    _errorStr = (char *) getPartByType(DS_SPDB_ERRORSTR_PART)->getBuf();
+    _errorStr = _partStr(getPartByType(DS_SPDB_ERRORSTR_PART));
   }
   if (partExists(DS_SPDB_INFO_PART)) {
-    memcpy(&_info, getPartByType(DS_SPDB_INFO_PART)->getBuf(),
-	   sizeof(info_t));
+    DsMsgPart *part = getPartByType(DS_SPDB_INFO_PART);
+    if (part->getLength() < (ssize_t) sizeof(info_t)) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  INFO part too short: " << part->getLength() << endl;
+      return -1;
+    }
+    memcpy(&_info, part->getBuf(), sizeof(info_t));
     BEtoInfo(_info);
+    _info.prod_label[SPDB_LABEL_MAX - 1] = '\0';
   }
   if (partExists(DS_SPDB_INFO2_PART)) {
-    memcpy(&_info2, getPartByType(DS_SPDB_INFO2_PART)->getBuf(),
-	   sizeof(info2_t));
+    DsMsgPart *part = getPartByType(DS_SPDB_INFO2_PART);
+    if (part->getLength() < (ssize_t) sizeof(info2_t)) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  INFO2 part too short: " << part->getLength() << endl;
+      return -1;
+    }
+    memcpy(&_info2, part->getBuf(), sizeof(info2_t));
     BEtoInfo2(_info2);
   }
   if (partExists(DS_SPDB_HORIZ_LIMITS_PART)) {
-    memcpy(&_horizLimits, getPartByType(DS_SPDB_HORIZ_LIMITS_PART)->getBuf(),
-	   sizeof(horiz_limits_t));
+    DsMsgPart *part = getPartByType(DS_SPDB_HORIZ_LIMITS_PART);
+    if (part->getLength() < (ssize_t) sizeof(horiz_limits_t)) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  HORIZ_LIMITS part too short: " << part->getLength() << endl;
+      return -1;
+    }
+    memcpy(&_horizLimits, part->getBuf(), sizeof(horiz_limits_t));
     BE_to_array_32(&_horizLimits, sizeof(_horizLimits));
     _horizLimitsSet = true;
   }
   if (partExists(DS_SPDB_VERT_LIMITS_PART)) {
-    memcpy(&_vertLimits, getPartByType(DS_SPDB_VERT_LIMITS_PART)->getBuf(),
-	   sizeof(vert_limits_t));
+    DsMsgPart *part = getPartByType(DS_SPDB_VERT_LIMITS_PART);
+    if (part->getLength() < (ssize_t) sizeof(vert_limits_t)) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  VERT_LIMITS part too short: " << part->getLength() << endl;
+      return -1;
+    }
+    memcpy(&_vertLimits, part->getBuf(), sizeof(vert_limits_t));
     BE_to_array_32(&_vertLimits, sizeof(_vertLimits));
     _vertLimitsSet = true;
   }
+  bool haveRefPart = false;
   if (partExists(DS_SPDB_CHUNK_REF_PART)) {
     DsMsgPart *part = getPartByType(DS_SPDB_CHUNK_REF_PART);
-    const void *buf = part->getBuf();
     ssize_t len = part->getLength();
+    if (len < 0 || (len % sizeof(Spdb::chunk_ref_t)) != 0) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  CHUNK_REF part length " << len
+           << " is not a multiple of " << sizeof(Spdb::chunk_ref_t) << endl;
+      return -1;
+    }
     _refBuf.free();
-    _refBuf.add(buf, len);
+    _refBuf.add(part->getBuf(), len);
     Spdb::chunk_refs_from_BE((Spdb::chunk_ref_t *) _refBuf.getPtr(),
                              len / sizeof(Spdb::chunk_ref_t));
+    haveRefPart = true;
   }
   if (partExists(DS_SPDB_AUX_REF_PART)) {
     DsMsgPart *part = getPartByType(DS_SPDB_AUX_REF_PART);
-    const void *buf = part->getBuf();
     ssize_t len = part->getLength();
+    if (len < 0 || (len % sizeof(Spdb::aux_ref_t)) != 0) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  AUX_REF part length " << len
+           << " is not a multiple of " << sizeof(Spdb::aux_ref_t) << endl;
+      return -1;
+    }
     _auxBuf.free();
-    _auxBuf.add(buf, len);
-    Spdb::aux_refs_from_BE((Spdb::aux_ref_t *) _auxBuf.getPtr(),
-                           len / sizeof(Spdb::aux_ref_t));
+    _auxBuf.add(part->getBuf(), len);
+    int nAux = len / sizeof(Spdb::aux_ref_t);
+    Spdb::aux_refs_from_BE((Spdb::aux_ref_t *) _auxBuf.getPtr(), nAux);
+    // make sure the tags are NUL-terminated
+    Spdb::aux_ref_t *aux = (Spdb::aux_ref_t *) _auxBuf.getPtr();
+    for (int ii = 0; ii < nAux; ii++) {
+      aux[ii].tag[TAG_LEN - 1] = '\0';
+    }
   }
+
+  // The chunk count in the INFO part must agree with the ref part,
+  // and the aux refs, if present, must match one for one.
+  // PUT and GET_RETURN messages that claim chunks must carry refs.
+
+  if (haveRefPart) {
+    if (_info.n_chunks != getNRefs()) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  n_chunks " << _info.n_chunks
+           << " does not match the number of refs " << getNRefs() << endl;
+      return -1;
+    }
+  } else if ((_subType == DS_SPDB_PUT || _subType == DS_SPDB_GET_RETURN) &&
+             _info.n_chunks != 0) {
+    cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+    cerr << "  n_chunks " << _info.n_chunks
+         << " but the message has no chunk refs" << endl;
+    return -1;
+  }
+  if (_info.n_chunks < 0) {
+    cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+    cerr << "  negative n_chunks: " << _info.n_chunks << endl;
+    return -1;
+  }
+  if (getNAuxRefs() != 0 && getNAuxRefs() != getNRefs()) {
+    cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+    cerr << "  number of aux refs " << getNAuxRefs()
+         << " does not match the number of refs " << getNRefs() << endl;
+    return -1;
+  }
+
   if (partExists(DS_SPDB_CHUNK_DATA_PART)) {
     DsMsgPart *part = getPartByType(DS_SPDB_CHUNK_DATA_PART);
     _dataBuf.free();
     _dataBuf.add(part->getBuf(), part->getLength());
     if (!delay_uncompression) {
       // uncompress now
-      uncompressDataBuf();
+      if (uncompressDataBuf()) {
+        cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+        cerr << "  Cannot uncompress the chunk data" << endl;
+        return -1;
+      }
+    }
+  } else if (dataBufCompression() != Spdb::COMPRESSION_NONE) {
+    // compression flagged, but there is nothing to uncompress
+    _info2.data_buf_compression = Spdb::COMPRESSION_NONE;
+  }
+
+  // check the refs against the data, if the data is available now
+
+  if (dataBufCompression() == Spdb::COMPRESSION_NONE) {
+    string errStr;
+    if (checkChunkBounds(errStr)) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << errStr;
+      return -1;
     }
   }
+
   if (partExists(DS_SPDB_TIME_LIST_PART)) {
     DsMsgPart *part = getPartByType(DS_SPDB_TIME_LIST_PART);
-    ssize_t nTimes = part->getLength() / sizeof(si32);
-    si32 *times = (si32 *) part->getBuf();
-    BE_from_array_32(times, part->getLength());
+    ssize_t len = part->getLength();
+    if (len < 0 || (len % sizeof(si32)) != 0) {
+      cerr << "ERROR - DsSpdbMsg::disassemble" << endl;
+      cerr << "  TIME_LIST part length " << len
+           << " is not a multiple of " << sizeof(si32) << endl;
+      return -1;
+    }
+    // swap a copy, not the received buffer, so that the
+    // message can be disassembled again
+    ssize_t nTimes = len / sizeof(si32);
+    vector<si32> times(nTimes);
+    if (nTimes > 0) {
+      memcpy(times.data(), part->getBuf(), len);
+      BE_to_array_32(times.data(), len);
+    }
     for (ssize_t i = 0; i < nTimes; i++) {
       _timeList.push_back(times[i]);
     }
   }
   if (partExists(DS_SPDB_AUX_XML_PART)) {
-    _auxXml = (char *) getPartByType(DS_SPDB_AUX_XML_PART)->getBuf();
+    _auxXml = _partStr(getPartByType(DS_SPDB_AUX_XML_PART));
   }
 
   if (_debug) {
@@ -1039,8 +1155,12 @@ void DsSpdbMsg::compressDataBuf(Spdb::compression_t compression)
 
 /////////////////////////////////////
 // uncompress the data buffer
+//
+// The toolsa compression header is checked against the buffer
+// length first, because ta_decompress() trusts the header.
+// Returns 0 on success, -1 on failure.
 
-void DsSpdbMsg::uncompressDataBuf()
+int DsSpdbMsg::uncompressDataBuf()
 
 {
 
@@ -1050,7 +1170,14 @@ void DsSpdbMsg::uncompressDataBuf()
   
   if (currentCompression == Spdb::COMPRESSION_NONE) {
     // nothing to do
-    return;
+    return 0;
+  }
+
+  string errStr;
+  if (_checkCompressedBuf(_dataBuf.getPtr(), _dataBuf.getLen(), errStr)) {
+    cerr << "ERROR - DsSpdbMsg::uncompressDataBuf" << endl;
+    cerr << errStr;
+    return -1;
   }
 
   // uncompress
@@ -1058,10 +1185,9 @@ void DsSpdbMsg::uncompressDataBuf()
   ui64 nbytesUncompressed;
   void *uncompressed  = ta_decompress(_dataBuf.getPtr(), &nbytesUncompressed);
   if (uncompressed == NULL) {
-    cerr << "WARNING - DsSpdbMsg::uncompressDataBuf" << endl;
+    cerr << "ERROR - DsSpdbMsg::uncompressDataBuf" << endl;
     cerr << "  Cannot uncompress data buffer" << endl;
-    _info2.data_buf_compression = Spdb::COMPRESSION_NONE;
-    return;
+    return -1;
   }
 
   _dataBuf.free();
@@ -1071,6 +1197,140 @@ void DsSpdbMsg::uncompressDataBuf()
   // set compression status
 
   _info2.data_buf_compression = Spdb::COMPRESSION_NONE;
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////
+// Check that the chunk refs lie within the data buffer.
+// Returns 0 on success, -1 on failure.
+
+int DsSpdbMsg::checkChunkBounds(string &errStr, bool requireData) const
+
+{
+
+  if (!requireData &&
+      !partExists(DS_SPDB_CHUNK_DATA_PART) && _dataBuf.getLen() == 0) {
+    // refs only - no data to check against
+    return 0;
+  }
+  
+  ui64 dataLen = _dataBuf.getLen();
+  const Spdb::chunk_ref_t *refs = getChunkRefs();
+  int nRefs = getNRefs();
+  for (int ii = 0; ii < nRefs; ii++) {
+    ui64 offset = refs[ii].offset;
+    ui64 len = refs[ii].len;
+    if (offset > dataLen || len > dataLen - offset) {
+      char text[256];
+      snprintf(text, sizeof(text),
+               "  chunk %d: offset %llu + len %llu exceeds data length %llu\n",
+               ii, (unsigned long long) offset, (unsigned long long) len,
+               (unsigned long long) dataLen);
+      errStr += "ERROR - DsSpdbMsg::checkChunkBounds\n";
+      errStr += text;
+      return -1;
+    }
+  }
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////////
+// Get a string from a message part, bounded by the part length.
+// The string stops at the first NUL, or at the end of the part.
+
+string DsSpdbMsg::_partStr(const DsMsgPart *part)
+
+{
+  const char *buf = (const char *) part->getBuf();
+  ssize_t len = part->getLength();
+  if (buf == NULL || len <= 0) {
+    return "";
+  }
+  return string(buf, strnlen(buf, len));
+}
+
+/////////////////////////////////////////////////////////////
+// Check a toolsa-compressed buffer before decompressing it.
+//
+// ta_decompress() trusts the sizes in the compression header, so
+// a malformed header can make it read past the buffer, or
+// allocate an arbitrary amount of memory. This checks that:
+//   * the buffer has a valid toolsa compression header;
+//   * the compressed size in the header fits in the buffer;
+//   * the uncompressed size is at most 4 GiB - chunk offsets and
+//     lengths are 32-bit, so a larger buffer cannot be addressed;
+//   * for "stored, not compressed" buffers, the stored data
+//     fits in the buffer.
+// Returns 0 if the buffer is safe to decompress, -1 otherwise.
+
+int DsSpdbMsg::_checkCompressedBuf(const void *buf, size_t len,
+                                   string &errStr)
+
+{
+
+  if (buf == NULL || !ta_is_compressed(buf, len)) {
+    errStr += "  Data buffer does not have a valid compression header\n";
+    return -1;
+  }
+
+  const ui64 maxUncompressed = 0xffffffffULL;
+  ui64 hdrLen = 0, nbytesCompressed = 0, nbytesUncompressed = 0;
+  ui64 nbytesCoded = 0;
+  ui32 cookie = 0;
+  
+  if (ta_is_compressed_64(buf, len)) {
+    compress_buf_hdr_64_t hdr;
+    memcpy(&hdr, buf, sizeof(hdr));
+    compress_buf_hdr_64_from_BE(&hdr);
+    hdrLen = sizeof(hdr);
+    cookie = hdr.magic_cookie;
+    nbytesUncompressed = hdr.nbytes_uncompressed;
+    nbytesCompressed = hdr.nbytes_compressed;
+    nbytesCoded = hdr.nbytes_coded;
+  } else {
+    compress_buf_hdr_t hdr;
+    memcpy(&hdr, buf, sizeof(hdr));
+    compress_buf_hdr_from_BE(&hdr);
+    hdrLen = sizeof(hdr);
+    cookie = hdr.magic_cookie;
+    nbytesUncompressed = hdr.nbytes_uncompressed;
+    nbytesCompressed = hdr.nbytes_compressed;
+    nbytesCoded = hdr.nbytes_coded;
+  }
+
+  if (cookie == RLE_COMPRESSED) {
+    // RLE has its own header layout; SPDB never uses RLE
+    errStr += "  RLE-compressed data buffers are not supported\n";
+    return -1;
+  }
+
+  if (nbytesUncompressed > maxUncompressed) {
+    errStr += "  Uncompressed size in header exceeds 4 GiB\n";
+    return -1;
+  }
+
+  bool stored = (cookie == TA_NOT_COMPRESSED ||
+                 cookie == LZO_NOT_COMPRESSED ||
+                 cookie == BZIP_NOT_COMPRESSED ||
+                 cookie == GZIP_NOT_COMPRESSED ||
+                 cookie == ZLIB_NOT_COMPRESSED);
+  if (stored) {
+    if (nbytesUncompressed > len - hdrLen) {
+      errStr += "  Stored data size in header exceeds the buffer\n";
+      return -1;
+    }
+    return 0;
+  }
+
+  if (nbytesCompressed > len || nbytesCompressed < hdrLen ||
+      nbytesCoded != nbytesCompressed - hdrLen) {
+    errStr += "  Compressed size in header is inconsistent with the buffer\n";
+    return -1;
+  }
+
+  return 0;
 
 }
 

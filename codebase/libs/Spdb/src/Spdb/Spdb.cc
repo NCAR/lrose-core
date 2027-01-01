@@ -330,19 +330,28 @@ void Spdb::_addPutChunks(int n_chunks,
   MEM_zero(aux);
   aux.write_time = (ti32) time(NULL);
 
-  int dataLen = 0;
+  // Copy each chunk by its own offset, and rebase the offset onto
+  // the put buffer. The refs need not be packed in order from the
+  // start of chunk_data, and the put buffer may already hold chunks.
+  // The caller must have checked that offset + len lies within
+  // chunk_data (see DsSpdbMsg::checkChunkBounds()).
+
+  const char *data = (const char *) chunk_data;
   for (int i = 0; i < n_chunks; i++) {
     _nPutChunks++;
-    _putRefBuf.add(chunk_refs + i, sizeof(chunk_ref_t));
+    chunk_ref_t ref = chunk_refs[i];
+    const char *src = (data == NULL ? NULL : data + ref.offset);
+    ref.offset = (ui32) _putDataBuf.getLen();
+    _putRefBuf.add(&ref, sizeof(chunk_ref_t));
     if (aux_refs == NULL) {
       _putAuxBuf.add(&aux, sizeof(aux_ref_t));
     } else {
       _putAuxBuf.add(aux_refs + i, sizeof(aux_ref_t));
     }
-    dataLen += chunk_refs[i].len;
+    if (data != NULL && ref.len > 0) {
+      _putDataBuf.add(src, ref.len);
+    }
   }
-
-  _putDataBuf.add(chunk_data, dataLen);
   
 
 }

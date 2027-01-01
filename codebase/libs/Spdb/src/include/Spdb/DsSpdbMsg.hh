@@ -470,8 +470,21 @@ public:
   
   // uncompress data buffer
   // performed in the case of delayed uncompression
+  // The compression header is checked against the buffer length
+  // before decompressing.
+  // Returns 0 on success, -1 on failure (the buffer is then
+  // left unchanged, and still marked as compressed).
   
-  void uncompressDataBuf();
+  int uncompressDataBuf();
+
+  // Check that the chunk refs lie within the data buffer:
+  // offset + len <= data length for every ref.
+  // Only meaningful once the data buffer is uncompressed.
+  // If there is no data buffer (refs only), returns 0, unless
+  // requireData is true: then every ref must have len 0.
+  // Returns 0 on success, -1 on failure, with errStr set.
+
+  int checkChunkBounds(string &errStr, bool requireData = false) const;
   
   // get data buffer compression state
   
@@ -637,6 +650,18 @@ public:
     return (Spdb::aux_ref_t *) _auxBuf.getPtr();
   }
 
+  // number of refs and aux refs actually present in the message.
+  // After a successful disassemble(), getNRefs() == getNChunks()
+  // whenever a ref part is present, and getNAuxRefs() is either 0
+  // or equal to getNRefs().
+
+  int getNRefs() const {
+    return (int) (_refBuf.getLen() / sizeof(Spdb::chunk_ref_t));
+  }
+  int getNAuxRefs() const {
+    return (int) (_auxBuf.getLen() / sizeof(Spdb::aux_ref_t));
+  }
+
   // data
 
   const void *getChunkData() const { return _dataBuf.getPtr(); }
@@ -710,6 +735,13 @@ private:
   // functions
 
   void *_assembleGet(const mode_enum_t request_mode);
+
+  // helpers for disassemble()
+
+  static string _partStr(const DsMsgPart *part);
+  static int _checkCompressedBuf(const void *buf, size_t len,
+                                 string &errStr);
+
 };
 
 #endif
