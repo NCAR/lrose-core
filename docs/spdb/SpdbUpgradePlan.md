@@ -117,7 +117,7 @@ what lets both backends be tested against the same mode logic.
   days and NetCDF days together, so conversion can be gradual and archives
   never have to be converted.
 * **Writing follows the directory, then the environment.** A directory
-  summary file `_spdb_info.json` (§5.4) records the directory's write format.
+  summary file `_spdb_info.json` (§5.6) records the directory's write format.
   If there is none, `SPDB_WRITE_FORMAT=NETCDF|LEGACY` decides, the same way
   `MDV_WRITE_FORMAT` does for Mdv. The default stays `LEGACY` until phase 5.
   A day is never split between formats: a write to a day that exists in
@@ -159,7 +159,7 @@ dimensions:
 variables:
   int64 spdb_valid_time(chunk) ;
     spdb_valid_time:standard_name = "time" ;
-    spdb_valid_time:units = "seconds since 1970-01-01T00:00:00Z" ;
+    spdb_valid_time:units = "nanoseconds since 2015-04-14T00:00:00Z" ;   // start of this file's day
     spdb_valid_time:calendar = "standard" ;
   int64 spdb_expire_time(chunk) ;        // same units
   int64 spdb_write_time(chunk) ;         // same units
@@ -185,6 +185,9 @@ variables:
 
 Notes:
 
+* **Times are `int64` nanoseconds since the start of the file's UTC day**
+  (§4.7). Every time variable in the file (index and payload) uses the same
+  units string.
 * **Lookup is a binary search on `spdb_valid_time`**, which replaces
   `minute_posn`. Reading the index for a large day (17,000 aircraft positions)
   means reading about 400 kB of columns, compressed. That is the same order as
@@ -194,7 +197,7 @@ Notes:
   (`station_id`, `callsign`) at full length. The hashes stay the search key,
   so no caller changes.
 * The header's `earliest_valid`, `latest_expire` and `max_duration` become
-  global attributes. They drive VALID searches across days (§5.5).
+  global attributes. They drive VALID searches across days (§5.7).
 * The chunk-level stored compression (`aux.compression`) disappears from
   disk. NetCDF compresses every variable. Chunks are returned uncompressed
   and, if a caller asks for compression on put, it applies only to the wire.
@@ -253,7 +256,7 @@ Sketches for the main types follow. Full per-type detail is in
 
 ```
 dimensions: chunk = 1343 ; obs = 487211 ;
-  int64 time(obs) ; int nanosecs(obs) ; float lat(obs) ; float lon(obs) ;
+  int64 time(obs) ; float lat(obs) ; float lon(obs) ;      // time includes LTG_extended nanosecs
   float amplitude(obs) ; short type(obs) ;
   float altitude(obs) ; short n_sensors(obs) ; ...  // LTG_extended only; fill values for LTG_strike
   ... index variables (§4.2) with spdb_payload_start/count into obs
@@ -265,13 +268,20 @@ The codec re-encodes each chunk in its original variant, which is recorded per
 chunk.
 
 **Station reports / WxObs, ID 101: `timeSeries`, indexed ragged, pattern A.**
+All stations share one observation dimension, kept in time order, because
+SPDB searches on time first. The station filter (today's `data_type`) is then
+an in-memory test on `station_index` over the rows that match in time. The
+other CF layout, with each station's observations stored together, would make
+a time-range search touch every station's block.
 
 ```
 dimensions: chunk = 2712 ; station = 38 ;
   string station_id(station) ; double lat(station) ; double lon(station) ; float alt(station) ;
     station_id:cf_role = "timeseries_id" ;
   int station_index(chunk) ;  station_index:instance_dimension = "station" ;
-  int64 time(chunk) ; float air_temperature(chunk) ; float wind_speed(chunk) ; ...
+  int64 time(chunk) ;                       // nanoseconds since the day start (§4.7)
+  float air_temperature(chunk) ; float air_pressure(chunk) ; float relative_humidity(chunk) ;
+  float wind_speed(chunk) ; float wind_from_direction(chunk) ; ...
   :featureType = "timeSeries" ;
 ```
 
@@ -355,6 +365,28 @@ products normalization is the identity. This matters: AddUnique is used by
   and plugins. Multi-threaded compression is not needed at current day sizes;
   revisit it if a product's day files grow past about 100 MB.
 
+### 4.7 Time representation
+
+Every time in a day file is an `int64` count of **nanoseconds since the start
+of that file's UTC day**, for example
+`units = "nanoseconds since 2025-03-21T00:00:00Z"`:
+
+* **One variable, one sort key.** Seconds and sub-seconds are not split
+  across two variables, so comparisons and sorting use a single integer. CF
+  also expects a time coordinate to be one variable.
+* **Enough precision for every product.** Nanoseconds cover lightning
+  (`LTG_extended` carries a nanosecond field) with no separate variable.
+* **Enough range.** `int64` nanoseconds span about ±292 years from the day
+  start, so expire and write times on other days fit too.
+* **The file stands alone.** A value of 0 is midnight of the file's day,
+  which makes the raw numbers easy to read in `ncdump`.
+* **Readers must apply the units.** The reference time differs from file to
+  file. CF tools do this already: xarray decodes each file's units exactly,
+  into pandas nanosecond datetimes. The LROSE reader converts to `time_t`
+  plus nanoseconds.
+* `calendar = "standard"`, with leap seconds ignored, as UNIX time ignores
+  them. The CF `utc` calendar, which counts leap seconds, must not be used.
+
 ---
 
 ## 5. Writing, concurrency and reading
@@ -413,7 +445,71 @@ Journal records hold legacy payload bytes. So the journal is also where
 codecs are applied: at compaction time, not on the real-time put path. A
 codec bug can therefore never lose a put.
 
-### 5.3 Locking
+### 5.3 Time order within a day: sorted part plus tail
+
+Observations do not always arrive in time order, but reads search on time.
+The design handles both without a separate index:
+
+* **The storage order is the index.** A day's rows are kept sorted by
+  `spdb_valid_time`, with ties in arrival order. A read binary-searches the
+  time variable, and then reads each data variable as **one contiguous
+  slice** `[i0, i1)`: one call per variable, decompressing only the HDF5
+  blocks that overlap it. This covers EXACT, CLOSEST, FIRST_BEFORE,
+  FIRST_AFTER and INTERVAL.
+* **New data goes into an unsorted tail**, in arrival order. With the journal
+  (§5.2), the tail is the journal. With the alternative in §5.4, it is the end
+  of the file's arrays: rows `[spdb_n_sorted, n)`, where the global attribute
+  `spdb_n_sorted` marks where the sorted part ends.
+* **A read also scans the tail** (small, contiguous, read in one go), picks
+  out the matches in memory, and merges them with the sorted results by time.
+* **Compaction folds the tail in**: it rewrites the day fully sorted, with an
+  empty tail, when the tail passes a threshold (about 1,000 rows) and at the
+  end of the day. Most data arrives nearly in order, so the tail stays short.
+
+**Why not a permutation index** (a variable such as `time_order(obs)`
+listing row positions in time order, plus a sorted copy of the times)?
+
+* Every out-of-order insert rewrites the whole index. The index is small
+  (17,000 rows are about 70 kB), so this is tolerable.
+* The data reads become scattered, which is the real cost. netCDF-C has no
+  "read these positions" call: either one call per value, or whole variables
+  read and picked over in memory. A sorted layout always gives one slice.
+
+An index is only worth having if the physical order can never be rewritten.
+Here it can be.
+
+**Sizes make this forgiving.** A station or aircraft day is roughly 100 kB of
+times and 70 kB per data variable, and scanning a whole time array linearly
+takes well under a millisecond. Sorting matters most for large days (a
+lightning day can hold about 500,000 strikes, 4 MB of times) and for keeping
+interval reads to one slice per variable.
+
+### 5.4 Alternative: appending into the day file
+
+If appending each observation directly to the day file's arrays is
+preferred to a separate journal, the NetCDF-4 (HDF5) problems in §5.1 apply:
+every append to a compressed variable recompresses and rewrites that
+variable's last HDF5 block (and HDF5 often does not reuse the old space), a
+crash can leave the whole file unreadable, and readers need a lock. Two ways
+to append safely:
+
+* **Classic-format file for the current day.** Write the current day as a
+  CDF-5 file (classic NetCDF with 64-bit offsets and `int64`). Classic
+  NetCDF appends records cheaply and safely: it writes the data first, then
+  the record count in the header, so a crash loses at most the last record.
+  CDF-5 has no compression, no `string` type (strings become `char` arrays)
+  and no groups. At the end of the day, and whenever the tail passes its
+  threshold, compaction writes a sorted, compressed NetCDF-4 file. New rows
+  go in the tail as in §5.3.
+* **Uncompressed NetCDF-4 with small HDF5 blocks, under a lock**, compressed
+  at the end of the day. This works, but keeps the crash risk for the current
+  day.
+
+The journal (§5.2) remains the recommended design: it is the safest, and
+readers need no lock. The classic-format day file is the choice if appending
+in the file is wanted. See §12.2.
+
+### 5.5 Locking
 
 * **Writers** serialise on `dir/_lock` with `fcntl`, *plus* an in-process
   mutex keyed by directory path. The mutex fixes C2: `fcntl` does not exclude
@@ -422,7 +518,7 @@ codec bug can therefore never lose a put.
 * **Readers** take no lock (§5.2).
 * The legacy backend gets the C1/C2 fixes too (phase 0).
 
-### 5.4 Directory summary
+### 5.6 Directory summary
 
 `dir/_spdb_info.json` is rewritten atomically by writers. It holds the format
 version, `prod_id` and label, the write format, the first and last day, the
@@ -431,7 +527,7 @@ instead of scanning the directory on every get (P1). If it is missing or
 stale, they fall back to a directory scan and (if they are writers) rewrite
 it. This helps the legacy backend as much as the new one.
 
-### 5.5 Reads
+### 5.7 Reads
 
 * **EXACT, CLOSEST, INTERVAL, FIRST_BEFORE, FIRST_AFTER, LATEST**: binary
   search on `spdb_valid_time` in each day's index, then read only the needed
@@ -458,7 +554,7 @@ it. This helps the legacy backend as much as the new one.
 
 | Item | Today | After |
 |---|---|---|
-| Times on disk | `ti32` | `int64` seconds (CF time units) |
+| Times on disk | `ti32` | `int64` nanoseconds since the start of the file's day (§4.7) |
 | Payload offsets and lengths on disk | `ui32` | `int64` |
 | Day-file byte counts | `si32` | none needed (dimension lengths) |
 | In-memory refs | `chunk_ref_t` (32-bit) | new `Spdb::ChunkRef64`; `chunk_t` with `int64` times and `size_t` len |
@@ -551,7 +647,7 @@ Phases 0 and 1 are worth doing even if the NetCDF work were to stop there.
 | Option | Why not (as the primary design) |
 |---|---|
 | Opaque blobs only, in NetCDF | Simple, but the data stays unreadable without LROSE and compresses poorly. Kept as tier 4 and as the phase 2 starting point |
-| NetCDF updated in place | Crash corruption of whole files, no safe concurrent reads, poor chunking (§5.1) |
+| NetCDF-4 updated in place | Crash corruption of whole files, no safe concurrent reads, poor chunking (§5.1). Appending in the file is still possible with a classic-format file for the current day (§5.4) |
 | Whole-file rewrite per put | Correct, but O(day) per put: ~12 GB/day of writes for NLDN. It remains a sensible mode for low-rate products, and the journal design reduces to it when the compaction threshold is one record |
 | SQLite (index or whole store) | Good concurrency and queries, but a new dependency and a format the LROSE community does not otherwise use; not CF |
 | Zarr | Cloud-friendly, but immature C/C++ support in LROSE's stack. Could be added later as a third `SpdbStore` |
@@ -575,8 +671,9 @@ Phases 0 and 1 are worth doing even if the NetCDF work were to stop there.
 | 8 | GenPt mixed fields | Union of fields, with fill values; long format only above ~64 fields (§4.4) |
 | 9 | CF standard names | Use them where they exist; eventually users can set or override them per variable (§4.6) |
 | 10 | Compression | zlib level 4 + shuffle; no zstd for now (§4.6) |
-| 11 | Python access | Read compacted files directly; no Python journal reader for now (§5.5) |
+| 11 | Python access | Read compacted files directly; no Python journal reader for now (§5.7) |
 | 12 | Legacy writer | Available via `SPDB_WRITE_FORMAT=LEGACY` for one release after the default switch, then removed; legacy reader kept permanently (§9) |
+| 13 | Time representation | One `int64` per time, in nanoseconds since the start of the file's UTC day (for example `nanoseconds since 2025-03-21T00:00:00Z`), for index and payload times alike (§4.7) |
 
 **No product IDs are retired** (decision 6). Every ID in
 `Product_defines.hh` stays, used or not: each one documents a product that
@@ -586,5 +683,8 @@ costs nothing.
 
 ### 12.2 Still open
 
-None from the first round. New questions will be added here as the work
-proceeds.
+1. **Where new data goes before compaction**: a separate journal file
+   (§5.2, recommended: safest, lock-free readers), or appended into the day
+   file, in which case the current day is a classic-format CDF-5 file that
+   compaction turns into sorted, compressed NetCDF-4 (§5.4). Either way,
+   reads use the sorted-part-plus-tail scheme in §5.3.
