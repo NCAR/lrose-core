@@ -316,7 +316,7 @@ No code references (`PD:44,83,164,221`). Obsolete, but kept as IDs; tier 4 if ev
   `output_report_type` param (`apps/ingest/src/Metar2Spdb/paramdef.Metar2Spdb:251-259`).
 * STATION_REPORT_ARRAY (103): header {msg_id, num_reports} + reports
   (`station_reports.h:235-238`); used only as a Symprod chunk_type in
-  Lucid/Rview (`apps/radar/src/Lucid/SymprodRenderObj.cc:871`), not stored.
+  Lucid/Rview (`apps/displays/src/Lucid/SymprodRenderObj.cc:871`), not stored.
 * Byte order: `station_report_to_be/from_be` in station_reports.c / WxObs.
 * data_type: `Spdb::hash4CharsToInt32(station id)` (e.g.
   `apps/ingest/src/Metar2Spdb/Metar2Spdb.cc:372`).

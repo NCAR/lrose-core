@@ -23,7 +23,7 @@ document cites its ID (for example "see S4") and adds only what is specific to S
 | `DsSpdbServer` (app) | `apps/dsserver/src/DsSpdbServer/DsSpdbServer.cc` | 1348 | The SPDB server. Handles get, failover, search criteria, data-type select, put, and fan-out forwarding |
 | `DsSpdbServer.hh` (lib) | `libs/Spdb/src/include/Spdb/DsSpdbServer.hh` | — | **Orphan header.** Nothing implements it and nothing includes it. Its `handleDataCommand(…, int dataSize)` would no longer override the `ssize_t` base method anyway. Delete it. |
 | Translators | `apps/dsserver/src/*2Symprod` (21), `apps/hydro/src/BasinGenPt2Symprod` | ~55k | `convertToSymprod()` turns native chunks into Symprod vector graphics |
-| Lucid client | `apps/radar/src/Lucid/ProductMgr.cc:80-180` | | Calls `DsSpdb` getValid, getFirstBefore and getInterval, plus compileTimeList, from worker threads |
+| Lucid client | `apps/displays/src/Lucid/ProductMgr.cc:80-180` | | Calls `DsSpdb` getValid, getFirstBefore and getInterval, plus compileTimeList, from worker threads |
 | Port table | `libs/dsserver/src/include/dsserver/DsLocator.hh:224-283` | | `DsSpdbServer` 5441. Translators 5450–5500 (`spdbp`, translator=true) |
 
 ---
