@@ -1174,7 +1174,7 @@ int DsSpdbMsg::uncompressDataBuf()
   }
 
   string errStr;
-  if (_checkCompressedBuf(_dataBuf.getPtr(), _dataBuf.getLen(), errStr)) {
+  if (checkCompressedBuf(_dataBuf.getPtr(), _dataBuf.getLen(), errStr)) {
     cerr << "ERROR - DsSpdbMsg::uncompressDataBuf" << endl;
     cerr << errStr;
     return -1;
@@ -1265,7 +1265,7 @@ string DsSpdbMsg::_partStr(const DsMsgPart *part)
 //     fits in the buffer.
 // Returns 0 if the buffer is safe to decompress, -1 otherwise.
 
-int DsSpdbMsg::_checkCompressedBuf(const void *buf, size_t len,
+int DsSpdbMsg::checkCompressedBuf(const void *buf, size_t len,
                                    string &errStr)
 
 {

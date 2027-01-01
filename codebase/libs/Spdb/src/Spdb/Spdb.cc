@@ -37,6 +37,7 @@
 ////////////////////////////////////////////////////////////////
 
 #include <Spdb/Spdb.hh>
+#include <Spdb/DsSpdbMsg.hh>
 #include <dataport/bigend.h>
 #include <toolsa/file_io.h>
 #include <toolsa/TaFile.hh>
@@ -56,6 +57,9 @@
 #include <cerrno>
 #include <sys/stat.h>
 #include <set>
+#include <map>
+#include <mutex>
+#include <shared_mutex>
 using namespace std;
 
 // initialize constants
@@ -97,7 +101,8 @@ Spdb::Spdb() :
         _dataFd(-1),
         _indxFile(NULL),
         _dataFile(NULL),
-        _lockFile(NULL),
+        _lockEntry(NULL),
+        _lockMode(ReadMode),
         _openMode(ReadMode),
         _filesOpen(false),
 
@@ -404,7 +409,9 @@ int Spdb::put(const string &dir,
   _errStr += "Spdb::put\n";
 
   _dir = dir;
-  _setLock(WriteMode);
+  if (_setLock(WriteMode)) {
+    return -1;
+  }
   
   int iret = _put(prod_id, prod_label);
 
@@ -453,7 +460,9 @@ int Spdb::erase(const string &dir)
   _errStr += "Spdb::erase\n";
 
   _dir = dir;
-  _setLock(WriteMode);
+  if (_setLock(WriteMode)) {
+    return -1;
+  }
   
   int iret = _erase();
 
@@ -482,7 +491,9 @@ int Spdb::getExact(const string &dir,
   _errStr += "Running Spdb::getExact\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   _getRefsOnly = get_refs_only;
   _respectZeroTypes = respect_zero_types;
@@ -516,7 +527,9 @@ int Spdb::getClosest(const string &dir,
   _errStr += "Running Spdb::getClosest\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   _getRefsOnly = get_refs_only;
   _respectZeroTypes = respect_zero_types;
@@ -551,7 +564,9 @@ int Spdb::getFirstBefore(const string &dir,
   _errStr += "Running Spdb::getFirstBefore\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   _getRefsOnly = get_refs_only;
   _respectZeroTypes = respect_zero_types;
@@ -586,7 +601,9 @@ int Spdb::getFirstAfter(const string &dir,
   _errStr += "Running Spdb::getFirstAfter\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   _getRefsOnly = get_refs_only;
   _respectZeroTypes = respect_zero_types;
@@ -621,7 +638,9 @@ int Spdb::getInterval(const string &dir,
   _errStr += "Running Spdb::getInterval\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   _getRefsOnly = get_refs_only;
   _respectZeroTypes = respect_zero_types;
@@ -655,7 +674,9 @@ int Spdb::getValid(const string &dir,
   _errStr += "Running Spdb::getValid\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   _getRefsOnly = get_refs_only;
   _respectZeroTypes = respect_zero_types;
@@ -688,7 +709,9 @@ int Spdb::getLatest(const string &dir,
   _errStr += "Running Spdb::getLatest\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   _getRefsOnly = get_refs_only;
   _respectZeroTypes = respect_zero_types;
@@ -716,7 +739,9 @@ int Spdb::getTimes(const string &dir)
   _errStr += "Running Spdb::getTimes\n";
   
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
   
   int iret = _getTimes();
 
@@ -802,7 +827,9 @@ int Spdb::compileTimeList(const string &dir,
   _errStr += "Running Spdb::compileTimeList\n";
 
   _dir = dir;
-  _setLock(ReadMode);
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
 
   int iret = _compileTimeList(start_time, end_time, minimum_interval);
 
@@ -969,6 +996,13 @@ int Spdb::_put(int prod_id,
     return 0;
   }
 
+  // reject the put if any chunk has a bad time (review C11)
+
+  if (_checkPutTimes()) {
+    return -1;
+  }
+  _earliestValidDone.clear();
+
   // open files for first chunk
   
   chunk_ref_t *putRefs = (chunk_ref_t *) _putRefBuf.getPtr();
@@ -1061,6 +1095,10 @@ int Spdb::_erase()
 
 {
   
+  if (_checkPutTimes()) {
+    return -1;
+  }
+
   int iret = 0;
   chunk_ref_t *ref = (chunk_ref_t *) _putRefBuf.getPtr();
   for (int i = 0; i < _nPutChunks; i++, ref++) {
@@ -1270,18 +1308,35 @@ int Spdb::_getLastValid(time_t &last_valid_time,
   bool requestedGetRefsOnly = _getRefsOnly;
   _getRefsOnly = true;
 
-  // get all refs from latest time back by 1 day,
-  // using the data types for searching
-  
-  if (_getInterval(lastValidTime - SECS_IN_DAY,
-                   lastValidTime,
-                   data_type, data_type2)) {
-    _errStr += "ERROR - Spdb::_getLastValid\n";
-    TaStr::AddInt(_errStr, "  data_type: ", data_type);
-    TaStr::AddInt(_errStr, "  data_type2: ", data_type2);
-    _errStr += "  Cannot get refs for previous day\n";
-    _getRefsOnly = requestedGetRefsOnly;
-    return -1;
+  // Search back from the latest time for refs of the requested
+  // types. Start with 1 day, then double the window, back to the
+  // first time in the data base (review C6: a fixed 1-day look-back
+  // reported a station that last reported 25 hours ago as having
+  // no data).
+
+  time_t firstTime = 0, lastTime = 0;
+  if (_getFirstAndLastTimes(firstTime, lastTime)) {
+    firstTime = lastValidTime - SECS_IN_DAY;
+  }
+
+  time_t searchEnd = lastValidTime;
+  time_t window = SECS_IN_DAY;
+  _nGetChunks = 0;
+  while (true) {
+    time_t searchStart = searchEnd - window;
+    if (_getInterval(searchStart, searchEnd, data_type, data_type2)) {
+      _errStr += "ERROR - Spdb::_getLastValid\n";
+      TaStr::AddInt(_errStr, "  data_type: ", data_type);
+      TaStr::AddInt(_errStr, "  data_type2: ", data_type2);
+      _errStr += "  Cannot get refs\n";
+      _getRefsOnly = requestedGetRefsOnly;
+      return -1;
+    }
+    if (_nGetChunks > 0 || searchStart <= firstTime) {
+      break;
+    }
+    searchEnd = searchStart - 1;
+    window *= 2;
   }
 
   // restore the _getRefsOnly flag to the requested value
@@ -1951,7 +2006,7 @@ void Spdb::_loadChunksFromGet()
       } else {
         chunk.stored_compression = (compression_t) aux->compression;
       }
-      chunk.tag = aux->tag;
+      chunk.tag.assign(aux->tag, strnlen(aux->tag, TAG_LEN));
     } else {
       chunk.write_time = 0;
       chunk.stored_compression = COMPRESSION_NONE;
@@ -2267,6 +2322,10 @@ int Spdb::_openReadWrite(int prod_id,
   
   BE_to_array_32(((char *) &_hdr + SPDB_LABEL_MAX),
 		 sizeof(header_t) - SPDB_LABEL_MAX);
+
+  // the header comes from a file: check it before use
+
+  _checkHdr();
   
   // check that the ID is correct - if ID of 0 is passed in
   // we accept any data ID
@@ -2546,10 +2605,61 @@ int Spdb::_writeIndxFile(bool write_refs /* = true*/ )
 
 }
 
-////////////////////////////////////////////
+//////////////////////////////////////////////////////////////
+// Directory locking
+//
+// Processes are excluded with an fcntl lock on dir/_lock.
+//
+// fcntl locks belong to the process, not to the descriptor:
+// two Spdb objects in one process do not exclude each other,
+// and closing *any* descriptor on the lock file drops all of the
+// process's locks on it. So all Spdb objects in a process share
+// one lock entry per directory:
+//   * a shared_mutex excludes threads and objects in this process
+//     (shared for readers, unique for a writer);
+//   * the first holder opens the lock file and takes the fcntl
+//     lock, and the last holder releases it and closes the file.
+// Entries are never freed; there is one per directory used.
+
+namespace {
+
+  struct SpdbLockEntry {
+    std::shared_mutex rw;   // in-process reader/writer exclusion
+    std::mutex mtx;         // guards the fields below
+    int holders = 0;        // objects holding the lock
+    FILE *fp = NULL;        // lock file, open while holders > 0
+  };
+
+  std::mutex spdbLockMapMutex;
+  std::map<std::string, SpdbLockEntry *> spdbLockMap;
+
+  SpdbLockEntry *spdbGetLockEntry(const std::string &path)
+  {
+    std::lock_guard<std::mutex> guard(spdbLockMapMutex);
+    SpdbLockEntry *&entry = spdbLockMap[path];
+    if (entry == NULL) {
+      entry = new SpdbLockEntry;
+    }
+    return entry;
+  }
+
+}
+
+//////////////////////////////////////////////////////////////
 // _setLock()
 //
-// Sets up locks on files.
+// Lock the directory _dir: a shared lock for ReadMode, an
+// exclusive lock for WriteMode.
+//
+// A writer creates the directory if needed, so that the first put
+// into a new directory is locked too. A writer that cannot lock
+// fails.
+//
+// A reader opens an existing lock file read-only if it cannot
+// open it for writing, so it can still take a read lock in a
+// read-only directory. A reader runs unlocked if the directory
+// or the lock file does not exist (no writer has used it), or,
+// with SPDB_ALLOW_NO_LOCK=true, if the lock fails.
 //
 // Returns 0 on success, -1 on failure.
 
@@ -2557,40 +2667,116 @@ int Spdb::_setLock(open_mode_t mode)
 
 {
 
-  // create the lock file
+  if (_locked) {
+    // already locked by this object - should not happen
+    _errStr += "ERROR - Spdb::_setLock\n";
+    _errStr += "  Already locked: ";
+    _errStr += _lockPath;
+    _errStr += "\n";
+    return -1;
+  }
 
   string fullDir;
   RapDataDir.fillPath(_dir, fullDir);
   safe_snprintf(_lockPath, "%s%s%s", fullDir.c_str(), PATH_DELIM, "_lock");
-  if ((_lockFile = fopen(_lockPath, "w+")) == NULL) {
-    _errStr += "ERROR - Spdb::_setLocks\n";
-    _addStrErr("  Cannot create lock file, dir: ", fullDir);
+
+  if (mode == WriteMode) {
+    if (ta_makedir_recurse(fullDir.c_str())) {
+      int errNum = errno;
+      _errStr += "ERROR - Spdb::_setLock\n";
+      _addStrErr("  Cannot create dir: ", fullDir);
+      _addStrErr("  ", strerror(errNum));
+      return -1;
+    }
+  }
+
+  SpdbLockEntry *entry = spdbGetLockEntry(_lockPath);
+
+  // in-process exclusion first
+
+  if (mode == WriteMode) {
+    entry->rw.lock();
+  } else {
+    entry->rw.lock_shared();
+  }
+
+  // then the fcntl lock, taken by the first holder only
+
+  {
+    std::lock_guard<std::mutex> guard(entry->mtx);
+    if (entry->holders == 0) {
+      int iret = _openAndLockFile(mode, &entry->fp);
+      if (iret < 0) {
+        // cannot lock
+        if (mode == WriteMode) {
+          entry->rw.unlock();
+        } else {
+          entry->rw.unlock_shared();
+        }
+        return -1;
+      }
+      // iret > 0: reader runs without a file lock, entry->fp is NULL
+    }
+    entry->holders++;
+  }
+
+  _lockEntry = entry;
+  _lockMode = mode;
+  _locked = true;
+  
+  return 0;
+
+}
+
+//////////////////////////////////////////////////////////////
+// Open the lock file and take the fcntl lock.
+// Returns 0 on success, with *fpOut set,
+//         1 if a reader may go on without a file lock (*fpOut NULL),
+//        -1 on failure.
+
+int Spdb::_openAndLockFile(open_mode_t mode, FILE **fpOut)
+
+{
+
+  *fpOut = NULL;
+  const char *modeStr = (mode == WriteMode ? "w" : "r");
+
+  // a+ creates the file without truncating it
+  
+  FILE *fp = fopen(_lockPath, "a+");
+  if (fp == NULL && mode == ReadMode) {
+    // read-only directory or file: a read lock needs only read access
+    fp = fopen(_lockPath, "r");
+  }
+
+  if (fp == NULL) {
+    int errNum = errno;
+    if (mode == ReadMode) {
+      // no lock file and cannot create one: no writer has used
+      // this directory, or it does not exist - read unlocked
+      return 1;
+    }
+    _errStr += "ERROR - Spdb::_setLock\n";
+    _addStrErr("  Cannot create lock file: ", _lockPath);
+    _addStrErr("  ", strerror(errNum));
     return -1;
   }
   
-  const char *modeStr = "w";
-  if (mode == ReadMode) {
-    modeStr = "r";
-  }
-  
-  if (ta_lock_file_threaded(_lockPath, _lockFile, modeStr)) {
-    _errStr += "ERROR - Spdb::_setLocks\n";
-    _errStr += "  File: ";
-    _errStr += _lockPath;
-    _errStr += "\n";
-    _errStr += strerror(errno);
-    _errStr += "\n";
-    _errStr += "  File may be read-only.\n";
-    _errStr += "  Also check for NFS mounts and file protections.\n";
-    if (mode == WriteMode || !_ignoreLock()) {
-      return -1;
-    } else {
+  if (ta_lock_file(_lockPath, fp, modeStr)) {
+    int errNum = errno;
+    fclose(fp);
+    _errStr += "ERROR - Spdb::_setLock\n";
+    _addStrErr("  Cannot lock file: ", _lockPath);
+    _addStrErr("  ", strerror(errNum));
+    _errStr += "  Check for NFS mounts and file protections.\n";
+    if (mode == ReadMode && _ignoreLock()) {
       cerr << _errStr << endl;
+      return 1;
     }
+    return -1;
   }
-  
-  _locked = true;
-  
+
+  *fpOut = fp;
   return 0;
 
 }
@@ -2604,22 +2790,36 @@ int Spdb::_clearLock()
 
 {
 
-  int iret = 0;
-
-  if (_locked) {
-    _locked = false;
-    if (ta_unlock_file_threaded(_lockPath, _lockFile)) {
-      _errStr += "ERROR - Spdb::_clearLocks\n";
-      _errStr += "  File: ";
-      _errStr += _lockPath;
-      _errStr += "\n";
-      _errStr += strerror(errno);
-      _errStr += "\n";
-      iret = -1;
-    }
-    fclose(_lockFile);
+  if (!_locked) {
+    return 0;
   }
 
+  int iret = 0;
+  SpdbLockEntry *entry = (SpdbLockEntry *) _lockEntry;
+
+  {
+    std::lock_guard<std::mutex> guard(entry->mtx);
+    entry->holders--;
+    if (entry->holders == 0 && entry->fp != NULL) {
+      if (ta_unlock_file(_lockPath, entry->fp)) {
+        _errStr += "ERROR - Spdb::_clearLock\n";
+        _addStrErr("  Cannot unlock file: ", _lockPath);
+        _addStrErr("  ", strerror(errno));
+        iret = -1;
+      }
+      fclose(entry->fp);
+      entry->fp = NULL;
+    }
+  }
+
+  if (_lockMode == WriteMode) {
+    entry->rw.unlock();
+  } else {
+    entry->rw.unlock_shared();
+  }
+
+  _locked = false;
+  _lockEntry = NULL;
   return iret;
 
 }
@@ -2741,7 +2941,7 @@ int Spdb::printHeader(const string &dir,
       out << setw(10) << "bzip2";
     }
     out << setw(8) << refs->len
-        << " " << auxs->tag
+        << " " << string(auxs->tag, strnlen(auxs->tag, TAG_LEN))
         << endl;
   }
 
@@ -2829,8 +3029,9 @@ void Spdb::printChunkRef(const chunk_ref_t *chunk_ref,
     } else if (compress == COMPRESSION_BZIP2) {
       out << "  compression: bzip2" << endl;
     }
-    if (strlen(aux_ref->tag) != 0) {
-      out << "  tag: " << aux_ref->tag << endl;
+    string tag(aux_ref->tag, strnlen(aux_ref->tag, TAG_LEN));
+    if (tag.size() != 0) {
+      out << "  tag: " << tag << endl;
     }
   }
   out << "  data_type: " << chunk_ref->data_type << endl;
@@ -3398,6 +3599,79 @@ int Spdb::_posnAtTime(time_t valid_time,
 }
 
 /////////////////////////////////////////////////////
+// _checkPutTimes()
+//
+// Check the times of the chunks to put or erase (review C11).
+// valid_time must be positive: 0 is used as "no time", and a
+// negative time would give a negative minute index.
+// expire_time must not be negative.
+// Returns 0 if all are good, -1 if any is bad.
+
+int Spdb::_checkPutTimes()
+
+{
+
+  int iret = 0;
+  const chunk_ref_t *ref = (const chunk_ref_t *) _putRefBuf.getPtr();
+  for (int i = 0; i < _nPutChunks; i++, ref++) {
+    if ((time_t) ref->valid_time <= 0 || (time_t) ref->expire_time < 0) {
+      _errStr += "ERROR - Spdb::_checkPutTimes\n";
+      _addIntErr("  Bad time in chunk: ", i);
+      _addIntErr("  valid_time: ", ref->valid_time);
+      _addIntErr("  expire_time: ", ref->expire_time);
+      iret = -1;
+    }
+  }
+  return iret;
+
+}
+
+/////////////////////////////////////////////////////
+// _checkHdr()
+//
+// Check the index header values read from a file, so that a
+// corrupt or hostile file cannot size allocations or index
+// arrays out of bounds (review C10):
+//   * n_chunks must be >= 0, and no more refs than the index
+//     file can hold;
+//   * each minute_posn must be -1 or a valid ref position;
+//   * the product label must be NUL-terminated.
+// Bad values are corrected, with a warning in the error string.
+
+void Spdb::_checkHdr()
+
+{
+
+  _hdr.prod_label[SPDB_LABEL_MAX - 1] = '\0';
+
+  si32 maxChunks = 0;
+  struct stat fileStat;
+  if (_indxFile != NULL && fstat(fileno(_indxFile), &fileStat) == 0) {
+    off_t nbytes = fileStat.st_size - (off_t) sizeof(header_t);
+    if (nbytes > 0) {
+      off_t nmax = nbytes / (off_t) sizeof(chunk_ref_t);
+      maxChunks = (nmax > 0x7fffffff ? 0x7fffffff : (si32) nmax);
+    }
+  }
+  
+  if (_hdr.n_chunks < 0 || _hdr.n_chunks > maxChunks) {
+    _errStr += "WARNING - Spdb::_checkHdr\n";
+    _addStrErr("  Bad n_chunks in index file: ", _indxPath);
+    _addIntErr("  n_chunks: ", _hdr.n_chunks);
+    _addIntErr("  Max for file size: ", maxChunks);
+    _hdr.n_chunks = (_hdr.n_chunks < 0 ? 0 : maxChunks);
+  }
+
+  for (int ii = 0; ii < MINS_IN_DAY; ii++) {
+    if (_hdr.minute_posn[ii] < -1 ||
+        _hdr.minute_posn[ii] >= _hdr.n_chunks) {
+      _hdr.minute_posn[ii] = -1;
+    }
+  }
+
+}
+
+/////////////////////////////////////////////////////
 // _readChunkRefs()
 //
 // Read in the chunk refs from the indx file
@@ -3425,6 +3699,7 @@ void Spdb::_readChunkRefs()
     // trim down to size
     _hdr.n_chunks = n_chunks_read;
     _hdrRefBuf.reserve(_hdr.n_chunks * sizeof(chunk_ref_t));
+    _checkHdr();
   }
   
   // aux refs
@@ -3527,6 +3802,20 @@ int Spdb::_readChunk(chunk_ref_t &ref,
   
 {
   
+  // the ref comes from a file: it must lie within the data file
+  // (review C10), so that a bad len cannot size a huge allocation
+
+  struct stat fileStat;
+  if (fstat(fileno(_dataFile), &fileStat) ||
+      (ui64) ref.offset + (ui64) ref.len > (ui64) fileStat.st_size) {
+    _errStr += "ERROR - Spdb::_readChunk\n";
+    _addStrErr(" Prod label: ", _hdr.prod_label);
+    _addIntErr(" Chunk beyond end of data file, offset: ", ref.offset);
+    _addIntErr(" len: ", ref.len);
+    _addStrErr(" Data file: ", _dataPath);
+    return -1;
+  }
+  
   // allocate space in buffer for chunk data
   
   void *chunk = readBuf.reserve(ref.len);
@@ -3556,7 +3845,14 @@ int Spdb::_readChunk(chunk_ref_t &ref,
 
   // uncompress chunk if it is compressed
 
-  if (doUncompress && ta_is_compressed(chunk, ref.len)) {
+  string compErr;
+  if (doUncompress && ta_is_compressed(chunk, ref.len) &&
+      DsSpdbMsg::checkCompressedBuf(chunk, ref.len, compErr)) {
+    // header does not match the chunk: leave it as is
+    _errStr += "WARNING - Spdb::_readChunk\n";
+    _addStrErr(" Prod label: ", _hdr.prod_label);
+    _errStr += compErr;
+  } else if (doUncompress && ta_is_compressed(chunk, ref.len)) {
     ui64 nbytesUncompressed;
     void *uncompressed  = ta_decompress(chunk, &nbytesUncompressed);
     if (uncompressed == NULL) {
@@ -3606,18 +3902,28 @@ int Spdb::_setEarliestValid(time_t valid_time, time_t expire_time)
 
     for (int iday = valid_day + 1; iday <= expire_day; iday++) {
 
+      // skip days already updated to this time or earlier during
+      // this put, so a batch of long-lived chunks does not reopen
+      // the same files for every chunk (review C5)
+
+      map<int, time_t>::iterator done = _earliestValidDone.find(iday);
+      if (done != _earliestValidDone.end() && done->second <= valid_time) {
+        continue;
+      }
+
       // compute midday time
 
       time_t midday_time = iday * SECS_IN_DAY + SECS_IN_DAY / 2;
       
       // read in headers
+      // This creates the day's files if they do not exist: VALID
+      // gets rely on the later day's earliest_valid (review C7).
 
       if (dayObj._openFiles(_prodId, _prodLabel,
 			    midday_time, WriteMode, false)) {
-	if (!_emptyDay) {
-	  _errStr += "ERROR - Spdb::_setEarliestValid\n";
-	  return -1;
-	}
+        _errStr += "ERROR - Spdb::_setEarliestValid\n";
+        _errStr += dayObj.getErrStr();
+        return -1;
       }
 
       // adjust earliest valid time as necessary
@@ -3626,6 +3932,7 @@ int Spdb::_setEarliestValid(time_t valid_time, time_t expire_time)
 	dayObj._hdr.earliest_valid = valid_time;
 	dayObj._writeIndxFile(false);
       }
+      _earliestValidDone[iday] = dayObj._hdr.earliest_valid;
       
       dayObj._closeFiles(false);
 
@@ -4165,32 +4472,63 @@ int Spdb::_defrag()
     aux_ref_t auxCopy(*aux);
    
     // read the chunk, do not uncompress
+    // If a chunk cannot be read, give up on the defrag and leave
+    // the files as they are. Dropping the chunk here would leave
+    // the header's n_chunks, nbytes_data and minute index wrong.
 
-    if (_readChunk(refCopy, auxCopy, readBuf, false) == 0) {
+    if (_readChunk(refCopy, auxCopy, readBuf, false)) {
+      _errStr += "ERROR - Spdb::_defrag\n";
+      _addStrErr("  Prod label: ", _hdr.prod_label);
+      _addIntErr("  Cannot read chunk, defrag abandoned, index: ", i);
+      fclose(defragFile);
+      unlink(defragPath.c_str());
+      return -1;
+    }
 
-      // add to reference buffers, setting the offset first
-      
-      refCopy.offset = (ui32) ftell(defragFile);
-      refBuf.add(&refCopy, sizeof(chunk_ref_t));
-      auxBuf.add(&auxCopy, sizeof(aux_ref_t));
-
-      // write data to defrag file
-      
-      if (ta_fwrite(readBuf.getPtr(), readBuf.getLen(), 1, defragFile) != 1) {
-        int errNum = errno;
-        _errStr += "ERROR - Spdb::_defrag\n";
-        _addStrErr("  Prod label: ", _hdr.prod_label);
-        _errStr += "  Cannot write data to truncated data file.\n";
-        _addStrErr("  File path: ", defragPath);
-        _addIntErr("  Data len: ", readBuf.getLen());
-        _addStrErr("  ", strerror(errNum));
-        fclose(defragFile);
-        return -1;
-      }
-
+    // add to reference buffers, setting the offset first
+    
+    long offset = ftell(defragFile);
+    if (offset < 0 || (ui64) offset + readBuf.getLen() > 0xffffffffULL) {
+      _errStr += "ERROR - Spdb::_defrag\n";
+      _addStrErr("  Prod label: ", _hdr.prod_label);
+      _errStr += "  Data file would exceed 4 GiB, defrag abandoned.\n";
+      fclose(defragFile);
+      unlink(defragPath.c_str());
+      return -1;
+    }
+    refCopy.offset = (ui32) offset;
+    refBuf.add(&refCopy, sizeof(chunk_ref_t));
+    auxBuf.add(&auxCopy, sizeof(aux_ref_t));
+    
+    // write data to defrag file
+    
+    if (readBuf.getLen() > 0 &&
+        ta_fwrite(readBuf.getPtr(), readBuf.getLen(), 1, defragFile) != 1) {
+      int errNum = errno;
+      _errStr += "ERROR - Spdb::_defrag\n";
+      _addStrErr("  Prod label: ", _hdr.prod_label);
+      _errStr += "  Cannot write data to truncated data file.\n";
+      _addStrErr("  File path: ", defragPath);
+      _addIntErr("  Data len: ", readBuf.getLen());
+      _addStrErr("  ", strerror(errNum));
+      fclose(defragFile);
+      unlink(defragPath.c_str());
+      return -1;
     }
     
   } // i
+
+  // flush the defrag file to disk before it replaces the data file
+
+  if (fflush(defragFile) != 0 || fsync(fileno(defragFile)) != 0) {
+    int errNum = errno;
+    _errStr += "ERROR - Spdb::_defrag\n";
+    _addStrErr("  Cannot sync defrag file: ", defragPath);
+    _addStrErr("  ", strerror(errNum));
+    fclose(defragFile);
+    unlink(defragPath.c_str());
+    return -1;
+  }
 
   // close the defrag file and the data file
 

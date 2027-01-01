@@ -74,6 +74,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <map>
 #include <iostream>
 #include <toolsa/MemBuf.hh>
 #include <dataport/port_types.h>
@@ -806,6 +807,10 @@ public:
   
   bool _locked;
   bool _emptyDay;
+
+  // earliest valid time already written to each later day's
+  // header during the current put - see _setEarliestValid()
+  std::map<int, time_t> _earliestValidDone;
   int _openDay;
   
   // file ops
@@ -814,7 +819,8 @@ public:
   int _dataFd;
   FILE *_indxFile;
   FILE *_dataFile;
-  FILE *_lockFile;
+  void *_lockEntry; // process-wide lock state for _dir, see _setLock()
+  open_mode_t _lockMode;
   open_mode_t _openMode;
   bool _filesOpen;
   
@@ -922,6 +928,7 @@ public:
   void _closeFiles(bool sync = true);
 
   int _setLock(open_mode_t mode);
+  int _openAndLockFile(open_mode_t mode, FILE **fpOut);
 
   bool _ignoreLock();
 
@@ -969,6 +976,8 @@ public:
                   int data_type2);
 
   void _readChunkRefs();
+  void _checkHdr();
+  int _checkPutTimes();
 
   int _checkTypeThenReadChunk(int data_type,
                               int data_type2,

@@ -485,6 +485,12 @@ public:
   // Returns 0 on success, -1 on failure, with errStr set.
 
   int checkChunkBounds(string &errStr, bool requireData = false) const;
+
+  // Check a toolsa-compressed buffer before ta_decompress(), which
+  // trusts the sizes in its header. Returns 0 if safe, -1 if not.
+
+  static int checkCompressedBuf(const void *buf, size_t len,
+                                string &errStr);
   
   // get data buffer compression state
   
@@ -739,8 +745,6 @@ private:
   // helpers for disassemble()
 
   static string _partStr(const DsMsgPart *part);
-  static int _checkCompressedBuf(const void *buf, size_t len,
-                                 string &errStr);
 
 };
 
