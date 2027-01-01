@@ -224,8 +224,11 @@ DateTime TwoHourlyDiurnalFileFinder::calcDataTime(const DateTime &search_time) c
 {
   DateTime data_time(search_time);
   
-  data_time.setMonth(CLIMO_MONTH);
+  // set the day before the month, so that the 29th-31st
+  // cannot roll over into the following month
+
   data_time.setDay(CLIMO_DAY);
+  data_time.setMonth(CLIMO_MONTH);
 
   int search_hour = search_time.getHour();
   if (search_hour >= 0 && search_hour < 2)
@@ -269,8 +272,11 @@ DateTime TwoHourlyDiurnalFileFinder::calcDataBeginTime(const DateTime &search_ti
 {
   DateTime begin_time(search_time);
   
-  begin_time.setMonth(CLIMO_MONTH);
+  // set the day before the month, so that the 29th-31st
+  // cannot roll over into the following month
+
   begin_time.setDay(CLIMO_DAY);
+  begin_time.setMonth(CLIMO_MONTH);
 
   int search_hour = search_time.getHour();
   if (search_hour >= 0 && search_hour < 2)
@@ -314,8 +320,11 @@ DateTime TwoHourlyDiurnalFileFinder::calcDataEndTime(const DateTime &search_time
 {
   DateTime end_time(search_time);
   
-  end_time.setMonth(CLIMO_MONTH);
+  // set the day before the month, so that the 29th-31st
+  // cannot roll over into the following month
+
   end_time.setDay(CLIMO_DAY);
+  end_time.setMonth(CLIMO_MONTH);
 
   int search_hour = search_time.getHour();
   if (search_hour >= 0 && search_hour < 2)

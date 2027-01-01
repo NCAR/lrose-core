@@ -146,8 +146,11 @@ DateTime HourlyDiurnalFileFinder::calcDataTime(const DateTime &search_time) cons
 {
   DateTime data_time(search_time);
   
-  data_time.setMonth(CLIMO_MONTH);
+  // set the day before the month, so that the 29th-31st
+  // cannot roll over into the following month
+
   data_time.setDay(CLIMO_DAY);
+  data_time.setMonth(CLIMO_MONTH);
   data_time.setMin(30);
   data_time.setSec(0);
   
@@ -164,8 +167,11 @@ DateTime HourlyDiurnalFileFinder::calcDataBeginTime(const DateTime &search_time)
 {
   DateTime begin_time(search_time);
   
-  begin_time.setMonth(CLIMO_MONTH);
+  // set the day before the month, so that the 29th-31st
+  // cannot roll over into the following month
+
   begin_time.setDay(CLIMO_DAY);
+  begin_time.setMonth(CLIMO_MONTH);
   begin_time.setMin(0);
   begin_time.setSec(0);
   
@@ -182,8 +188,11 @@ DateTime HourlyDiurnalFileFinder::calcDataEndTime(const DateTime &search_time) c
 {
   DateTime end_time(search_time);
   
-  end_time.setMonth(CLIMO_MONTH);
+  // set the day before the month, so that the 29th-31st
+  // cannot roll over into the following month
+
   end_time.setDay(CLIMO_DAY);
+  end_time.setMonth(CLIMO_MONTH);
   end_time.setMin(59);
   end_time.setSec(59);
   

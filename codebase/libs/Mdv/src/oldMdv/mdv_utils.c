@@ -603,6 +603,7 @@ int MDV_plane_rle8_to_BE(void *plane_data)
 int MDV_chunk_data_from_BE(void *c_data, int size, int chunk_id)
 
 {
+  int iret = MDV_SUCCESS;
   si32 *rec_len1 = (si32 *)c_data;
   void *data = (void *)((char *)c_data + sizeof(si32));
   si32 *rec_len2 = (si32 *)((char *)c_data + sizeof(si32) + size);
@@ -620,6 +621,13 @@ int MDV_chunk_data_from_BE(void *c_data, int size, int chunk_id)
   switch(chunk_id)
   {
   case MDV_CHUNK_DOBSON_VOL_PARAMS :
+    /* check the chunk holds the whole struct before swapping */
+    if (size < (int) sizeof(vol_params_t)) {
+      fprintf(stderr, "ERROR - MDV_chunk_data_from_BE\n");
+      fprintf(stderr, "  Dobson vol params chunk too small: %d\n", size);
+      iret = MDV_FAILURE;
+      break;
+    }
     dobson_vol_params_from_BE((vol_params_t *)data);
     break;
     
@@ -628,6 +636,13 @@ int MDV_chunk_data_from_BE(void *c_data, int size, int chunk_id)
     break;
     
   case MDV_CHUNK_DSRADAR_PARAMS :
+    /* check the chunk holds the whole struct before swapping */
+    if (size < (int) sizeof(DsRadarParams_t)) {
+      fprintf(stderr, "ERROR - MDV_chunk_data_from_BE\n");
+      fprintf(stderr, "  DsRadarParams chunk too small: %d\n", size);
+      iret = MDV_FAILURE;
+      break;
+    }
     BE_to_DsRadarParams((DsRadarParams_t *)data);
     break;
     
@@ -653,7 +668,7 @@ int MDV_chunk_data_from_BE(void *c_data, int size, int chunk_id)
 
   *rec_len2 = BE_to_si32(*rec_len2);
 
-  return(MDV_SUCCESS);
+  return(iret);
 }
 
 
@@ -668,6 +683,7 @@ int MDV_chunk_data_from_BE(void *c_data, int size, int chunk_id)
 int MDV_chunk_data_to_BE(void *c_data, int size, int chunk_id)
 
 {
+  int iret = MDV_SUCCESS;
   si32 *rec_len1 = (si32 *)c_data;
   void *data = (void *)((char *)c_data + sizeof(si32));
   si32 *rec_len2 = (si32 *)((char *)c_data + sizeof(si32) + size);
@@ -685,6 +701,13 @@ int MDV_chunk_data_to_BE(void *c_data, int size, int chunk_id)
   switch(chunk_id)
   {
   case MDV_CHUNK_DOBSON_VOL_PARAMS :
+    /* check the chunk holds the whole struct before swapping */
+    if (size < (int) sizeof(vol_params_t)) {
+      fprintf(stderr, "ERROR - MDV_chunk_data_to_BE\n");
+      fprintf(stderr, "  Dobson vol params chunk too small: %d\n", size);
+      iret = MDV_FAILURE;
+      break;
+    }
     dobson_vol_params_to_BE((vol_params_t *)data);
     break;
     
@@ -693,6 +716,13 @@ int MDV_chunk_data_to_BE(void *c_data, int size, int chunk_id)
     break;
     
   case MDV_CHUNK_DSRADAR_PARAMS :
+    /* check the chunk holds the whole struct before swapping */
+    if (size < (int) sizeof(DsRadarParams_t)) {
+      fprintf(stderr, "ERROR - MDV_chunk_data_to_BE\n");
+      fprintf(stderr, "  DsRadarParams chunk too small: %d\n", size);
+      iret = MDV_FAILURE;
+      break;
+    }
     BE_from_DsRadarParams((DsRadarParams_t *)data);
     break;
     
@@ -718,7 +748,7 @@ int MDV_chunk_data_to_BE(void *c_data, int size, int chunk_id)
 
   *rec_len2 = BE_from_si32(*rec_len2);
 
-  return(MDV_SUCCESS);
+  return(iret);
 }
 
 

@@ -83,6 +83,11 @@ DateTime DailyFileFinder::calcBeginTime(const DateTime &data_time) const
 {
   DateTime begin_time(data_time);
   
+  // CLIMO_YEAR is not a leap year, so store Feb 29 with Feb 28
+  // rather than letting it roll over into Mar 1
+
+  if (begin_time.getMonth() == 2 && begin_time.getDay() == 29)
+    begin_time.setDay(28);
   begin_time.setYear(CLIMO_YEAR);
   begin_time.setHour(0);
   begin_time.setMin(0);
@@ -101,6 +106,11 @@ DateTime DailyFileFinder::calcClimoTime(const DateTime &data_time) const
 {
   DateTime climo_time(data_time);
   
+  // CLIMO_YEAR is not a leap year, so store Feb 29 with Feb 28
+  // rather than letting it roll over into Mar 1
+
+  if (climo_time.getMonth() == 2 && climo_time.getDay() == 29)
+    climo_time.setDay(28);
   climo_time.setYear(CLIMO_YEAR);
   climo_time.setHour(12);
   climo_time.setMin(0);
@@ -119,6 +129,11 @@ DateTime DailyFileFinder::calcEndTime(const DateTime &data_time) const
 {
   DateTime end_time(data_time);
   
+  // CLIMO_YEAR is not a leap year, so store Feb 29 with Feb 28
+  // rather than letting it roll over into Mar 1
+
+  if (end_time.getMonth() == 2 && end_time.getDay() == 29)
+    end_time.setDay(28);
   end_time.setYear(CLIMO_YEAR);
   end_time.setHour(23);
   end_time.setMin(59);

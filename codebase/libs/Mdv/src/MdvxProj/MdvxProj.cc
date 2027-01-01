@@ -219,6 +219,7 @@ MdvxProj &MdvxProj::_copy(const MdvxProj &rhs)
   
   if (_math != NULL) {
     delete _math;
+    _math = NULL;
   }
   if (rhs._math != NULL) {
     _math = rhs._math->newDeepCopy();

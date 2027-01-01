@@ -1090,6 +1090,21 @@ int MDV_handle_read_all(MDV_handle_t *mdv, char *file_path,
   }
 
   /*
+   * sanity check the array sizes
+   */
+
+  if (mdv->master_hdr.n_fields < 0 || mdv->master_hdr.n_chunks < 0 ||
+      mdv->master_hdr.max_nz < 0) {
+    fprintf(stderr,
+	    "ERROR: MDV_read_all - bad master header in input file <%s>\n"
+	    "  n_fields %d, n_chunks %d, max_nz %d\n", file_path,
+	    mdv->master_hdr.n_fields, mdv->master_hdr.n_chunks,
+	    mdv->master_hdr.max_nz);
+    fclose(infile);
+    return(-1);
+  }
+
+  /*
    * alloc arrays
    */
 
@@ -1111,6 +1126,20 @@ int MDV_handle_read_all(MDV_handle_t *mdv, char *file_path,
       fprintf(stderr,
 	      "ERROR: MDV_read_all - reading field %d header from "
 	      "input file <%s>\n", ifield, file_path);
+      fclose(infile);
+      return(-1);
+    }
+
+    /*
+     * field_plane is allocated with max_nz levels
+     */
+
+    if (fhdr->nz < 0 || fhdr->nz > mdv->master_hdr.max_nz ||
+	fhdr->nz > MDV_MAX_VLEVELS) {
+      fprintf(stderr,
+	      "ERROR: MDV_read_all - field %d nz %d out of range, "
+	      "max_nz %d, input file <%s>\n",
+	      ifield, fhdr->nz, mdv->master_hdr.max_nz, file_path);
       fclose(infile);
       return(-1);
     }
@@ -1337,7 +1366,8 @@ int MDV_handle_read_field(MDV_handle_t *mdv, char *file_path,
    * Verify the indicated field number.
    */
 
-  if (field_num >= mdv->master_hdr.n_fields)
+  if (field_num < 0 || field_num >= mdv->master_hdr.n_fields ||
+      mdv->master_hdr.n_chunks < 0 || mdv->master_hdr.max_nz < 0)
   {
     fprintf(stderr,
 	    "ERROR: %s - input file <%s> does not contain field number %d\n",
@@ -1371,6 +1401,21 @@ int MDV_handle_read_field(MDV_handle_t *mdv, char *file_path,
     fprintf(stderr,
 	    "ERROR: %s - reading field %d header from input file <%s>\n",
 	    routine_name, ifield, file_path);
+    fclose(infile);
+    return(-1);
+  }
+
+  /*
+   * field_plane is allocated with max_nz levels
+   */
+
+  if (mdv->fld_hdrs->nz < 0 ||
+      mdv->fld_hdrs->nz > mdv->master_hdr.max_nz ||
+      mdv->fld_hdrs->nz > MDV_MAX_VLEVELS) {
+    fprintf(stderr,
+	    "ERROR: %s - field %d nz %d out of range, max_nz %d, "
+	    "input file <%s>\n", routine_name, field_num,
+	    mdv->fld_hdrs->nz, mdv->master_hdr.max_nz, file_path);
     fclose(infile);
     return(-1);
   }

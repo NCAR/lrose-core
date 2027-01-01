@@ -478,6 +478,7 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
             "%s: Error seeking to beginning of output file\n",
             routine_name);
     fclose(outfile);
+    unlink(tmp_path);
     return(MDV_FAILURE);
   }
   
@@ -490,6 +491,7 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
             "%s: Error writing blank master header to output file.\n",
             routine_name);
     fclose(outfile);
+    unlink(tmp_path);
     return(MDV_FAILURE);
   }
   
@@ -508,6 +510,7 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
                 "%s: Error writing vlevel header %d.\n",
                 routine_name, i);
         fclose(outfile);
+        unlink(tmp_path);
         return(MDV_FAILURE);
       }
     }
@@ -559,6 +562,19 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
      */
     
     fhdr = mdv->fld_hdrs[i];
+
+    /*
+     * plane_offsets and plane_sizes are fixed-size arrays
+     */
+
+    if (fhdr.nz < 0 || fhdr.nz > MDV_MAX_VLEVELS) {
+      fprintf(stderr,
+              "%s: Field %d: nz %d out of range, max is %d.\n",
+              routine_name, i, fhdr.nz, MDV_MAX_VLEVELS);
+      fclose(outfile);
+      unlink(tmp_path);
+      return(MDV_FAILURE);
+    }
 
     /*
      * load up field into contiguous array
@@ -617,6 +633,7 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
       MEMbufDelete(field_buf);
       MEMbufDelete(work_buf);
       fclose(outfile);
+      unlink(tmp_path);
       return(MDV_FAILURE);
     }
     
@@ -642,6 +659,7 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
               "%s: Error writing chunk header %d.\n",
               routine_name, i);
       fclose(outfile);
+      unlink(tmp_path);
       return(MDV_FAILURE);
     }
 
@@ -660,14 +678,22 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
             "%s: Error writing master header.\n",
             routine_name);
     fclose(outfile);
+    unlink(tmp_path);
     return(MDV_FAILURE);
   }
 
   /*
-   * close file
+   * close file - check for errors flushing the data, so that
+   * a truncated file is not renamed into place
    */
   
-  fclose(outfile);
+  if (fclose(outfile) != 0) {
+    fprintf(stderr, "ERROR: %s\n", routine_name);
+    fprintf(stderr, "Error closing tmp output file\n");
+    perror(tmp_path);
+    unlink(tmp_path);
+    return(MDV_FAILURE);
+  }
 
   /*
    * rename the tmp file to the final file
@@ -677,6 +703,7 @@ int MDV_handle_write_all(MDV_handle_t *mdv,
     fprintf(stderr, "ERROR: %s\n", routine_name);
     fprintf(stderr, "Error renaming tmp output file %s\n", tmp_path);
     perror(file_path);
+    unlink(tmp_path);
     return(MDV_FAILURE);
   }
 

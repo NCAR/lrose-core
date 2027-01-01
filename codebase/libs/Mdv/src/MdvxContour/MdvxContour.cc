@@ -44,7 +44,6 @@
 #include <Mdv/MdvxContour.hh>
 #include <toolsa/toolsa_macros.h>
 #include <toolsa/mem.h>
-#include <unistd.h>
 using namespace std;
 
 const int MdvxContour::_NumSegs[16] =
@@ -105,6 +104,9 @@ const int MdvxContour::_ContourTriangle[16][3][3] = {
 MdvxContour::MdvxContour()
   
 {
+  _minVal = 0.0;
+  _spacing = 0.0;
+  _spacingIsEqual = false;
 }
 
 ////////////////////////////
@@ -145,6 +147,12 @@ MdvxContour &MdvxContour::_copy(const MdvxContour &rhs)
   if (&rhs == this) {
     return *this;
   }
+
+  _levels = rhs._levels;
+  _vals = rhs._vals;
+  _minVal = rhs._minVal;
+  _spacing = rhs._spacing;
+  _spacingIsEqual = rhs._spacingIsEqual;
 
   return *this;
   
@@ -332,15 +340,23 @@ int MdvxContour::_computeLines(const MdvxField &in_field,
     dy = fhdr.grid_dy;
   }
 
-  if (plane_num > nz - 1) {
+  // the single-plane copy above has nz == 1, so check plane_num
+  // against the number of planes in the input field
+
+  const Mdvx::field_header_t &inFhdr = in_field.getFieldHeader();
+  int nPlanesIn =
+    (inFhdr.proj_type == Mdvx::PROJ_VSECTION) ? inFhdr.ny : inFhdr.nz;
+  if (plane_num < 0 || plane_num > nPlanesIn - 1 || nz < 1) {
     cerr << "ERROR - MdvxContour::_computeLines" << endl;
     cerr << "  Plane num too high: " << plane_num << endl;
-    cerr << "  Max plane num: " << nz - 1 << endl;
+    cerr << "  Max plane num: " << nPlanesIn - 1 << endl;
     delete[] segsPerLevel;
     return -1;
   }
   
-  fl32 *data = ((fl32 *) field.getVol()) + plane_num * nx * ny;
+  // the copy holds only the requested plane, at index 0
+
+  fl32 *data = (fl32 *) field.getVol();
   fl32 missing = fhdr.missing_data_value;
   fl32 bad = fhdr.bad_data_value;
   int *square_thresh = new int[nVals];
@@ -434,11 +450,11 @@ int MdvxContour::_computeLines(const MdvxField &in_field,
 	}
 	
 	first_contour = 0;
-	while (square_thresh[first_contour] == 15 && first_contour < nVals-1) {
+	while (first_contour < nVals-1 && square_thresh[first_contour] == 15) {
 	  first_contour++;
 	}
 	last_contour = nVals - 1;
-	while (square_thresh[last_contour] == 0  && last_contour >= first_contour) {
+	while (last_contour >= first_contour && square_thresh[last_contour] == 0) {
 	  last_contour--;
 	}
 
@@ -492,7 +508,6 @@ int MdvxContour::_computeLines(const MdvxField &in_field,
 	    case -1:
 	      {
 		cerr << "got -1 from sqth: " << square_thresh[ic] << endl;
-		sleep(1);
 	      }
 	    break;
 
@@ -616,10 +631,16 @@ int MdvxContour::computeTriangles(const MdvxField &in_field,
     dy = fhdr.grid_dy;
   }
 
-  if (plane_num > nz - 1) {
+  // the single-plane copy above has nz == 1, so check plane_num
+  // against the number of planes in the input field
+
+  const Mdvx::field_header_t &inFhdr = in_field.getFieldHeader();
+  int nPlanesIn =
+    (inFhdr.proj_type == Mdvx::PROJ_VSECTION) ? inFhdr.ny : inFhdr.nz;
+  if (plane_num < 0 || plane_num > nPlanesIn - 1 || nz < 1) {
     cerr << "ERROR - MdvxContour::computeTriangles" << endl;
     cerr << "  Plane num too high: " << plane_num << endl;
-    cerr << "  Max plane num: " << nz - 1 << endl;
+    cerr << "  Max plane num: " << nPlanesIn - 1 << endl;
     return -1;
   }
 
@@ -651,7 +672,9 @@ int MdvxContour::computeTriangles(const MdvxField &in_field,
     _levels.push_back(level);
   } // ic
 
-  fl32 *data = ((fl32 *) field.getVol()) + plane_num * nx * ny;
+  // the copy holds only the requested plane, at index 0
+
+  fl32 *data = (fl32 *) field.getVol();
   fl32 missing = fhdr.missing_data_value;
   fl32 bad = fhdr.bad_data_value;
   int *square_thresh = new int[nWorkVals];
@@ -716,15 +739,20 @@ int MdvxContour::computeTriangles(const MdvxField &in_field,
 	// compute the index of the first contour below the value
 	// of the corner points
 	
+	// The index is capped at nWorkVals-1, so that the extra top
+	// value (if any) is never itself set in square_thresh.
+	// This keeps first_contour, last_contour and the _levels index
+	// in bounds.
+
 	if (copyPrev) {
 	  cindex0 = cindex1;
 	  cindex3 = cindex2;
 	} else {
-	  cindex0 = _computeIndex(v0, workVals);
-	  cindex3 = _computeIndex(v3, workVals);
+	  cindex0 = MIN(_computeIndex(v0, workVals), nWorkVals - 1);
+	  cindex3 = MIN(_computeIndex(v3, workVals), nWorkVals - 1);
 	}
-	cindex1 = _computeIndex(v1, workVals);
-	cindex2 = _computeIndex(v2, workVals);
+	cindex1 = MIN(_computeIndex(v1, workVals), nWorkVals - 1);
+	cindex2 = MIN(_computeIndex(v2, workVals), nWorkVals - 1);
 	copyPrev = true;
 	
 	for (int k = 0; k < nWorkVals; k++) {
@@ -749,7 +777,7 @@ int MdvxContour::computeTriangles(const MdvxField &in_field,
 	}
 	      
 	last_contour = first_contour;
-	while (square_thresh[last_contour] != 0 && last_contour < nWorkVals) {
+	while (last_contour < nWorkVals && square_thresh[last_contour] != 0) {
 	  last_contour++;
 	}
 
@@ -833,7 +861,6 @@ int MdvxContour::computeTriangles(const MdvxField &in_field,
 	    case -1:
 	      {
 		cerr << "got -1 from sqth: " << square_thresh[ic] << endl;
-		sleep(1);
 	      }
 	    break;
 	    
@@ -966,6 +993,11 @@ void MdvxContour::_sortAndLoad(int contourNum,
   
 //////////////////////////////////////////
 // compute the contour index from a value
+//
+// Returns the number of contour values <= val, i.e. the index
+// of the first contour value above val:
+//   0  if val < vals[0]
+//   nn if val >= vals[nn-1]
 
 int MdvxContour::_computeIndex(double val,
 			       const vector<double> &vals)
@@ -974,59 +1006,27 @@ int MdvxContour::_computeIndex(double val,
 
   int nn = vals.size();
 
-  if (val < vals[0]) {
+  if (nn < 1 || val < vals[0]) {
     return 0;
   } else if (val >= vals[nn-1]) {
-    return nn - 1;
+    return nn;
   }
 
-  // equal spacing?
+  // equal spacing? Only valid for our own _vals vector,
+  // since _minVal and _spacing describe _vals.
 
-  if (_spacingIsEqual) {
+  if (_spacingIsEqual && &vals == &_vals && _spacing > 0) {
     int pos = (int) ((val - _minVal) / _spacing) + 1;
+    if (pos < 1) {
+      pos = 1;
+    } else if (pos > nn - 1) {
+      pos = nn - 1;
+    }
     return pos;
   }
   
-  // try bifurcation search
+  // binary search - vals are in ascending order
   
-  int pos = nn / 2;
-  int delta = nn / 2;
-  for (int ic = 0; ic < nn; ic++) {
-    delta /= 2;
-    if (delta == 0) {
-      delta = 1;
-    }
-    if (val < vals[pos]) {
-      if (val >= vals[pos-1]) {
-	return pos;
-      } else {
-	pos -= delta;
-	if (pos == 0) {
-	  pos = 1;
-	}
-      }
-    } else {
-      pos += delta;
-      if (pos >= nn-1) {
-	pos = nn-1;
-      }
-    }
-  } // ic
-
-  // bifurcation search failed - do linear search
-  // of the corner points
-  
-  cerr << "WARNING - compute_contour_index - bifurcation seach failed" << endl;
-  
-  for (int ic = nn - 1; ic > 0; ic--) {
-    if (val < vals[ic]) {
-      return ic;
-    }
-  }
-
-  cerr << "WARNING - compute_contour_index - should not reach here" << endl;
-  
-  return 0;
+  return (int) (upper_bound(vals.begin(), vals.end(), val) - vals.begin());
 
 }
-

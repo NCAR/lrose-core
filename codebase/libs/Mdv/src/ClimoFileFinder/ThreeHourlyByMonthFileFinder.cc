@@ -179,7 +179,7 @@ DateTime ThreeHourlyByMonthFileFinder::calcEndTime(const DateTime &data_time) co
   else if (data_hour >= 15 && data_hour < 18)
     end_time.setHour(17);
   else if (data_hour >= 18 && data_hour < 21)
-    end_time.setHour(18);
+    end_time.setHour(20);
   else
     end_time.setHour(23);
 
@@ -287,7 +287,7 @@ DateTime ThreeHourlyByMonthFileFinder::calcDataEndTime(const DateTime &search_ti
   else if (search_hour >= 15 && search_hour < 18)
     end_time.setHour(17);
   else if (search_hour >= 18 && search_hour < 21)
-    end_time.setHour(18);
+    end_time.setHour(20);
   else
     end_time.setHour(23);
 

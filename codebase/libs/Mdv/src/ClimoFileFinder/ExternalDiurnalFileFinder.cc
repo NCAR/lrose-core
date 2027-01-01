@@ -36,11 +36,23 @@
  *********************************************************************/
 
 #include <algorithm>
+#include <cstdlib>
 
 #include <Mdv/MdvxTimeList.hh>
 #include <Mdv/climo/ExternalDiurnalFileFinder.hh>
 
 using namespace std;
+
+// Difference between two times of day, in secs, wrapping at midnight,
+// so that 23:50 and 00:10 are 20 minutes apart.
+
+static int timeOfDayDiff(const int secs1, const int secs2)
+{
+  int diff = abs(secs1 - secs2) % 86400;
+  if (diff > 43200)
+    diff = 86400 - diff;
+  return diff;
+}
 
 
 /**********************************************************************
@@ -80,13 +92,15 @@ bool ExternalDiurnalFileFinder::init(const string &climo_dir)
   MdvxTimeList mdv_time_list;
   
   mdv_time_list.setModeFirst(_climoDir);
-  if (mdv_time_list.compile() != 0)
+  if (mdv_time_list.compile() != 0 ||
+      mdv_time_list.getValidTimes().size() < 1)
     return false;
   DateTime start_time = mdv_time_list.getValidTimes()[0];
   
   mdv_time_list.clearMode();
   mdv_time_list.setModeLast(_climoDir);
-  if (mdv_time_list.compile() != 0)
+  if (mdv_time_list.compile() != 0 ||
+      mdv_time_list.getValidTimes().size() < 1)
     return false;
   DateTime end_time = mdv_time_list.getValidTimes()[0];
 
@@ -126,18 +140,23 @@ DateTime ExternalDiurnalFileFinder::calcBeginTime(const DateTime &data_time) con
 
 DateTime ExternalDiurnalFileFinder::calcClimoTime(const DateTime &data_time) const
 {
+  // no climo times available (init() failed or not called)
+
+  if (_dataTimeList.size() < 1)
+    return data_time;
+  
   int data_hour = _calcTime(data_time);
   
   vector< DateTime >::const_iterator time_iter = _dataTimeList.begin();
   
   int curr_time_hour = _calcTime(*time_iter);
-  int time_diff = abs(data_hour - curr_time_hour);
+  int time_diff = timeOfDayDiff(data_hour, curr_time_hour);
   DateTime best_time = *time_iter;
   
   for (++time_iter; time_iter != _dataTimeList.end(); ++time_iter)
   {
     curr_time_hour = _calcTime(*time_iter);
-    int curr_time_diff = abs(data_hour - curr_time_hour);
+    int curr_time_diff = timeOfDayDiff(data_hour, curr_time_hour);
     
     if (curr_time_diff < time_diff)
     {
@@ -182,9 +201,9 @@ DateTime ExternalDiurnalFileFinder::calcDataTime(const DateTime &search_time) co
 DateTime ExternalDiurnalFileFinder::calcDataBeginTime(const DateTime &search_time) const
 {
   DateTime best_time = calcClimoTime(search_time);
-  best_time.setYear(search_time.getYear());
-  best_time.setMonth(search_time.getMonth());
-  best_time.setDay(search_time.getDay());
+  best_time.set(search_time.getYear(), search_time.getMonth(),
+                search_time.getDay(), best_time.getHour(),
+                best_time.getMin(), best_time.getSec());
   
   return best_time - 1800;
 }
@@ -198,9 +217,9 @@ DateTime ExternalDiurnalFileFinder::calcDataBeginTime(const DateTime &search_tim
 DateTime ExternalDiurnalFileFinder::calcDataEndTime(const DateTime &search_time) const
 {
   DateTime best_time = calcClimoTime(search_time);
-  best_time.setYear(search_time.getYear());
-  best_time.setMonth(search_time.getMonth());
-  best_time.setDay(search_time.getDay());
+  best_time.set(search_time.getYear(), search_time.getMonth(),
+                search_time.getDay(), best_time.getHour(),
+                best_time.getMin(), best_time.getSec());
   
   return best_time + 1800;
 }

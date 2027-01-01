@@ -169,6 +169,7 @@ MdvxPjg &MdvxPjg::operator=(const MdvxPjg &rhs)
   Pjg::operator=(rhs);
   this->_coord = rhs._coord;
   this->_supported = rhs._supported;
+  this->_dataOrdering = rhs._dataOrdering;
 
   return *this;
 }
@@ -301,8 +302,8 @@ void MdvxPjg::init(const Mdvx::field_header_t &fhdr)
     _supported = true;
     
     initObliqueStereo(fhdr.proj_origin_lat, fhdr.proj_origin_lon,
-		      static_cast<double>(fhdr.proj_param[1]), 
-		      static_cast<double>(fhdr.proj_param[2]),
+		      static_cast<double>(fhdr.proj_param[0]), 
+		      static_cast<double>(fhdr.proj_param[1]),
 		      fhdr.nx, fhdr.ny, fhdr.nz,
 		      fhdr.grid_dx, fhdr.grid_dy, fhdr.grid_dz,
 		      fhdr.grid_minx, fhdr.grid_miny, fhdr.grid_minz);
@@ -873,8 +874,8 @@ void MdvxPjg::syncToHdrs(Mdvx::master_header_t &mhdr,
   syncToFieldHdr(fhdr);
 
   mhdr.max_nx = MAX(mhdr.max_nx, fhdr.nx);
-  mhdr.max_ny = MAX(mhdr.max_nx, fhdr.ny);
-  mhdr.max_nz = MAX(mhdr.max_nx, fhdr.nz);
+  mhdr.max_ny = MAX(mhdr.max_ny, fhdr.ny);
+  mhdr.max_nz = MAX(mhdr.max_nz, fhdr.nz);
 
   mhdr.sensor_lon = _coord.sensor_lon;
   mhdr.sensor_lat = _coord.sensor_lat;
