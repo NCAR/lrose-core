@@ -64,6 +64,37 @@
 #include <cmath>
 #include <cstdlib>
 
+/////////////////////////////////////////////////////////////
+// parse CF time units, e.g. "hours since 2020-01-01T00:00:00Z"
+// Sets mult (seconds per unit) and epoch (unix time of reference).
+// Returns 0 on success, -1 if the units are not time units.
+
+static int _parseCfTimeUnits(const string &units,
+                             double &mult, double &epoch)
+{
+  // check milliseconds before seconds, since "milliseconds"
+  // contains "seconds"
+  if (units.find("milliseconds") != string::npos) {
+    mult = 0.001;
+  } else if (units.find("seconds") != string::npos) {
+    mult = 1.0;
+  } else if (units.find("minutes") != string::npos) {
+    mult = 60.0;
+  } else if (units.find("hours") != string::npos) {
+    mult = 3600.0;
+  } else if (units.find("days") != string::npos) {
+    mult = 86400.0;
+  } else {
+    return -1;
+  }
+  DateTime rtime;
+  if (rtime.setFromW3c(units.c_str())) {
+    return -1;
+  }
+  epoch = rtime.getTimeAsDouble();
+  return 0;
+}
+
 /////////////////////////////////
 // Constructor
 
@@ -81,6 +112,7 @@ Ncf2MdvTrans::Ncf2MdvTrans()
   _timesInspected = false;
   _expectedNumTimes = -1;
   _timeIndex = -1;
+  _staticFieldFound = false;
   _isRhi = false;
   clearErrStr();
 
@@ -105,6 +137,7 @@ int Ncf2MdvTrans::inspectTimes(const string &path, Mdvx &mdv)
   _timesInspected = false;
   _expectedNumTimes = -1;
   _timeIndex = -1;
+  _staticFieldFound = false;
 
   // check if this is a Radx-supported file
   // if so do not do the time inspection, Radx cannot have multiple times
@@ -714,6 +747,28 @@ int Ncf2MdvTrans::_setTimeInfo()
       double timeBounds[2];
       Nc3Bool ok = boundsVar->get(timeBounds, 1, 2);
       if (ok) {
+        // CF: bounds inherit the units of the coordinate variable,
+        // unless the bounds variable has its own units
+        double mult = 1.0;
+        double epoch = 0.0;
+        Nc3Att* bUnitsAtt = boundsVar->get_att(NcfMdv::units);
+        if (bUnitsAtt == NULL) {
+          bUnitsAtt = _timeDim.var->get_att(NcfMdv::units);
+        }
+        if (bUnitsAtt != NULL) {
+          string bUnits = asString(bUnitsAtt);
+          delete bUnitsAtt;
+          if (_parseCfTimeUnits(bUnits, mult, epoch)) {
+            mult = 1.0;
+            epoch = 0.0;
+          }
+        }
+        if (timeBounds[0] != 0.0) {
+          timeBounds[0] = timeBounds[0] * mult + epoch;
+        }
+        if (timeBounds[1] != 0.0) {
+          timeBounds[1] = timeBounds[1] * mult + epoch;
+        }
         if (timeBounds[0] != 0.0) {
           _mhdr.time_begin = (si32) timeBounds[0];
         }
@@ -783,26 +838,14 @@ void Ncf2MdvTrans::_setTimeInfoForVar(Nc3Var *var)
   string units = asString(unitsAtt);
   delete unitsAtt;
 
-  DateTime rtime;
   double mult = 1.0;
-  if (units.find("seconds") != string::npos) {
-    mult = 1.0;
-  } else if (units.find("minutes") != string::npos) {
-    mult = 60.0;
-  } else if (units.find("hours") != string::npos) {
-    mult = 3600.0;
-  } else if (units.find("days") != string::npos) {
-    mult = 86400.0;
-  } else {
-    // not a time variable
-    return;
-  }
-  if (rtime.setFromW3c(units.c_str())) {
+  double epoch = 0.0;
+  if (_parseCfTimeUnits(units, mult, epoch)) {
     // not a time variable
     return;
   }
   double storedTime = var->as_double(0) * mult;
-  double unixTime = storedTime + rtime.getTimeAsDouble();
+  double unixTime = storedTime + epoch;
 
   // forecast_reference_time?
     
@@ -848,8 +891,8 @@ void Ncf2MdvTrans::_setTimeInfoForVar(Nc3Var *var)
   tdim.dim = dim;
   tdim.var = var;
   for (int jj = 0; jj < dim->size(); jj++){
-    double storedForecastTime = var->as_double(jj);
-    double unixForecastTime = storedForecastTime + rtime.getTimeAsDouble();
+    double storedForecastTime = var->as_double(jj) * mult;
+    double unixForecastTime = storedForecastTime + epoch;
     tdim.times.push_back((time_t) (unixForecastTime + 0.5));
   }
   _timeDims.push_back(tdim);
@@ -866,6 +909,7 @@ int Ncf2MdvTrans::_matchTimeInfoToData()
 
 {
   _validTimes.clear();
+  _staticFieldFound = false;
   
   int fieldNum = 0;
   vector<int> nTimes;
@@ -879,6 +923,11 @@ int Ncf2MdvTrans::_matchTimeInfoToData()
     }
   }
  
+  if (nTimes.empty() && _staticFieldFound) {
+    // only fields without a time dimension, use the default
+    return (int) _timeDim.times.size();
+  }
+
   if (nTimes.empty()) {
     TaStr::AddStr(_errStr, "ERROR - Ncf2MdvTrans::__matchTimeInfoToData");
     TaStr::AddStr(_errStr, "  No time dimension found");
@@ -960,7 +1009,8 @@ int Ncf2MdvTrans::_addOneField(Nc3Var *dataVar, int &fieldNum)
     return 0;
   }
 
-  TimeDim *tdim = _findTimeDim(dataVar);
+  bool hasTimeDim = false;
+  TimeDim *tdim = _findTimeDim(dataVar, &hasTimeDim);
 
   // go for it.
 
@@ -976,7 +1026,8 @@ int Ncf2MdvTrans::_addOneField(Nc3Var *dataVar, int &fieldNum)
 	
   if (_timesInspected && _timeIndex >= 0) {
     // do just the current index
-    if (numTimes == _expectedNumTimes) {
+    // a variable with no time dimension is the same at every index
+    if (numTimes == _expectedNumTimes || !hasTimeDim) {
       if (_addOneTimeDataField(_timeIndex, tdim, dataVar, arrayDim)) {
 	return -1;
       }
@@ -991,6 +1042,12 @@ int Ncf2MdvTrans::_addOneField(Nc3Var *dataVar, int &fieldNum)
       cerr << "ERROR mismatch in number of times for " << dataVar->name() <<
 	" dataNtimes" << numTimes << " expected " << 
 	_expectedNumTimes << endl;
+      return -1;
+    }
+  } else if (!hasTimeDim) {
+    // variable has no time dimension - add it once, at the
+    // first time of the default time dimension
+    if (_addOneTimeDataField(0, tdim, dataVar, arrayDim)) {
       return -1;
     }
   } else {
@@ -1020,8 +1077,15 @@ int Ncf2MdvTrans::_adjustTimeInfo(Nc3Var *dataVar, int &fieldNum,
     return 0;
   }
 
-  TimeDim *tdim = _findTimeDim(dataVar);
+  bool hasTimeDim = false;
+  TimeDim *tdim = _findTimeDim(dataVar, &hasTimeDim);
 
+  if (!hasTimeDim) {
+    // no time dimension, so this variable does not constrain
+    // the number of times
+    _staticFieldFound = true;
+    return 0;
+  }
 
   // here a field that is a grid that is wanted
 
@@ -1281,8 +1345,11 @@ bool Ncf2MdvTrans::_shouldAddField(Nc3Var *dataVar, int &fieldNum)
 /////////////////////////////////////////
 // find the time dimension for this variable
 // if set, it will be the first dimension
+// If hasTimeDim is not NULL, it is set true if the variable's first
+// dimension is a time dimension, false if the default is returned.
 
-Ncf2MdvTrans::TimeDim * Ncf2MdvTrans::_findTimeDim(Nc3Var *dataVar)
+Ncf2MdvTrans::TimeDim * Ncf2MdvTrans::_findTimeDim(Nc3Var *dataVar,
+                                                   bool *hasTimeDim)
 {
   // find the time dimension for this variable
   // if set, it will be the first dimension
@@ -1295,6 +1362,9 @@ Ncf2MdvTrans::TimeDim * Ncf2MdvTrans::_findTimeDim(Nc3Var *dataVar)
       ret = &_timeDims[ii];
     }
   } // ii
+  if (hasTimeDim != NULL) {
+    *hasTimeDim = (ret != NULL);
+  }
   if (ret == NULL) {
     // variable has no time dimesion, use the default
     // NOTE assumes that to be here the default var has been set to something
@@ -1908,6 +1978,10 @@ void Ncf2MdvTrans::_setMasterHeaderCfRadial(const string &path,
   _mhdr.max_nx = vol.getMaxNGates();
   _mhdr.max_ny = _nAngles;
   _mhdr.max_nz = vol.getSweeps().size();
+  if (_mhdr.max_nz > MDV_MAX_VLEVELS) {
+    // see _addFieldCfRadial()
+    _mhdr.max_nz = MDV_MAX_VLEVELS;
+  }
   _mhdr.n_chunks = 0;
   _mhdr.field_grids_differ = false;
   struct stat fstat;
@@ -1958,9 +2032,21 @@ void Ncf2MdvTrans::_addFieldCfRadial(const RadxVol &vol,
   fhdr.struct_id = Mdvx::FIELD_HEAD_MAGIC_COOKIE_64;
   fhdr.record_len2 = fhdr.record_len1;
     
+  // the vlevel header holds at most MDV_MAX_VLEVELS sweeps,
+  // so any extra sweeps are dropped, as for the file headers below
+
+  int nSweeps = (int) vol.getSweeps().size();
+  if (nSweeps > MDV_MAX_VLEVELS) {
+    cerr << "WARNING - Ncf2MdvTrans::_addFieldCfRadial" << endl;
+    cerr << "  Field: " << radxField.getName() << endl;
+    cerr << "  Too many sweeps: " << nSweeps << endl;
+    cerr << "  Only the first " << MDV_MAX_VLEVELS << " will be used" << endl;
+    nSweeps = MDV_MAX_VLEVELS;
+  }
+
   fhdr.nx = radxField.getMaxNGates();
   fhdr.ny = _nAngles;
-  fhdr.nz = vol.getSweeps().size();
+  fhdr.nz = nSweeps;
   if (_isRhi) {
     fhdr.proj_type = Mdvx::PROJ_RHI_RADAR;
   } else {
@@ -2028,7 +2114,7 @@ void Ncf2MdvTrans::_addFieldCfRadial(const RadxVol &vol,
   vhdr.struct_id = Mdvx::VLEVEL_HEAD_MAGIC_COOKIE_64;
   vhdr.record_len2 = vhdr.record_len1;
 
-  for (int isweep = 0; isweep < (int) vol.getSweeps().size(); isweep++) {
+  for (int isweep = 0; isweep < nSweeps; isweep++) {
     const RadxSweep &sweep = *vol.getSweeps()[isweep];
     double fixedAngle = sweep.getFixedAngleDeg();
     vhdr.level[isweep] = fixedAngle;
@@ -2056,7 +2142,7 @@ void Ncf2MdvTrans::_addFieldCfRadial(const RadxVol &vol,
 
   int nxy = fhdr.nx * fhdr.ny;
   Radx::fl32 *radxData = (Radx::fl32 *) radxField.getData();
-  for (int isweep = 0; isweep < (int) vol.getSweeps().size(); isweep++) {
+  for (int isweep = 0; isweep < nSweeps; isweep++) {
 
     const RadxSweep &sweep = *vol.getSweeps()[isweep];
 

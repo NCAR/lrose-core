@@ -57,7 +57,13 @@ NcfVlevelInfo::NcfVlevelInfo (Mdvx::vlevel_header_t &vlevHdr, int vlevelType,
         _vlevHdr(vlevHdr)
 {
 
+  // the vlevel header holds at most MDV_MAX_VLEVELS levels
+  // (Mdv2NcfTrans::_parseMdv rejects fields with more)
+
   _nz = nz;
+  if (_nz > MDV_MAX_VLEVELS) {
+    _nz = MDV_MAX_VLEVELS;
+  }
 
   MEM_zero(_zData);
   memcpy(_zData,  _vlevHdr.level, _nz* sizeof(fl32));
@@ -120,7 +126,11 @@ NcfVlevelInfo::NcfVlevelInfo (Mdvx::vlevel_header_t &vlevHdr, int vlevelType,
       
     case  Mdvx::VERT_TYPE_SIGMA_Z:
       
-      _standardName = "atmosphere_sigma_coordinate";
+      // no CF standard name: atmosphere_sigma_coordinate is
+      // pressure-based, and is read back as SIGMA_P.
+      // The reader (Ncf2MdvField) identifies SIGMA_Z by the long_name.
+
+      _standardName = "";
 
       _units = NcfMdv::level;
 

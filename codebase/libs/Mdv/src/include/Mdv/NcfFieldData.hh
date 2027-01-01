@@ -152,6 +152,11 @@ private:
   float _addOffset;
   float _scaleFactor;
 
+  // packed integer range and fill value, for byte and short packing
+  int _packedMin;
+  int _packedMax;
+  int _packedFill;
+
   bool _outputLatlonArrays;
   bool _compress;
   int _compressionLevel;

@@ -210,6 +210,10 @@ protected:
 
   int _expectedNumTimes;
 
+  // set by _matchTimeInfoToData if a wanted field has no time dimension
+
+  bool _staticFieldFound;
+
   // array dimensions
   //
   // this is filled in for each field to figure out if a field is a grid
@@ -345,7 +349,7 @@ protected:
 
   // find the time dimension for this variable
   // if set, it will be the first dimension
-  TimeDim * _findTimeDim(Nc3Var *dataVar);
+  TimeDim * _findTimeDim(Nc3Var *dataVar, bool *hasTimeDim = NULL);
 
 
   //////////////////////////

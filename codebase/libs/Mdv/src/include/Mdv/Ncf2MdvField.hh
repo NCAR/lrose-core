@@ -194,7 +194,7 @@ protected:
   // Set Z axis
   // Returns 0 on success, -1 on failure
 
-  void _setZAxis();
+  int _setZAxis();
 
   // Set grid data
   // Returns 0 on success, -1 on failure

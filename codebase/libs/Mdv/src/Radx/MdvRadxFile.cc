@@ -395,13 +395,14 @@ int MdvRadxFile::printNative(const string &path, ostream &out,
   Mdvx mdv;
 
   if (path.find(".mdv") != string::npos && mdv.verify(path)) {
+    mdv.setReadPath(path);
     if (mdv.readVolume()) {
       _addErrStr("ERROR - MdvRadxFile::printNative");
       _addErrStr("  Cannot read MDV file, path: ", path);
       _addErrStr(mdv.getErrStr());
       return -1;
     }
-    Mdvx::printVol(cout, &mdv, true, printData);
+    Mdvx::printVol(out, &mdv, true, printData);
     return 0;
   }
 

@@ -384,6 +384,16 @@ int Mdv2NcfTrans::_parseMdv()
       }
     }
       
+    // the vlevel header holds at most MDV_MAX_VLEVELS levels
+
+    if (fhdr.nz > MDV_MAX_VLEVELS) {
+      TaStr::AddStr(_errStr, "ERROR - Mdv2NcfTrans::_parseMdv");
+      TaStr::AddStr(_errStr, "  Field: ", mdvFieldName);
+      TaStr::AddInt(_errStr, "  Too many vert levels, nz: ", fhdr.nz);
+      TaStr::AddInt(_errStr, "  Max allowed: ", MDV_MAX_VLEVELS);
+      return -1;
+    }
+
     // Create projection and grid information object
 
     NcfGridInfo *gridInfo = new NcfGridInfo(fhdr);
@@ -421,6 +431,7 @@ int Mdv2NcfTrans::_parseMdv()
             TaStr::AddStr(_errStr,
                           "ERROR - disassembleVSectSamplePtsBuf64",
                           "  Bad sample point buffer\n");
+            delete gridInfo;
             return -1;
           }
         } else {
@@ -429,6 +440,7 @@ int Mdv2NcfTrans::_parseMdv()
           if(pChunk32 == NULL){
             TaStr::AddStr(_errStr, "ERROR - Mdv2NcfTrans::_parseMdv");
             TaStr::AddStr(_errStr, "  Xsect - no 64 or 32 bit chunks found");
+            delete gridInfo;
             return -1;
           }
           MemBuf buf32;
@@ -439,6 +451,8 @@ int Mdv2NcfTrans::_parseMdv()
             TaStr::AddStr(_errStr,
                           "ERROR - disassembleVSectSamplePtsBuf32",
                           "  Bad sample point buffer\n");
+            delete gridInfo;
+            return -1;
           }
         } // if (pChunk32 ...
         
@@ -491,16 +505,14 @@ int Mdv2NcfTrans::_parseMdv()
 
     // Create NcfFieldData object
     
-    // check MDV field for compression status
+    // set the compression from the NCF settings on the Mdvx object
+    // (defaults: compress, level 4 - see Mdvx::clearMdv2Ncf()).
+    // The field's requested_compression is not used here, since the
+    // readers always set it, and it would override the user's
+    // choice of level or 'no compression'.
 
-    bool compress = false;
-    int compressionLevel = 4;
-    if (fhdr.requested_compression != Mdvx::COMPRESSION_NONE) {
-      compress = true;
-    } else if (_mdv->_ncfCompress) {
-      compress = true;
-      compressionLevel = _mdv->_ncfCompressionLevel;
-    }
+    bool compress = _mdv->_ncfCompress;
+    int compressionLevel = _mdv->_ncfCompressionLevel;
     if (_debug && compress) {
       cerr << "Mdv2NcfTrans::_parseMdv: compress is true, field: " << i << endl;
     }
@@ -1706,6 +1718,17 @@ int Mdv2NcfTrans::convertToRadxVol(const Mdvx &mdv, RadxVol &vol)
     return -1;
   }
 
+  // the sweep angles come from the vlevel header, which holds
+  // at most MDV_MAX_VLEVELS levels
+
+  if (fhdr.nz > MDV_MAX_VLEVELS) {
+    TaStr::AddStr(_errStr, "ERROR - Mdv2NcfTrans::convertToRadxVol");
+    TaStr::AddStr(_errStr, "  Path in use: ", mdv.getPathInUse());
+    TaStr::AddInt(_errStr, "  Too many sweeps, nz: ", fhdr.nz);
+    TaStr::AddInt(_errStr, "  Max allowed: ", MDV_MAX_VLEVELS);
+    return -1;
+  }
+
   _isPolar = true;
 
   // check for polar-RHI
@@ -2015,7 +2038,7 @@ void Mdv2NcfTrans::_cfRadialAddRays(RadxVol &vol)
   MdvxRadar mdvxRadar;
   DsRadarParams rparams;
   bool rparamsAvail = false;
-  if (mdvxRadar.loadFromMdvx(*_mdv) && mdvxRadar.radarParamsAvail()) {
+  if (mdvxRadar.loadFromMdvx(*_mdv) == 0 && mdvxRadar.radarParamsAvail()) {
     rparams = mdvxRadar.getRadarParams();
     rparamsAvail = true;
   }
@@ -2095,9 +2118,11 @@ void Mdv2NcfTrans::_cfRadialAddRays(RadxVol &vol)
         ray->setNSamples(rparams.samplesPerBeam);
         ray->setPulseWidthUsec(rparams.pulseWidth);
         ray->setPrtSec(rparams.prt);
-        double prtRatio = rparams.prt / rparams.prt2;
-        if (prtRatio > 1.0) prtRatio = (1.0 / prtRatio);
-        ray->setPrtRatio(prtRatio);
+        if (rparams.prt > 0 && rparams.prt2 > 0) {
+          double prtRatio = rparams.prt / rparams.prt2;
+          if (prtRatio > 1.0) prtRatio = (1.0 / prtRatio);
+          ray->setPrtRatio(prtRatio);
+        }
         ray->setNyquistMps(rparams.unambigVelocity);
         ray->setUnambigRangeKm(rparams.unambigRange);
         ray->setMeasXmitPowerDbmH(rparams.measXmitPowerDbmH);
@@ -2289,7 +2314,7 @@ void Mdv2NcfTrans::_cfRadialAddSweeps(RadxVol &vol)
   MdvxRadar mdvxRadar;
   DsRadarParams rparams;
   bool rparamsAvail = false;
-  if (mdvxRadar.loadFromMdvx(*_mdv) && mdvxRadar.radarParamsAvail()) {
+  if (mdvxRadar.loadFromMdvx(*_mdv) == 0 && mdvxRadar.radarParamsAvail()) {
     rparams = mdvxRadar.getRadarParams();
     rparamsAvail = true;
   }

@@ -80,6 +80,12 @@ NcfFieldData::NcfFieldData(bool debug,
   
 {
   
+  _addOffset = 0.0;
+  _scaleFactor = 1.0;
+  _packedMin = 0;
+  _packedMax = 0;
+  _packedFill = 0;
+
   // save the incoming field header
   
   _fhdrIn = _mdvField.getFieldHeader();
@@ -172,9 +178,12 @@ int NcfFieldData::addToNc(Nc3File *ncFile, Nc3Dim *timeDim,
 
   // ensure min and max are set appropriately
 
+  // use the min and max of the current data, not the input header
+  // copy, which may be stale
+
   _mdvField.computeMinAndMax();
-  _minOut = _fhdrIn.min_value;
-  _maxOut = _fhdrIn.max_value;
+  _minOut = _mdvField.getFieldHeader().min_value;
+  _maxOut = _mdvField.getFieldHeader().max_value;
   
   // Apply linear transform to the data (to change units for example)
   // if required to non missing data values.
@@ -295,15 +304,35 @@ int NcfFieldData::addToNc(Nc3File *ncFile, Nc3Dim *timeDim,
 
     if (_packingRequested == DsMdvx::NCF_PACK_ASIS) {
 
+      // MDV value u (0 to 65535) is stored as u - 32768, the
+      // inverse of the reader (Ncf2MdvField), which uses
+      // bias = add_offset - 32768 * scale.
+      // The full range is valid; the fill value is the MDV missing
+      // code, which valid data does not use.
+
       _scaleFactor = _fhdrIn.scale;
-      _addOffset = _fhdrIn.bias - shortMin * _scaleFactor;
+      _addOffset = _fhdrIn.bias + 32768.0 * _scaleFactor;
+      shortMin = -32768;
+      double mdvMiss = _fhdrIn.missing_data_value;
+      if (mdvMiss >= 0.0 && mdvMiss <= 65535.0 && mdvMiss == floor(mdvMiss)) {
+        fillValue = (si16) ((int) mdvMiss - 32768);
+      }
 
     } else {
       
       _addOffset = (_maxOut + _minOut) / 2.0;
-      _scaleFactor = (_maxOut - _minOut) / (pow(2.0, 16.0) - 2);
+      if (_maxOut > _minOut) {
+        _scaleFactor = (_maxOut - _minOut) / (pow(2.0, 16.0) - 2);
+      } else {
+        // constant field
+        _scaleFactor = 1.0;
+      }
 
     }
+
+    _packedMin = shortMin;
+    _packedMax = shortMax;
+    _packedFill = fillValue;
     
     iret |= !_ncVar->add_att(NcfMdv::scale_factor, _scaleFactor);
     iret |= !_ncVar->add_att(NcfMdv::add_offset, _addOffset);
@@ -319,15 +348,34 @@ int NcfFieldData::addToNc(Nc3File *ncFile, Nc3Dim *timeDim,
 
     if (_packingRequested == DsMdvx::NCF_PACK_ASIS) {
 
+      // MDV value u (0 to 255) is stored as u - 128, the inverse
+      // of the reader, which uses bias = add_offset - 128 * scale.
+      // The full range is valid; the fill value is the MDV missing
+      // code, which valid data does not use.
+
       _scaleFactor = _fhdrIn.scale;
-      _addOffset = _fhdrIn.bias - byteMin * _scaleFactor;
+      _addOffset = _fhdrIn.bias + 128.0 * _scaleFactor;
+      byteMin = -128;
+      double mdvMiss = _fhdrIn.missing_data_value;
+      if (mdvMiss >= 0.0 && mdvMiss <= 255.0 && mdvMiss == floor(mdvMiss)) {
+        fillValue = (si08) ((int) mdvMiss - 128);
+      }
 
     } else {
       
       _addOffset = (_maxOut + _minOut) / 2.0;
-      _scaleFactor = (_maxOut - _minOut) / (pow(2.0, 8.0) - 2);
+      if (_maxOut > _minOut) {
+        _scaleFactor = (_maxOut - _minOut) / (pow(2.0, 8.0) - 2);
+      } else {
+        // constant field
+        _scaleFactor = 1.0;
+      }
 
     }
+
+    _packedMin = byteMin;
+    _packedMax = byteMax;
+    _packedFill = fillValue;
     
     iret |= !_ncVar->add_att(NcfMdv::scale_factor, _scaleFactor);
     iret |= !_ncVar->add_att(NcfMdv::add_offset, _addOffset);
@@ -511,14 +559,20 @@ int NcfFieldData::writeToFile(Nc3File *ncFile, string &errStr)
   } else if(_packingUsed == DsMdvx::NCF_PACK_BYTE) {
     
     si08 *byteData = new si08[arraySize];
-    si08 miss = -128;
+    si08 miss = (si08) _packedFill;
 
     for (int j = 0; j < arraySize; j++) {
 
       // pack non missing data, assign fill val to missing data
 
       if (fl32Data[j] != _missing) {
-        byteData[j] = (si08) (round((fl32Data[j] - _addOffset) / _scaleFactor));
+        double packed = round((fl32Data[j] - _addOffset) / _scaleFactor);
+        if (packed < _packedMin) {
+          packed = _packedMin;
+        } else if (packed > _packedMax) {
+          packed = _packedMax;
+        }
+        byteData[j] = (si08) packed;
       } else {
         byteData[j] = miss;
       }
@@ -534,14 +588,20 @@ int NcfFieldData::writeToFile(Nc3File *ncFile, string &errStr)
     // Pack short data. See method comment for packing algorithm
 
     si16* shortData = new si16[arraySize];
-    si16 miss = -32768;
+    si16 miss = (si16) _packedFill;
 
     for (int j = 0; j < arraySize; j++) {
 
       // pack non missing data, assign fill val to missing data
       
       if (fl32Data[j] != _missing) {
-        shortData[j] = (si16) round((fl32Data[j] - _addOffset) / _scaleFactor);
+        double packed = round((fl32Data[j] - _addOffset) / _scaleFactor);
+        if (packed < _packedMin) {
+          packed = _packedMin;
+        } else if (packed > _packedMax) {
+          packed = _packedMax;
+        }
+        shortData[j] = (si16) packed;
       } else {
         shortData[j] = miss;
       }

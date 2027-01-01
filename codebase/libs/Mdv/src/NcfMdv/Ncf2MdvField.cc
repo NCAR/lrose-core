@@ -46,6 +46,55 @@
 #include <Mdv/NcfMdv.hh>
 #include <Mdv/Ncf2MdvField.hh>
 
+///////////////////////////////////////////////////////////////
+// Read the data for one volume from a variable with dimensions
+// (y,x), (z,y,x), (t,y,x) or (t,z,y,x).
+// If hasTimeDim is true, the first dimension is time, and only the
+// hyperslab for timeIndex is read.
+// The buffer must hold nz * ny * nx values.
+// Returns true on success, false on failure.
+
+template <class T>
+static Nc3Bool _readVolume(Nc3Var *var, T *buf,
+                           bool hasTimeDim, long timeIndex,
+                           bool hasZ, long nz, long ny, long nx,
+                           string &errStr)
+{
+  long cur[4] = {0, 0, 0, 0};
+  Nc3Bool iret = 0;
+  int ndims = var->num_dims();
+  if (ndims == 2) {
+    iret = var->get(buf, ny, nx);
+  } else if (ndims == 3) {
+    if (hasTimeDim) {
+      cur[0] = timeIndex;
+      if (var->set_cur(cur)) {
+        iret = var->get(buf, 1, ny, nx);
+      }
+    } else if (hasZ) {
+      iret = var->get(buf, nz, ny, nx);
+    } else {
+      TaStr::AddStr(errStr, "ERROR - ndims 3 but no time or z dimension");
+    }
+  } else if (ndims == 4) {
+    if (hasTimeDim && hasZ) {
+      cur[0] = timeIndex;
+      if (var->set_cur(cur)) {
+        iret = var->get(buf, 1, nz, ny, nx);
+      }
+    } else if (!hasTimeDim) {
+      TaStr::AddStr(errStr, "ERROR - ndims 4 but first dim is not time");
+    } else {
+      TaStr::AddStr(errStr, "ERROR - ndims 4 but zVar is NULL");
+    }
+  } else {
+    TaStr::AddInt(errStr, "ERROR - unsupported number of dims: ", ndims);
+  }
+  // reset the start corner for later reads
+  var->set_cur((long) 0);
+  return iret;
+}
+
 // Constructor
 
 Ncf2MdvField::Ncf2MdvField(bool debug,
@@ -204,6 +253,21 @@ int Ncf2MdvField::_setProjType()
 
 {
 
+  // true if var has the given standard_name
+
+  auto isCoordVar = [this](Nc3Var *var, const char *stdName) -> bool {
+    if (var == NULL) {
+      return false;
+    }
+    Nc3Att *att = var->get_att(NcfMdv::standard_name);
+    if (att == NULL) {
+      return false;
+    }
+    string name = _asString(att);
+    delete att;
+    return (name.compare(stdName) == 0);
+  };
+
   // init
 
   _projVar = NULL;
@@ -271,7 +335,7 @@ int Ncf2MdvField::_setProjType()
                   _projVar->name());
     return -1;
   }
-  string _projTypeStr = _asString(projTypeAtt);
+  _projTypeStr = _asString(projTypeAtt);
   delete projTypeAtt;
 
   if (_projTypeStr.compare(NcfMdv::albers_conical_equal_area) == 0) {
@@ -301,6 +365,17 @@ int Ncf2MdvField::_setProjType()
     _projType = Mdvx::PROJ_VERT_PERSP;
   } else if (_projTypeStr.compare(NcfMdv::vertical_section) == 0) {
     _projType = Mdvx::PROJ_VSECTION;
+  } else {
+    // unrecognised mapping: accept as lat/lon only if the
+    // coordinates say so, otherwise fail
+    _projType = Mdvx::PROJ_UNKNOWN;
+    if (isCoordVar(_xVar, NcfMdv::longitude) &&
+        isCoordVar(_yVar, NcfMdv::latitude)) {
+      cerr << "WARNING - Ncf2MdvField::_setProjType" << endl;
+      cerr << "  Unrecognised grid_mapping_name: " << _projTypeStr << endl;
+      cerr << "  Coordinates are longitude/latitude, using lat/lon" << endl;
+      _projType = Mdvx::PROJ_LATLON;
+    }
   }
 
   if (_projType == Mdvx::PROJ_UNKNOWN) {
@@ -723,7 +798,9 @@ int Ncf2MdvField::_setGridDimensions()
 
   // z dimension
 
-  _setZAxis();
+  if (_setZAxis()) {
+    return -1;
+  }
 
   return 0;
 
@@ -808,7 +885,7 @@ int Ncf2MdvField::_setXYAxis(const string &axisName,
 // Set Z axis
 // Returns 0 on success, -1 on failure
 
-void Ncf2MdvField::_setZAxis()
+int Ncf2MdvField::_setZAxis()
   
 {
 
@@ -818,7 +895,17 @@ void Ncf2MdvField::_setZAxis()
     _fhdr.grid_dz = 1;
     _fhdr.vlevel_type = Mdvx::VERT_TYPE_SURFACE;
     _vhdr.type[0] =  Mdvx::VERT_TYPE_SURFACE;
-    return;
+    return 0;
+  }
+
+  // the vlevel header holds at most MDV_MAX_VLEVELS levels
+
+  if (_zDim->size() > MDV_MAX_VLEVELS) {
+    TaStr::AddStr(_errStr, "ERROR - Ncf2MdvField::_setZAxis");
+    TaStr::AddStr(_errStr, "  Field: ", _fhdr.field_name);
+    TaStr::AddInt(_errStr, "  Too many vert levels, nz: ", _zDim->size());
+    TaStr::AddInt(_errStr, "  Max allowed: ", MDV_MAX_VLEVELS);
+    return -1;
   }
 
   // get attributes
@@ -849,6 +936,11 @@ void Ncf2MdvField::_setZAxis()
   Mdvx::vlevel_type_t vlevelType = Mdvx::VERT_TYPE_Z;
   if (!longName.compare("surface")) {
     vlevelType = Mdvx::VERT_TYPE_SURFACE;
+  } else if (!longName.compare("sigma z levels")) {
+    // as written by NcfVlevelInfo for SIGMA_Z; checked before the
+    // standard name, since older files also have
+    // standard_name atmosphere_sigma_coordinate
+    vlevelType = Mdvx::VERT_TYPE_SIGMA_Z;
   } else if (!standardName.compare("atmosphere_sigma_coordinate")) {
     vlevelType = Mdvx::VERT_TYPE_SIGMA_P;
   } else if (!units.compare("mb") ||
@@ -901,14 +993,14 @@ void Ncf2MdvField::_setZAxis()
   }
 
   if (vlevelType != Mdvx::VERT_TYPE_Z) {
-    return;
+    return 0;
   }
 
   // convert units as required
   
   if (units.compare("km") == 0) {
     // already km
-    return;
+    return 0;
   }
   
   // convert units to km as required
@@ -920,7 +1012,7 @@ void Ncf2MdvField::_setZAxis()
     _vhdr.level[ii] = vlevels[ii] * mult;
   }
 
-  return;
+  return 0;
 
 }
 
@@ -936,14 +1028,17 @@ int Ncf2MdvField::_setGridData()
 
   size_t nPtsVol = _fhdr.nx * _fhdr.ny * _fhdr.nz;
 
-  size_t tDimSize = 1; 
-  if (_tVar!= NULL && _tDim != NULL) {
-    tDimSize = _tDim->size();
-  }
-  
-  // compute number of points contained in _var4Data
+  // the variable is time-dependent only if its first dimension
+  // is the time dimension - if so, only _timeIndex is read
 
-  size_t nPtsTotal =  _fhdr.nx * _fhdr.ny * _fhdr.nz * tDimSize;
+  bool hasTimeDim = false;
+  if (_tVar != NULL && _tDim != NULL && _var4Data->num_dims() > 0) {
+    Nc3Dim *dim0 = _var4Data->get_dim(0);
+    if (dim0 != NULL && strcmp(dim0->name(), _tDim->name()) == 0) {
+      hasTimeDim = true;
+    }
+  }
+  bool hasZ = (_zVar != NULL);
 
   // get scale and offset
 
@@ -1045,37 +1140,15 @@ int Ncf2MdvField::_setGridData()
       if (_readData) {
 
         TaArray<ncbyte> inData_;
-        ncbyte *inData = inData_.alloc(nPtsTotal);
-        for (size_t kk = 0; kk < nPtsTotal; kk++) {
+        ncbyte *inData = inData_.alloc(nPtsVol);
+        for (size_t kk = 0; kk < nPtsVol; kk++) {
           inData[kk] = _fhdr.missing_data_value;
         }
 
-        Nc3Bool iret = 0;
-        size_t ndims = _var4Data->num_dims();
-        if (ndims == 2) {
-          iret = _var4Data->get(inData, _fhdr.ny, _fhdr.nx);
-        } else if (ndims == 3) {
-          if (_tVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.ny, _fhdr.nx);
-          } else if (_zVar != NULL) {
-            iret = _var4Data->get(inData, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-          } else {
-            TaStr::AddStr(_errStr, "ERROR - ndims 3 but tVar and zVar are NULL");
-          }
-        } else if (ndims == 4) {
-          if (_tVar != NULL && _zVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-            if (_tVar == NULL) {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but tVar is NULL");
-            } else {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but zVar is NULL");
-            }
-          }
-        }
-        if (iret == 0) {
-          // try just (y,x)
-          iret = _var4Data->get(inData, _fhdr.ny, _fhdr.nx);
-        }
+        Nc3Bool iret = _readVolume(_var4Data, inData,
+                                   hasTimeDim, _timeIndex,
+                                   hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
+                                   _errStr);
         if (iret == 0) {
           TaStr::AddStr(_errStr, "ERROR - Ncf2MdvField::_setGridData");
           TaStr::AddStr(_errStr, "  Reading byte data, field: ", _fhdr.field_name);
@@ -1083,8 +1156,6 @@ int Ncf2MdvField::_setGridData()
           return -1;
         }
 
-        inData = inData + _timeIndex * nPtsVol;
-        
         for (size_t ii = 0; ii < nPtsVol; ii++) {
           if ((hasFillValue && inData[ii] == fillValue) ||
               (hasValidMin && inData[ii] < validMin) ||
@@ -1171,30 +1242,11 @@ int Ncf2MdvField::_setGridData()
       if (_readData) {
 
         TaArray<short> inData_;
-        short *inData = inData_.alloc(nPtsTotal);
-        Nc3Bool iret = 0;
-        
-        size_t ndims = _var4Data->num_dims();
-        if (ndims == 2) {
-          iret = _var4Data->get(inData, _fhdr.ny, _fhdr.nx);
-        } else if (ndims == 3) {
-          if (_tVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.ny, _fhdr.nx);
-          } else if (_zVar != NULL) {
-            iret = _var4Data->get(inData, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-          } else {
-            TaStr::AddStr(_errStr, "ERROR - ndims 3 but tVar and zVar are NULL");
-          }
-        } else if (ndims == 4) {
-          if (_tVar != NULL && _zVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-            if (_tVar == NULL) {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but tVar is NULL");
-            } else {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but zVar is NULL");
-            }
-          }
-        }
+        short *inData = inData_.alloc(nPtsVol);
+        Nc3Bool iret = _readVolume(_var4Data, inData,
+                                   hasTimeDim, _timeIndex,
+                                   hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
+                                   _errStr);
         
         if (iret == 0) {
           TaStr::AddStr(_errStr, "ERROR - Ncf2MdvField::_setGridData");
@@ -1203,9 +1255,6 @@ int Ncf2MdvField::_setGridData()
           return -1;
         }
         
-        // Advance to desired time step or grid in the inData array
-        
-        inData = inData + _timeIndex * nPtsVol;
         
         ui16 *ui16Data = (ui16 *) _data;
         for (size_t ii = 0; ii < nPtsVol; ii++) {
@@ -1318,30 +1367,11 @@ int Ncf2MdvField::_setGridData()
       if (_readData) {
 
         TaArray<int> inData_;
-        int *inData = inData_.alloc(nPtsTotal);
-        Nc3Bool iret = 0;
-        
-        size_t ndims = _var4Data->num_dims();
-        if (ndims == 2) {
-          iret = _var4Data->get(inData, _fhdr.ny, _fhdr.nx);
-        } else if (ndims == 3) {
-          if (_tVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.ny, _fhdr.nx);
-          } else if (_zVar != NULL) {
-            iret = _var4Data->get(inData, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-          } else {
-            TaStr::AddStr(_errStr, "ERROR - ndims 3 but tVar and zVar are NULL");
-          }
-        } else if (ndims == 4) {
-          if (_tVar != NULL && _zVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-            if (_tVar == NULL) {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but tVar is NULL");
-            } else {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but zVar is NULL");
-            }
-          }
-        }
+        int *inData = inData_.alloc(nPtsVol);
+        Nc3Bool iret = _readVolume(_var4Data, inData,
+                                   hasTimeDim, _timeIndex,
+                                   hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
+                                   _errStr);
         
         if (iret == 0) {
           TaStr::AddStr(_errStr, "ERROR - Ncf2MdvField::_setGridData");
@@ -1350,9 +1380,6 @@ int Ncf2MdvField::_setGridData()
           return -1;
         }
         
-        // Advance to desired time step or grid in the inData array
-        
-        inData = inData + _timeIndex * nPtsVol;
 
         if (isRgba) {
           memcpy(_data, inData, nPtsVol * sizeof(ui32));
@@ -1444,30 +1471,11 @@ int Ncf2MdvField::_setGridData()
       if (_readData) {
 
         TaArray<float> inData_;
-        float *inData = inData_.alloc(nPtsTotal);
-        Nc3Bool iret = 0;
-        
-        size_t ndims = _var4Data->num_dims();
-        if (ndims == 2) {
-          iret = _var4Data->get(inData, _fhdr.ny, _fhdr.nx);
-        } else if (ndims == 3) {
-          if (_tVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.ny, _fhdr.nx);
-          } else if (_zVar != NULL) {
-            iret = _var4Data->get(inData, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-          } else {
-            TaStr::AddStr(_errStr, "ERROR - ndims 3 but tVar and zVar are NULL");
-          }
-        } else if (ndims == 4) {
-          if (_tVar != NULL && _zVar != NULL) {
-            iret = _var4Data->get(inData, tDimSize, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-            if (_tVar == NULL) {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but tVar is NULL");
-            } else {
-              TaStr::AddStr(_errStr, "ERROR - ndims 4 but zVar is NULL");
-            }
-          }
-        }
+        float *inData = inData_.alloc(nPtsVol);
+        Nc3Bool iret = _readVolume(_var4Data, inData,
+                                   hasTimeDim, _timeIndex,
+                                   hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
+                                   _errStr);
         
         if (iret == 0) {
           TaStr::AddStr(_errStr, "ERROR - Ncf2MdvField::_setGridData");
@@ -1476,9 +1484,6 @@ int Ncf2MdvField::_setGridData()
           return -1;
         }
         
-        // Advance to desired time step or grid in the inData array
-        
-        inData = inData + _timeIndex * nPtsVol;
         
         fl32 *fl32Data = (fl32 *) _data;
         for (size_t ii = 0; ii < nPtsVol; ii++) {
@@ -1561,18 +1566,11 @@ int Ncf2MdvField::_setGridData()
       if (_readData) {
         
         TaArray<double> inData_;
-        double *inData = inData_.alloc(nPtsTotal);
-        Nc3Bool iret = 0;
-        
-        if (_tVar != NULL && _zVar != NULL) {
-          iret = _var4Data->get( inData, tDimSize, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-        } else if (_tVar != NULL) {
-          iret = _var4Data->get(inData, tDimSize, _fhdr.ny, _fhdr.nx);
-        } else if (_zVar != NULL) {
-          iret = _var4Data->get(inData, _fhdr.nz, _fhdr.ny, _fhdr.nx);
-        } else {
-          iret = _var4Data->get(inData, _fhdr.ny, _fhdr.nx);
-        }
+        double *inData = inData_.alloc(nPtsVol);
+        Nc3Bool iret = _readVolume(_var4Data, inData,
+                                   hasTimeDim, _timeIndex,
+                                   hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
+                                   _errStr);
         
         if (iret == 0) {
           TaStr::AddStr(_errStr, "ERROR - Ncf2MdvField::_setGridData");
@@ -1581,9 +1579,6 @@ int Ncf2MdvField::_setGridData()
           return -1;
         }
         
-        // Advance to desired time step or grid in the inData array
-        
-        inData = inData + _timeIndex * nPtsVol;
         
         fl32 *fl32Data = (fl32 *) _data;
         for (size_t ii = 0; ii < nPtsVol; ii++) {
