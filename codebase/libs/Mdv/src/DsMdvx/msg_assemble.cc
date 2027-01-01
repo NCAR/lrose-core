@@ -39,6 +39,27 @@
 #include <toolsa/TaStr.hh>
 using namespace std;
 
+//////////////////////////////////////////////////////////////////
+// Check whether all fields have file headers (field and vlevel).
+// The file header parts are matched to fields by position on the
+// receiving side, so they must be added either for all fields or
+// for none.
+
+static bool allFieldsHaveFileHdrs(const DsMdvx &mdvx)
+{
+  if (mdvx.getNFields() == 0) {
+    return false;
+  }
+  for (size_t i = 0; i < mdvx.getNFields(); i++) {
+    const MdvxField *field = mdvx.getFieldByNum(i);
+    if (field->getFieldHeaderFile() == NULL ||
+        field->getVlevelHeaderFile() == NULL) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /////////////////////////////////////////////////////
 // assemble readAllHeaders message
 //
@@ -2073,10 +2094,11 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
     _addSingleBuffer(buf);
     
     // if requested, add headers exactly as in the file
+    bool addFileHdrs = allFieldsHaveFileHdrs(mdvx);
     for (size_t i = 0; i < mdvx.getNFields(); i++) {
       const Mdvx::field_header_t *fhdrFile = mdvx.getFieldByNum(i)->getFieldHeaderFile();
       const Mdvx::vlevel_header_t *vhdrFile = mdvx.getFieldByNum(i)->getVlevelHeaderFile();
-      if (fhdrFile != NULL && vhdrFile != NULL) {
+      if (addFileHdrs) {
         if (_use32BitHeaders) {
           // 32-bit
           _addFieldHeader32(*fhdrFile, MDVP_FIELD_HEADER_FILE_FIELD_PART_32);
@@ -2098,6 +2120,7 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
       // 32-bit
       // add master header
       _addMasterHeader32(mdvx.getMasterHeader(), MDVP_MASTER_HEADER_PART_32);
+      bool addFileHdrs = allFieldsHaveFileHdrs(mdvx);
       // add fields
       for (size_t i = 0; i < mdvx.getNFields(); i++) {
         MdvxField *field = mdvx.getFieldByNum(i);
@@ -2111,7 +2134,7 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
         // field headers as in file
         const Mdvx::field_header_t *fhdrFile = field->getFieldHeaderFile();
         const Mdvx::vlevel_header_t *vhdrFile = field->getVlevelHeaderFile();
-        if (fhdrFile != NULL && vhdrFile != NULL) {
+        if (addFileHdrs) {
           _addFieldHeader32(*fhdrFile, MDVP_FIELD_HEADER_FILE_FIELD_PART_32);
           _addVlevelHeader32(*vhdrFile, MDVP_VLEVEL_HEADER_FILE_FIELD_PART_32,
                              fhdrFile->nz, fhdrFile->field_name);
@@ -2130,6 +2153,7 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
       // 64-bit
       // add master header
       _addMasterHeader64(mdvx.getMasterHeader(), MDVP_MASTER_HEADER_PART_64);
+      bool addFileHdrs = allFieldsHaveFileHdrs(mdvx);
       // fields
       for (size_t i = 0; i < mdvx.getNFields(); i++) {
         MdvxField *field = mdvx.getFieldByNum(i);
@@ -2143,7 +2167,7 @@ void DsMdvxMsg::_addHdrsAndDataExtended(const DsMdvx &mdvx)
         // field headers as in file
         const Mdvx::field_header_t *fhdrFile = field->getFieldHeaderFile();
         const Mdvx::vlevel_header_t *vhdrFile = field->getVlevelHeaderFile();
-        if (fhdrFile != NULL && vhdrFile != NULL) {
+        if (addFileHdrs) {
           _addFieldHeader64(*fhdrFile, MDVP_FIELD_HEADER_FILE_FIELD_PART_64);
           _addVlevelHeader64(*vhdrFile, MDVP_VLEVEL_HEADER_FILE_FIELD_PART_64,
                              fhdrFile->nz, fhdrFile->field_name);

@@ -81,6 +81,11 @@ string DsMdvxMsg::getLabelForPart(int id) const
 {
   
   PartHeaderLabelMap::const_iterator pos = _partIdLabels.find(id);
+  if (pos == _partIdLabels.end()) {
+    char label[64];
+    snprintf(label, sizeof(label), "UNKNOWN_PART_%d", id);
+    return label;
+  }
   return pos->second;
 }
 

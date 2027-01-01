@@ -1478,9 +1478,9 @@ int DsMdvxMsg::_getSingleBuffer(DsMdvx &mdvx)
 
     // 32-bit
 
-    if (getPartByType(MDVP_FIELD_HEADER_FILE_FIELD_PART_32) != NULL &&
-        getPartByType(MDVP_VLEVEL_HEADER_FILE_FIELD_PART_32) != NULL) {
-      int n_fields = mdvx._mhdr.n_fields;
+    int n_fields = mdvx._mhdr.n_fields;
+    if (partExists(MDVP_FIELD_HEADER_FILE_FIELD_PART_32) == n_fields &&
+        partExists(MDVP_VLEVEL_HEADER_FILE_FIELD_PART_32) == n_fields) {
       for (int ifield = 0; ifield < n_fields; ifield++) {
         MdvxField *field = mdvx.getField(ifield);
         if (field == NULL) {
@@ -1513,9 +1513,9 @@ int DsMdvxMsg::_getSingleBuffer(DsMdvx &mdvx)
 
     // 64-bit
 
-    if (getPartByType(MDVP_FIELD_HEADER_FILE_FIELD_PART_64) != NULL &&
-        getPartByType(MDVP_VLEVEL_HEADER_FILE_FIELD_PART_64) != NULL) {
-      int n_fields = mdvx._mhdr.n_fields;
+    int n_fields = mdvx._mhdr.n_fields;
+    if (partExists(MDVP_FIELD_HEADER_FILE_FIELD_PART_64) == n_fields &&
+        partExists(MDVP_VLEVEL_HEADER_FILE_FIELD_PART_64) == n_fields) {
       for (int ifield = 0; ifield < n_fields; ifield++) {
         MdvxField *field = mdvx.getField(ifield);
         if (field == NULL) {
@@ -1684,7 +1684,28 @@ int DsMdvxMsg::_getTimeListOptions(DsMdvx &mdvx)
 {
 
   // get URL
-  DsMsgPart *part = getPartByType(DS_URL);
+  // The time list URL part is added immediately before the time
+  // list options parts (see _addTimeListOptions()). The message may
+  // also contain a read URL part, earlier in the message, so we use
+  // the last DS_URL part preceding the time list options.
+  // If that cannot be found, fall back on the first DS_URL part.
+  DsMsgPart *part = NULL;
+  for (ssize_t ii = 0; ii < getNParts(); ii++) {
+    DsMsgPart *pp = getPart(ii);
+    if (pp == NULL) {
+      continue;
+    }
+    if (pp->getType() == MDVP_TIME_LIST_OPTIONS_PART_32 ||
+        pp->getType() == MDVP_TIME_LIST_OPTIONS_PART_64) {
+      break;
+    }
+    if (pp->getType() == DS_URL) {
+      part = pp;
+    }
+  }
+  if (part == NULL) {
+    part = getPartByType(DS_URL);
+  }
   if (part == NULL) {
     _errStr += "ERROR - DsMdvxMsg::_getTimeListOptions.\n";
     _errStr += "  Cannot find URL part.\n";
@@ -1921,63 +1942,43 @@ int DsMdvxMsg::_getField(Mdvx &mdvx, int field_num)
   MdvxField *field = new MdvxField(fhdr, vhdr, tmpbuf.getPtr(), false, false);
   mdvx.addField(field);
 
-  // get file headers if appropriate
+  // get file headers if appropriate.
+  // The file header parts are matched to fields by position, so they
+  // are only used if there is one field and one vlevel file header
+  // part per field. Older servers may send file headers for only some
+  // of the fields - in that case they cannot be matched reliably, and
+  // are ignored.
 
+  int fhdrFilePartType = MDVP_FIELD_HEADER_FILE_FIELD_PART_64;
+  int vhdrFilePartType = MDVP_VLEVEL_HEADER_FILE_FIELD_PART_64;
   if (_use32BitHeaders) {
-
-    // 32-bit
-
-    if (getPartByType(MDVP_FIELD_HEADER_FILE_FIELD_PART_32) != NULL) {
-      field->_fhdrFile = new Mdvx::field_header_t;
-      if (_getFieldHeader(*field->_fhdrFile, field_num,
-                          MDVP_FIELD_HEADER_FILE_FIELD_PART_32)) {
-        _errStr += "ERROR - DsMdvxMsg::_getField.\n";
-        TaStr::AddInt(_errStr,
-                      "  Cannot find 32-bit file field header part for field number: ",
-                      field_num);
-        return -1;
-      }
+    fhdrFilePartType = MDVP_FIELD_HEADER_FILE_FIELD_PART_32;
+    vhdrFilePartType = MDVP_VLEVEL_HEADER_FILE_FIELD_PART_32;
+  }
+  int nFieldsMsg = mdvx._mhdr.n_fields;
+  if (partExists(fhdrFilePartType) == nFieldsMsg &&
+      partExists(vhdrFilePartType) == nFieldsMsg) {
+    
+    Mdvx::field_header_t fhdrFile;
+    if (_getFieldHeader(fhdrFile, field_num, fhdrFilePartType)) {
+      _errStr += "ERROR - DsMdvxMsg::_getField.\n";
+      TaStr::AddInt(_errStr,
+                    "  Cannot find file field header part for field number: ",
+                    field_num);
+      return -1;
     }
     
-    if (getPartByType(MDVP_VLEVEL_HEADER_FILE_FIELD_PART_32) != NULL) {
-      field->_vhdrFile = new Mdvx::vlevel_header_t;
-      if (_getVlevelHeader(*field->_vhdrFile, field_num,
-                           MDVP_VLEVEL_HEADER_FILE_FIELD_PART_32)) {
-        _errStr += "ERROR - DsMdvxMsg::_getField.\n";
-        TaStr::AddInt(_errStr,
-                      "  Cannot find 32-bit file vlevel header part for field number: ",
-                      field_num);
-        return -1;
-      }
+    Mdvx::vlevel_header_t vhdrFile;
+    if (_getVlevelHeader(vhdrFile, field_num, vhdrFilePartType)) {
+      _errStr += "ERROR - DsMdvxMsg::_getField.\n";
+      TaStr::AddInt(_errStr,
+                    "  Cannot find file vlevel header part for field number: ",
+                    field_num);
+      return -1;
     }
 
-  } else {
-
-    // 64-bit
-
-    if (getPartByType(MDVP_FIELD_HEADER_FILE_FIELD_PART_64) != NULL) {
-      field->_fhdrFile = new Mdvx::field_header_t;
-      if (_getFieldHeader(*field->_fhdrFile, field_num,
-                          MDVP_FIELD_HEADER_FILE_FIELD_PART_64)) {
-        _errStr += "ERROR - DsMdvxMsg::_getField.\n";
-        TaStr::AddInt(_errStr,
-                      "  Cannot find 64-bit file field header part for field number: ",
-                      field_num);
-        return -1;
-      }
-    }
-    
-    if (getPartByType(MDVP_VLEVEL_HEADER_FILE_FIELD_PART_64) != NULL) {
-      field->_vhdrFile = new Mdvx::vlevel_header_t;
-      if (_getVlevelHeader(*field->_vhdrFile, field_num,
-                           MDVP_VLEVEL_HEADER_FILE_FIELD_PART_64)) {
-        _errStr += "ERROR - DsMdvxMsg::_getField.\n";
-        TaStr::AddInt(_errStr,
-                      "  Cannot find 64-bit file vlevel header part for field number: ",
-                      field_num);
-        return -1;
-      }
-    }
+    field->_fhdrFile = new Mdvx::field_header_t(fhdrFile);
+    field->_vhdrFile = new Mdvx::vlevel_header_t(vhdrFile);
 
   }
 
@@ -2298,12 +2299,10 @@ int DsMdvxMsg::_loadTimeList(DsMdvx &mdvx,
     return -1;
   }
   
-  MemBuf tbuf;
-  tbuf.add(part->getBuf(), part->getLength());
-  BE_to_array_32(tbuf.getPtr(), tbuf.getLen());
+  // byte-swap a local copy, leaving the part buffer in the message
+  // untouched, so that the part can safely be decoded more than once
 
   size_t bufLen = part->getLength();
-  char *bptr = (char *) part->getBuf();
   if (bufLen < sizeof(time_list_hdr_t)) {
     _errStr += "ERROR - DsMdvxMsg::_loadTimeList.\n";
     _errStr += "  Time list part is incorrect size.\n";
@@ -2312,6 +2311,9 @@ int DsMdvxMsg::_loadTimeList(DsMdvx &mdvx,
     TaStr::AddInt(_errStr, "  Size found in message: ", part->getLength());
     return -1;
   }
+  MemBuf tbuf;
+  tbuf.add(part->getBuf(), bufLen);
+  char *bptr = (char *) tbuf.getPtr();
   BE_to_array_32(bptr, bufLen);
   
   time_list_hdr_t thdr;

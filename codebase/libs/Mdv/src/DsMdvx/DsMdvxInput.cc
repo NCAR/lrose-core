@@ -576,7 +576,8 @@ int DsMdvxInput::getTimeNext(time_t &next_time)
 void DsMdvxInput::reset()
   
 {
-  if (_mode == ARCHIVE_MODE || _mode == REALTIME_MODE) {
+  if (_mode == ARCHIVE_MODE || _mode == REALTIME_MODE ||
+      _mode == ARCHIVE_FCST_MODE) {
     _times.reset();
   } else {
     _fileListPtr = 0;

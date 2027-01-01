@@ -192,15 +192,15 @@ MdvxUrlWatcher::MdvxUrlWatcher(const char *url, const int max_valid,
   _archive_mode = false;
   _wait_for_data = true;
   _debug = debug;
+  _good = true;
+  _time = time(NULL);
   if (_in_mdv_times.setRealtime(url, max_valid, PMU_auto_register))
   {
     _logError("MdvxUrlWatcher", "Failed to set URL", url);
     _good = false;
   }
-  if (_is_fast)
+  if (_is_fast && _good)
     _fast_init_gentime();
-  else
-    _time = time(NULL);
 }
 
 /*----------------------------------------------------------------*/
@@ -215,21 +215,29 @@ MdvxUrlWatcher::MdvxUrlWatcher(const string &url, const int max_valid,
   _max_valid = max_valid;
   _is_fcst = true;
   _is_fast = fast;
-  _fcst_dt0 = (int)(lt_hours[0]*3600);
-  _fcst_dt = (int)((lt_hours[1]-lt_hours[0])*3600);
-  _nfcst = (int)lt_hours.size();
+  _fcst_dt0 = _fcst_dt = _nfcst = 0;
   _archive_mode = false;
   _wait_for_data = true;
   _debug = debug;
+  _good = true;
+  _time = time(NULL);
+  if (lt_hours.size() < 1)
+  {
+    _logError("MdvxUrlWatcher", "No forecast lead times specified", url);
+    _good = false;
+    return;
+  }
+  _fcst_dt0 = (int)(lt_hours[0]*3600);
+  if (lt_hours.size() > 1)
+    _fcst_dt = (int)((lt_hours[1]-lt_hours[0])*3600);
+  _nfcst = (int)lt_hours.size();
   if (_in_mdv_times.setRealtime(url, max_valid, PMU_auto_register))
   {
     _logError("MdvxUrlWatcher", "Failed to set URL", url);
     _good = false;
   }
-  if (_is_fast)
+  if (_is_fast && _good)
     _fast_init_gentime();
-  else
-    _time = time(NULL);
 }
 
 /*----------------------------------------------------------------*/
@@ -432,9 +440,13 @@ bool MdvxUrlWatcher::_getdata(void)
   while (true)
   {
     PMU_auto_register(method.c_str());
-    int ret = _in_mdv_times.getNext(_time);
-    if (_time != time(NULL) && ret != -1)
+    time_t t;
+    int ret = _in_mdv_times.getNext(t);
+    if (ret == 0 && _in_mdv_times.getNextSuccess())
+    {
+      _time = t;
       return true;
+    }
     if (!_wait_for_data)
       return false;
     sleep(1);
@@ -548,8 +560,8 @@ bool MdvxUrlWatcher::_trigger_then_find_gentime(const bool must_be_new)
   while (true)
   {
     PMU_auto_register(method.c_str());
-    _in_mdv_times.getNext(t);
-    if (t != time(NULL))
+    if (_in_mdv_times.getNext(t) == 0 &&
+        _in_mdv_times.getNextSuccess())
       break;
   }
   _logDebug(method, "Got new data valid time:", DateTime::strn(t));

@@ -1243,7 +1243,7 @@ void DsMdvx::printTimeHeightRequest(ostream &out)
 int DsMdvx::_communicate(const DsURL &url,
 			 DsMdvxMsg &msg,
 			 const void *msgBuf,
-			 const int msgLen)
+			 const ssize_t msgLen)
   
 {
 

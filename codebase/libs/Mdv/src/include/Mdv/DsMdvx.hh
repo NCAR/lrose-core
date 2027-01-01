@@ -382,7 +382,7 @@ protected:
   int _resolveTimeListUrl(DsURL &url, bool *contact_server);
 
   int _communicate(const DsURL &url, DsMdvxMsg &msg,
-                   const void *msgBuf, const int msgLen);
+                   const void *msgBuf, const ssize_t msgLen);
 
   int _readAllHeadersRemote(const DsURL &url);
   int _readVolumeRemote(const DsURL &url);

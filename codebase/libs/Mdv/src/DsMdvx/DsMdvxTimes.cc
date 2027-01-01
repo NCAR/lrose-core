@@ -63,6 +63,13 @@ DsMdvxTimes::DsMdvxTimes ()
 {
   _mode = NO_MODE;
   _heartbeatFunc = NULL;
+  _startTime = 0;
+  _endTime = 0;
+  _archivePtr = 0;
+  _prevTime = 0;
+  _maxRealtimeAge = 0;
+  _delayMsecs = 0;
+  _nextSuccess = false;
 }
 
 /////////////
@@ -194,8 +201,9 @@ int DsMdvxTimes::setArchiveFcst(const string &url,
     cerr << "ERROR: " << method_name << endl;
     cerr << "Internal program error" << endl;
     cerr << "List of gen times does not match list of forecast times" << endl;
-    
-    return false;
+    _errStr += "ERROR - DsMdvxTimes::setArchiveFcst\n";
+    _errStr += "  List of gen times does not match list of forecast times\n";
+    return -1;
   }
     
   for (size_t i = 0; i < gen_times.size(); ++i)
@@ -463,14 +471,14 @@ void DsMdvxTimes::print(ostream &out) const
   }
 
   if (_mode == ARCHIVE_MODE) {
-    cerr << "Mode: ARCHIVE" << endl;
+    out << "Mode: ARCHIVE" << endl;
   } else if(_mode == ARCHIVE_FCST_MODE) {
-    cerr << "Mode: ARCHIVE_FCST" << endl;
+    out << "Mode: ARCHIVE_FCST" << endl;
   } else {
-    cerr << "Mode: REALTIME" << endl;
+    out << "Mode: REALTIME" << endl;
   }
 
-  cerr << "Url: " << _urlStr << endl;
+  out << "Url: " << _urlStr << endl;
 
   if (_mode == ARCHIVE_MODE) {
 
@@ -543,6 +551,7 @@ int DsMdvxTimes::_getNextArchive(time_t &next_time)
   } else {
     next_time = _archiveList[_archivePtr];
     _archivePtr++;
+    _nextSuccess = true;
   }
 
   return 0;

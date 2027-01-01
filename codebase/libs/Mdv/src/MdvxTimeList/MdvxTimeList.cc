@@ -439,7 +439,14 @@ int MdvxTimeList::compile()
     return -1;
   }
 
-  // adjust search time as appropriate if specified by gen time
+  // adjust search time as appropriate if specified by gen time.
+  // The members are shifted for the duration of the search only,
+  // and restored before returning, so that repeated calls to
+  // compile() give the same result.
+
+  time_t origStartTime = _startTime;
+  time_t origEndTime = _endTime;
+  time_t origSearchTime = _searchTime;
 
   if (_constrainFcastLeadTimes && _specifyFcastByGenTime) {
     int meanLeadTime = (_minFcastLeadTime + _maxFcastLeadTime) / 2;
@@ -472,6 +479,9 @@ int MdvxTimeList::compile()
     _errStr += "ERROR - MdvxTimeList::compileTimeList\n";
     _errStr += "  Cannot stat requested directory.\n";
     TaStr::AddStr(_errStr, topDir.c_str(), strerror(errNum));
+    _startTime = origStartTime;
+    _endTime = origEndTime;
+    _searchTime = origSearchTime;
     return -1;
   }
 
@@ -528,6 +538,12 @@ int MdvxTimeList::compile()
   if (_constrainFcastLeadTimes && _specifyFcastByGenTime) {
     _validTimes = _genTimes;
   }
+
+  // restore the un-shifted search times
+
+  _startTime = origStartTime;
+  _endTime = origEndTime;
+  _searchTime = origSearchTime;
 
   return 0;
 
@@ -864,7 +880,7 @@ void MdvxTimeList::_compileLast(const string &topDir)
   
   if (timePaths.size() > 0) {
     // valid time found, use the last one
-    TimePathSet::reverse_iterator ii = timePaths.rend();
+    TimePathSet::reverse_iterator ii = timePaths.rbegin();
     _validTimes.push_back(ii->validTime);
     _genTimes.push_back(ii->genTime);
     _pathList.push_back(ii->path);
@@ -1341,7 +1357,7 @@ void MdvxTimeList::_addValid(const string &dayDir,
         if (hour < 0 || hour > 23 || min < 0 || min > 59 || sec < 0 || sec > 59) {
           return;
         }
-        DateTime etime(year, month, day, hour, min, 0);
+        DateTime etime(year, month, day, hour, min, sec);
         entryTime = etime.utime();
         break;
       }
@@ -1783,7 +1799,7 @@ void MdvxTimeList::_addBestForecast(const string &topDir,
   }
 
   time_t latestGenTime = 0;
-  TimePathSet::iterator closest = valid.begin();
+  TimePathSet::iterator closest = valid.end();
   {
 
     double minDiffsq = 1.0e99;
@@ -1819,6 +1835,11 @@ void MdvxTimeList::_addBestForecast(const string &topDir,
 
     } // ii
 
+  }
+
+  if (closest == valid.end()) {
+    // no candidate with gen time at or before the search time
+    return;
   }
   
   timePaths.insert(timePaths.begin(), *closest);
@@ -2105,7 +2126,11 @@ void MdvxTimeList::_makeSweepVolumesUnique(TimePathSet &timePaths)
     
     Path path(ii->path);
     int volNum = _getVolNum(path.getFile());
-    if (volNum == 0) continue;
+    if (volNum < 0) {
+      // no volume number in file name, keep this entry as is
+      unique.insert(unique.end(), *ii);
+      continue;
+    }
 
     // find last entry with the same volume number
     
@@ -2114,7 +2139,7 @@ void MdvxTimeList::_makeSweepVolumesUnique(TimePathSet &timePaths)
     for (TimePathSet::iterator jj = ii; jj != timePaths.end(); jj++, lpos++) {
       Path upath(jj->path);
       int uVolNum = _getVolNum(upath.getFile());
-      if (uVolNum == 0) break;;
+      if (uVolNum < 0) break;
       if (uVolNum != volNum) {
         break;
       }
@@ -2139,16 +2164,20 @@ void MdvxTimeList::_makeSweepVolumesUnique(TimePathSet &timePaths)
 
 //////////////////////////////////////////////////////////
 // get the volume number from the file name
+// Returns -1 if the file name has no volume number.
 
 int MdvxTimeList::_getVolNum(const string &fileName)
   
 {
 
   size_t vpos = fileName.find("_v");
+  if (vpos == string::npos) {
+    return -1;
+  }
   string vstr = fileName.substr(vpos);
   int volNum = 0;
   if (sscanf(vstr.c_str(), "_v%d", &volNum) != 1) {
-    return 0;
+    return -1;
   }
   return volNum;
 }
