@@ -444,12 +444,12 @@ sidecars, transparency, multiple heights/zooms, and vertical images.
 
 Build out of source with CMake, from the top of lrose-core (see the
 top-level `CLAUDE.md`; run `cmake --preset default` once first), then run
-from `codebase/apps/radar/src/Lucid`:
+from `codebase/apps/displays/src/Lucid`:
 
 ```bash
 cmake --build build/default --target Lucid -j8
 git diff --check
-../../../../../build/default/codebase/apps/radar/src/Lucid/Lucid \
+../../../../../build/default/codebase/apps/displays/src/Lucid/Lucid \
   -p testing/CIDD.precip.test -debug
 ```
 

@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/radar/src/IpsEye
+# dir: lrose-core/codebase/apps/displays/src/IpsEye
 ###############################################################
 
 project (IpsEye)

@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/titan/src/Rview
+# dir: lrose-core/codebase/apps/displays/src/Rview
 ###############################################################
 
 project (Rview)

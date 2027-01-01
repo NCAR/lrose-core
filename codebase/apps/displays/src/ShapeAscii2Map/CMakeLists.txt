@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/ShapeAscii2Map
+# dir: lrose-core/codebase/apps/displays/src/ShapeAscii2Map
 ###############################################################
 
 project (ShapeAscii2Map)

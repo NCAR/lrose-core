@@ -9,12 +9,19 @@ TARGETS =  $(GENERAL_TARGETS) $(INSTALL_TARGETS)
 
 SUB_DIRS = \
 	CiddParams2JazzXml \
+	HawkEdit \
+	HawkEye \
+	IpsEye \
+	Lucid \
 	MapCircles \
 	MapGrid \
 	OverlayCreate \
+	Rview \
 	Shape2Map \
 	ShapeAscii2Map \
 	ShapeGridPt2Mdv \
+	Sprite \
+	TimeHist \
 	fix_map \
 	shapefile2Mapfile \
 	toneDownColorscale

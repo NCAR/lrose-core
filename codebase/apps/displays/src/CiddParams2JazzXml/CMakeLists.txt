@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/CiddParams2JazzXml
+# dir: lrose-core/codebase/apps/displays/src/CiddParams2JazzXml
 ###############################################################
 
 project (CiddParams2JazzXml)

@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/toneDownColorscale
+# dir: lrose-core/codebase/apps/displays/src/toneDownColorscale
 ###############################################################
 
 project (toneDownColorscale)

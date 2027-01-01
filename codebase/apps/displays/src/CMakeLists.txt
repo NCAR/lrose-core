@@ -2,7 +2,7 @@
 #
 # CMakeLists for cmake recursion
 #
-# dir: lrose-core/codebase/apps/cidd/src
+# dir: lrose-core/codebase/apps/displays/src
 #
 # written by script createCMakeLists.py
 #

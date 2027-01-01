@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/fix_map
+# dir: lrose-core/codebase/apps/displays/src/fix_map
 ###############################################################
 
 project (fix_map)

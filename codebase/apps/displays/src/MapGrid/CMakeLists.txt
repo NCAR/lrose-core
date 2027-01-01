@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/MapGrid
+# dir: lrose-core/codebase/apps/displays/src/MapGrid
 ###############################################################
 
 project (MapGrid)

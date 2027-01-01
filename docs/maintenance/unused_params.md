@@ -111,7 +111,7 @@ Build check: built without 1 of 1 candidates
 |---|---|---:|---|---|---|---|
 | `output_interval_secs` | paramdef.DowSendFreq:102 | 0 | confirmed | no reference | | |
 
-### codebase/apps/radar/src/HawkEdit
+### codebase/apps/displays/src/HawkEdit
 
 5 of 144 parameters have no reference.
 Build check: built without 5 of 5 candidates
@@ -124,7 +124,7 @@ Build check: built without 5 of 5 candidates
 | `register_with_procmap` | paramdef.HawkEdit:48 | 43 | confirmed | no reference | | |
 | `instance` | paramdef.HawkEdit:54 | 403 | confirmed | no reference | | |
 
-### codebase/apps/radar/src/HawkEye
+### codebase/apps/displays/src/HawkEye
 
 2 of 150 parameters have no reference.
 Build check: built without 2 of 2 candidates
@@ -206,7 +206,7 @@ Build check: built without 1 of 1 candidates
 |---|---|---:|---|---|---|---|
 | `mode_threshold` | paramdef.IntfRemove:104 | 0 | confirmed | no reference | | |
 
-### codebase/apps/radar/src/IpsEye
+### codebase/apps/displays/src/IpsEye
 
 2 of 129 parameters have no reference.
 Build check: built without 2 of 2 candidates
@@ -286,7 +286,7 @@ Build check: built without 15 of 15 candidates
 | `use_ldata_info_file` | paramdef.Iq2Dsr:90 | 14 | confirmed | no reference | | |
 | `max_realtime_valid_age` | paramdef.Iq2Dsr:96 | 78 | confirmed | no reference | | |
 
-### codebase/apps/radar/src/Lucid
+### codebase/apps/displays/src/Lucid
 
 2 of 261 parameters have no reference.
 Build check: built without 2 of 2 candidates
@@ -414,7 +414,7 @@ Build check: built without 4 of 4 candidates
 | `max_realtime_valid_age` | paramdef.SpectraPrint:65 | 78 | confirmed | no reference | | |
 | `input_dir` | paramdef.SpectraPrint:53 | 140 | confirmed | no reference | | |
 
-### codebase/apps/radar/src/Sprite
+### codebase/apps/displays/src/Sprite
 
 11 of 190 parameters have no reference.
 Build check: built without 11 of 11 candidates
@@ -526,7 +526,7 @@ Build check: built without 1 of 1 candidates
 These dirs are not listed with `lrose_add_app()`, so they were not checked further.
 No candidates in: `codebase/apps/radar/src/Ecco/ResTestEcco`, `codebase/apps/radar/src/HcrVelCorrect/ReadEgm2008`, `codebase/apps/radar/src/RadarModelQc`, `codebase/apps/radar/src/TerrainHtServer`.
 
-### codebase/apps/radar/src/HawkEye/legacy/HawkEyeGl
+### codebase/apps/displays/src/HawkEye/legacy/HawkEyeGl
 
 3 of 24 parameters have no reference.
 

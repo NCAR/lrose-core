@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/OverlayCreate
+# dir: lrose-core/codebase/apps/displays/src/OverlayCreate
 ###############################################################
 
 project (OverlayCreate)

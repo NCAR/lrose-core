@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/ShapeGridPt2Mdv
+# dir: lrose-core/codebase/apps/displays/src/ShapeGridPt2Mdv
 ###############################################################
 
 project (ShapeGridPt2Mdv)

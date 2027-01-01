@@ -274,6 +274,6 @@ fixtures.
   next phase shared by all three simulators.
 - FMQ and ray-by-ray radar replay are outside the initial scope.
 
-`apps/radar/src/Lucid/docs/simulator_design.txt` records the original RadxSim
+`apps/displays/src/Lucid/docs/simulator_design.txt` records the original RadxSim
 design rationale and acceptance criteria. This handoff is the broader current
 implementation guide for all three applications.

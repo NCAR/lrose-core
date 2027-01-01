@@ -27,7 +27,7 @@ SUB_DIRS = \
 	radar \
 	refractt \
         Radx \
-        cidd \
+        displays \
         spol \
         xpol
 

@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/cidd/src/shapefile2Mapfile
+# dir: lrose-core/codebase/apps/displays/src/shapefile2Mapfile
 ###############################################################
 
 project (shapefile2Mapfile)

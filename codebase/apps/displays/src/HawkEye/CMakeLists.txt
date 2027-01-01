@@ -6,7 +6,7 @@
 #
 # written by script createCMakeLists.py
 #
-# dir: lrose-core/codebase/apps/radar/src/HawkEye
+# dir: lrose-core/codebase/apps/displays/src/HawkEye
 ###############################################################
 
 project (HawkEye)
