@@ -24,8 +24,8 @@
 ////////////////////////////////////////////////////////////////
 // titan/dp/TracksFile.hh
 //
-// The TitanDP tracks file, YYYYMMDD.tracks.nc, or
-// YYYYMMDD.tracks.<tag>.nc from retracking (design doc §4.2, §4.4,
+// The TitanDP tracks file, YYYYMMDD.titandp.tracks.nc, or
+// YYYYMMDD.titandp.tracks.<tag>.nc from retracking (design doc §4.2, §4.4,
 // plan D8): the tracks group of the TitanData model (tracking params,
 // simple and complex tracks, track entries), for one day.
 //
@@ -62,8 +62,13 @@
 
 namespace titan_dp {
 
-// dir/YYYYMMDD.tracks.nc, or dir/YYYYMMDD.tracks.<tag>.nc, for the UTC
-// day of time
+// The tracks file name after YYYYMMDD, untagged; a tag goes before
+// the ".nc".
+
+inline constexpr const char *kTracksFileExt = "titandp.tracks.nc";
+
+// dir/YYYYMMDD.titandp.tracks.nc, or dir/YYYYMMDD.titandp.tracks.<tag>.nc,
+// for the UTC day of time
 
 std::string tracksFilePath(const std::string &dir, int64_t time,
                            const std::string &tag = "");

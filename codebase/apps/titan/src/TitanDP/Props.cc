@@ -59,7 +59,8 @@ Props::Props(const string &prog_name, const Params &params,
         _inputMdv(input_mdv),
         _verify(verify),
         _modelProfile(model_profile),
-        _area(_progName, _params, _inputMdv)
+        _area(_progName, _params, _inputMdv),
+        _dpAccum(_progName, _params, _inputMdv)
 
 {
   
@@ -245,12 +246,14 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   _topMissing = FALSE;
   _hailPresent = FALSE;
   _secondTrip = FALSE;
+  _velAvailable = (_inputMdv.velVol != nullptr);
   
   _gprops = titan_dp::GpropsRow();
   memset (_layer, 0, _nzValid * sizeof(layer_stats_t));
   memset (_dbzHist, 0,
 	  _nDbzHistIntervals * sizeof(dbz_hist_entry_t));
   memset (&_sum, 0, sizeof(sum_stats_t));
+  _dpAccum.initStorm(cprops);
 
   for (int ii = 0; ii < _nzValid; ii++) {
     _layer[ii].htKm = _minValidZ + ii * _inputMdv.grid.dz;
@@ -262,6 +265,15 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
   
   if (_computeFirstPass(cprops)) {
     return (-1);
+  }
+
+  // the enhanced properties, from their first-pass sums (they do not
+  // change the v5 properties)
+
+  rows.gpropsExt.clear();
+  rows.layersExt.clear();
+  if (_dpAccum.active()) {
+    _dpAccum.finish(storm_num, _gprops, rows.gpropsExt);
   }
 
   // heights of the freezing level and -20C at this storm: from the
@@ -326,12 +338,26 @@ int Props::compute(const ClumpProps &cprops, int storm_num,
  	      storm_num, _nLayers, _baseLayer, _nDbzIntvls,
  	      _rangeLimited, _topMissing,
  	      _hailPresent, _secondTrip);
+
+  // the model winds at the storm, from its projected-area centroid,
+  // which the area computations set
+
+  if (_dpAccum.active()) {
+    _dpAccum.finishWinds(*gprops, rows.gpropsExt);
+  }
   
   // load layer props structure, for each layer
   
   rows.layers.resize(_topLayer - _baseLayer + 1);
   for (int iz = _baseLayer; iz <= _topLayer; iz++) {
     _loadLprops(_layer + iz, &rows.layers[iz - _baseLayer]);
+    rows.layers[iz - _baseLayer].dp = titan_dp::LayerDpProps();
+  }
+
+  // the enhanced layer properties, from the first-pass sums
+  
+  if (_dpAccum.active()) {
+    _dpAccum.finishLayers(_baseLayer, _topLayer, rows.layers);
   }
   
   // load dbz histogram struct, for each histogram interval
@@ -418,6 +444,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
   double highDbzThreshold = _params.high_dbz_threshold;
   double lowDbzThreshold = _params.low_dbz_threshold;
   double histInterval = _params.dbz_hist_interval;
+  bool dpActive = _dpAccum.active();
 
   for (size_t intv = 0; intv < cprops.nIntervals(); intv++) {
 
@@ -430,10 +457,14 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
 	
     int index = ((iy + cprops.minIy()) * grid.nx +
 		 intvl.begin + cprops.minIx());
+
+    if (dpActive) {
+      _dpAccum.addInterval(jz, index, intvl.len);
+    }
     
     fl32 *dbz_ptr = _inputMdv.dbzVol + jz * nptsPlane + index;
     fl32 *vel_ptr = nullptr;
-    if (_params.vel_available) {
+    if (_velAvailable) {
       vel_ptr = _inputMdv.velVol + jz * nptsPlane + index;
     }
       
@@ -464,7 +495,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
       index = iy * grid.nx + ix;
 	
       double vel = 0.0;
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	vel = *vel_ptr;
       }
       
@@ -503,7 +534,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
       
       // velocity
       
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	_layer[iz].sum_vel += vel;
 	_layer[iz].sum_vel2 += vel * vel;
       }
@@ -543,7 +574,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
       if (iz < _baseLayer)
 	_baseLayer = iz;
 	
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	_sum.vel += _layer[iz].sum_vel;
 	_sum.vel2 += _layer[iz].sum_vel2;
       }
@@ -624,7 +655,7 @@ int Props::_computeFirstPass(const ClumpProps &cprops)
 	 * pow(_ZMInverseCoeff, _ZMInverseExpon)); // ktons
       _gprops.mass += _layer[iz].mass;
       
-      if (_params.vel_available) {
+      if (_velAvailable) {
 	_layer[iz].vel_mean = _layer[iz].sum_vel / dnperlayer;
 	_layer[iz].vel_sd = usdev(_layer[iz].sum_vel,
 				 _layer[iz].sum_vel2, dnperlayer);
@@ -723,7 +754,7 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
 		 intvl.begin + cprops.minIx());
 
     fl32 *vel_ptr = nullptr;
-    if (_params.vel_available) {
+    if (_velAvailable) {
       vel_ptr = _inputMdv.velVol + jz * nptsPlane + index;
     }
 
@@ -797,7 +828,7 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
 	
       } // if (_params.check_range_limits)
 
-      if (_params.vel_available) {
+      if (_velAvailable) {
 
 	// compute grid azimuth from radar,
 	// and delta azimuth from vol_centroid azimuth
@@ -828,13 +859,13 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
 	    (vel - _layer[iz].vel_mean) / (vorticity_dist * 1000.0);
 	} // if (fabs ....
 	
-      } // if ((_params.vel_available)
+      } // if ((_velAvailable)
       
     } // ix
     
   } // intv
   
-  if (_params.vel_available) {
+  if (_velAvailable) {
     
     // compute the vorticity at each layer and for the entire volume
     
@@ -869,7 +900,7 @@ void Props::_computeSecondPass(const ClumpProps &cprops)
     
     _gprops.vorticity = 0.0;
     
-  } // if (_params.vel_available)
+  } // if (_velAvailable)
 
 }
 
@@ -1398,21 +1429,19 @@ void Props::_computeHailMetrics(const ClumpProps &cprops)
             _ht45AboveFreezing, hma, vihm, fokr, poh, shi, posh, mehs);
   }
   
-  if (_params.hail_detection_mode == Params::HAIL_METRICS) {
+  // Both sets are stored: they are plain gprops members in TitanDP,
+  // not the v5 union that held only one (chosen by the retired param
+  // hail_detection_mode).
 
-    _gprops.hailMassAloft = hma;
-    _gprops.hailVertIntgMass = vihm;
-    _gprops.hailFOKRcategory = fokr;
-    _gprops.hailWaldvogelProb = wpoh;
-    
-  } else if (_params.hail_detection_mode == Params::NEXRAD_HDA) {
+  _gprops.hailMassAloft = hma;
+  _gprops.hailVertIntgMass = vihm;
+  _gprops.hailFOKRcategory = fokr;
+  _gprops.hailWaldvogelProb = wpoh;
 
-    _gprops.hda_poh = poh;
-    _gprops.hda_shi = shi;
-    _gprops.hda_posh = posh;
-    _gprops.hda_mehs = mehs;
-
-  }
+  _gprops.hda_poh = poh;
+  _gprops.hda_shi = shi;
+  _gprops.hda_posh = posh;
+  _gprops.hda_mehs = mehs;
 
 }
 

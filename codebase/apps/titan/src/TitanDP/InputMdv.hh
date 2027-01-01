@@ -40,6 +40,8 @@
 #include <Mdv/MdvxProj.hh>
 #include <rapformats/titan_grid.h>
 #include "Worker.hh"
+#include "DpFields.hh"
+#include "TempGrid.hh"
 using namespace std;
 
 #define N_BYTE_DATA_VALS 256
@@ -91,6 +93,17 @@ public:
 
   fl32 *convVol;
   fl32 convMiss;
+
+  // the fields of the enhanced storm properties, valid for the scan
+  // last read (DpFields.hh)
+
+  DpFields dpFields;
+
+  // temperature levels per grid column, for the enhanced storm
+  // properties; valid for the scan last read if tempGrid.valid()
+  // (TempGrid.hh)
+
+  TempGrid tempGrid;
   
   // read file for given time
   int read(time_t data_time);
@@ -103,6 +116,7 @@ protected:
 private:
 
   void _setUpRead(time_t data_time, bool withModelData);
+  int _findDpFields(time_t data_time);
   void _setFieldPointers();
   void _setDzConstant();
   void _copyCoord2Grid(const Mdvx::coord_t &coord,

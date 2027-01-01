@@ -43,6 +43,7 @@
 #include <titan/dp/StormsFile.hh>
 #include <Mdv/Mdvx.hh>
 #include <euclid/ClumpingMgr.hh>
+#include <set>
 using namespace std;
 
 class Verify;
@@ -76,6 +77,9 @@ public:
 
   int run(int scan_num);
 
+  // true if the last run() failed in a way that retrying cannot fix
+  bool fatalError() const { return _fatalError; }
+
 protected:
   
 private:
@@ -89,6 +93,7 @@ private:
 
   int _nClumps;
   int _nStorms;
+  bool _fatalError = false;
 
   Props *_props;
   Verify *_verify;
@@ -97,11 +102,18 @@ private:
   // when the scan is complete
 
   vector<StormRows> _pending;
+
+  // gprops extension columns already warned about for their width
+  set<string> _extWidthWarned;
   
   int _processClumps(int scan_num,
                      vector<ClumpProps> &clumpVec);
   int _processThisClump(const ClumpProps &cprops);
   int _writeDualThreshMdv();
+  void _storeLayersExt(int64_t stormIndex,
+                       const vector<GpropsExtValues> &extValues);
+  void _storeGpropsExt(int64_t stormIndex,
+                       const vector<GpropsExtValues> &extValues);
   static titan_dp::Grid _convertGrid(const Mdvx::coord_t &in);
 
 };

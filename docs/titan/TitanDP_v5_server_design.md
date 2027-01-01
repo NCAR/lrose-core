@@ -1,12 +1,18 @@
 # Serving TitanDP files to Rview and TimeHist through the v5 API
 
 Design, 2026-12-20. Status: accepted 2026-12-20; steps 1 to 3 (§9)
-done; step 4 done in archive mode (real time not yet checked).
+done; step 4 done in archive mode (real time not yet checked); step 5
+done. Built in `libs/titan/src/tserver` (`TitanDPToV5`, `TitanDPDay`,
+`TitanServer`), merged into master with stage 1 (PR #155,
+2026-12-21). Status checked 2026-12-30: no change since, apart from
+the file rename of 2026-12-28 (`c4a6b4a0f`) and `dp_ltg_count` (§4).
 
 Purpose (user, 2026-12-20): Rview and TimeHist serve as a visual check
 of v5 parity. Displays of the TitanDP data itself, including the
 dual-pol properties, will be added to Lucid instead, with Rview and
-TimeHist type capabilities.
+TimeHist type capabilities. (2026-12-30: the Lucid TITAN display is
+stage 3 of [TitanDP_plan.md](TitanDP_plan.md), L1 to L6 done; it reads
+the files with `titan_dp::PairReader`, not through `TitanServer`.)
 
 Related: [TitanDP_implementation_plan.md](TitanDP_implementation_plan.md)
 (Later: "Serving TitanDP files as v5"),
@@ -81,7 +87,7 @@ Other `DsTitan` clients get the same results: `TitanSelect`,
 ## 3. Proposal: a TitanDP reader inside `TitanServer::read()`
 
 Give `TitanServer` a second way of reading a day: from the TitanDP
-pair `YYYYMMDD.storms.nc` and `YYYYMMDD.tracks.nc`, converted to the
+pair `YYYYMMDD.titandp.storms.nc` and `YYYYMMDD.titandp.tracks.nc`, converted to the
 same legacy structs. Rview, TimeHist, `DsTitan`, `DsTitanServer`,
 `DsTitanMsg` and the shared memory do not change. To view TitanDP
 output, point `titan_server_url` (Rview params, passed to TimeHist in
@@ -135,7 +141,7 @@ in TimeHist.
 
 ### 3.3 Changes to `TitanServer`
 
-- **Format, from the files:** a day is TitanDP if `YYYYMMDD.storms.nc`
+- **Format, from the files:** a day is TitanDP if `YYYYMMDD.titandp.storms.nc`
   exists in the directory, v5 if `YYYYMMDD.sh5` does (§8, decision 1).
   Mixing the formats in one directory is a mistake, never intended
   (user, 2026-12-20), so it is an error, not something to choose
@@ -170,6 +176,9 @@ in TimeHist.
 - `libtitan` already holds the TitanDP classes and links NetCDF, so
   no new link dependencies. `PrintTitanDP` drops its copy of the
   conversions. `CMakeLists.txt` and `Makefile.legacy` change together.
+  (2026-12-30: the legacy build has not been maintained since
+  2026-12-22, and the `Makefile.legacy` files are in
+  `deprecated/build/legacy_makefiles`; only `CMakeLists.txt` is kept.)
 
 ## 4. Mapping
 
@@ -178,7 +187,7 @@ in TimeHist.
 | `storm_file_params_t` | storms file `StormParams` |
 | `track_file_params_t` | tracks file `TrackingParams` |
 | `storm_file_scan_header_t` (grid, time, scan number, `nstorms`) | `ScanRow` and the file's grid |
-| `storm_file_global_props_t` | `GpropsRow` (lightning count from the `ltg_count` extension column if there is one) |
+| `storm_file_global_props_t` | `GpropsRow` (lightning count from the compiled `dp_ltg_count` if set, else from an `ltg_count` extension column if there is one; updated 2026-12-30) |
 | layers, dBZ histogram, runs, projected runs | `LayerRow`, `HistRow`, `RunRow` of the storm, per scan on demand |
 | `track_file_entry_t` | `EntryRow` of the storm |
 | `simple_track_params_t` with parents and children | `SimpleTrackRow` and the ragged parent and child lists |
@@ -240,7 +249,11 @@ The same expected differences as in the parity tests (plan M4):
   do not use them;
 - values TitanDP does not hold are zero: the storm header file time,
   the track verification block, `n_samples_for_forecast_stats`, and
-  `ltg_count` unless the file has it;
+  `ltg_count` unless the file has it (`dp_ltg_count` or an `ltg_count`
+  column);
+- the enhanced storm properties (the `dp_` columns other than
+  `dp_ltg_count`, the extension columns and `dp_params`) are not
+  served: the v5 structs have no place for them;
 - `max_complex_track_num` is the highest track number present;
 - at most 8 parents and children per simple track (the v5 arrays).
   TitanDP has the same limit in tracking (`max_parents`/`max_children`
@@ -251,7 +264,7 @@ The same expected differences as in the parity tests (plan M4):
 1. **Format choice:** detect it from the files present.
    **Decided** 2026-12-20: detect it; mixed formats in a directory are
    an error (§3.3).
-2. **Retracked tracks files** (`YYYYMMDD.tracks.<tag>.nc`): serve
+2. **Retracked tracks files** (`YYYYMMDD.titandp.tracks.<tag>.nc`): serve
    only the untagged file for now (proposed), or let the URL name a
    tag, so Rview can compare retracks. **Decided** 2026-12-20: the
    untagged file only, for now.
@@ -306,7 +319,7 @@ The same expected differences as in the parity tests (plan M4):
    `DsTitanServer`; mixed formats fail as they should; v5 serving
    unchanged. Found: v5 serving crashed on a single-track request
    for a track that does not exist (TitanDP serving reported an
-   error; fixed 2026-12-21, v5 now reports an error too);
+   error; fixed 2026-12-20, `11b70dd81`, v5 now reports an error too);
    `DsTitanMsg` returns an empty `dirInUse` for a latest-time
    request, for both formats.
 4. Your visual check in Rview and TimeHist, on the test days: storm
@@ -317,9 +330,11 @@ The same expected differences as in the parity tests (plan M4):
    **Archive mode done** 2026-12-20 (user): Titan and TitanDP run on
    the test days from the `lrose-titan` project
    (`projects/TitanDP`), and viewed side by side in Rview and
-   TimeHist; the displays agree. Real time not yet checked.
+   TimeHist; the displays agree. Real time not yet checked (still
+   open 2026-12-30).
 5. Docs: this page's status, the tests page (a new section), and the
-   plan.
+   plan. **Done**: this page, tests doc section 10, and
+   [TitanDP_plan.md](TitanDP_plan.md) §2.
 
 ## 10. Not covered
 
@@ -328,4 +343,5 @@ The same expected differences as in the parity tests (plan M4):
   They need their own change, or a converted file; to be handled
   later (user, 2026-12-20).
 - New displays of the dual-pol properties. The v5 structs have no
-  place for them; they go into Lucid (Phase 3, design doc §7).
+  place for them; they go into Lucid (Phase 3, design doc §6 and §7;
+  now stage 3 of [TitanDP_plan.md](TitanDP_plan.md), §4).

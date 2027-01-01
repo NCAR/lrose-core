@@ -2,10 +2,12 @@
 
 Design, 2026-12-21. Status: proposed; the decisions in §9 are open.
 Scheduled after the DP properties and the Lucid displays: stage 4 of
-[TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md).
+[TitanDP_plan.md](TitanDP_plan.md). Still not started on 2026-12-30:
+stage 2 has S1 to S6 done (S7 to S9 deferred), and stage 3, the Lucid
+TITAN display, is in testing (L7).
 
 Related: [TitanDP_netcdf_io_design.md](TitanDP_netcdf_io_design.md)
-(§4.3 "Day boundary, like v5", which this replaces),
+(§4.3, the "Day boundary, like v5" item, which this replaces),
 [TitanDP_implementation_plan.md](TitanDP_implementation_plan.md),
 [TitanDP_v5_server_design.md](TitanDP_v5_server_design.md).
 
@@ -158,7 +160,9 @@ RETRACK of one day, writing into a file of another day (and tag). See
 
 Readers key on which variables are present (`Constants.hh`), so files
 without the new columns read as having no links. Older files may still
-hold overlap scans; `TitanServer` already skips them.
+hold overlap scans; `TitanServer` already skips them, and so does the
+Lucid TITAN display (`TitanSnapshot`, since 2026-12-27), when the
+previous day is loaded.
 
 ## 5. The modes
 
@@ -228,7 +232,7 @@ Days are retracked in order with the state carried in memory. The
 first day of the range is linked to the day before, with the state
 rebuilt as in §5.3. So RETRACK of one day gives the same tracks as the
 real-time run, apart from the families of §5.3. A tagged tracks file
-(`.tracks.<tag>.nc`) is tracked with the tag's params, so its links
+(`.titandp.tracks.<tag>.nc`) is tracked with the tag's params, so its links
 refer to the previous day's file with the same tag, which a RETRACK
 of the range writes; with other params the numbers in the untagged
 file are different.
@@ -244,7 +248,11 @@ file are different.
   (D5); the full view belongs in Lucid, which can follow the links.
 - **Following a track across days** (Lucid, the parity comparison):
   open both days' tracks files and use the links. A library helper for
-  this waits for its first real user.
+  this waits for its first real user. In Lucid (stage 3, 2026-12-27)
+  all the day-file handling is in `TitanSnapshot`, which until then
+  drops the overlap scans and shows a track crossing midnight as two
+  tracks (plan display D9); that is the one place to change there
+  (plan §5).
 - **`Tstorms2NetCDF`-style single files and the later consumers:** the
   links are a few more columns.
 
@@ -334,8 +342,8 @@ with them. TDRP warns about unknown parameters in old params files.
    test-only short "day".
 5. Readers: `TitanServer` check, `compare_tserver.sh` (§8); D5 if
    chosen.
-6. Docs: the NetCDF design §4.3, the plan (a new milestone), the tests
-   doc, the test log.
+6. Docs: the NetCDF design §4.3, the plan (stage 4 of
+   [TitanDP_plan.md](TitanDP_plan.md)), the tests doc, the test log.
 
 ## 11. Not covered
 
@@ -345,6 +353,7 @@ with them. TDRP warns about unknown parameters in old params files.
   tracks the same with or without the previous day's state
   (`_updateTracks` gives each storm one track, in storm order), so
   only different matches later in the day change the numbers.
-- Forecast verification (deferred, plan D4) needs later scans, which
-  for the last scans of a day are in the next day's files.
+- Forecast verification (deferred, implementation plan D4) needs
+  later scans, which for the last scans of a day are in the next
+  day's files.
 - Mosaic-size performance of retracking and tracking (tests doc §9).

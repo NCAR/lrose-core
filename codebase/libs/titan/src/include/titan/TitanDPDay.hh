@@ -29,7 +29,7 @@
 //
 /////////////////////////////////////////////////////////////
 //
-// One day of TitanDP files, YYYYMMDD.storms.nc and YYYYMMDD.tracks.nc,
+// One day of TitanDP files, YYYYMMDD.titandp.storms.nc and YYYYMMDD.titandp.tracks.nc,
 // read for TitanServer, which serves them to the DsTitan clients as
 // v5 structs (docs/titan/TitanDP_v5_server_design.md, §3.2).
 //

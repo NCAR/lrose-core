@@ -31,6 +31,7 @@ commentdef {
     "\t<OVERLAYS> - range rings, labels, and other plot overlays\n"
     "\t<RENDERING> - contours, overlay fields, and rendering details\n"
     "\t<SYMBOLIC_PRODUCTS> - symbolic-product retrieval and rendering\n"
+    "\t<TITAN> - TITAN storms and tracks, from TitanDP files\n"
     "\t<TERRAIN> - terrain heights, for the vertical section and the plan-view mask\n"
     "\t<BASEMAP> - the basemap beneath all fields (CIDD's land use)\n"
     "\t<IMAGE_FIELDS> - drawing and reporting image (RGBA) fields\n"
@@ -1694,6 +1695,372 @@ paramdef struct symprod_prod_info_t {
 
 commentdef {
   p_header = "</SYMBOLIC_PRODUCTS>.";
+}
+
+//////////////////////////////////////////////////////////
+// TITAN
+
+commentdef {
+  p_header = "<TITAN>";
+  p_text = "TITAN storms and tracks, read directly from the TitanDP day files (YYYYMMDD.titandp.storms.nc and YYYYMMDD.titandp.tracks.nc). IN DEVELOPMENT: with titan_active set, the main menu bar has a Titan menu that opens the Titan windows (Plan view settings, Track selection settings, Time history, Data summary); the storms and tracks are drawn in the plan view, where a track can be selected, and the selected track's properties are plotted against time in the time-history window (docs/titan/TitanDP_plan.md, section 4). The v5 TITAN files are not supported; use Rview for them.";
+}
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Activate the TITAN storm and track display.";
+  p_help = "If TRUE, the main menu bar has a Titan menu, which opens the Titan windows, and the storms and tracks in titan_data_dir are read and drawn in the plan view. If FALSE, no TITAN data are read and the other titan_* params have no effect.";
+} titan_active;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Directory of the TitanDP day files. Empty for no TITAN data.";
+  p_help = "A local directory, as TitanDP's storm_data_dir, used when titan_active is TRUE. The days read are those the timeline covers, from 2 hours before its start, so that near 00 UTC the previous day supplies the overlap scans at the start of the day file. The directory can also be changed in the Titan Data summary window.";
+} titan_data_dir;
+
+paramdef int {
+  p_default = 4;
+  p_descr = "Maximum number of days of TITAN data to read.";
+  p_help = "A long timeline (a climatology, say) would otherwise read many days; the latest days are kept.";
+} titan_max_days;
+
+paramdef int {
+  p_default = 10;
+  p_descr = "Interval for checking the TITAN files for new data (secs).";
+  p_help = "The commit state of each day pair is checked, which is cheap, and the days are read again only if a file has changed, so the display follows TitanDP in real time.";
+} titan_check_interval_secs;
+
+paramdef boolean {
+  p_default = false;
+  p_descr = "Print a summary of each TITAN read, with the column catalog.";
+} titan_debug;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Show the TITAN storms and tracks in the plan view.";
+  p_help = "Can be changed in the Titan Plan view settings window.";
+} titan_show;
+
+paramdef int {
+  p_default = 600;
+  p_descr = "How far before a frame to look for its TITAN scan (secs).";
+  p_help = "The storms drawn are those of the scan nearest the frame centre, within the frame. If no scan falls within the frame, the latest scan before the frame end is used, if it is no more than this long before the frame start. Otherwise no storms are drawn.";
+} titan_scan_search_secs;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Make the time controller's frames from the TITAN scans.";
+  p_help = "With titan_active, the time controller has a 'TITAN scans?' switch. When on, the movie start, number of frames and interval still set the time span, but the frames are the TITAN scans within it: each frame is centred on its scan, with its edges halfway to the neighbouring scans. The step buttons, arrow keys, slider and movie then go scan by scan, and the radar data are read at the scan time, whatever gather_data_mode, so the volume shown is the one TITAN used. A span with no scans keeps regular frames, as do the climatology modes and automatic images.";
+} titan_frames_from_scans;
+
+typedef enum {
+  TITAN_SHAPE_ELLIPSE,
+  TITAN_SHAPE_POLYGON,
+  TITAN_SHAPE_RUNS,
+  TITAN_SHAPE_NODE
+} titan_shape_t;
+
+paramdef enum titan_shape_t {
+  p_default = TITAN_SHAPE_POLYGON;
+  p_descr = "Shape drawn for each storm.";
+  p_help = "TITAN_SHAPE_ELLIPSE: the ellipse fitted to the projected area. TITAN_SHAPE_POLYGON: the projected-area polygon. TITAN_SHAPE_RUNS: the outline of the projected area's grid cells (its runs), shown as Outline in the Plan view settings window. TITAN_SHAPE_NODE: a small circle at the projected-area centroid.";
+} titan_shape;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Fill the storm shapes.";
+  p_help = "Filled with the shape colour, at the opacity titan_fill_opacity.";
+} titan_fill_shapes;
+
+paramdef double {
+  p_default = 0.35;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Opacity of filled storm shapes (0 to 1).";
+} titan_fill_opacity;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Draw the storms of the current scan.";
+} titan_plot_current;
+
+typedef enum {
+  TITAN_EXTENT_OFF,
+  TITAN_EXTENT_LIMITED,
+  TITAN_EXTENT_ALL
+} titan_extent_t;
+
+paramdef enum titan_extent_t {
+  p_default = TITAN_EXTENT_LIMITED;
+  p_descr = "Past storms of each track drawn.";
+  p_help = "TITAN_EXTENT_OFF: none. TITAN_EXTENT_LIMITED: those within titan_past_period_secs of the current scan. TITAN_EXTENT_ALL: back to the start of the track.";
+} titan_past;
+
+paramdef int {
+  p_default = 1800;
+  p_descr = "Period for the limited past (secs).";
+} titan_past_period_secs;
+
+paramdef enum titan_extent_t {
+  p_default = TITAN_EXTENT_OFF;
+  p_descr = "Future storms of each track drawn.";
+  p_help = "As titan_past, after the current scan, with titan_future_period_secs. Future storms are known only when the data are not in real time.";
+} titan_future;
+
+paramdef int {
+  p_default = 1800;
+  p_descr = "Period for the limited future (secs).";
+} titan_future_period_secs;
+
+paramdef enum titan_extent_t {
+  p_default = TITAN_EXTENT_OFF;
+  p_descr = "Forecast storm shapes drawn.";
+  p_help = "The current shape moved by the smoothed centroid velocity and scaled by the square root of the forecast area ratio, at titan_n_forecast_steps steps of titan_forecast_interval_secs (as Rview). TITAN_EXTENT_LIMITED: only for storms whose forecast is valid, while the forecast volume and area stay at least 1. TITAN_EXTENT_ALL: for every storm.";
+} titan_forecast;
+
+paramdef int {
+  p_default = 5;
+  p_min = 1;
+  p_max = 20;
+  p_descr = "Number of forecast steps.";
+} titan_n_forecast_steps;
+
+paramdef int {
+  p_default = 360;
+  p_descr = "Interval between forecast steps (secs).";
+} titan_forecast_interval_secs;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Draw track vectors.";
+  p_help = "Arrows joining the centroids of successive storms of each simple track, and from the last storm of a parent track to the first of each child (splits and mergers), over the past and future drawn.";
+} titan_plot_track_vectors;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Draw forecast vectors.";
+  p_help = "Arrows along the forecast movement of each current storm, one per forecast step, when forecasts are drawn.";
+} titan_plot_forecast_vectors;
+
+paramdef string {
+  p_default = "";
+  p_descr = "Annotation of the current storms.";
+  p_help = "Empty for none. 'track_numbers': complex/simple track numbers. 'speed': the smoothed speed (km/hr; '*' if the forecast is not valid). Otherwise the name of any storm column the Titan Data summary window lists, with the index of a 2-D column in brackets, for example 'dbz_max', 'dp_zdr_col_ht' or 'pid_vol_frac[4]'. Chosen in the Titan Plan view settings window, which offers titan_annotation_choices first.";
+} titan_annotation;
+
+typedef struct {
+  string name;
+  string label;
+} titan_annotation_choice_t;
+
+paramdef struct titan_annotation_choice_t {
+  p_default = {
+    { "track_numbers", "Track numbers" },
+    { "speed", "Speed (km/hr)" },
+    { "dbz_max", "Max dBZ" },
+    { "top", "Tops (km)" },
+    { "vil_from_maxz", "VIL (kg/m2)" }
+  };
+  p_descr = "The annotation choices offered first in the Titan Plan view settings window.";
+  p_help = "name: as titan_annotation spells it: 'track_numbers', 'speed', or a storm column, with the index of a 2-D column in brackets, for example 'pid_vol_frac[4]'. label: the text shown in the list; empty for the name, with the column's units. The list is: None, these choices, then every storm column of the files, by name. A choice whose column the files lack is marked '(not in the files)'; it draws no annotation.";
+} titan_annotation_choices[];
+
+paramdef int {
+  p_default = 9;
+  p_descr = "Font size of the TITAN annotation (points).";
+} titan_annotation_font_size;
+
+paramdef int {
+  p_default = 8;
+  p_descr = "Diameter of the node icon (pixels), for TITAN_SHAPE_NODE.";
+} titan_node_icon_size;
+
+paramdef int {
+  p_default = 8;
+  p_descr = "Length of the arrow heads on TITAN vectors (pixels).";
+} titan_arrow_head_size;
+
+paramdef string {
+  p_default = "cyan";
+  p_descr = "Colour of the current storms.";
+} titan_current_color;
+
+paramdef string {
+  p_default = "yellow";
+  p_descr = "Colour of the past storms.";
+} titan_past_color;
+
+paramdef string {
+  p_default = "seagreen";
+  p_descr = "Colour of the future storms.";
+} titan_future_color;
+
+paramdef string {
+  p_default = "red";
+  p_descr = "Colour of the forecast storms and forecast vectors.";
+} titan_forecast_color;
+
+paramdef string {
+  p_default = "magenta";
+  p_descr = "Colour of the past track vectors.";
+} titan_past_vector_color;
+
+paramdef string {
+  p_default = "seagreen";
+  p_descr = "Colour of the future track vectors.";
+} titan_future_vector_color;
+
+paramdef string {
+  p_default = "yellow";
+  p_descr = "Colour of the annotation and the scan label.";
+} titan_annotation_color;
+
+paramdef int {
+  p_default = 2;
+  p_descr = "Line width of the current storms (pixels).";
+} titan_current_line_width;
+
+paramdef int {
+  p_default = 1;
+  p_descr = "Line width of the past, future and forecast storms and the vectors (pixels).";
+} titan_line_width;
+
+typedef enum {
+  TITAN_TRACK_COMPLEX,
+  TITAN_TRACK_SIMPLE,
+  TITAN_TRACK_PARTIAL
+} titan_track_type_t;
+
+paramdef enum titan_track_type_t {
+  p_default = TITAN_TRACK_COMPLEX;
+  p_descr = "What a selected track includes.";
+  p_help = "A track is selected by clicking on a storm of the current scan in the plan view, or from the track table in the Titan Track selection settings window. TITAN_TRACK_COMPLEX: every simple track of the storm's complex track. TITAN_TRACK_SIMPLE: the storm's simple track only. TITAN_TRACK_PARTIAL: as Rview's partial track, the simple tracks of the family within titan_partial_past_secs before and titan_partial_future_secs after the current scan that are connected to the storm's simple track through mergers and splits in that period; it follows the current scan as time moves.";
+} titan_track_type;
+
+paramdef int {
+  p_default = 1800;
+  p_descr = "Past period of a partial track (secs).";
+} titan_partial_past_secs;
+
+paramdef int {
+  p_default = 1800;
+  p_descr = "Future period of a partial track (secs).";
+} titan_partial_future_secs;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Select a TITAN track by clicking in the plan view.";
+  p_help = "A left click picks the storm of the current scan whose shape contains the point, else the storm whose projected-area centroid is nearest, within a few pixels; a click away from any storm leaves the selection as it is. The click report works as before. Can be changed in the Titan Track selection settings window.";
+} titan_click_to_select;
+
+typedef enum {
+  TITAN_TRACKS_ALL,
+  TITAN_TRACKS_SELECTED
+} titan_tracks_shown_t;
+
+paramdef enum titan_tracks_shown_t {
+  p_default = TITAN_TRACKS_ALL;
+  p_descr = "Which tracks are drawn in the plan view.";
+  p_help = "TITAN_TRACKS_ALL: every track alive at the current scan, with the selected track highlighted and the others dimmed (titan_unselected_opacity). TITAN_TRACKS_SELECTED: the selected track only; nothing while no track is selected.";
+} titan_tracks_shown;
+
+paramdef double {
+  p_default = 0.6;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Opacity of the other tracks while a track is selected (0 to 1).";
+  p_help = "1 for no dimming. Their annotation is not dimmed.";
+} titan_unselected_opacity;
+
+paramdef int {
+  p_default = 1;
+  p_min = 0;
+  p_max = 5;
+  p_descr = "Extra line width of the selected track (pixels).";
+  p_help = "Added to the line widths of the selected track's storms and vectors.";
+} titan_selected_extra_width;
+
+commentdef {
+  p_header = "TITAN TIME HISTORY";
+  p_text = "The time-history window shows the selected track over its life: a vertical stack of panels sharing the time axis, opened from the Titan menu (Time history). The panels set here are the ones it starts with; its Panels menu changes them while Lucid runs.";
+}
+
+typedef enum {
+  TITAN_PANEL_TIME_SERIES,
+  TITAN_PANEL_TIME_HEIGHT,
+  TITAN_PANEL_DISTRIBUTION
+} titan_panel_type_t;
+
+typedef struct {
+  titan_panel_type_t type;
+  string columns;
+  boolean log_scale;
+  string traces;
+  double scale_min;
+  double scale_max;
+} titan_hist_panel_t;
+
+paramdef struct titan_hist_panel_t {
+  p_default = {
+    { TITAN_PANEL_TIME_SERIES, "volume", TRUE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "proj_area", TRUE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "precip_flux", TRUE, "", 0, 0 },
+    { TITAN_PANEL_TIME_SERIES, "mass", TRUE, "", 0, 0 },
+    { TITAN_PANEL_TIME_HEIGHT, "dbz_max", FALSE, "top, base, ht_of_dbz_max, dp_freezing_level_ht", 0, 0 },
+    { TITAN_PANEL_DISTRIBUTION, "dbz_hist", FALSE, "", 0, 0 }
+  };
+  p_descr = "The panels of the time-history window, top to bottom.";
+  p_help = "type:\n  TITAN_PANEL_TIME_SERIES: the time series of one or more storm columns.\n  TITAN_PANEL_TIME_HEIGHT: a layer column (as the Titan Data summary window lists them) as a colour image of time against height, with traces of storm columns over it. The category columns pid_dominant and pid_dominant_group get a colour per PID class or group, with a legend, instead of a colour scale.\n  TITAN_PANEL_DISTRIBUTION: a 2-D storm column (pid_vol_frac, echo_type_vol_frac, <field>_hist_vol, ...) or dbz_hist, the reflectivity histogram, as the fraction of the volume in each class or bin, stacked, at each scan.\n\ncolumns: for a time series, the storm columns, comma separated, element k of a 2-D column as name[k], for example pid_vol_frac[3]; for a time-height, the layer column; for a distribution, the 2-D column or dbz_hist.\n\nlog_scale: a log10 y axis (time series).\n\ntraces: for a time-height, the storm columns drawn as lines over it, comma separated: heights such as top, base, ht_of_dbz_max, vol_centroid_z, refl_centroid_z, dp_freezing_level_ht.\n\nscale_min, scale_max: the y range of a time series, or the colour scale range of a time-height; equal for automatic.\n\nFor a track with more than one simple track (mergers and splits), each simple track is a trace of a time series, and the complex combined another (titan_hist_branches); time-heights and distributions show the complex combined. The complex is combined at each scan by a rule per column: pid_dominant, pid_dominant_group and pid_dominant_frac take the value of the storm with the most area in the layer; volumes, areas, masses, fluxes and counts summed; maxima (top, max dBZ, hail metrics, the *_max columns) maxed; minima (base, *_min) minned; everything else, such as fractions and means, volume-weighted (layer columns: weighted by layer area).";
+} titan_hist_panels[];
+
+typedef enum {
+  TITAN_BRANCHES_SIMPLE,
+  TITAN_BRANCHES_TOTAL,
+  TITAN_BRANCHES_BOTH
+} titan_branches_t;
+
+paramdef enum titan_branches_t {
+  p_default = TITAN_BRANCHES_BOTH;
+  p_descr = "The traces of a track with more than one simple track.";
+  p_help = "TITAN_BRANCHES_SIMPLE: one trace per simple track. TITAN_BRANCHES_TOTAL: the complex combined only. TITAN_BRANCHES_BOTH: both. A track of one simple track has one trace. Changed in the time-history window by the View menu toggles Simple tracks and Complex combined.";
+} titan_hist_branches;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Show the forecast in the time-history window.";
+  p_help = "From the current scan, titan_n_forecast_steps steps of titan_forecast_interval_secs, from the rates of change TITAN computes (dval_dt), for volume, proj_area, mass, precip_flux, top and dbz_max; dashed. Only for storms whose forecast is valid.";
+} titan_hist_forecast;
+
+paramdef boolean {
+  p_default = TRUE;
+  p_descr = "Show a legend in each time-history panel.";
+} titan_hist_legend;
+
+paramdef string {
+  p_default = "auto";
+  p_descr = "The field whose colour map colours the PID panels of the time-history window.";
+  p_help = "The PID panels: time-heights of pid_dominant and pid_dominant_group, and stacked distributions of pid_vol_frac. 'auto': the first field in 'fields' whose field_name, button_label or color_map contains 'pid' (any case) and that has a colour map. Otherwise the button_label, legend_label or field_name of a field. 'none', or no such field: Lucid's own colours for the PID classes and groups. A PID class takes the map's colour at its PID code; a group the colour of a class that stands for it (liquid: moderate rain, 4; ice: ice crystals, 12; mixed: wet snow, 11; graupel: graupel and small hail, 8; hail: hail, 6). The legends name the classes by the map's labels where it has them (pid.colors: 'gr/sm-hail' for graupel_small_hail). The map is copied when the time-history window opens; later edits of the field's colour scale do not change it.";
+} titan_hist_pid_color_field;
+
+paramdef string {
+  p_default = "none";
+  p_descr = "The field whose colour map colours the dBZ panels of the time-history window.";
+  p_help = "The dBZ panels: time-heights of the layer columns in dBZ (dbz_max, dbz_mean), and the stacked distribution of dbz_hist. 'none': a colour ramp over the range of the data, or the panel's range if set. 'auto': the first field in 'fields' whose field_name, button_label or color_map contains 'dbz' (any case) and that has a colour map. Otherwise the button_label, legend_label or field_name of a field. With a map, its colours and range are used, with its colour scale beside the panel. The map is copied when the time-history window opens.";
+} titan_hist_dbz_color_field;
+
+paramdef int {
+  p_default = 700;
+  p_min = 300;
+  p_descr = "Initial width of the time-history window (pixels).";
+} titan_hist_width;
+
+paramdef int {
+  p_default = 950;
+  p_min = 300;
+  p_descr = "Initial height of the time-history window (pixels).";
+} titan_hist_height;
+
+commentdef {
+  p_header = "</TITAN>";
 }
 
 //////////////////////////////////////////////////////////

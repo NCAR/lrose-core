@@ -121,6 +121,7 @@ private:
   void _printStormsFields(FILE *out);
   void _printScanFields(FILE *out, int iscan);
   void _printStormFields(FILE *out, int64_t stormIndex, bool details);
+  void _printLayersExt(FILE *out, int64_t stormIndex, const titan_dp::Grid &grid);
   void _printTracksFields(FILE *out);
   void _printComplexFields(FILE *out, int complexNum);
   void _printSimpleFields(FILE *out, int simpleNum);

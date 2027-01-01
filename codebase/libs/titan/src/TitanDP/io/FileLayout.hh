@@ -52,6 +52,7 @@ inline constexpr const char *kLayersGrp = "layers";
 inline constexpr const char *kHistGrp = "hist";
 inline constexpr const char *kRunsGrp = "runs";
 inline constexpr const char *kProjRunsGrp = "proj_runs";
+inline constexpr const char *kDpParamsGrp = "dp_params";   // in storms
 inline constexpr const char *kTracksGrp = "tracks";
 inline constexpr const char *kSimpleGrp = "simple";
 inline constexpr const char *kComplexGrp = "complex";

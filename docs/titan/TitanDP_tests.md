@@ -36,8 +36,12 @@ and `docs/build/`):
 cd lrose-core
 cmake --preset debug          # once; creates build/debug
 cd build/debug
-make -j16 titan TitanDPTest PrintTitanDP PrintTitanFiles Titan Tstorms2NetCDF
+make -j16 titan TitanDPTest TitanDP PrintTitanDP PrintTitanFiles Titan Tstorms2NetCDF \
+    PrintTitanServer DsTitanServer
 ```
+
+(`TitanDP` for the restart, parity and retracking tests, sections 7 to
+9; `PrintTitanServer` and `DsTitanServer` for section 10.)
 
 When a new app has been added to a manifest, the first `make` reruns
 CMake and then stops with "No rule to make target"; run `make` again.
@@ -47,7 +51,8 @@ After any reconfigure, run `git status` and check that no tracked
 
 ### Libraries: `LD_LIBRARY_PATH`
 
-If `LD_LIBRARY_PATH` holds an installed lrose (for example
+Normally leave `LD_LIBRARY_PATH` unset: the apps' RUNPATH finds the
+build tree's libraries (2026-12-23, see the test log). If it holds an installed lrose (for example
 `~/lrose/lib`), it takes precedence over the RUNPATH of the apps in the
 build tree, and they silently load the installed `libtitan.so`, not the
 one just built. Put the build tree's library directories first:
@@ -63,21 +68,51 @@ Check with `ldd <app> | grep titan`: it must point into `build/debug`.
 
 ### Test data
 
-The real-data checks use one hour of KFTG data, 2015-06-26
-00:00-01:00 UTC (11 volumes), under `$TITANDP_PARITY_DATA`
-(default `~/data/TitanDP`):
+The real-data checks use KFTG Cartesian volumes (RadxCartDP output)
+for the two full test days, 2015-06-25 and 2015-06-26 (543 volumes,
+regenerated 2026-12-28; section 7), under `$TITANDP_PARITY_DATA`
+(default `~/data/TitanDP`). The parity scripts read a part of them by
+default, the window 25 Jun 22:00 to 26 Jun 02:00 (section 8):
 
 ```
 ~/data/TitanDP/
-  mdv/radarCart/kftg/        input volumes (MDV), read by Titan.parity
-  titan/v5/                  written by run_v5_baseline.sh (section 4)
+  mdv/radarCart/kftg/        input volumes (MDV), YYYYMMDD/ per day,
+                             read by Titan.parity and TitanDP.parity
+  titan/v5_window/           written by run_v5_baseline.sh with its
+                             defaults (section 4): 25 Jun 22:00 to
+                             26 Jun 02:00, no restart (since 2026-12-26)
     storms/                  v5 .sh5/.th5 files
-    netcdf/titan_20150626.nc Tstorms2NetCDF conversion of those files
+    netcdf/titan_20150625.nc Tstorms2NetCDF conversion of those files
     print/                   PrintTitanFiles dumps
+  titan/v5_days/             the two test days, daily restart (section 8)
+  titan/v5/                  the earlier default: 26 Jun 00-01, no
+                             restart (case 1 of section 8); its
+                             netcdf/titan_20150626.nc is used by R1
+                             and section 5
+  titandp/                   TitanDP runs of the scripts: parity/,
+                             parity_dp_on/, parity_days/,
+                             parity_days_dp_on/ (section 8), restart/
+                             (section 7)
 ```
 
-The unit tests T0-T8 need no data: they build a synthetic day in
+The unit tests T0-T10 need no data: they build a synthetic day in
 memory. Only R1 and the `PrintTitanDP` checks need the files above.
+
+**Project run.** Outside these scripts, the KFTG project in the
+lrose-titan repo (`projects/TitanDP`) runs TitanDP with every
+enhanced storm property group on, over both test days, for the
+displays (Lucid, Rview, TimeHist):
+
+```
+cd ~/git/lrose-titan/projects/TitanDP/scripts
+./run_TitanDP.kftg       # params/TitanDP.kftg, ARCHIVE, 25 Jun 00:00 to 27 Jun 00:00
+```
+
+It writes `~/data/TitanDP/titanDP/kftg/storms/YYYYMMDD.titandp.storms.nc`
+and `.titandp.tracks.nc` (`storm_data_dir`), and takes about 40
+minutes. `run_Titan.kftg` is the v5 counterpart (`params/Titan.kftg`,
+to `~/data/TitanDP/titan/kftg/storms`). `params/Lucid.TitanDP` shows
+the TitanDP output in Lucid.
 
 ---
 
@@ -103,7 +138,7 @@ TitanDPTest [-h] [-v] [-keep] [-dir <dir>] [-src <checkout>]
 | `test ...` | names of the tests to run (default: all) |
 
 Each test writes its files in a subdirectory of the work directory
-named after it (for example `<dir>/R1/20150626.storms.nc`).
+named after it (for example `<dir>/R1/20150626.titandp.storms.nc`).
 
 Typical runs, from `build/debug` with `LD_LIBRARY_PATH` set as above:
 
@@ -124,8 +159,10 @@ The output is one line per test, with the number of checks, and a
 summary:
 
 ```
-TitanDPTest: 10 tests run, 0 failed, 265 checks, 0 failed checks
+TitanDPTest: 11 tests run, 0 failed, 306 checks, 0 failed checks
 ```
+
+(T0-T10 with R1 skipped, as last recorded in the test log, 2026-12-27.)
 
 The exit status is 0 if every check passed, 1 if any failed, and 2 for
 a usage error. A full run takes about 10 s, most of it the lock waits
@@ -158,9 +195,11 @@ to a table is covered without changing the tests.
 | T3 | field coverage | For every row type: `static_assert` sizes; every byte of the row covered by exactly one field-table entry (no gaps, nothing claimed twice, only tail padding); unique variable names; units on embedded fields. Also compiles the v5 headers in the same file, to catch name clashes. |
 | T4 | interrupted write | The file left by a crash in the middle of an append (`write_in_progress` set, rows past the committed counts): readers see only the committed scans, and a restarted writer appends over the stale rows. |
 | T5 | non-compact files | Files whose rows are not packed: a scan's gprops, one storm's layers and runs, a track's parents and a complex track's simple-track list moved past gaps, and stale rows past the counts. The readers return the right rows; a bad offset is reported as an error. |
-| T6 | file locking | HDF5 file locking with two processes. A reader holding the storms file makes two appends fail and keep their scan details, and the next append writes both scans. A writer holding the file makes a reader with a short wait fail, and one with a long wait succeed. |
+| T6 | file locking | HDF5 file locking with two processes. A reader holding the storms file makes two appends fail, as lock failures, and keep their scan details, and the next append writes both scans. A writer holding the file makes a reader with a short wait fail, and one with a long wait succeed. |
 | T7 | include check | Runs `check_includes.sh` (section 3) from the source checkout. |
 | T8 | storms/tracks pair reader | `PairReader`, which reads a storms file and a tracks file consistently: a tracks file behind the storms file (the storms data is cut to the tracks file's scans); a consistent pair; a restart in progress, of both kinds (storms truncated below what the tracks were built from, and re-appended to the same count with a new `modify_code`), which fails after the retries and reads again once the tracks file is rewritten, also when another process rewrites it during the retries; a tracks file with no storms commit state (a TitanFile file), which is not checked; and missing files. |
+| T9 | extension columns and DP settings | In memory (storm properties plan §4.2): 2-D extension columns (shape, width checks, the dimension shared by name, index range); layer extension columns through the detail window (a column added part way through goes to the scans held; a reader's columns are put in the schema's order and added to it; rows that do not match the layers are refused; truncation and `clear()` keep the columns); `DpParams` (equality whatever the order, `firstDifference()`, dimension length conflicts, empty arrays and names refused); `DpProps` members start missing. |
+| T10 | DP settings in the storms file | The settings stored in `storms/dp_params`, with `n_pid_classes` defined once in the storms group and used by the gprops and layers 2-D columns and the settings; the `dp_` columns present; an append with other settings refused (the error names the difference, `lastFailureWasSettings()` is set, nothing written, the scans stay uncommitted), then accepted with the settings put back; a rerun from the first scan with other settings makes the file again, with the modify code carried on; a file with no settings has no group and reads as empty settings. The synthetic day used by T1, T5 and T8 also carries a 2-D gprops column, 1-D and 2-D layer columns and DP settings, so those round trips cover them. |
 | R1 | real data | Needs `-titan_nc`. Reads a Tstorms2NetCDF file, writes it as TitanDP files one scan at a time as in real time, reads them back and compares exactly, and checks the derived entry links against the file's v5 offsets. |
 
 Two behaviours found by these tests are worth knowing when changing
@@ -248,8 +287,10 @@ them. With `bin_dir` it uses the `Titan`, `PrintTitanFiles` and
 | Variable | Default | Meaning |
 |---|---|---|
 | `TITANDP_PARITY_DATA` | `~/data/TitanDP` | input data root |
-| `TITANDP_PARITY_OUT` | `$TITANDP_PARITY_DATA/titan/v5` | output root |
-| `PARITY_START`, `PARITY_END` | `2015 06 26 00 00 00`, `2015 06 26 01 00 00` | time range |
+| `TITANDP_PARITY_OUT` | `$TITANDP_PARITY_DATA/titan/v5_window` | output root |
+| `PARITY_START`, `PARITY_END` | `2015 06 25 22 00 00`, `2015 06 26 02 00 00` | time range |
+| `PARITY_AUTO_RESTART` | `0` | 1: daily restart at 00 UTC, 1 h overlap |
+| `PARITY_V5_EXTRA` | none | a partial params file appended to `Titan.parity`, for a baseline with a v5 option, e.g. `hail_detection_mode = NEXRAD_HDA;` |
 | `TITANDP_BUILD` | `build/debug` | build tree |
 
 The params are `Titan.parity` and `Tstorms2NetCDF.parity`, next to the
@@ -262,7 +303,7 @@ the saved baseline, write a new one into a scratch directory and diff:
 
 ```
 TITANDP_PARITY_OUT=/tmp/base ./run_v5_baseline.sh
-for f in ~/data/TitanDP/titan/v5/print/*; do
+for f in ~/data/TitanDP/titan/v5_window/print/*; do
   diff $f /tmp/base/print/$(basename $f)
 done
 ```
@@ -286,7 +327,7 @@ NetCDF file, for parity checks. It reads a storms/tracks pair with
 NC=~/data/TitanDP/titan/v5/netcdf/titan_20150626.nc
 PrintTitanDP -f $NC -full > tstorms.txt
 TitanDPTest -keep -dir /tmp/r1 -titan_nc $NC R1
-PrintTitanDP -f /tmp/r1/R1/20150626.storms.nc -full > titandp.txt
+PrintTitanDP -f /tmp/r1/R1/20150626.titandp.storms.nc -full > titandp.txt
 diff tstorms.txt titandp.txt
 ```
 
@@ -390,7 +431,7 @@ new day, on two days of KFTG data. The tools are in
 ### How TitanDP restarts
 
 - One storms file and one tracks file per day, named by the day
-  (`YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`).
+  (`YYYYMMDD.titandp.storms.nc`, `YYYYMMDD.titandp.tracks.nc`).
 - With `auto_restart`, each day's run starts `restart_overlap_period`
   (3600 s) before `restart_time` (00:00 UTC). The scans from that
   overlap are the first scans of the new day's files, so tracks at the
@@ -412,16 +453,21 @@ compared with an archive run over the same data.
 
 ### Test data
 
-KFTG Cartesian volumes for 2015-06-25 and 2015-06-26 (542 volumes,
+KFTG Cartesian volumes for 2015-06-25 and 2015-06-26 (543 volumes,
 about 400 MB each), in `~/data/TitanDP/mdv/radarCart/kftg/YYYYMMDD/`.
+They were regenerated with RadxCartDP on 2026-12-28; the results of
+2026-12-19 below are on the earlier set of 542, which lacked the
+26th's volume at 23:57:22 (no storms).
 
 - 25 Jun: 228 volumes, with a gap from 14 to 17 UTC (one volume at 14
   and one at 16).
-- 26 Jun: 314 volumes, at about 5 min intervals.
+- 26 Jun: 315 volumes, at about 5 min intervals.
 - 00 UTC is 18 MDT, so the day boundary falls in active convection.
 
-TitanDP processes a volume in about 2.5 s, so a run over both days
-takes about 25 minutes.
+With the storm params only (as here), TitanDP processes a volume in
+about 2.5 s, so a run over both days takes about 25 minutes; with
+every enhanced storm property group on, about 40 minutes (the project
+run, section 1).
 
 ### Tools
 
@@ -635,19 +681,69 @@ in `codebase/apps/titan/src/TitanDP/parity/`:
 | `TitanDP.parity` | the same settings for TitanDP, in its param names |
 | `run_v5_baseline.sh` | the v5 run and its NetCDF conversion (section 4) |
 | `run_titandp_parity.sh` | the TitanDP run over the same range, then both checks below on each day |
+| `TitanDP.dp_all_on` | extra params: every group of enhanced storm properties on |
 | `compare_titan_titandp.py` | compares a Tstorms2NetCDF file with a TitanDP storms/tracks pair, value by value |
 
 ```
 run_v5_baseline.sh            # v5, into $TITANDP_PARITY_OUT
 run_titandp_parity.sh         # TitanDP, into $TITANDP_PARITY_RUN, and the checks
 run_titandp_parity.sh -c      # the checks only
-compare_titan_titandp.py titan_YYYYMMDD.nc YYYYMMDD.storms.nc
+compare_titan_titandp.py titan_YYYYMMDD.nc YYYYMMDD.titandp.storms.nc
 ```
 
 Both run scripts take `PARITY_START`, `PARITY_END` and
 `PARITY_AUTO_RESTART` (1: daily restart at 00 UTC with a 1 h overlap,
 as in the restart tests); they must be the same for both. The default
-is case 1, one hour on 26 Jun, with no restart.
+(since 2026-12-26, to keep the runs short during stage 2) is the
+window 25 Jun 22:00 to 26 Jun 02:00 with no restart: one run that
+crosses midnight, writing one day file pair (`20150625`), about 2
+minutes for TitanDP. It does not exercise the daily restart; the
+restart tests (section 7) do, and the two-day run below does too.
+
+With `PARITY_AUTO_RESTART=1`, Titan and TitanDP in ARCHIVE mode start
+at the restart time on or before `PARITY_START` and run whole days
+until they pass `PARITY_END` (`DataTimes::computeRestartTime`), so a
+window shorter than a day gives whole days: use the two test days.
+
+`run_titandp_parity.sh` also takes `TITANDP_PARITY_EXTRA`, a partial
+params file appended to `TitanDP.parity`. `TitanDP.dp_all_on` turns on
+every group of enhanced storm properties (storm properties plan §8):
+the v5 values must stay the same. The new columns are only in the
+TitanDP files, so they are not compared.
+
+The new columns are checked by `dpcheck/dpcheck.py` (storm properties
+plan §8), which recomputes them for every storm of a storms file from
+the input volumes and the stored runs, and compares. It checks the
+property groups that are on in the file (so far the temperature
+properties, `compute_temp_props`; `dp_precip_flux`, when
+`dp_params` records a `dp_precip_flux_source`; and the terrain and
+data-quality properties, `compute_terrain_props`; and the stored
+model winds, `store_model_winds`; the PID properties,
+`compute_pid_props`; the echo type properties,
+`compute_echo_type_props`; the ZDR and KDP columns,
+`compute_zdr_kdp_columns`, with its own clumping; the per-layer
+properties, `compute_layer_props`; the histograms,
+`compute_histograms`; and the field statistics,
+`compute_storm_stats`), and needs only numpy. It checks the layers'
+dominant PID columns (`pid_dominant`, `pid_dominant_frac`,
+`pid_dominant_group`, added 2026-12-30) when the file has them
+(from 2026-12-31). On the 26 Jun project storms file, a full run
+(327 scans) takes about 45 minutes.
+
+```
+dpcheck/dpcheck.py [-scans first last] ~/data/TitanDP/mdv/radarCart/kftg \
+  $TITANDP_PARITY_RUN/storms/20150625.titandp.storms.nc
+```
+
+In the histogram check, a value within 1e-5 of an inner bin edge
+may land on either side in TitanDP, because Mdvx unpacks the packed
+fields with slightly different rounding (seen with KDP at +-0.5 on the
+two test days), so such a cell is allowed in either bin.
+
+```
+TITANDP_PARITY_EXTRA=$PWD/TitanDP.dp_all_on \
+TITANDP_PARITY_RUN=<scratch dir> run_titandp_parity.sh
+```
 
 The checks on each day:
 
@@ -666,7 +762,13 @@ The checks on each day:
    - Not compared, and listed in its output: file positions (row
      offsets, scan and storm indexes), values only one format has
      (lightning counts, verification, the union type, the commit
-     counters), and `max_complex_track_num` (see section 5).
+     counters), `max_complex_track_num` (see section 5), and the hail
+     metric set v5 did not compute. v5 holds one set in a union, by
+     its `gprops_union_type` (the Titan metrics by default, or the
+     NEXRAD HDA), and its other set is zero; TitanDP stores both
+     (2026-12-26). To check the HDA set, make a baseline with
+     `PARITY_V5_EXTRA` holding `hail_detection_mode = NEXRAD_HDA;`
+     (section 4) and compare a TitanDP run against it.
    - On a difference it gives the count per variable, the first
      divergent scan, and the first differences.
 2. A print diff: `PrintTitanDP -v5 -both -full` against the
@@ -689,10 +791,11 @@ Tstorms2NetCDF fix below:
 | Case | Scans | Storms | Simple / complex tracks | Values compared | Result |
 |---|---|---|---|---|---|
 | 1: 26 Jun 00-01, no restart | 11 | 62 | 27 / 10 | 0.4 M | equal |
+| window: 25 Jun 22:00 to 26 Jun 02:00, no restart (2026-12-26) | 45 | 315 | 98 / 36 | 1.4 M | equal |
 | 25 Jun, daily restart | 228 | 595 | 167 / 99 | 1.3 M | equal |
 | 26 Jun, daily restart (12 overlap scans) | 326 | 967 | 341 / 131 | 3.1 M | equal |
 
-In all three, no value differs at all, not even within the tolerance
+In all four, no value differs at all, not even within the tolerance
 (the script counts those too), and every track has the same number as
 in v5. The print diffs show only the
 expected differences.
@@ -705,6 +808,25 @@ TITANDP_PARITY_OUT=~/data/TitanDP/titan/v5_days \
 PARITY_START="2015 06 25 00 00 00" PARITY_END="2015 06 27 00 00 00" \
 PARITY_AUTO_RESTART=1 run_titandp_parity.sh
 ```
+
+Rerun from scratch on 2026-12-28 (commit c4a6b4a0f, after the file
+rename to `YYYYMMDD.titandp.storms.nc` and `.titandp.tracks.nc`): a new
+v5 baseline, then the window case, plain and with `TitanDP.dp_all_on`.
+Both were equal (1,431,512 values, none differing even within the
+tolerance; print diffs only the expected differences),
+`compare_tserver.sh` passed every request and the mixed-format checks,
+and `dpcheck.py` passed on the dp_all_on storms file.
+
+The two-day case was rerun from scratch on 2026-12-28 as well (same
+commit), after all 543 volumes of the two days were regenerated with
+RadxCartDP: a new two-day baseline in `v5_days`, then the parity run,
+plain and with `TitanDP.dp_all_on`. Both were equal on both days, with
+the counts in the table except that the 26th now has 327 scans (one
+more volume, at 23:57:22, with no storms); 1,339,631 and 3,077,429
+values, none differing even within the tolerance. `dpcheck.py` passed
+on both days' dp_all_on storms files, after a fix for values on a
+histogram bin edge (below). See the test log
+for the details.
 
 Found on the way:
 
@@ -730,14 +852,14 @@ params of its params file; the storms files are only read. Use the
 real-time run's params file to reproduce its tracks.
 
 ```
-# retrack days; writes YYYYMMDD.tracks.retrack.nc next to the storms files
+# retrack days; writes YYYYMMDD.titandp.tracks.retrack.nc next to the storms files
 TitanDP -params TitanDP.params -mode RETRACK -tag retrack \
         -start "2015 06 25 00 00 00" -end "2015 06 26 23 59 59"
 # given storms files, into another directory
 TitanDP -params TitanDP.params -mode RETRACK -tag test1 \
-        -f 20150626.storms.nc -tracks_dir /tmp/tracks
-# no tag: replace YYYYMMDD.tracks.nc (not while TitanDP writes the day)
-TitanDP -params TitanDP.params -mode RETRACK -f 20150626.storms.nc
+        -f 20150626.titandp.storms.nc -tracks_dir /tmp/tracks
+# no tag: replace YYYYMMDD.titandp.tracks.nc (not while TitanDP writes the day)
+TitanDP -params TitanDP.params -mode RETRACK -f 20150626.titandp.storms.nc
 ```
 
 With `-d` it prints a line per day: scans, storms, tracks and the time
@@ -747,7 +869,7 @@ Tools (in `codebase/apps/titan/src/TitanDP/retrack/`, except `-tile`):
 
 | Tool | What it does |
 |---|---|
-| `compare_tracks_files.py a.tracks.nc b.tracks.nc` | checks that two tracks files are the same: every group, dimension, variable and attribute, values bit for bit (NaN equal to NaN), except `file_time`, `modify_code` (counts the writes) and the `tag` attribute. Exits 0 if the same, 1 if not. |
+| `compare_tracks_files.py a.titandp.tracks.nc b.titandp.tracks.nc` | checks that two tracks files are the same: every group, dimension, variable and attribute, values bit for bit (NaN equal to NaN), except `file_time`, `modify_code` (counts the writes) and the `tag` attribute. Exits 0 if the same, 1 if not. |
 | `TitanDPTest -tile <storms_file> <nx> <ny> -dir <dir>` | writes a day of nx x ny copies of each scan of a real storms file, side by side on a grid nx x ny times the size, for timing. The copies are far apart, so the storm count per scan grows as over a mosaic while each copy tracks like the real day. The 3D runs are left out (tracking does not read them). |
 | `measure_retrack.sh params storms_file work_dir n ...` | tiles the day n x n for each n, retracks it, and prints the storms per scan, the retrack time and the peak memory |
 
@@ -801,14 +923,16 @@ with no change: point `titan_server_url` at TitanDP's
 `DsTitanServer`. Rebuild the clients with the library: `TitanServer`'s
 layout changed, and an old binary with the new `libtitan.so` crashes.
 
-`compare_tserver.sh` checks this on the two test days of a finished
-parity run (section 8), with its v5 baseline. It runs
-`PrintTitanServer` on both storms dirs for 18 requests: every read
-mode (latest, latest time, closest, first before, next, previous,
-interval), every track set (all at time, all in file, single track,
-current entries), with and without layers, histograms, runs and
-projected runs, at the busiest time, across midnight and in the
-restart overlap, in the data gap, and three that must fail. Then:
+`compare_tserver.sh` checks this on a finished parity run over the
+default window (section 8), with its v5 baseline (`v5_window`); its
+requests were chosen for that window on 2026-12-26 (before, for the
+two test days). It runs `PrintTitanServer` on both storms dirs for 18
+requests: every read mode (latest, latest time, closest, first
+before, next, previous, interval), every track set (all at time, all
+in file, single track, current entries), with and without layers,
+histograms, runs and projected runs, at the busiest scan, across
+midnight inside the one day file, after the end of the data, and
+three that must fail. Then:
 
 1. **v5 against TitanDP:** the outputs must agree, apart from the
    paths and the entry offsets (TitanDP gives row indexes); a failing
@@ -818,8 +942,9 @@ restart overlap, in the data gap, and three that must fail. Then:
    15446) and stops; the output must be the same as the local read,
    compressed or not.
 3. **Mixed formats:** a scratch dir with v5 files for one day and
-   TitanDP files for the next, then both for one day; each read must
-   fail, naming the files.
+   TitanDP files for the next (the window's TitanDP pair linked under
+   the next day's name), then both for one day; each read must fail,
+   naming the files.
 4. **v5 unchanged** (optional): with `TITANDP_TSERVER_REF_BIN` (and
    `TITANDP_TSERVER_REF_LIB`, its libraries) set to an older
    `PrintTitanServer`, the v5 outputs must be byte for byte the same.
@@ -827,7 +952,6 @@ restart overlap, in the data gap, and three that must fail. Then:
    changed with the fix of 2026-12-21.
 
 ```
-TITANDP_PARITY_OUT=$HOME/data/TitanDP/titan/v5_days \
 TITANDP_PARITY_RUN=<parity run dir> \
   codebase/apps/titan/src/TitanDP/parity/compare_tserver.sh     # -l: local only
 ```
@@ -835,7 +959,8 @@ TITANDP_PARITY_RUN=<parity run dir> \
 It writes the outputs to `<parity run dir>/tserver` and takes about
 10 s. Exits 0 if every check passes.
 
-Results (2026-12-20, debug build): all 17 requests agree, locally
+Results (2026-12-20, debug build): all 17 requests of that date (`fail_not_complex`
+was added on 2026-12-21) agree, locally
 and remotely; the mixed-format reads fail as they should; v5 serving
 is unchanged against the build of 2026-12-16. Found on the way:
 

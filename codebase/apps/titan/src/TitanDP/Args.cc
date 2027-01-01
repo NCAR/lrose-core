@@ -244,7 +244,7 @@ void Args::_usage(ostream &out)
       << "       [ -start \"yyyy mm dd hh mm ss\"] start time\n"
       << "          ARCHIVE and RETRACK modes only\n"
       << "       [ -tag ?] RETRACK mode: tracks file tag (retrack_tag);\n"
-      << "          the files are named YYYYMMDD.tracks.<tag>.nc\n"
+      << "          the files are named YYYYMMDD.titandp.tracks.<tag>.nc\n"
       << "       [ -tracks_dir ?] RETRACK mode: tracks file directory\n"
       << "          (retrack_output_dir)\n"
       << "       [ -v, -verbose ] print verbose debug messages\n"

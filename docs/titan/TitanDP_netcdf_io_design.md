@@ -3,7 +3,10 @@
 Draft, 2026-12-07; updated 2026-12-16 from the review in
 [TitanDP_implementation_plan.md](./TitanDP_implementation_plan.md)
 (Part 1), and 2026-12-18 for the model data: winds for early motion
-and temperature, replacing `Sounding` (§3.6). Based on a review of:
+and temperature, replacing `Sounding` (§3.6). Status notes added
+2026-12-30 (marked with that date) for what was built since: the
+enhanced storm properties (storm properties plan S1 to S6), the v5
+server and the Lucid display. Based on a review of:
 
 - `libs/titan` binary IO: `TitanStormFile`, `TitanTrackFile`, `storm_v5.h`, `track_v5.h`
 - the existing NetCDF work in `libs/titan`: `TitanData.hh/.cc` and `TitanFile.hh/.cc` (May-Aug 2025)
@@ -238,7 +241,10 @@ tracking code moved into the library for a single user.
   `codebase/apps/titan/src/CMakeLists.txt`, and add it to `SUB_DIRS` in
   that directory's `Makefile.legacy`. No new library target is needed.
   (As of 2026-12-16, `TitanDP` itself is in the CMake list but missing
-  from `apps/titan/src/Makefile.legacy`.)
+  from `apps/titan/src/Makefile.legacy`.) *2026-12-30:* the legacy
+  build has not been maintained since 2026-12-22, and the
+  `Makefile.legacy` files moved to `deprecated/build/legacy_makefiles`
+  (`dd56e2555`); only the CMake lists are kept up to date.
 - **Unit tests** live in a small program, `TitanDPTest`
   (`codebase/apps/titan/src/TitanDPTest/`), registered like any app and
   returning non-zero on failure. The CMake build has no CTest setup, and
@@ -272,6 +278,16 @@ Each group in the data model is a table with a row dimension:
 | entries (one per storm, same order as gprops) | tracks | n_storms (row = `this_entry_offset`) | `scan_num`, `storm_num`, `simple_track_num`, `complex_track_num`; each simple track keeps a vector of its entry rows (prev/next offsets are not held in memory, see below) |
 | simple tracks | tracks | n_simple (row = `simple_track_num`) | `first_entry_offset`, `duration_in_scans`, ragged parents/children (§5.1) |
 | complex tracks | tracks | n_simple, sparse (row = `complex_track_num`, as in TitanData) | `complex_track_nums`, `simples_per_complex` |
+
+*2026-12-30:* the names above are from the design. In the files as
+built (`io/FileLayout.hh`, `schema/Fields.cc`) the row dimensions are
+`n_scans`, `n_storms` (gprops), `n_layers`, `n_hist`, `n_runs`,
+`n_proj_runs`, `n_simple`, `max_complex` and `n_entries`; the storm
+navigation columns are `layer_props_offset`/`n_layers`,
+`dbz_hist_offset`/`n_dbz_intervals`, `runs_offset`/`n_runs` and
+`proj_runs_offset`/`n_proj_runs`; and the complex-track lists are
+`complex_track_nums`, `n_simples_per_complex`,
+`simples_per_complex_offsets` and `simples_per_complex`.
 
 The navigation API replaces seek, rewind and cursor state with plain
 index arithmetic over vectors:
@@ -379,6 +395,11 @@ ways:
   name prefix (`entry_dval_dt_`, `forecast_bias_`). Embedding is one
   level deep. Embedded rates of change get per-hour units
   automatically (`km` becomes `km/hr`, `m3/s` becomes `(m3/s)/hr`).
+  A leaf flagged `keepUnits` keeps its own units and long name even
+  there: `smoothed_speed` (km/hr) and `smoothed_direction` (deg) in
+  `dval_dt` hold the storm's speed and direction of motion, which the
+  tracker stores there, not rates (corrected 2026-12-27; they were
+  labelled `(km/hr)/hr` and `deg/hr`).
 - Units tokens are `@horiz` (km or deg) and `@speed` (km/hr or
   deg/hr), resolved from the grid by `resolveUnits()`.
 - Generic code walks a table with `forEachField<Row>(f)`, which gives
@@ -465,6 +486,41 @@ and, optionally, for layers. When a property proves useful, move it
 into the struct and its field table. The file layout stays the same either way: the
 reader doesn't care whether a column is compiled or dynamic.
 
+*As built (2026-12-30; storm properties plan §4.2, S1 to S6):*
+
+- `ExtColumn` (`ExtColumns.hh`) holds float values, 1-D or 2-D: a
+  2-D column has a `width` and a second dimension `dimName`, and is
+  written as `name(n_storms, dim)`, for example
+  `pid_vol_frac(n_storms, n_pid_classes)`, `zdr_hist_vol(n_storms,
+  n_zdr_hist_bins)`, `model_u_profile(n_storms, n_grid_levels)`.
+- Extension columns exist on two tables: gprops (`Dataset::gpropsExt`)
+  and layers (`ScanDetails::layersExt`, which follows the detail
+  window, with the schema in `Dataset::layersExtSchema`). Layer
+  columns may be 2-D, but those written now are 1-D, for example `temp_mean`, `pid_vol_frac_liquid`,
+  `pid_dominant`, `pid_dominant_frac`, `pid_dominant_group`,
+  `zdr_mean`.
+- The second dimensions are defined in the `storms` group, so gprops,
+  layers and `dp_params` share them (`n_pid_classes`, `n_pid_groups`,
+  `n_echo_types`, `n_storm_stats`, the `n_<field>_hist_bins`, and
+  `n_grid_levels`).
+- Extension columns have no prefix; compiled DP properties (`DpProps`,
+  embedded in `GpropsRow`) are written with the prefix `dp_`.
+- The settings that define the columns are in a `storms/dp_params`
+  group (`DpParams`): the field names used, switches, thresholds,
+  histogram bin edges, the column list of the field statistics
+  (`storm_stats_column`, `_field`, `_stat`, `_region`), the echo type
+  table, the PID class table (`pid_class_code`, `pid_class_label` and
+  the `pid_class_is_liquid`, `_ice`, `_mixed`, `_graupel`, `_hail`
+  flags, dimension `n_pid_classes`, weather classes only), and the
+  PID group table (`pid_group_code`, `pid_group_label`, dimension
+  `n_pid_groups`: 1 liquid, 2 ice, 3 mixed, 4 graupel, 5 hail; added
+  2026-12-30 with the dominant-PID layer columns, `051f3e671`). The
+  writer refuses to append to a day file whose `dp_params` differ
+  from the run's, unless it rewrites the file from its first scan.
+- The params are `dp_storm_stats` (field, statistic, region) and
+  `dp_histograms`, with the PID and echo type tables in `pid_classes`
+  and `echo_types`, rather than the sketch above.
+
 ### 3.4 [C] The NetCDF serializer
 
 - **Columnar IO:** one `putVal`/`getVal` per variable per table.
@@ -476,14 +532,18 @@ reader doesn't care whether a column is compiled or dynamic.
     unknown columns through a read-modify-write.
 - **Versioning:** add a `titan_data_model_version` global attribute.
   Readers should key on which variables are present rather than on the
-  version number.
+  version number. (Built: version 1, `kDataModelVersion`; the other
+  global attributes are `Conventions`, `file_type` = `storms` or
+  `tracks`, `file_state`, `day` and `source`.)
 - **Explicit types:** each descriptor states its NetCDF type, so the
   `nc_INT` vs `int64` mismatch can't recur.
 - **CF ragged arrays:** the offset/count pairs are CF "contiguous
   ragged arrays". Add `sample_dimension = "n_runs"` (and so on) to the
   count variables, so CF-aware tools in Python, MATLAB and
   Panoply-style viewers can follow them. It's a small change and worth
-  citing in the paper.
+  citing in the paper. (Built: `n_layers`, `n_dbz_intervals`,
+  `n_runs`, `n_proj_runs`, `nparents`, `nchildren` and
+  `n_simples_per_complex` carry it.)
 
 ### 3.5 No legacy v5 support
 
@@ -608,6 +668,20 @@ reading the model data. Per-layer U and V in the layers table would
 allow other steering definitions later (volume mean, mass-weighted),
 without rerunning identification.
 
+*2026-12-30:* stored in storm properties step S3b (`0104fd6b3`,
+switch `store_model_winds`): the compiled columns `dp_model_u_mean`
+and `dp_model_v_mean` (the steering-layer mean, as tracking computes
+it), `dp_shear_0_6km_u`/`_v`, and the profiles `model_u_profile` and
+`model_v_profile` as 2-D gprops extension columns
+(`n_grid_levels`), rather than per-layer columns. Tracking does not
+use the stored values yet; it still reads the model data, so the
+reproducibility exception below still holds.
+
+*2026-12-30:* for the enhanced properties, the temperature comes from
+`TempGrid` (storm properties S3a): per grid column, from the 3-D model
+temperature in the input volume. `ModelProfile` still supplies the
+temperature for the v5 hail metrics and `ht_of_freezing`.
+
 For the Phase 1 parity tests (§6.2) both options are off: Titan v5
 has no equivalent of the model winds, and its baseline used the
 standard atmosphere.
@@ -644,12 +718,19 @@ and data file), TitanDP writes two NetCDF files per day:
 
 | File | Contents | Size | How it is written each scan |
 |---|---|---|---|
-| Storms file, e.g. `YYYYMMDD.storms.nc` | root/scan info, `scans`, `storms` with `gprops`, `layers`, `hist`, `runs`, `proj_runs` | Large (runs dominate) | **Append in place** |
-| Tracks file, e.g. `YYYYMMDD.tracks.nc` | `tracks` with `simple`, `complex` and `entries`, as in TitanData.pdf | Grows with the number of storms (entries dominate) | **Rewrite whole file** to a temp file then `rename()`, initially. The layout also allows in-place update (§4.4) |
+| Storms file, e.g. `YYYYMMDD.titandp.storms.nc` | root/scan info, `scans`, `storms` with `gprops`, `layers`, `hist`, `runs`, `proj_runs` | Large (runs dominate) | **Append in place** |
+| Tracks file, e.g. `YYYYMMDD.titandp.tracks.nc` | `tracks` with `simple`, `complex` and `entries`, as in TitanData.pdf | Grows with the number of storms (entries dominate) | **Rewrite whole file** to a temp file then `rename()`, initially. The layout also allows in-place update (§4.4) |
 
-Both files carry the same `day` / `start_time` attributes and the
-storms file's `modify_code`, so a reader can confirm the two belong
-together (§4.5).
+Both files carry the same `day` global attribute, and the tracks
+file records the storms file's `n_scans_committed` and `modify_code`
+it was built from (root variables `storms_n_scans_committed` and
+`storms_modify_code`), so a reader can confirm the two belong
+together (§4.5). (Corrected 2026-12-30: `start_time` is a root
+variable of the storms file only, not an attribute.)
+
+File names (since 2026-12-28, `c4a6b4a0f`): `YYYYMMDD.titandp.storms.nc`
+and `YYYYMMDD.titandp.tracks.nc`, and `YYYYMMDD.titandp.tracks.<tag>.nc`
+for a tagged retrack.
 
 ### 4.3 Storms file: append in place
 
@@ -692,7 +773,9 @@ together (§4.5).
   Result (plan M2, HDF5 1.12.1, netCDF 4.8.1): the lock works both
   ways (a reader blocks the writer, and the writer blocks readers),
   and a locked open fails with `NC_EHDFERR`. Writer and readers both
-  retry with backoff, for 30 s by default.
+  retry with backoff, for 30 s by default (`lockWaitSecs`).
+  `TitanServer`, which a display waits on, uses 2 s per open and about
+  5 s in all (`TitanDPDay.cc`).
 - **Reader guidance.** Open, read, close: don't hold the live file
   open. In Python, open with `cache=False` in xarray, or use
   `netCDF4.Dataset` in a `with` block.
@@ -791,7 +874,7 @@ file. It never modifies the storms file. Consequences:
 - **Retracking for research.** A day, or a whole archive, can be
   retracked with different tracking parameters without touching the
   storms files. Several tracks files can exist for one storms file,
-  for example `YYYYMMDD.tracks.<tag>.nc`, which is useful for
+  for example `YYYYMMDD.titandp.tracks.<tag>.nc`, which is useful for
   sensitivity studies. This is TitanDP's RETRACK mode (plan M9):
   `TitanDP -params <real-time params> -mode RETRACK -tag <tag>`, for
   the days from `-start` to `-end` or the storms files given with
@@ -887,6 +970,9 @@ or on files older than N hours:
 Mark files with a global attribute, `file_state = live` or `final`. The
 tolerant TitanDP reader handles both, so applications see the
 same navigation API either way.
+
+*2026-12-30:* not built. The writers set `file_state = "live"`, and
+the measurements (§4.8) found finalize is not needed for size.
 
 ### 4.8 Measurements
 
@@ -1021,6 +1107,13 @@ Deferred until after the initial implementation:
    any DP-based identification criteria, as attributes on the `storms`
    group). Add when it makes sense, most likely with the first DP
    fields in Phase 2.
+
+*2026-12-30:* items 5 to 7 were done in stage 2, without changing the
+`hist` and `layers` groups: per-field fixed-bin histograms are 2-D
+gprops extension columns with the bin edges in `dp_params` (S6c);
+per-field layer statistics are layer extension columns (S6b); and the
+field names and settings are variables in the `storms/dp_params`
+group, not attributes (§3.3).
 
 ### 5.1 Parents and children as ragged arrays
 
@@ -1212,6 +1305,10 @@ The file format is decided: the TitanData model with the changes in §5.
 5. **Run side by side.** Rview, CIDD and the SPDB tools won't read
    TitanDP files, so real-time use and visual checks still depend on
    Titan running alongside TitanDP until new readers exist.
+   *2026-12-30:* Rview and TimeHist now read TitanDP days through
+   `TitanServer` (2026-12-20,
+   [TitanDP_v5_server_design.md](TitanDP_v5_server_design.md)); CIDD
+   and the SPDB tools still do not.
 6. **Retracking**: check that retracking a day reproduces the
    real-time tracks file exactly (§4.4). Done in plan M9
    (2026-12-19), as TitanDP's RETRACK mode rather than a separate
@@ -1223,7 +1320,9 @@ The file format is decided: the TitanData model with the changes in §5.
    The field-name params (`zdr/kdp/pid/qpe_field_name`) exist, but
    the fields are not read yet. Read each one only when a property or
    option needs it: reading every field roughly doubled the run time
-   (implementation plan, M10).
+   (implementation plan, M10). *2026-12-30:* done in S2: the
+   `ancillary_input_fields` registry, by role, replaced those params,
+   and `DpFields` reads only the fields the enabled groups need.
 2. Add DP properties as extension columns first (§3.3), driven by
    (field × statistic) params. Move the ones that prove useful into the
    structs and field tables (§3.2).
@@ -1236,11 +1335,29 @@ The file format is decided: the TitanData model with the changes in §5.
    (§3.6). Evaluate the model-wind early motion against Titan's
    behaviour without it.
 
+Planned in detail 2026-12-23, widened to model, terrain, ECCO and
+lightning properties:
+[TitanDP_storm_properties_plan.md](TitanDP_storm_properties_plan.md).
+That plan extends the extension columns of §3.3 to 2-D columns (a
+class or bin dimension) and to the layers table, and stores the
+settings that define them in a `dp_params` group. Status 2026-12-30:
+items 1 to 3 and 5 are done (S1 to S6); item 4 (DP-based
+identification) is not in stage 2; lightning, rotation and external
+sources (S7 to S9) are deferred. The step status is kept in that
+plan, §9.
+
 ### Phase 3: consumers
 
 Decide which displays and servers need TitanDP support (§7) and build
 them as new readers on the TitanDP classes. Python/xarray can read the NetCDF
 directly in the meantime.
+
+*2026-12-30:* `TitanServer` serves TitanDP days as v5 structs to
+Rview, TimeHist and the other `DsTitan` clients
+([TitanDP_v5_server_design.md](TitanDP_v5_server_design.md)), and the
+Lucid TITAN display reads the files natively with `PairReader`,
+showing the new properties ([TitanDP_plan.md](TitanDP_plan.md) §4,
+stage 3).
 
 ### 6.1 Feature keep/drop list (to be decided)
 
@@ -1265,7 +1382,7 @@ section. Mark each one **keep**, **drop**, or **later**. Commit
 | Range-limit and second-trip checks | `check_range_limits`, `check_second_trip` | |
 | Precip computation modes, Z-R | `precip_computation_mode`, `zr` | |
 | Sounding / model freezing level | `sounding_*`, `model_*`, `Sounding` | **replaced** (2026-12-18): `Sounding` and its params removed; model temperature from the input volume or model data through `ModelProfile`, per storm for the hail metrics, standard atmosphere as the fallback (§3.6). SPDB soundings and profiles in the params are no longer supported |
-| Hail metrics (FOKR, Waldvogel, NEXRAD HDA) | `hail_detection_mode`, `hail_*` | |
+| Hail metrics (FOKR, Waldvogel, NEXRAD HDA) | `hail_*` | **changed** (2026-12-26): both sets computed and stored for every storm; `hail_detection_mode` removed |
 | Lightning count fields (`ltg_count`, `ltg_count_time`, `ltg_count_margin_km`) | Stored in the v5 storm file but not computed by Titan itself; only `TitanSelect` reads them | |
 | Store runs | `store_storm_runs` | |
 | Verification files | `create_verification_files`, `Verify` | |
@@ -1338,9 +1455,13 @@ and nothing in the TitanDP classes has to read v5 data.
 - **Steering wind.** Settled for now (2026-12-18): the layer mean at
   the grid point closest to the centroid, blended as before (§3.6).
   Still open: when to store it per storm, and whether to try other
-  definitions.
+  definitions. (*2026-12-30:* stored per storm since S3b; still open:
+  tracking from the stored value, and other definitions.)
 - **Checkpointing.** Is rerunning a day from input an acceptable
   recovery for a damaged storms file (§4.6), or is a periodic
   checkpoint copy needed from the start?
 - **Consumers.** Which existing displays and servers (Rview, CIDD,
-  TitanServer) need to show TitanDP output, and when?
+  TitanServer) need to show TitanDP output, and when? (*2026-12-30:*
+  `TitanServer`, and through it Rview and TimeHist, done 2026-12-20;
+  the new display is Lucid (stage 3). CIDD and the SPDB tools are not
+  decided.)

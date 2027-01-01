@@ -42,6 +42,7 @@
 #include "Worker.hh"
 #include "Area.hh"
 #include "ModelProfile.hh"
+#include "DpAccumulator.hh"
 using namespace std;
 
 class InputMdv;
@@ -51,6 +52,9 @@ class Verify;
 // The rows for one storm, as Props computes them: global props,
 // layers, dbz histogram, runs and projected area runs. The counts and
 // offsets in gprops are set when the storm is added to the Dataset.
+// gpropsExt and layersExt hold the storm's extension column values
+// (layersExt: one value per entry of layers), which Identify stores
+// once the storm is in the Dataset.
 
 struct StormRows {
   titan_dp::GpropsRow gprops;
@@ -58,6 +62,8 @@ struct StormRows {
   std::vector<titan_dp::HistRow> hist;
   std::vector<titan_dp::RunRow> runs;
   std::vector<titan_dp::RunRow> projRuns;
+  std::vector<GpropsExtValues> gpropsExt;
+  std::vector<GpropsExtValues> layersExt;
 };
 
 // layer statistics
@@ -145,9 +151,16 @@ private:
   ModelProfile &_modelProfile;
   Area _area;
 
+  // the enhanced storm properties, computed alongside the v5 ones
+  DpAccumulator _dpAccum;
+
   int _rangeLimited;
   int _topMissing;
   int _hailPresent;
+
+  // true if this scan has a velocity field (an ancillary field, which
+  // may be missing from some volumes); set per storm in compute()
+  bool _velAvailable;
   int _secondTrip;
 
   int _nzValid;

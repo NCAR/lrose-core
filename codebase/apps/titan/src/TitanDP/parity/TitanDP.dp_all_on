@@ -1,0 +1,50 @@
+/**********************************************************************
+ * Extra TitanDP params for a parity run with every group of enhanced
+ * storm properties on (storm properties plan §8).
+ *
+ * Appended to TitanDP.parity by run_titandp_parity.sh:
+ *
+ *   TITANDP_PARITY_EXTRA=<this file> run_titandp_parity.sh
+ *
+ * The v5 values must not change. The model fields are named as in the
+ * KFTG volumes; the model temperature and winds are read for the
+ * enhanced properties only, since use_model_temperature and
+ * override_early_storm_motion_using_model_winds stay FALSE. The KFTG
+ * volumes have no AzShear field, so the rotation group also checks
+ * the path for a missing field.
+ **********************************************************************/
+
+use_model_data_from_input_volume = TRUE;
+model_temp_field_name = "TEMP";
+model_u_field_name = "UVEL";
+model_v_field_name = "VVEL";
+
+// every ancillary field, replacing the velocity-only list in
+// TitanDP.parity; listing the QPE turns on dp_precip_flux
+ancillary_input_fields = {
+  { FIELD_ZDR, "ZDR", FALSE },
+  { FIELD_KDP, "KDP", FALSE },
+  { FIELD_RHOHV, "RHOHV", FALSE },
+  { FIELD_PID, "PID", FALSE },
+  { FIELD_PRECIP_RATE_3D, "RATE_HYBRID", FALSE },
+  { FIELD_QPE_2D, "QPE_HYBRID", FALSE },
+  { FIELD_ECHO_TYPE_3D, "EchoType3D", FALSE },
+  { FIELD_VELOCITY, "VEL", TRUE },
+  { FIELD_AZ_SHEAR, "AzShear", FALSE },
+  { FIELD_TERRAIN_HT, "terrain_ht", FALSE },
+  { FIELD_COVERAGE, "Coverage", FALSE },
+  { FIELD_BEAM_HT, "BeamHt", FALSE },
+  { FIELD_EXTINCTION, "extinction", FALSE }
+};
+dp_precip_flux_source = PRECIP_FLUX_FROM_2D_QPE;
+
+compute_temp_props = TRUE;
+compute_pid_props = TRUE;
+compute_echo_type_props = TRUE;
+compute_zdr_kdp_columns = TRUE;
+compute_layer_props = TRUE;
+compute_histograms = TRUE;
+compute_storm_stats = TRUE;
+compute_rotation = TRUE;
+compute_terrain_props = TRUE;
+store_model_winds = TRUE;

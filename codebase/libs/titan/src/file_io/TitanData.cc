@@ -722,15 +722,16 @@ void TitanData::StormGprops::setFromLegacy(const storm_file_params_t &params,
 
 }
 
-storm_file_global_props_t TitanData::StormGprops::convertToLegacy() const
+storm_file_global_props_t TitanData::StormGprops::convertToLegacy(int unionType) const
 {
   storm_file_global_props_t gprops;
   MEM_zero(gprops);
-  convertToLegacy(gprops);
+  convertToLegacy(gprops, unionType);
   return gprops;
 }
 
-void TitanData::StormGprops::convertToLegacy(storm_file_global_props_t &gprops) const
+void TitanData::StormGprops::convertToLegacy(storm_file_global_props_t &gprops,
+                                             int unionType) const
 {
 
   gprops.layer_props_offset = layer_props_offset;
@@ -803,15 +804,21 @@ void TitanData::StormGprops::convertToLegacy(storm_file_global_props_t &gprops) 
   gprops.ltg_count = ltg_count;
   gprops.convectivity_median = convectivity_median;
 
-  if (hailFOKRcategory != 0 ||
-      hailWaldvogelProb != 0.0 ||
-      hailMassAloft != 0.0 ||
-      hailVertIntgMass != 0.0) {
+  // the hail set for the union (see TitanData.hh)
+  if (unionType < 0) {
+    bool titanSet = (hailFOKRcategory != 0 ||
+                     hailWaldvogelProb != 0.0 ||
+                     hailMassAloft != 0.0 ||
+                     hailVertIntgMass != 0.0);
+    unionType = titanSet ? UNION_HAIL : UNION_NEXRAD_HDA;
+  }
+  memset(&gprops.add_on, 0, sizeof(gprops.add_on));
+  if (unionType == UNION_HAIL) {
     gprops.add_on.hail_metrics.FOKRcategory = hailFOKRcategory;
     gprops.add_on.hail_metrics.waldvogelProbability = hailWaldvogelProb;
     gprops.add_on.hail_metrics.hailMassAloft = hailMassAloft;
     gprops.add_on.hail_metrics.vihm = hailVertIntgMass;
-  } else {
+  } else if (unionType == UNION_NEXRAD_HDA) {
     gprops.add_on.hda.poh = hda_poh;
     gprops.add_on.hda.shi = hda_shi;
     gprops.add_on.hda.posh = hda_posh;
@@ -830,10 +837,11 @@ void TitanData::StormGprops::setFromLegacy(const storm_file_params_t &params,
 }
 
 void TitanData::StormGprops::convertToLegacy(const vector<TitanData::StormGprops> &gprops,
-                                             storm_file_global_props_t *legacyGprops)
+                                             storm_file_global_props_t *legacyGprops,
+                                             int unionType)
 {
   for (size_t ii = 0; ii < gprops.size(); ii++) {
-    gprops[ii].convertToLegacy(legacyGprops[ii]);
+    gprops[ii].convertToLegacy(legacyGprops[ii], unionType);
   }
 }
 

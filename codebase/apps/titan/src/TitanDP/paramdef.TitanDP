@@ -7,7 +7,7 @@
  */
 
 commentdef {
-  p_header = "TitanDP it the dual-polarization version of the Thunderstorm Identification, Tracking, Analysis and Nowcasting appliction. It identifies storms in 3-D radar dual-pol data stored in MDV format, tracks the storms and forecasts their position using extrapolation.";
+  p_header = "TitanDP is the dual-polarization version of the Thunderstorm Identification, Tracking, Analysis and Nowcasting application. It identifies storms in 3-D radar dual-pol data stored in MDV format, tracks the storms and forecasts their position using extrapolation.";
 }
 
 commentdef {
@@ -42,18 +42,18 @@ typedef enum {
 paramdef enum mode_t {
   p_default = REALTIME;
   p_descr = "Operating mode";
-  p_help = "\nREALTIME mode: Titan waits for a new input MDV file.\n\nARCHIVE mode: Titan iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.storms.nc), for the days from -start to -end or the files given with -f.";
+  p_help = "\nREALTIME mode: TitanDP waits for a new input MDV file.\n\nARCHIVE mode: TitanDP iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.titandp.storms.nc), for the days from -start to -end or the files given with -f.";
 } mode;
 
 commentdef {
   p_header = "AUTO-RESTART OPTION.";
-  p_text = "This allows you to automatically restart the program at a given time of day (GMT). This keeps the output files simple - there is one series of files per day. If storm tracking is running it is also restarted.";
+  p_text = "This allows you to automatically restart the program at a given time of day (UTC). This keeps the output files simple - there is one series of files per day. If storm tracking is running it is also restarted.";
 }
 
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Auto-restart option. Always forced TRUE for REALTIME mode.";
-  p_help = "If set, the program restarts at restart_time (GMT). The data from the previous 'restart_overlap_period' is copied into the new file, so that tracks at restart time will have some history. Use of this option ensures that the storm and track files will not grow forever.";
+  p_help = "If set, the program restarts at restart_time (UTC). The data from the previous 'restart_overlap_period' is copied into the new file, so that tracks at restart time will have some history. Use of this option ensures that the storm and track files will not grow forever.";
 } auto_restart;
 
 typedef struct {
@@ -63,7 +63,7 @@ typedef struct {
 
 paramdef struct restart_time_t {
   p_default = { 0, 0 };
-  p_descr = "The time in the day (UCT/GMT) at which restart occurs.";
+  p_descr = "The time in the day (UTC) at which restart occurs.";
   p_help = "The program will check for the passing of this time. Once data beyond this time is found, restart will occur.\n";
 } restart_time;
 
@@ -71,7 +71,7 @@ paramdef int {
   p_default = 3600;
   p_min = 0;
   p_descr = "The period copied to the new file on restart (secs).";
-  p_help = "On restart, the program copies some of the previous file, to provide history for storm_track. This is the duration of the copied data.";
+  p_help = "On restart, the program copies some of the previous file, to provide history for the tracking. This is the duration of the copied data.";
 } restart_overlap_period;
 
 commentdef {
@@ -87,14 +87,14 @@ paramdef string {
 paramdef int {
   p_default = 360;
   p_min = 1;
-  p_descr = "Max valid age of rdata input files in realtime mode (secs)";
-  p_help = "This the max valid age for an incoming file. The program will wait for a data file more recent than this age.";
+  p_descr = "Max valid age of input files in realtime mode (secs).";
+  p_help = "This is the max valid age for an incoming file. The program will wait for a data file more recent than this age.";
 } max_realtime_valid_age;
 
 paramdef int {
   p_default = 1000;
   p_min = 1000;
-  p_descr = "Sleep interval which searching for new data - (millisecs).";
+  p_descr = "Sleep interval while searching for new data (millisecs).";
   p_help = "This is the period of sleep time between successive checks for new data. If you are searching on a remote URL, and the DataMapper is not active, this should be set to 5000 or greater to avoid over-frequent server requests.";
 } input_search_sleep_msecs;
 
@@ -105,50 +105,61 @@ commentdef {
 paramdef string  {
   p_default = "DBZ";
   p_descr = "Reflectivity field name in input file.";
-  p_help = "This is a required field.";
-} dbz_field_name;
+  p_help = "This is the primary input field, and the only one required. Storms are identified on it. All other fields are ancillary (see ancillary_input_fields).";
+} reflectivity_field_name;
 
 paramdef boolean {
   p_default = FALSE;
-  p_descr = "Option to negate the data values in the dBZ field.";
-  p_help = "If true, the data values in the dbz field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negaive instead of high positive values.";
-} negate_dbz_field;
+  p_descr = "Option to negate the data values in the reflectivity field.";
+  p_help = "If true, the data values in the reflectivity field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negative instead of high positive values.";
+} negate_reflectivity_field;
 
-paramdef boolean {
-  p_default = FALSE;
-  p_descr = "Flag to indicate if velocity data is available";
-  p_help = "If this is set, velocity data is available in the radar volumes. Velocity-based computations will be carried out. If not, velocity-based computations will be omitted.";
-} vel_available;
+commentdef {
+  p_header = "ANCILLARY INPUT FIELDS.";
+  p_text = "The input fields other than the reflectivity, by role. The velocity, and the precip field chosen by dp_precip_flux_source, are read whenever they are listed. The other fields are read only if an enabled property needs them (see ENHANCED STORM PROPERTIES), so listing them costs nothing otherwise. The convectivity, model temperature and model winds keep their own field name params.";
+}
 
-paramdef string {
-  p_default = "VEL";
-  p_descr = "Radial velocity field name in input file.";
-  p_help = "If velocity is not available, set this to an empty string.";
-} vel_field_name;
+typedef enum {
+  FIELD_ZDR,
+  FIELD_KDP,
+  FIELD_RHOHV,
+  FIELD_PID,
+  FIELD_PRECIP_RATE_3D,
+  FIELD_QPE_2D,
+  FIELD_ECHO_TYPE_3D,
+  FIELD_VELOCITY,
+  FIELD_AZ_SHEAR,
+  FIELD_TERRAIN_HT,
+  FIELD_COVERAGE,
+  FIELD_BEAM_HT,
+  FIELD_EXTINCTION
+} field_role_t;
 
-paramdef string {
-  p_default = "ZDR";
-  p_descr = "ZDR field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If ZDR is not available, set this to an empty string.";
-} zdr_field_name;
+typedef struct {
+  field_role_t role;
+  string name;
+  boolean required;
+} ancillary_input_field_t;
 
-paramdef string {
-  p_default = "KDP";
-  p_descr = "KDP field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If KDP is not available, set this to an empty string.";
-} kdp_field_name;
-
-paramdef string {
-  p_default = "PID";
-  p_descr = "PID field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If PID is not available, set this to an empty string.";
-} pid_field_name;
-
-paramdef string {
-  p_default = "QPE";
-  p_descr = "QPE field name in input file.";
-  p_help = "Not read yet: reserved for the dual-pol storm properties (Phase 2). If QPE is not available, set this to an empty string.";
-} qpe_field_name;
+paramdef struct ancillary_input_field_t {
+  p_default = {
+    { FIELD_ZDR, "ZDR", FALSE },
+    { FIELD_KDP, "KDP", FALSE },
+    { FIELD_RHOHV, "RHOHV", FALSE },
+    { FIELD_PID, "PID", FALSE },
+    { FIELD_PRECIP_RATE_3D, "RATE_HYBRID", FALSE },
+    { FIELD_QPE_2D, "QPE_HYBRID", FALSE },
+    { FIELD_ECHO_TYPE_3D, "EchoType3D", FALSE },
+    { FIELD_VELOCITY, "VEL", FALSE },
+    { FIELD_AZ_SHEAR, "AzShear", FALSE },
+    { FIELD_TERRAIN_HT, "terrain_ht", FALSE },
+    { FIELD_COVERAGE, "Coverage", FALSE },
+    { FIELD_BEAM_HT, "BeamHt", FALSE },
+    { FIELD_EXTINCTION, "extinction", FALSE }
+  };
+  p_descr = "Ancillary input fields by role.";
+  p_help = "role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT and FIELD_BEAM_HT are heights MSL, in m or km (from the field's units). FIELD_COVERAGE is the radar coverage flag, set (non-zero) where the radar sees the grid point. FIELD_EXTINCTION is the fraction of the beam blocked by terrain (0 to 1).";
+} ancillary_input_fields[];
 
 commentdef {
   p_header = "REMAPPING THE VERTICAL LEVELS TO CONSTANT SPACING.";
@@ -227,13 +238,13 @@ paramdef string {
 paramdef double {
   p_default = 0.5;
   p_descr = "Lower convectivity threshold for storm identification.";
-  p_help = "This threshold will be applied in addion to low_dbz_threshold.";
+  p_help = "This threshold will be applied in addition to low_dbz_threshold.";
 } low_convectivity_threshold;
 
 paramdef double {
   p_default = 1.0;
   p_descr = "Upper convectivity threshold for storm identification.";
-  p_help = "This threshold will be applied in addion to high_dbz_threshold.";
+  p_help = "This threshold will be applied in addition to high_dbz_threshold.";
 } high_convectivity_threshold;
 
 commentdef {
@@ -243,7 +254,7 @@ commentdef {
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Option to perform identification using dual thresholds.";
-  p_help = "If set, the identification is performed in multiple stages. First, an outer storm envelope is computed, using the low_dbz_threshold. This is the default method which has always been used in TITAN. Then, using the dual_threshold parameters, a search is performed for storms within the envelope exceeding the dbz_threshold. If there is only one region at the higher reflectivity, the entire outer envelope is used. If there are two or more regions which meet or exceed the required characteristics, these regions are grown back out to the original envelop, but stop growing where they meet between the higher-reflectivity areas. The final storms are computed by breaking the original storm into regions based upon these secondary areas.\n\nNOTE: work done in South Africa by the SAWS found the following parameter settings to be optimal for strong convection and squall lines:\n\tlow_dbz_threshold: 33 dBZ\n\tmin_storm_size: 100 km3\n\tdual dbz_threshold: 45 dBZ\n\tmin_fraction_all_parts: 0.10\n\tmin_fration_each_part: 0.005\n\tmin_area_each_part: 10 km2\n\n";
+  p_help = "If set, the identification is performed in multiple stages. First, an outer storm envelope is computed, using the low_dbz_threshold. This is the default method which has always been used in TITAN. Then, using the dual_threshold parameters, a search is performed for storms within the envelope exceeding the dbz_threshold. If there is only one region at the higher reflectivity, the entire outer envelope is used. If there are two or more regions which meet or exceed the required characteristics, these regions are grown back out to the original envelope, but stop growing where they meet between the higher-reflectivity areas. The final storms are computed by breaking the original storm into regions based upon these secondary areas.\n\nNOTE: work done in South Africa by the SAWS found the following parameter settings to be optimal for strong convection and squall lines:\n\tlow_dbz_threshold: 33 dBZ\n\tmin_storm_size: 100 km3\n\tdual dbz_threshold: 45 dBZ\n\tmin_fraction_all_parts: 0.10\n\tmin_fraction_each_part: 0.005\n\tmin_area_each_part: 10 km2\n\n";
 } use_dual_threshold;
 
 typedef struct {
@@ -277,26 +288,26 @@ commentdef {
 
 paramdef double {
   p_default = 0.0;
-  p_descr = "Storm base threshold (km).";
-  p_help = "Storms identification is only performed using CAPPIs at or above this threshold. Reflectivity values in CAPPIs below the base are ignored.";
+  p_descr = "Storm base threshold (km MSL).";
+  p_help = "Storm identification is only performed using CAPPIs at or above this threshold. Reflectivity values in CAPPIs below the base are ignored.";
 } base_threshold;
 
 paramdef double {
   p_default = 30.0;
-  p_descr = "Storm top threshold (km).";
-  p_help = "Storms identification is only performed using CAPPIs at or below this threshold. Reflectivity values in CAPPIs above the top are ignored.";
+  p_descr = "Storm top threshold (km MSL).";
+  p_help = "Storm identification is only performed using CAPPIs at or below this threshold. Reflectivity values in CAPPIs above the top are ignored.";
 } top_threshold;
 
 paramdef double {
   p_default = 30.0;
   p_descr = "Minimum storm size (km2 or km3 depending on input grid type).";
-  p_help = "Storms must exceed this size to be considered valie.  If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, units are km3.";
+  p_help = "Storms must exceed this size to be considered valid. If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, units are km3.";
 } min_storm_size;
 
 paramdef double {
   p_default = 1000000000.0;
   p_descr = "Maximum storm size (km2 or km3 depending on input grid type).";
-  p_help = "Storms must not exceed this size to be considered valid.  If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, the units are km3.";
+  p_help = "Storms must not exceed this size to be considered valid. If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, the units are km3.";
 } max_storm_size;
 
 commentdef {
@@ -312,7 +323,7 @@ paramdef boolean {
 paramdef boolean {
   p_default = FALSE;
   p_descr = "Option to check for second trip characteristics.";
-  p_help = "If set, the storm orientation and shape are checked for second trip characteristics. An elongated, low storm with a major axis lined up with the radar indicates a likely second-trip echo. For a storm to be considered second-trip, all 3 of the following tests must be passwd: (a) the horizontal aspect ratio exceeds the given parameter; (b) the vertical aspect ratio exceeds the given parameter; (c) the horizontal orientation lies close to the line from the radra. If the storm is thought to be second-trip, the second-trip flag is set.";
+  p_help = "If set, the storm orientation and shape are checked for second trip characteristics. An elongated, low storm with a major axis lined up with the radar indicates a likely second-trip echo. For a storm to be considered second-trip, all 3 of the following tests must be passed: (a) the horizontal aspect ratio exceeds the given parameter; (b) the vertical aspect ratio exceeds the given parameter; (c) the horizontal orientation lies close to the line from the radar. If the storm is thought to be second-trip, the second-trip flag is set.";
 } check_second_trip;
 
 paramdef double {
@@ -340,14 +351,9 @@ paramdef double {
 } sectrip_orientation_error;
 
 commentdef {
-  p_header = "PRECIP RATE AND MASS PARAMETERS.";
+  p_header = "PRECIP FLUX.";
+  p_text = "The storm-total precip flux (m3/s) is computed at each scan, in two ways:\n\n(a) precip_flux, from the reflectivity with the Z-R relationship (ZR), over the storm's precip area on the plane chosen by precip_computation_mode. Always computed, as in Titan, so that a flux is available when only reflectivity is.\n\n(b) dp_precip_flux, from the precip field chosen by dp_precip_flux_source: by default the 2-D QPE field (FIELD_QPE_2D in ancillary_input_fields). Computed whenever that field is listed and present in the volume. If it is not available, dp_precip_flux is missing, and precip_flux, from Z-R, is the flux to use.";
 }
-
-paramdef double {
-  p_default = 55.0;
-  p_descr = "Hail reflectivity threshold";
-  p_help = "The threshold between rain and hail (dBZ)";
-} hail_dbz_threshold;
 
 typedef struct {
   double coeff;
@@ -356,15 +362,20 @@ typedef struct {
 
 paramdef struct zr_t {
   p_descr = "Z-R parameters for rainfall";
-  p_help = "Parameters in Z-R relationship for rainfall.";
+  p_help = "Parameters in Z-R relationship for rainfall, Z = coeff * R^expon, for precip_flux.";
   p_default = { 200.0, 1.6 };
 } ZR;
 
-paramdef struct zr_t {
-  p_descr = "Z-M parameters for rain";
-  p_help = "Parameters in Z-M relationship for rain.";
-  p_default = { 20465.0, 1.75 };
-} ZM;
+typedef enum {
+  PRECIP_FLUX_FROM_2D_QPE,
+  PRECIP_FLUX_FROM_3D_RATE
+} dp_precip_flux_source_t;
+
+paramdef enum dp_precip_flux_source_t {
+  p_default = PRECIP_FLUX_FROM_2D_QPE;
+  p_descr = "Source of the precip rate for dp_precip_flux.";
+  p_help = "PRECIP_FLUX_FROM_2D_QPE: the surface precip rate estimate, FIELD_QPE_2D, over the storm's projected area. PRECIP_FLUX_FROM_3D_RATE: the 3-D precip rate, FIELD_PRECIP_RATE_3D, on the plane chosen by precip_computation_mode, within the storm's projected area. Either way, the mean and max precip rate over the same cells are also stored.";
+} dp_precip_flux_source;
 
 typedef enum {
   PRECIP_FROM_COLUMN_MAX,
@@ -376,35 +387,52 @@ typedef enum {
 paramdef enum precip_mode_t {
   p_default = PRECIP_FROM_COLUMN_MAX;
   p_descr = "Mode for computing precipitation.";
-  p_help = "PRECIP_FROM_COLUMN_MAX: compute precip from the column-max reflectivity.\n\nPRECIP_AT_SPECIFIED_HT: specify the height of the plane from which precip is to be computed. See 'precip_plane_ht'.\n\nPRECIP_FROM_LOWEST_VALID_HT: compute precip from the lowest valid plane in the storm, i.e. the CAPPI corresponding to 'base_threshold'.\n\nPRECIP_FROM_LOWEST_AVAILABLE_REFL: compute precip from lowest available reflectivity in a column, i.e. from the lowest point at which non-missing reflectivity appears."; 
+  p_help = "PRECIP_FROM_COLUMN_MAX: compute precip from the column-max reflectivity.\n\nPRECIP_AT_SPECIFIED_HT: specify the height of the plane from which precip is to be computed. See 'precip_plane_ht'.\n\nPRECIP_AT_LOWEST_VALID_HT: compute precip from the lowest valid plane in the storm, i.e. the CAPPI corresponding to 'base_threshold'.\n\nPRECIP_FROM_LOWEST_AVAILABLE_REFL: compute precip from lowest available reflectivity in a column, i.e. from the lowest point at which non-missing reflectivity appears."; 
 } precip_computation_mode;
 
 paramdef double {
   p_default = 0.0;
   p_descr = "Minimum height for computing precip (km).";
-  p_help = "See 'precip_mode'. This is the minimum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.";
+  p_help = "See 'precip_computation_mode'. This is the minimum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.";
 } precip_min_ht;
 
 paramdef double {
   p_default = 6.0;
   p_descr = "Maximum height for computing precip (km).";
-  p_help = "See 'precip_mode'. This is the maximum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.";
+  p_help = "See 'precip_computation_mode'. This is the maximum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.";
 } precip_max_ht;
 
 paramdef double {
   p_default = 2.0;
   p_descr = "Height of precip plane (km).";
-  p_help = "See 'precip_mode'. This is the height, in km MSL, of the plane from which precip will be computed if precip_mode is PRECIP_AT_SPECIFIED_HT.";
+  p_help = "See 'precip_computation_mode'. This is the height, in km MSL, of the plane from which precip will be computed if precip_computation_mode is PRECIP_AT_SPECIFIED_HT.";
 } precip_plane_ht;
 
 commentdef {
+  p_header = "MASS ESTIMATION.";
+  p_text = "The storm mass (ktons), and the mass per layer, are computed from the reflectivity with the Z-M relationship (ZM), over the whole storm volume. The hail mass for the hail metrics has its own relationship (hail_ZM, in the hail metrics section).";
+}
+
+paramdef struct zr_t {
+  p_descr = "Z-M parameters for rain";
+  p_help = "Parameters in Z-M relationship for rain, Z = coeff * M^expon.";
+  p_default = { 20465.0, 1.75 };
+} ZM;
+
+paramdef double {
+  p_default = 55.0;
+  p_descr = "Hail reflectivity threshold (dBZ).";
+  p_help = "The threshold between rain and hail. For the mass and the reflectivity-weighted properties, reflectivity above this value is set to it, so hail does not dominate them. A storm with reflectivity above it is flagged as having hail present. The Z-R precip_flux is not affected.";
+} hail_dbz_threshold;
+
+commentdef {
   p_header = "REFLECTIVITY DISTRIBUTION.";
-  p_text = "NOTE: the 2D reflectivity histogram will be computed for a plane in the same manner as precipitation. See 'precip_mode' parameter for more details.";
+  p_text = "NOTE: the 2D reflectivity histogram will be computed for a plane in the same manner as precipitation. See the 'precip_computation_mode' parameter for more details.";
 }
 
 paramdef double {
   p_default = 3.0;
-  p_descr = "Dbz histogram interval.";
+  p_descr = "dBZ histogram interval (dBZ).";
   p_help = "Reflectivity interval for the 2-D and 3-D reflectivity distributions.";
 } dbz_hist_interval;
 
@@ -462,20 +490,228 @@ paramdef string {
 } model_v_field_name;
 
 commentdef {
-  p_header = "OPTION FOR CALCULATING HAIL METRICS.";
-  p_text = "The freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.";
+  p_header = "ENHANCED STORM PROPERTIES.";
+  p_text = "IN DEVELOPMENT: every group is computed except the rotation (compute_rotation), which waits for the azimuthal shear field; turning it on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. dp_precip_flux (see PRECIP FLUX) has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.";
 }
 
-typedef enum {
-  HAIL_METRICS, NEXRAD_HDA
-} hail_detection_mode_t;
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the temperature properties.";
+  p_help = "Freezing level, -20C and divergence level heights at the storm, the storm's top, base and height of max dBZ relative to the freezing level, and the fractions and volumes of the storm in the temperature regions. Each level is the HIGHEST crossing of its temperature in a grid column, so the column is colder than it everywhere above; the storm's level is the mean over its projected-area columns. The regions are: below the freezing level (above 0C); at or above it (below 0C); from the freezing level to the divergence level (the mixed-phase layer); at or above the divergence level; and, for columns with no temperature, missing. Needs the model temperature (model_temp_field_name) in the input volume (use_model_data_from_input_volume), on the reflectivity grid.";
+} compute_temp_props;
 
-paramdef enum hail_detection_mode_t
-{
-  p_default = HAIL_METRICS;
-  p_descr = "Mode for detecting hail.";
-  p_help = "\n\nHAIL_METRICS: compute the hail metrics: Foot-Krauss category (FOKR), Waldvogel-probability-of-hail, hail-mass-aloft and vertically-integrated-hail-mass (VIHM). This is the legacy mode in Titan. \n\nNEXRAD_HDA: run the NEXRAD Hail Detection Algorithm. This computes POH - the probability of hail (Waldvogel), SHI - the Severe Hail Index, POSH - the Probability Of Severe Hail, and MESM - the Maximum Estimated Hail Size (mm).\n\nThe NEXRAD HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumph, J. T. Johnson, E DeWayne Mitchell and Kevin W Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.";
-} hail_detection_mode;
+paramdef double {
+  p_default = -25.0;
+  p_descr = "Temperature of the divergence level (C).";
+  p_help = "The divergence level is the top of the mixed-phase layer, as in ECCO (Dixon and Romatschke, 2022, use -25C; the ConvStrat and Ecco default is -25C too). Used by compute_temp_props, and stored in the storms file.";
+} divergence_level_temp_c;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the PID properties.";
+  p_help = "From FIELD_PID, with the classes in pid_classes. Every fraction is of the whole storm volume, so fraction x volume gives the volume. pid_weather_frac, pid_nonweather_frac, pid_missing_frac: the storm volume with a weather class, with any other code (a non-weather class, or a code not in pid_classes), and with no PID (code 0, low SNR or interest, or no value); they add to 1. pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail: the storm volume in the classes with each group flag; a class may be in more than one group. pid_vol_frac: a 2-D column (n_pid_classes), the fraction in each weather class, in the order of pid_classes. graupel_hail_vol_mixed_phase (km3): the volume of the graupel and hail classes between the freezing level and the divergence level, the charging region; needs the temperature, as for compute_temp_props. hail_top_ht (km): the height of the highest cell with a hail class. The class table is stored in the storms file.";
+} compute_pid_props;
+
+typedef struct {
+  int pid_code;
+  string label;
+  boolean is_weather;
+  boolean is_liquid;
+  boolean is_ice;
+  boolean is_mixed;
+  boolean is_graupel;
+  boolean is_hail;
+} pid_class_t;
+
+paramdef struct pid_class_t {
+  p_default = {
+    {  1, "cloud",              TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  2, "drizzle",            TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  3, "light_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  4, "moderate_rain",      TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  5, "heavy_rain",         TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    {  6, "hail",               TRUE,  FALSE, FALSE, FALSE, FALSE, TRUE  },
+    {  7, "rain_hail_mixture",  TRUE,  FALSE, FALSE, TRUE,  FALSE, TRUE  },
+    {  8, "graupel_small_hail", TRUE,  FALSE, FALSE, FALSE, TRUE,  FALSE },
+    {  9, "graupel_rain",       TRUE,  FALSE, FALSE, TRUE,  FALSE, FALSE },
+    { 10, "dry_snow",           TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 11, "wet_snow",           TRUE,  FALSE, FALSE, TRUE,  FALSE, FALSE },
+    { 12, "ice_crystals",       TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 13, "irreg_ice_crystals", TRUE,  FALSE, TRUE,  FALSE, FALSE, FALSE },
+    { 14, "supercooled_drops",  TRUE,  TRUE,  FALSE, FALSE, FALSE, FALSE },
+    { 15, "flying_insects",     FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 16, "second_trip",        FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 17, "ground_clutter",     FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 18, "saturated_snr",      FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 19, "chaff",              FALSE, FALSE, FALSE, FALSE, FALSE, FALSE },
+    { 20, "misc",               FALSE, FALSE, FALSE, FALSE, FALSE, FALSE }
+  };
+  p_descr = "PID classes, for compute_pid_props.";
+  p_help = "pid_code: the NCAR PID code (NcarParticleId). label: a name for the class, stored in the storms file. is_weather: the class gets a column in pid_vol_frac and counts in pid_weather_frac; other codes count as non-weather. is_liquid, is_ice, is_mixed, is_graupel, is_hail: the groups the class is in. Code 0 (no PID) always counts as missing; a code not in the table counts as non-weather. Graupel and small hail (code 8) is its own group, apart from hail (codes 6 and 7): on the KFTG test data it is most of the strong echo, and would swamp the hail fraction (user, 2026-12-26; to be checked with more results). The table must not change within a day file.";
+} pid_classes[];
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the echo type properties.";
+  p_help = "From FIELD_ECHO_TYPE_3D, the ECCO categories, with the types in echo_types (plan §5.5). Volume fractions are of the whole storm volume, area fractions of the storm's projected area, so fraction x volume (or area) gives the volume (or area). convective_vol_frac, stratiform_vol_frac: the storm volume in the types with each flag. echo_type_missing_frac: the storm volume with no echo type (code 0, or no value). echo_type_vol_frac: a 2-D column (n_echo_types), the fraction in each type, in the order of echo_types. The area fractions use one type per grid column, the largest code among the storm's cells in the column, which is the most convective: convective_area_frac, stratiform_area_frac, echo_type_missing_area_frac (columns with no echo type) and echo_type_area_frac (2-D, n_echo_types). A code not in echo_types is in no type, and not missing. With compute_layer_props, the layers get convective_frac, stratiform_frac and echo_type_missing_frac, fractions of the storm volume in the layer. The convectivity statistics are in dp_storm_stats (STATS_CONVECTIVITY). The type table is stored in the storms file.";
+} compute_echo_type_props;
+
+typedef struct {
+  int code;
+  string label;
+  boolean is_convective;
+  boolean is_stratiform;
+} echo_type_t;
+
+paramdef struct echo_type_t {
+  p_default = {
+    { 14, "stratiform_low",       FALSE, TRUE  },
+    { 15, "stratiform",           FALSE, TRUE  },
+    { 16, "stratiform_mid",       FALSE, TRUE  },
+    { 18, "stratiform_high",      FALSE, TRUE  },
+    { 25, "mixed",                FALSE, FALSE },
+    { 32, "convective_elevated",  TRUE,  FALSE },
+    { 34, "convective_shallow",   TRUE,  FALSE },
+    { 35, "convective",           TRUE,  FALSE },
+    { 36, "convective_mid",       TRUE,  FALSE },
+    { 38, "convective_deep",      TRUE,  FALSE }
+  };
+  p_descr = "ECCO echo types, for compute_echo_type_props and the CONVECTIVE and STRATIFORM regions of dp_storm_stats.";
+  p_help = "code: the ECCO category (ConvStratFinder::category_t). label: a name for the type, stored in the storms file. is_convective, is_stratiform: the groups the type is in; mixed is in neither. Every type gets a column in echo_type_vol_frac and echo_type_area_frac. A code outside 1 to 255, or listed again, is left out with a warning. The table must not change within a day file.";
+} echo_types[];
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the ZDR and KDP columns.";
+  p_help = "Candidate updraft (ZDR) and heavy-rain (KDP) columns, found by clumping within each storm (plan §5.6). The storm's cells whose field value is at or above the threshold, and whose temperature is below max_temp_c, are clumped in 3-D, as the storms themselves are, so a column that tilts with height stays in one clump; the largest clump by volume is the column. zdr_col_n: the number of clumps of at least min_vol_km3 (0: no column). zdr_col_vol: the volume of the largest clump (km3; 0 if none). zdr_col_ht: its top (km MSL). zdr_col_depth: its top minus the freezing level, the mean of the freezing level over the clump's grid columns (km). zdr_col_max: the largest ZDR in it. The same for KDP. All are missing for a scan without the field or the temperature. See zdr_column and kdp_column. Needs FIELD_ZDR, FIELD_KDP and the model temperature in the input volume.";
+} compute_zdr_kdp_columns;
+
+typedef struct {
+  double threshold;
+  double max_temp_c;
+  int min_overlap;
+  double min_vol_km3;
+} dp_column_t;
+
+paramdef struct dp_column_t {
+  p_default = { 1.0, 20.0, 1, 1.0 };
+  p_descr = "ZDR column settings, for compute_zdr_kdp_columns.";
+  p_help = "threshold: a cell is a candidate if its ZDR is at or above this (dB). max_temp_c: and its temperature is below this (C). The default, 20 C, keeps nearly all of the storm, so that good candidates are not left out while we gain experience (user, 2026-12-26); lowering it towards 0 C restricts the column to the cold part of the storm. min_overlap: as min_grid_overlap, for joining the runs of candidate cells into clumps: runs in adjacent rows of a level, or in the same row of adjacent levels, join if they overlap by at least this many cells. The default, 1, joins cells that share a face, the same in x, y and height: a column that tilts stays in one clump as long as it has some width and does not shift by its full width from one level to the next, which is not physically likely (user, 2026-12-26). 0 also joins runs whose corners touch, but only along x, so it is not symmetrical in x and y. min_vol_km3: a clump smaller than this is not counted as a column. Stored in the storms file.";
+} zdr_column;
+
+paramdef struct dp_column_t {
+  p_default = { 1.0, 20.0, 1, 1.0 };
+  p_descr = "KDP column settings, for compute_zdr_kdp_columns.";
+  p_help = "As zdr_column, with threshold in deg/km.";
+} kdp_column;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the enhanced properties per layer.";
+  p_help = "Columns of the layers table, one value per storm layer, for the groups that are on (plan §5.9). With compute_temp_props: temp_mean, the mean model temperature of the storm's cells in the layer (C). With compute_pid_props: pid_weather_frac, pid_nonweather_frac, pid_missing_frac and pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail, as the storm properties of the same names, but as fractions of the storm volume in the layer, not of the whole storm (user, 2026-12-26); fraction x the layer's area x the scan's delta_z gives the volume. Also pid_dominant, the PID code of the weather class with the most volume in the layer (ties to the first in pid_classes); pid_dominant_frac, that class's fraction of the storm volume in the layer; and pid_dominant_group, the group with the most volume, numbered 1 liquid, 2 ice, 3 mixed, 4 graupel, 5 hail (ties to the first; a class may be in more than one group); missing for a layer with no weather class. The class and group tables are stored in the storms file (pid_class_code, pid_class_label, pid_group_code, pid_group_label), to label them (user, 2026-12-30). With compute_echo_type_props: convective_frac, stratiform_frac and echo_type_missing_frac, as the storm volume fractions of the similar names. With compute_zdr_kdp_columns: zdr_mean (dB) and kdp_mean (deg/km), means over the storm's cells in the layer with a valid value. A value is missing for a layer with no storm cells, or with no valid values for a mean, and for a scan without the field.";
+} compute_layer_props;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute fixed-bin histograms of fields over each storm.";
+  p_help = "For each entry in dp_histograms, a 2-D column of the gprops table, <field>_hist_vol, dimension n_<field>_hist_bins: the fraction of the whole storm volume in each bin (plan §5.10), so fraction x volume gives the volume in the bin. The bins are fixed for the day file, unlike the v5 dBZ histogram. The first bin also takes the values below it, and the last the values above it, so no valid value is left out; <field>_hist_missing_frac is the fraction with no valid value, so the bins and it add to 1. The lower edges of the bins, and their width, are stored in the storms file (<field>_hist_bin_lower, <field>_hist_bin_width). All are missing for a scan without the field.";
+} compute_histograms;
+
+typedef enum {
+  HIST_ZDR,
+  HIST_KDP,
+  HIST_RHOHV,
+  HIST_TEMP,
+  HIST_CONVECTIVITY
+} hist_field_t;
+
+typedef struct {
+  hist_field_t field;
+  double bin_start;
+  double bin_width;
+  int n_bins;
+} dp_hist_t;
+
+paramdef struct dp_hist_t {
+  p_default = {
+    { HIST_ZDR, -2.0, 0.5, 16 },
+    { HIST_KDP, -1.0, 0.25, 20 },
+    { HIST_TEMP, -70.0, 5.0, 20 },
+    { HIST_CONVECTIVITY, 0.0, 0.1, 10 }
+  };
+  p_descr = "Histograms, for compute_histograms.";
+  p_help = "field: HIST_ZDR (FIELD_ZDR, dB), HIST_KDP (FIELD_KDP, deg/km), HIST_RHOHV (FIELD_RHOHV), HIST_TEMP (the model temperature, model_temp_field_name, in C; needs use_model_data_from_input_volume) or HIST_CONVECTIVITY (convectivity_field_name). bin_start: the lower edge of the first bin. bin_width: the width of each bin (> 0). n_bins: the number of bins (>= 1); the bins run from bin_start to bin_start + n_bins x bin_width, with the first and last open-ended. The column names come from the field: zdr, kdp, rhohv, temp, convectivity. A field listed twice uses its first entry. The table must not change within a day file.";
+} dp_histograms[];
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute statistics of fields over each storm.";
+  p_help = "For each entry in dp_storm_stats, one gprops column per statistic, named <field>_<stat>[_<region>] (plan §5.6), e.g. zdr_mean, kdp_p90_below_frz. The statistics are over the storm's cells in the region with a valid value, each cell weighted by its volume, as the storm volume is. MEAN: the mean. SD: the standard deviation (population, volume-weighted). MIN, MAX. P10, P50, P90: percentiles, the first value, in increasing order, at which the cumulative volume reaches 10, 50 or 90% of the volume with a valid value. A statistic is missing if the region has no valid value, and for a scan without the field, or without what the region needs (the temperature, or the echo type). The columns are listed in the storms file, one entry per column (storm_stats_column, storm_stats_field, storm_stats_stat, storm_stats_region).";
+} compute_storm_stats;
+
+typedef enum {
+  STATS_ZDR,
+  STATS_KDP,
+  STATS_RHOHV,
+  STATS_CONVECTIVITY
+} stats_field_t;
+
+typedef enum {
+  REGION_ALL,
+  REGION_BELOW_FREEZING,
+  REGION_ABOVE_FREEZING,
+  REGION_MIXED_PHASE_LAYER,
+  REGION_CONVECTIVE,
+  REGION_STRATIFORM
+} stats_region_t;
+
+typedef struct {
+  stats_field_t field;
+  string stats;
+  stats_region_t region;
+} dp_storm_stat_t;
+
+paramdef struct dp_storm_stat_t {
+  p_default = {
+    { STATS_ZDR, "MEAN,MAX,P90", REGION_ALL },
+    { STATS_ZDR, "MEAN,MAX", REGION_ABOVE_FREEZING },
+    { STATS_KDP, "MEAN,MAX,P90", REGION_BELOW_FREEZING },
+    { STATS_RHOHV, "MIN,MEAN", REGION_ALL }
+  };
+  p_descr = "Field statistics, for compute_storm_stats.";
+  p_help = "field: STATS_ZDR (FIELD_ZDR, dB), STATS_KDP (FIELD_KDP, deg/km), STATS_RHOHV (FIELD_RHOHV) or STATS_CONVECTIVITY (convectivity_field_name). stats: a comma-separated list of MEAN, SD, MIN, MAX, P10, P50, P90 (case does not matter). region: the storm's cells to use, by the height of the cell against the levels of its grid column, as for the temperature properties: REGION_ALL, every cell; REGION_BELOW_FREEZING, below the freezing level (suffix _below_frz); REGION_ABOVE_FREEZING, at or above it (_above_frz); REGION_MIXED_PHASE_LAYER, from the freezing level up to the divergence level (_mixed_phase); REGION_CONVECTIVE, cells with a convective echo type (_conv); REGION_STRATIFORM, with a stratiform echo type (_strat). The freezing-level regions need the model temperature (model_temp_field_name, use_model_data_from_input_volume); a cell in a column with no temperature is in none of them. The echo type regions need FIELD_ECHO_TYPE_3D, with the types in echo_types; a cell with no echo type is in neither. An unknown statistic, or a column already given by an earlier entry, is left out with a warning. The table must not change within a day file.";
+} dp_storm_stats[];
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the rotation properties.";
+  p_help = "Azimuthal shear maxima and mesocyclone depth. Needs FIELD_AZ_SHEAR, and FIELD_TERRAIN_HT for the layers above ground level.";
+} compute_rotation;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to compute the terrain and data quality properties.";
+  p_help = "terrain_ht_mean: the mean terrain height under the storm's projected area. base_agl, top_agl: the storm base and top above it. coverage_frac: the fraction of the storm volume with radar coverage. lowest_beam_ht_mean: the mean, over the projected-area columns, of the lowest beam height in each column. blocked_frac: the fraction of the storm volume whose beam blockage (extinction) exceeds blockage_extinction_threshold. Needs FIELD_TERRAIN_HT, FIELD_COVERAGE, FIELD_BEAM_HT and FIELD_EXTINCTION; a property whose field is missing in a scan is missing.";
+} compute_terrain_props;
+
+paramdef double {
+  p_default = 0.5;
+  p_min = 0.0;
+  p_max = 1.0;
+  p_descr = "Beam blockage above which a grid cell counts as blocked.";
+  p_help = "For blocked_frac (compute_terrain_props): a storm cell counts as blocked if its FIELD_EXTINCTION value, the fraction of the beam blocked by terrain, is greater than this. The default matches RadxCartDP's qpe_max_extinction_fraction. Stored in the storms file.";
+} blockage_extinction_threshold;
+
+paramdef boolean {
+  p_default = FALSE;
+  p_descr = "Option to store the model winds at each storm.";
+  p_help = "So that the storms can be retracked from the storms file alone. All from the grid column nearest the storm's projected area centroid. model_u_mean, model_v_mean: the mean wind in the steering layer, model_winds_min_altitude_km to model_winds_max_altitude_km, as the early storm motion option computes it. shear_0_6km_u, shear_0_6km_v: the bulk shear, 0-6 km above ground as nearly as the grid allows. With FIELD_TERRAIN_HT listed in ancillary_input_fields, the base of the layer is the lowest grid level at or above the terrain with a valid wind, and the top is 6 km above the terrain; without it, the base is the lowest grid level with a valid wind, and the top 6 km above the base. model_wind_terrain_ht and shear_base_ht record the layer used. model_u_profile, model_v_profile: U and V at every grid level, 2-D columns of the gprops table; the level heights are the scan's grid levels. Needs the model winds (model_u_field_name, model_v_field_name) in the input volume (use_model_data_from_input_volume), on the reflectivity grid; uses FIELD_TERRAIN_HT if it is listed.";
+} store_model_winds;
+
+commentdef {
+  p_header = "HAIL METRICS.";
+  p_text = "Both sets of hail metrics are computed and stored for every storm (in Titan v5 they shared a union in the storm properties, and hail_detection_mode chose one set; that param is gone).\n\nThe Titan hail metrics: the Foote-Krauss category (FOKR), the Waldvogel probability of hail, the hail mass aloft and the vertically integrated hail mass (VIHM).\n\nThe NEXRAD Hail Detection Algorithm (HDA): POH, the probability of hail (Waldvogel); SHI, the severe hail index; POSH, the probability of severe hail; and MEHS, the maximum expected hail size (mm). The HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumpf, J. T. Johnson, E. DeWayne Mitchell and Kevin W. Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.\n\nThe freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.";
+}
 
 paramdef enum debug_t
 {
@@ -504,7 +740,7 @@ commentdef {
 
 paramdef double {
   p_default = 40.0;
-  p_descr = "For S-band use 40, for C-band use use 40";
+  p_descr = "For S-band use 40, for C-band use 40.";
 } FOKR_cat1_zmax_thresh;
  
 paramdef double {
@@ -529,7 +765,7 @@ commentdef {
 paramdef string {
   p_default = "$(DATA_DIR)/titan/storms";
   p_descr = "Storms data directory. The storm files are written to this directory.";
-  p_help = "It is strongly recommended that you use an absolute path for this directory - i.e. start either with '/' or '.'. It is also common to start with an environment variable, e.g. $(DATA_DIR).";
+  p_help = "It is strongly recommended that you use an absolute path for this directory, i.e. start with '/'. It is also common to start with an environment variable, e.g. $(DATA_DIR).";
 } storm_data_dir;
 
 paramdef boolean {
@@ -540,13 +776,13 @@ paramdef boolean {
 
 commentdef {
   p_header = "RETRACK MODE.";
-  p_text = "In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.";
+  p_text = "In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.titandp.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.";
 }
 
 paramdef string {
   p_default = "";
   p_descr = "Tag for the names of the retracked tracks files.";
-  p_help = "RETRACK mode only. If set, the tracks files are named YYYYMMDD.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.";
+  p_help = "RETRACK mode only. If set, the tracks files are named YYYYMMDD.titandp.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.titandp.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.";
 } retrack_tag;
 
 paramdef string {
@@ -578,12 +814,12 @@ commentdef {
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Option to run tracking automatically.";
-  p_help = "If this is set, StormIdent will communicate with the storm tracking program, so that the tracking is performed after each scan.";
+  p_help = "If this is set, the storms are tracked after each scan is identified. If not, only the storms file is written.";
 } perform_tracking;
 
 paramdef double {
   p_default = 100.0;
-  p_descr = "Maximum allowable speed for tracks";
+  p_descr = "Maximum allowable speed for tracks (km/hr).";
   p_help = "This value is used to limit the search for a match in the tracking algorithm.";
 } tracking_max_speed;
 
@@ -617,7 +853,7 @@ paramdef double {
   p_default = 0.6;
   p_max = 2.00;
   p_descr = "Min sum overlap fraction.";
-  p_help = "To characterize the overap of storm shapes at successive scan times, two overlap fractions can be computed: (1) the overlap area divided by the area of the storm at time 1, and (2) the overlap area divided by the area of the storm at time 2. These two fractions are summed and tested against this parameter. If the sum is less than the parameter value, the overlap is not considered valid. For a perfect overlap the sum will be 2.0. For no overlap at all the sum will be 0.0.";
+  p_help = "To characterize the overlap of storm shapes at successive scan times, two overlap fractions can be computed: (1) the overlap area divided by the area of the storm at time 1, and (2) the overlap area divided by the area of the storm at time 2. These two fractions are summed and tested against this parameter. If the sum is less than the parameter value, the overlap is not considered valid. For a perfect overlap the sum will be 2.0. For no overlap at all the sum will be 0.0.";
 } tracking_min_sum_fraction_overlap;
 
 commentdef {
@@ -631,7 +867,7 @@ typedef enum {
 paramdef enum forecast_type_t {
   p_default = TREND;
   p_descr = "Forecast mode";
-  p_help = "TREND - linear trend. PARABOLIC - parabolic trend on growth, linear trend on decay. The parabola peaks at time parabolic_growth_period from present. REGRESSION - uses regression equations for forecast (experimental).";
+  p_help = "TREND - linear trend. PARABOLIC - parabolic trend on growth, linear trend on decay. The parabola peaks at time tracking_parabolic_growth_period from present. REGRESSION - uses regression equations for forecast (experimental).";
 } tracking_forecast_type;
 
 paramdef int {
@@ -676,19 +912,19 @@ paramdef int {
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Option to scale forecasts by history";
-  p_help = "If this is set, forecasts are scaled by the ratio of history over min_history_for_scaling.";
+  p_help = "If this is set, forecasts are scaled by the ratio of history over tracking_history_for_scaling.";
 } tracking_scale_forecasts_by_history;
 
 paramdef double {
   p_default = 1200.0;
   p_descr = "History value for scaling forecasts (secs).";
-  p_help = "If a storm has a history less than this value, the forecast values are scaled by the ratio of history over history_for_scaling. If the storm history exceeds this value, the scale factor is 1.0";
+  p_help = "If a storm has a history less than this value, the forecast values are scaled by the ratio of history over tracking_history_for_scaling. If the storm history exceeds this value, the scale factor is 1.0";
 } tracking_history_for_scaling;
 
 paramdef boolean {
   p_default = FALSE;
   p_descr = "Option to limit relative changes in track speed.";
-  p_help = "If this is TRUE, a check is made for significant speed changes in the track. First, the movements of the centroid from scan to scan for the recent history are put into a list. The median of this list is computed. If any value in the list exceeds the median by a given factor, the value is replaced by the median. After this is done, the history is updated. See 'tracking_max_rel_speed_change.'";
+  p_help = "If this is TRUE, a check is made for significant speed changes in the track. First, the movements of the centroid from scan to scan for the recent history are put into a list. The median of this list is computed. If any value in the list exceeds the median by a given factor, the value is replaced by the median. After this is done, the history is updated. See 'tracking_rel_speed_max_change'.";
 } tracking_limit_rel_speed_change;
 
 paramdef double {
@@ -701,7 +937,7 @@ paramdef int {
   p_default = 5;
   p_min = 3;
   p_descr = "Min number of scans for relative speed check.";
-  p_help = "See 'tracking_limit_rel_speed_change'. The track must have this number of scans before the check can be applied. For the speed check to work this number must be less than on equal to the size of the tracking_forecast_weights array.";
+  p_help = "See 'tracking_limit_rel_speed_change'. The track must have this number of scans before the check can be applied. For the speed check to work this number must be less than or equal to the size of the tracking_forecast_weights array.";
 } tracking_rel_speed_min_nscans;
 
 commentdef {
@@ -723,7 +959,7 @@ paramdef boolean {
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Option to perform motion smoothing on valid forecasts.";
-  p_help = "If this is TRUE, spatial smoothing is performed on storms with a valid forecast. The smoothed motion INCLUDES the motion of the storm being smoothed. See also tracking_smooth_erratic_motion.";
+  p_help = "If this is TRUE, spatial smoothing is performed on storms with a valid forecast. The smoothed motion INCLUDES the motion of the storm being smoothed. See also tracking_smooth_erratic_only.";
 } tracking_spatial_smoothing;
 
 commentdef {
@@ -740,7 +976,7 @@ paramdef double {
 paramdef int {
   p_default = 5;
   p_descr = "Min number of other storms for smoothing.";
-  p_help = "This is the minumum number of storms to be used for smoothing. If this criteria is not met, smoothing will not be performed.";
+  p_help = "This is the minimum number of storms to be used for smoothing. If this criterion is not met, smoothing will not be performed.";
 } tracking_smoothing_min_nstorms;
 
 commentdef {
@@ -749,7 +985,7 @@ commentdef {
 
 paramdef boolean {
   p_default = TRUE;
-  p_descr = "Option to weight motion based on the inverse of the distacne apart.";
+  p_descr = "Option to weight motion based on the inverse of the distance apart.";
   p_help = "If true, the motion of each storm is weighted by the inverse of the distance away from the storm to be smoothed.";
 } smoothing_weight_uses_inverse_distance;
 
@@ -778,24 +1014,24 @@ paramdef boolean {
 paramdef double {
   p_default = 2.0;
   p_descr = "Area growth ratio threshold for smoothing motion.";
-  p_help = "See tracking_smooth_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio exceeds the specified value. The normal checks on smoothing will apply - search radius, min and max number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.";
+  p_help = "See tracking_smooth_fast_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio exceeds the specified value. The normal checks on smoothing will apply - search radius and min number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.";
 } tracking_smoothing_growth_threshold;
 
 paramdef double {
   p_default = -0.5;
   p_descr = "Area decay ratio threshold for smoothing motion.";
-  p_help = "See tracking_smooth_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio is less than the specified value. The normal checks on smoothing will apply - search radius, min and max number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.";
+  p_help = "See tracking_smooth_fast_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio is less than the specified value. The normal checks on smoothing will apply - search radius and min number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.";
 } tracking_smoothing_decay_threshold;
 
 commentdef {
   p_header = "SMOOTHING - DETECTING ERRATIC FORECASTS";
-  p_text = "To determine whether a forecast is eratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.";
+  p_text = "To determine whether a forecast is erratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.";
 }
 
 paramdef boolean {
   p_default = TRUE;
   p_descr = "Option to only perform smoothing on storms which have an erratic forecast.";
-  p_help = "This is a qualifier to tracking_spatial_smoothing. If TRUE, smoothing is only performed on storms with an erratic motion forecast. The smoothed motion DOES NOT INCLUDE the motion of the storm being smoothed. A forecast is considered erratic if the speed or direction of the forecast differs significantly from the mean motion of surrounding storms. See also max_speed_error and max_dirn_error.";
+  p_help = "This is a qualifier to tracking_spatial_smoothing. If TRUE, smoothing is only performed on storms with an erratic motion forecast. The smoothed motion DOES NOT INCLUDE the motion of the storm being smoothed. A forecast is considered erratic if the speed or direction of the forecast differs significantly from the mean motion of surrounding storms. See also erratic_forecast_speed_error and erratic_forecast_direction_error.";
 } tracking_smooth_erratic_only;
 
 paramdef double {
@@ -803,13 +1039,13 @@ paramdef double {
   p_descr = "Speed error for erratic forecasts - percent.";
   p_help = "The speed error is computed as:\n"
     "\t(100 * abs(speed - mean_speed)) / max(speed, mean_speed)\n"
-    "If the speed error exceeds this this value, the forecast is considered erratic.";
+    "If the speed error exceeds this value, the forecast is considered erratic.";
 } erratic_forecast_speed_error;
 
 paramdef double {
   p_default = 50;
   p_descr = "Direction error for erratic forecasts - degrees.";
-  p_help = "If the forecast direction speed for a storm differes from the mean direction by more than this value, the forecast is considered erratic.";
+  p_help = "If the forecast direction for a storm differs from the mean direction by more than this value, the forecast is considered erratic.";
 } erratic_forecast_direction_error;
 
 commentdef {
@@ -822,12 +1058,6 @@ paramdef boolean {
   p_descr = "Option to override the early storm motion using model winds.";
   p_help = "If TRUE, the motion of a storm younger than model_winds_initial_period_secs + model_winds_transition_period_secs is set from the model wind: replaced by it during the initial period, and blended with the Titan motion during the transition period. When the next scan is matched, the forecast of a young storm whose motion was set this way is checked like that of an older storm. Without model winds, matches with storms younger than 5 scans are always feasible.";
 } override_early_storm_motion_using_model_winds;
-
-
-
-
-
-
 
 paramdef double {
   p_default = 4.0;
