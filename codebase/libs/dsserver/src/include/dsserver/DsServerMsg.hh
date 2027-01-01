@@ -251,6 +251,19 @@ public:
 
   static bool urlIsSecure(const string &urlStr,
 			  string &errorStr);
+
+  // check that the param spec in a url is a plain name
+  //
+  // DsLocator::resolveParam() uses an absolute param spec as is,
+  // so a client could make a server load any file on the host as
+  // its params. A safe spec has no '/' and no '..'; it resolves to
+  // _<server>.<spec> in the data dir or in DS_PARAMS_DIR.
+  //
+  // returns true if safe (or empty), false if not.
+  // Appends error information to errorStr.
+
+  static bool urlParamSpecIsSafe(const string &urlStr,
+                                 string &errorStr);
     
 protected:
 

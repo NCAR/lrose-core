@@ -43,6 +43,7 @@
 #include <toolsa/DateTime.hh>
 #include <didss/RapDataDir.hh>
 #include <dsserver/DsLocator.hh>
+#include <dsserver/DsServerMsg.hh>
 #include <rapformats/ac_posn.h>
 #include <rapformats/ac_data.h>
 #include <toolsa/toolsa_macros.h>
@@ -122,6 +123,21 @@ int Server::handleDataCommand(Socket * socket,
   if (!url.isValid()) {
     cerr << "ERROR - COMM - Server::handleDataCommand" << endl;
     cerr << "   Invalid URL: '" << url_str <<  "'\n";
+    return 0;
+  }
+
+  // security checks on the URL, before any param file is loaded
+  
+  string urlErr;
+  if (!DsServerMsg::urlParamSpecIsSafe(url_str, urlErr) ||
+      (_isSecure && !DsServerMsg::urlIsSecure(url_str, urlErr))) {
+    cerr << "ERROR - Server::handleDataCommand" << endl;
+    cerr << urlErr;
+    DsSpdbMsg replyMsg;
+    replyMsg.assembleGetErrorReturn(msg.getSpdbMode(), urlErr.c_str());
+    socket->writeMessage(DsSpdbMsg::DS_MESSAGE_TYPE_SPDB,
+                         replyMsg.assembledMsg(),
+                         replyMsg.lengthAssembled(), 1000);
     return 0;
   }
   string dirPath;

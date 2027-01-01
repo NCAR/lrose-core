@@ -139,6 +139,12 @@ protected:
   virtual int _handleGet(const void *serverParams, const DsSpdbMsg &msg, 
                          const string &dirPath, Socket &socket);
 
+  // Send an error reply, so that the client does not wait
+  // for its comm timeout
+
+  void _sendErrorReply(const DsSpdbMsg &inMsg, Socket &socket,
+                       const string &errStr);
+
   // sets the prod_id and prod_label in the info appropriately
 
   virtual void _setProductId(DsSpdbMsg::info_t &info, const void *localParams);

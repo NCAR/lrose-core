@@ -123,8 +123,39 @@ int DsSpdbServer::handleDataCommand(Socket * socket,
   string url_str(inMsg.getUrlStr());
   DsURL url(url_str);
   if (!url.isValid()) {
-    cerr << "ERROR - COMM - DsSpdbServer::handleDataCommand" << endl;
-    cerr << "   Invalid URL: '" << url_str <<  "'\n";
+    string errStr = "ERROR - DsSpdbServer::handleDataCommand\n";
+    errStr += "  Invalid URL: '" + url_str + "'\n";
+    cerr << errStr;
+    _sendErrorReply(inMsg, *socket, errStr);
+    return 0;
+  }
+
+  // Security checks on the URL, before any param file is loaded.
+  //
+  // A param spec in the URL must be a plain name, resolved as
+  // _DsSpdbServer.<name> in the data dir or in DS_PARAMS_DIR.
+  // An absolute or '..' param path would let a client load any
+  // file on the host as server params (review 5.2 item 1).
+  //
+  // In secure mode, the data dir must be below DATA_DIR for
+  // every request, not only for puts (review 5.2 item 2).
+
+  string urlErr;
+  if (!DsServerMsg::urlParamSpecIsSafe(url_str, urlErr)) {
+    string errStr = "ERROR - DsSpdbServer::handleDataCommand\n";
+    errStr += urlErr;
+    cerr << errStr;
+    _sendErrorReply(inMsg, *socket, errStr);
+    return 0;
+  }
+  string dirErr;
+  bool dirIsSecure = DsServerMsg::urlIsSecure(url_str, dirErr);
+  if (_isSecure && !dirIsSecure) {
+    string errStr = "ERROR - DsSpdbServer::handleDataCommand\n";
+    errStr += "  Running in secure mode\n";
+    errStr += dirErr;
+    cerr << errStr;
+    _sendErrorReply(inMsg, *socket, errStr);
     return 0;
   }
 
@@ -138,15 +169,28 @@ int DsSpdbServer::handleDataCommand(Socket * socket,
   
   bool  paramsExist;
   if (DsLocator.resolveParam(url, _executableName, &paramsExist)) {
-    cerr << "ERROR - COMM - DsSpdbServer::handleDataCommand\n"
-         << "Cannot resolve parameter specification in url:\n"
-         << url.getURLStr()
-         << endl;
+    string errStr = "ERROR - DsSpdbServer::handleDataCommand\n";
+    errStr += "  Cannot resolve parameter specification in url: ";
+    errStr += url.getURLStr() + "\n";
+    cerr << errStr;
+    _sendErrorReply(inMsg, *socket, errStr);
     return 0;
   }
   
   // The application-specfic code must load the override parameters
+  //
+  // If the data dir is outside DATA_DIR (absolute or '..'), the
+  // client chose where the override file comes from, so only an
+  // override from DS_PARAMS_DIR is accepted.
   
+  if (paramsExist &&
+      !dirIsSecure && !_isInParamsDir(url.getParamFile())) {
+    cerr << "WARNING - DsSpdbServer::handleDataCommand" << endl;
+    cerr << "  Ignoring override params outside DATA_DIR: "
+         << url.getParamFile() << endl;
+    paramsExist = false;
+  }
+
   if (paramsExist) {
     if (_loadLocalParams(url.getParamFile(), _params)) {
       cerr << "ERROR - DsSpdbServer::handleDataCommand\n"
@@ -238,12 +282,67 @@ int DsSpdbServer::_loadLocalParams(const string &paramFile, Params *params)
     return -1;
   }
   
+  // An override file may not set the command run after a
+  // localfile put, or where the message files go: those run
+  // or write with the server's privileges, so they come only
+  // from the server's own params.
+
+  TDRP_str_replace(&params->localfile_command,
+                   _initialParams->localfile_command);
+  params->localfile_command_timeout =
+    _initialParams->localfile_command_timeout;
+  TDRP_str_replace(&params->localfile_dest_dir,
+                   _initialParams->localfile_dest_dir);
+  TDRP_str_replace(&params->localfile_host,
+                   _initialParams->localfile_host);
+
   if (_isVerbose) {
     params->print(stderr, PRINT_SHORT);
   }
   
   return 0;
 
+}
+
+//////////////////////////////////////////////////
+// Is a resolved param file path in DS_PARAMS_DIR?
+
+bool DsSpdbServer::_isInParamsDir(const string &paramPath)
+  
+{
+  const char *dsParamsDir = getenv("DS_PARAMS_DIR");
+  if (dsParamsDir == NULL || strlen(dsParamsDir) == 0) {
+    return false;
+  }
+  string prefix(dsParamsDir);
+  if (prefix[prefix.size() - 1] != '/') {
+    prefix += "/";
+  }
+  return (paramPath.compare(0, prefix.size(), prefix) == 0 &&
+          paramPath.find("..") == string::npos);
+}
+
+//////////////////////////////////////////////////
+// Send an error reply for a request that cannot be handled,
+// so that the client does not wait for its comm timeout.
+
+void DsSpdbServer::_sendErrorReply(const DsSpdbMsg &inMsg,
+                                   Socket &socket,
+                                   const string &errStr)
+  
+{
+  DsSpdbMsg replyMsg;
+  if (inMsg.getSubType() == DsSpdbMsg::DS_SPDB_PUT) {
+    replyMsg.assemblePutReturn(inMsg.getSpdbMode(), true, errStr.c_str());
+  } else {
+    replyMsg.assembleGetErrorReturn(inMsg.getSpdbMode(), errStr.c_str());
+  }
+  if (socket.writeMessage(DsSpdbMsg::DS_MESSAGE_TYPE_SPDB,
+                          replyMsg.assembledMsg(),
+                          replyMsg.lengthAssembled(), 1000)) {
+    cerr << "ERROR - DsSpdbServer::_sendErrorReply" << endl;
+    cerr << "  Cannot write reply" << endl;
+  }
 }
 
 //////////////////////////////
@@ -970,8 +1069,13 @@ int DsSpdbServer::_writeMsgBufToFile(DsURL url,
   char fpath[MAX_PATH_LEN];
   FILE *fd;
   
-  safe_snprintf(fname, "ds_spdbp_%ld_%d.msg",
-                time(NULL), getpid());
+  // the counter keeps names unique for several localfile
+  // destinations, or several puts in one second
+
+  static int fileCount = 0;
+  fileCount++;
+  safe_snprintf(fname, "ds_spdbp_%ld_%d_%d.msg",
+                time(NULL), getpid(), fileCount);
   safe_snprintf(fpath, "%s%s%s",
 	  _params->localfile_dest_dir, PATH_DELIM, fname);
 
@@ -1008,9 +1112,10 @@ int DsSpdbServer::_writeMsgBufToFile(DsURL url,
   // execute a command if specified
 
   if (strlen(_params->localfile_command) > 0) {
-    char cmd[MAX_PATH_LEN *2];
-    sprintf(cmd, "%s %s", _params->localfile_command, fpath);
-    safe_system(cmd, _params->localfile_command_timeout);
+    string cmd(_params->localfile_command);
+    cmd += " ";
+    cmd += fpath;
+    safe_system(cmd.c_str(), _params->localfile_command_timeout);
   }
 
   return 0;

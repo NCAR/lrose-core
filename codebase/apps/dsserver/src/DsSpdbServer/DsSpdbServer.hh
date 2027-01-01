@@ -84,6 +84,10 @@ private:
   // methods
   
   int _loadLocalParams(const string &paramFile, Params *params);
+
+  static bool _isInParamsDir(const string &paramPath);
+  void _sendErrorReply(const DsSpdbMsg &inMsg, Socket &socket,
+                       const string &errStr);
   
   int _handleGetSingle(const DsSpdbMsg &inMsg, 
                        Socket &socket,

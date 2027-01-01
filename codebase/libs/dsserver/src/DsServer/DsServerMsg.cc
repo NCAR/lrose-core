@@ -577,6 +577,32 @@ bool DsServerMsg::urlIsSecure(const string &urlStr,
 }
   
 //////////////////////////////
+// check that the param spec in a url is a plain name
+//
+// returns true if safe (or empty), false if not.
+// Appends error information to errorStr.
+
+bool DsServerMsg::urlParamSpecIsSafe(const string &urlStr,
+                                     string &errorStr)
+    
+{
+
+  DsURL url(urlStr);
+  const string &spec = url.getParamFile();
+  if (spec.find('/') != string::npos ||
+      spec.find("..") != string::npos) {
+    errorStr += "ERROR - DsServerMsg::urlParamSpecIsSafe\n";
+    errorStr += "  Param spec in URL must be a plain name, not a path: '";
+    errorStr += spec;
+    errorStr += "'\n";
+    return false;
+  }
+
+  return true;
+
+}
+  
+//////////////////////////////
 // copy contents
 
 DsServerMsg &DsServerMsg::_copy(const DsServerMsg &rhs)

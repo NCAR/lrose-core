@@ -41,6 +41,7 @@
 #include <toolsa/str.h>
 #include <didss/RapDataDir.hh>
 #include <dsserver/DsLocator.hh>
+#include <dsserver/DsServerMsg.hh>
 using namespace std;
 
 //////////////////////////////////////////
@@ -105,9 +106,11 @@ int DsSymprodServer::handleDataCommand(Socket * socket,
   // check message type - can only handle get messages
 
   if (msg.getSubType() != DsSpdbMsg::DS_SPDB_GET) {
-    cerr << "ERROR - DsSymprodServer::handleDataCommand\n"
-         << "  Cannot handle request" << endl;
+    string errStr = "ERROR - DsSymprodServer::handleDataCommand\n";
+    errStr += "  Cannot handle request: symprod servers only serve gets\n";
+    cerr << errStr;
     msg.print(cerr);
+    _sendErrorReply(msg, *socket, errStr);
     return 0;
   }
   
@@ -129,10 +132,38 @@ int DsSymprodServer::handleDataCommand(Socket * socket,
   string url_str(msg.getUrlStr());
   DsURL url(url_str);
   if (!url.isValid()) {
-    cerr << "ERROR - COMM - DsSymprodServer::handleDataCommand" << endl;
-    cerr << "   Invalid URL: '" << url_str <<  "'\n";
+    string errStr = "ERROR - DsSymprodServer::handleDataCommand\n";
+    errStr += "  Invalid URL: '" + url_str + "'\n";
+    cerr << errStr;
+    _sendErrorReply(msg, *socket, errStr);
     return 0;
   }
+
+  // Security checks on the URL, before any param file is loaded.
+  // The param spec must be a plain name, not a path, so that a
+  // client cannot load any file on the host as server params.
+  // In secure mode the data dir must be below DATA_DIR.
+
+  string specErr;
+  if (!DsServerMsg::urlParamSpecIsSafe(url_str, specErr)) {
+    string errStr = "ERROR - DsSymprodServer::handleDataCommand\n";
+    errStr += specErr;
+    cerr << errStr;
+    _sendErrorReply(msg, *socket, errStr);
+    return 0;
+  }
+  if (_isSecure) {
+    string dirErr;
+    if (!DsServerMsg::urlIsSecure(url_str, dirErr)) {
+      string errStr = "ERROR - DsSymprodServer::handleDataCommand\n";
+      errStr += "  Running in secure mode\n";
+      errStr += dirErr;
+      cerr << errStr;
+      _sendErrorReply(msg, *socket, errStr);
+      return 0;
+    }
+  }
+
   string dirPath;
   RapDataDir.fillPath(url, dirPath);
 
@@ -149,11 +180,12 @@ int DsSymprodServer::handleDataCommand(Socket * socket,
   
   if (DsLocator.resolveParam(url, _executableName,
                              &paramsExist) != 0) {
-    cerr << "ERROR - COMM - DsSpdbServer::handleDataCommand\n"
-         << "Cannot resolve parameter specification in url:\n"
-         << url.getURLStr()
-         << endl;
-    return(-1);
+    string errStr = "ERROR - DsSymprodServer::handleDataCommand\n";
+    errStr += "  Cannot resolve parameter specification in url: ";
+    errStr += url.getURLStr() + "\n";
+    cerr << errStr;
+    _sendErrorReply(msg, *socket, errStr);
+    return 0;
   }
   
   //
@@ -163,11 +195,12 @@ int DsSymprodServer::handleDataCommand(Socket * socket,
     
     if (loadLocalParams(url.getParamFile(), 
                         &localParams) != 0) {
-      cerr << "ERROR - COMM - DsSpdbServer::handleDataCommand\n"
-           << "Cannot load parameter file:\n"
-           << url.getParamFile()
-           << endl;
-      return(-1);
+      string errStr = "ERROR - DsSymprodServer::handleDataCommand\n";
+      errStr += "  Cannot load parameter file: ";
+      errStr += url.getParamFile() + "\n";
+      cerr << errStr;
+      _sendErrorReply(msg, *socket, errStr);
+      return 0;
     }
   }
 
@@ -389,3 +422,26 @@ void DsSymprodServer::setLimitsFromMsg(const DsSpdbMsg &inMsg)
 
 }  
 
+
+//////////////////////////////////////////////////
+// Send an error reply for a request that cannot be handled,
+// so that the client does not wait for its comm timeout.
+
+void DsSymprodServer::_sendErrorReply(const DsSpdbMsg &inMsg,
+                                      Socket &socket,
+                                      const string &errStr)
+  
+{
+  DsSpdbMsg replyMsg;
+  if (inMsg.getSubType() == DsSpdbMsg::DS_SPDB_PUT) {
+    replyMsg.assemblePutReturn(inMsg.getSpdbMode(), true, errStr.c_str());
+  } else {
+    replyMsg.assembleGetErrorReturn(inMsg.getSpdbMode(), errStr.c_str());
+  }
+  if (socket.writeMessage(DsSpdbMsg::DS_MESSAGE_TYPE_SPDB,
+                          replyMsg.assembledMsg(),
+                          replyMsg.lengthAssembled(), 1000)) {
+    cerr << "ERROR - DsSymprodServer::_sendErrorReply" << endl;
+    cerr << "  Cannot write reply" << endl;
+  }
+}
