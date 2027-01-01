@@ -19,6 +19,9 @@ set (SRCS
       Area.cc
       Boundary.cc
       DataTimes.cc
+      DpAccumulator.cc
+      DpColumns.cc
+      DpFields.cc
       FileLock.cc
       Identify.cc
       InputMdv.cc
@@ -28,6 +31,7 @@ set (SRCS
       Props.cc
       StormIdent.cc
       StormTrack.cc
+      TempGrid.cc
       TitanDP.cc
       TrConsolidate.cc
       TrForecast.cc

@@ -149,6 +149,42 @@ public:
   } symprod_render_type_t;
 
   typedef enum {
+    TITAN_SHAPE_ELLIPSE = 0,
+    TITAN_SHAPE_POLYGON = 1,
+    TITAN_SHAPE_RUNS = 2,
+    TITAN_SHAPE_NODE = 3
+  } titan_shape_t;
+
+  typedef enum {
+    TITAN_EXTENT_OFF = 0,
+    TITAN_EXTENT_LIMITED = 1,
+    TITAN_EXTENT_ALL = 2
+  } titan_extent_t;
+
+  typedef enum {
+    TITAN_TRACK_COMPLEX = 0,
+    TITAN_TRACK_SIMPLE = 1,
+    TITAN_TRACK_PARTIAL = 2
+  } titan_track_type_t;
+
+  typedef enum {
+    TITAN_TRACKS_ALL = 0,
+    TITAN_TRACKS_SELECTED = 1
+  } titan_tracks_shown_t;
+
+  typedef enum {
+    TITAN_PANEL_TIME_SERIES = 0,
+    TITAN_PANEL_TIME_HEIGHT = 1,
+    TITAN_PANEL_DISTRIBUTION = 2
+  } titan_panel_type_t;
+
+  typedef enum {
+    TITAN_BRANCHES_SIMPLE = 0,
+    TITAN_BRANCHES_TOTAL = 1,
+    TITAN_BRANCHES_BOTH = 2
+  } titan_branches_t;
+
+  typedef enum {
     WIND_ARROW = 0,
     WIND_VECTOR = 1,
     WIND_BARB = 2,
@@ -242,6 +278,20 @@ public:
     tdrp_bool_t request_data_on_zoom;
     tdrp_bool_t request_data_on_vert_change;
   } symprod_prod_info_t;
+
+  typedef struct {
+    char* name;
+    char* label;
+  } titan_annotation_choice_t;
+
+  typedef struct {
+    titan_panel_type_t type;
+    char* columns;
+    tdrp_bool_t log_scale;
+    char* traces;
+    double scale_min;
+    double scale_max;
+  } titan_hist_panel_t;
 
   typedef struct {
     char* button_label;
@@ -947,6 +997,108 @@ public:
   symprod_prod_info_t *_symprod_prod_info;
   int symprod_prod_info_n;
 
+  tdrp_bool_t titan_active;
+
+  char* titan_data_dir;
+
+  int titan_max_days;
+
+  int titan_check_interval_secs;
+
+  tdrp_bool_t titan_debug;
+
+  tdrp_bool_t titan_show;
+
+  int titan_scan_search_secs;
+
+  tdrp_bool_t titan_frames_from_scans;
+
+  titan_shape_t titan_shape;
+
+  tdrp_bool_t titan_fill_shapes;
+
+  double titan_fill_opacity;
+
+  tdrp_bool_t titan_plot_current;
+
+  titan_extent_t titan_past;
+
+  int titan_past_period_secs;
+
+  titan_extent_t titan_future;
+
+  int titan_future_period_secs;
+
+  titan_extent_t titan_forecast;
+
+  int titan_n_forecast_steps;
+
+  int titan_forecast_interval_secs;
+
+  tdrp_bool_t titan_plot_track_vectors;
+
+  tdrp_bool_t titan_plot_forecast_vectors;
+
+  char* titan_annotation;
+
+  titan_annotation_choice_t *_titan_annotation_choices;
+  int titan_annotation_choices_n;
+
+  int titan_annotation_font_size;
+
+  int titan_node_icon_size;
+
+  int titan_arrow_head_size;
+
+  char* titan_current_color;
+
+  char* titan_past_color;
+
+  char* titan_future_color;
+
+  char* titan_forecast_color;
+
+  char* titan_past_vector_color;
+
+  char* titan_future_vector_color;
+
+  char* titan_annotation_color;
+
+  int titan_current_line_width;
+
+  int titan_line_width;
+
+  titan_track_type_t titan_track_type;
+
+  int titan_partial_past_secs;
+
+  int titan_partial_future_secs;
+
+  tdrp_bool_t titan_click_to_select;
+
+  titan_tracks_shown_t titan_tracks_shown;
+
+  double titan_unselected_opacity;
+
+  int titan_selected_extra_width;
+
+  titan_hist_panel_t *_titan_hist_panels;
+  int titan_hist_panels_n;
+
+  titan_branches_t titan_hist_branches;
+
+  tdrp_bool_t titan_hist_forecast;
+
+  tdrp_bool_t titan_hist_legend;
+
+  char* titan_hist_pid_color_field;
+
+  char* titan_hist_dbz_color_field;
+
+  int titan_hist_width;
+
+  int titan_hist_height;
+
   char* terrain_url;
 
   tdrp_bool_t terrain_active;
@@ -1074,7 +1226,7 @@ private:
 
   void _init();
 
-  mutable TDRPtable _table[295];
+  mutable TDRPtable _table[348];
 
   const char *_className;
 

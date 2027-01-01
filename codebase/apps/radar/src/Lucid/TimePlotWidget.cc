@@ -75,12 +75,51 @@ void TimePlotWidget::setMovieState(time_t startTime, int nFrames,
   _movieEnd = newEnd;
   _frameIntervalSecs = newInterval;
   _nFrames = newNFrames;
-  _selectedFrame = std::clamp(selectedFrame, 0, newNFrames - 1);
+  _selectedFrame = std::clamp(selectedFrame, 0, _frameCount() - 1);
   if (rangeChanged || _viewEnd <= _viewStart) {
     fitMovie();
   } else {
     update();
   }
+}
+
+void TimePlotWidget::setFrameEdges(const std::vector<time_t> &edges)
+{
+  _frameEdges = edges.size() >= 2 ? edges : std::vector<time_t>();
+}
+
+int TimePlotWidget::_frameCount() const
+{
+  return _frameEdges.empty() ? _nFrames : (int) _frameEdges.size() - 1;
+}
+
+double TimePlotWidget::_frameLeft(int frame) const
+{
+  return _frameEdges.empty() ? _movieStart + frame * _frameIntervalSecs :
+    (double) _frameEdges[frame];
+}
+
+double TimePlotWidget::_frameRight(int frame) const
+{
+  return _frameEdges.empty() ? _movieStart + (frame + 1) * _frameIntervalSecs :
+    (double) _frameEdges[frame + 1];
+}
+
+int TimePlotWidget::_frameAt(double time) const
+{
+  const int count = _frameCount();
+  if (_frameEdges.empty()) {
+    return std::clamp(static_cast<int>(floor((time - _movieStart) /
+                                             _frameIntervalSecs)),
+                      0, count - 1);
+  }
+  int frame = 0;
+  for (int ii = 0; ii < count; ii++) {
+    if (_frameEdges[ii] <= time) {
+      frame = ii;
+    }
+  }
+  return frame;
 }
 
 void TimePlotWidget::setGridSeries(const TimePlotSeries &series,
@@ -190,7 +229,8 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
   // with the frames even while data retrieval changes the selected time.
   const QColor renderedColor(46, 139, 87);
   const QColor buildingColor(218, 165, 32);
-  for (int ii = 0; ii < _nFrames; ++ii) {
+  const int nFrames = _frameCount();
+  for (int ii = 0; ii < nFrames; ++ii) {
     QColor statusColor;
     if (ii == _buildingFrame) {
       statusColor = buildingColor;
@@ -200,10 +240,8 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
     } else {
       continue;
     }
-    const double frameLeft = _pixelForTime(
-      _movieStart + ii * _frameIntervalSecs);
-    const double frameRight = _pixelForTime(
-      _movieStart + (ii + 1) * _frameIntervalSecs);
+    const double frameLeft = _pixelForTime(_frameLeft(ii));
+    const double frameRight = _pixelForTime(_frameRight(ii));
     painter.fillRect(QRectF(frameLeft, bandTop, frameRight - frameLeft,
                             bandBottom - bandTop), statusColor);
   }
@@ -211,9 +249,8 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
   // During construction, retain the build color beneath the selected-frame
   // marker. Once construction is complete, the opaque marker identifies the
   // frame currently displayed during playback instead of leaving it green.
-  const double selectedStart = _movieStart +
-    _selectedFrame * _frameIntervalSecs;
-  const double selectedEnd = selectedStart + _frameIntervalSecs;
+  const double selectedStart = _frameLeft(_selectedFrame);
+  const double selectedEnd = _frameRight(_selectedFrame);
   QColor selectedColor = frameColor;
   if (_buildingFrame >= 0) {
     selectedColor.setAlpha(120);
@@ -229,17 +266,17 @@ void TimePlotWidget::paintEvent(QPaintEvent *event)
   painter.drawRect(QRectF(movieLeft, bandTop,
                           movieRight - movieLeft, bandBottom - bandTop));
 
-  const double framePixels = fabs(_pixelForTime(_movieStart +
-                                                 _frameIntervalSecs) -
-                                  movieLeft);
+  // dividers thinned where frames are narrower than 4 pixels on
+  // average
+  const double framePixels =
+    fabs(movieRight - movieLeft) / std::max(1, nFrames);
   int dividerStep = 1;
   if (framePixels > 0.0 && framePixels < 4.0) {
     dividerStep = std::max(1, static_cast<int>(ceil(4.0 / framePixels)));
   }
   painter.setPen(QPen(epochColor, 1));
-  for (int ii = dividerStep; ii < _nFrames; ii += dividerStep) {
-    const double x = _pixelForTime(_movieStart +
-                                   ii * _frameIntervalSecs);
+  for (int ii = dividerStep; ii < nFrames; ii += dividerStep) {
+    const double x = _pixelForTime(_frameLeft(ii));
     painter.drawLine(QPointF(x, bandTop), QPointF(x, bandBottom));
   }
 
@@ -477,11 +514,7 @@ void TimePlotWidget::_finishZoom()
       std::clamp(static_cast<double>(_dragCurrent.x()),
                  plot.left(), plot.right()),
       _pressViewStart, _pressViewEnd);
-    const int frame = std::clamp(
-      static_cast<int>(floor((clickTime - _movieStart) /
-                             _frameIntervalSecs)),
-      0, _nFrames - 1);
-    emit frameSelected(frame);
+    emit frameSelected(_frameAt(clickTime));
     return;
   }
   const double start = _floorToFrame(

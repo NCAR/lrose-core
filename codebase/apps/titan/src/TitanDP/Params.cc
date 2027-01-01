@@ -565,7 +565,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
-    tt->comment_hdr = tdrpStrDup("TitanDP it the dual-polarization version of the Thunderstorm Identification, Tracking, Analysis and Nowcasting appliction. It identifies storms in 3-D radar dual-pol data stored in MDV format, tracks the storms and forecasts their position using extrapolation.");
+    tt->comment_hdr = tdrpStrDup("TitanDP is the dual-polarization version of the Thunderstorm Identification, Tracking, Analysis and Nowcasting application. It identifies storms in 3-D radar dual-pol data stored in MDV format, tracks the storms and forecasts their position using extrapolation.");
     tt->comment_text = tdrpStrDup("");
     tt++;
     
@@ -630,7 +630,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("mode");
     tt->descr = tdrpStrDup("Operating mode");
-    tt->help = tdrpStrDup("\nREALTIME mode: Titan waits for a new input MDV file.\n\nARCHIVE mode: Titan iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.storms.nc), for the days from -start to -end or the files given with -f.");
+    tt->help = tdrpStrDup("\nREALTIME mode: TitanDP waits for a new input MDV file.\n\nARCHIVE mode: TitanDP iterates through the files between the start and end times set by the user. \n\nRETRACK mode: only the tracking algorithm is rerun, using the existing storms files (.titandp.storms.nc), for the days from -start to -end or the files given with -f.");
     tt->val_offset = (char *) &mode - &_start_;
     tt->enum_def.name = tdrpStrDup("mode_t");
     tt->enum_def.nfields = 3;
@@ -651,7 +651,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 3");
     tt->comment_hdr = tdrpStrDup("AUTO-RESTART OPTION.");
-    tt->comment_text = tdrpStrDup("This allows you to automatically restart the program at a given time of day (GMT). This keeps the output files simple - there is one series of files per day. If storm tracking is running it is also restarted.");
+    tt->comment_text = tdrpStrDup("This allows you to automatically restart the program at a given time of day (UTC). This keeps the output files simple - there is one series of files per day. If storm tracking is running it is also restarted.");
     tt++;
     
     // Parameter 'auto_restart'
@@ -661,7 +661,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("auto_restart");
     tt->descr = tdrpStrDup("Auto-restart option. Always forced TRUE for REALTIME mode.");
-    tt->help = tdrpStrDup("If set, the program restarts at restart_time (GMT). The data from the previous 'restart_overlap_period' is copied into the new file, so that tracks at restart time will have some history. Use of this option ensures that the storm and track files will not grow forever.");
+    tt->help = tdrpStrDup("If set, the program restarts at restart_time (UTC). The data from the previous 'restart_overlap_period' is copied into the new file, so that tracks at restart time will have some history. Use of this option ensures that the storm and track files will not grow forever.");
     tt->val_offset = (char *) &auto_restart - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -672,7 +672,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("restart_time");
-    tt->descr = tdrpStrDup("The time in the day (UCT/GMT) at which restart occurs.");
+    tt->descr = tdrpStrDup("The time in the day (UTC) at which restart occurs.");
     tt->help = tdrpStrDup("The program will check for the passing of this time. Once data beyond this time is found, restart will occur.\n");
     tt->val_offset = (char *) &restart_time - &_start_;
     tt->struct_def.name = tdrpStrDup("restart_time_t");
@@ -703,7 +703,7 @@
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("restart_overlap_period");
     tt->descr = tdrpStrDup("The period copied to the new file on restart (secs).");
-    tt->help = tdrpStrDup("On restart, the program copies some of the previous file, to provide history for storm_track. This is the duration of the copied data.");
+    tt->help = tdrpStrDup("On restart, the program copies some of the previous file, to provide history for the tracking. This is the duration of the copied data.");
     tt->val_offset = (char *) &restart_overlap_period - &_start_;
     tt->has_min = TRUE;
     tt->min_val.i = 0;
@@ -737,8 +737,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("max_realtime_valid_age");
-    tt->descr = tdrpStrDup("Max valid age of rdata input files in realtime mode (secs)");
-    tt->help = tdrpStrDup("This the max valid age for an incoming file. The program will wait for a data file more recent than this age.");
+    tt->descr = tdrpStrDup("Max valid age of input files in realtime mode (secs).");
+    tt->help = tdrpStrDup("This is the max valid age for an incoming file. The program will wait for a data file more recent than this age.");
     tt->val_offset = (char *) &max_realtime_valid_age - &_start_;
     tt->has_min = TRUE;
     tt->min_val.i = 1;
@@ -751,7 +751,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("input_search_sleep_msecs");
-    tt->descr = tdrpStrDup("Sleep interval which searching for new data - (millisecs).");
+    tt->descr = tdrpStrDup("Sleep interval while searching for new data (millisecs).");
     tt->help = tdrpStrDup("This is the period of sleep time between successive checks for new data. If you are searching on a remote URL, and the DataMapper is not active, this should be set to 5000 or greater to avoid over-frequent server requests.");
     tt->val_offset = (char *) &input_search_sleep_msecs - &_start_;
     tt->has_min = TRUE;
@@ -768,100 +768,28 @@
     tt->comment_text = tdrpStrDup("");
     tt++;
     
-    // Parameter 'dbz_field_name'
+    // Parameter 'reflectivity_field_name'
     // ctype is 'char*'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("dbz_field_name");
+    tt->param_name = tdrpStrDup("reflectivity_field_name");
     tt->descr = tdrpStrDup("Reflectivity field name in input file.");
-    tt->help = tdrpStrDup("This is a required field.");
-    tt->val_offset = (char *) &dbz_field_name - &_start_;
+    tt->help = tdrpStrDup("This is the primary input field, and the only one required. Storms are identified on it. All other fields are ancillary (see ancillary_input_fields).");
+    tt->val_offset = (char *) &reflectivity_field_name - &_start_;
     tt->single_val.s = tdrpStrDup("DBZ");
     tt++;
     
-    // Parameter 'negate_dbz_field'
+    // Parameter 'negate_reflectivity_field'
     // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("negate_dbz_field");
-    tt->descr = tdrpStrDup("Option to negate the data values in the dBZ field.");
-    tt->help = tdrpStrDup("If true, the data values in the dbz field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negaive instead of high positive values.");
-    tt->val_offset = (char *) &negate_dbz_field - &_start_;
+    tt->param_name = tdrpStrDup("negate_reflectivity_field");
+    tt->descr = tdrpStrDup("Option to negate the data values in the reflectivity field.");
+    tt->help = tdrpStrDup("If true, the data values in the reflectivity field will be multiplied by -1. This is useful for running Titan on fields such as satellite IR fields, in which 'storms' are areas of high negative instead of high positive values.");
+    tt->val_offset = (char *) &negate_reflectivity_field - &_start_;
     tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'vel_available'
-    // ctype is 'tdrp_bool_t'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = BOOL_TYPE;
-    tt->param_name = tdrpStrDup("vel_available");
-    tt->descr = tdrpStrDup("Flag to indicate if velocity data is available");
-    tt->help = tdrpStrDup("If this is set, velocity data is available in the radar volumes. Velocity-based computations will be carried out. If not, velocity-based computations will be omitted.");
-    tt->val_offset = (char *) &vel_available - &_start_;
-    tt->single_val.b = pFALSE;
-    tt++;
-    
-    // Parameter 'vel_field_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("vel_field_name");
-    tt->descr = tdrpStrDup("Radial velocity field name in input file.");
-    tt->help = tdrpStrDup("If velocity is not available, set this to an empty string.");
-    tt->val_offset = (char *) &vel_field_name - &_start_;
-    tt->single_val.s = tdrpStrDup("VEL");
-    tt++;
-    
-    // Parameter 'zdr_field_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("zdr_field_name");
-    tt->descr = tdrpStrDup("ZDR field name in input file.");
-    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If ZDR is not available, set this to an empty string.");
-    tt->val_offset = (char *) &zdr_field_name - &_start_;
-    tt->single_val.s = tdrpStrDup("ZDR");
-    tt++;
-    
-    // Parameter 'kdp_field_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("kdp_field_name");
-    tt->descr = tdrpStrDup("KDP field name in input file.");
-    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If KDP is not available, set this to an empty string.");
-    tt->val_offset = (char *) &kdp_field_name - &_start_;
-    tt->single_val.s = tdrpStrDup("KDP");
-    tt++;
-    
-    // Parameter 'pid_field_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("pid_field_name");
-    tt->descr = tdrpStrDup("PID field name in input file.");
-    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If PID is not available, set this to an empty string.");
-    tt->val_offset = (char *) &pid_field_name - &_start_;
-    tt->single_val.s = tdrpStrDup("PID");
-    tt++;
-    
-    // Parameter 'qpe_field_name'
-    // ctype is 'char*'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRING_TYPE;
-    tt->param_name = tdrpStrDup("qpe_field_name");
-    tt->descr = tdrpStrDup("QPE field name in input file.");
-    tt->help = tdrpStrDup("Not read yet: reserved for the dual-pol storm properties (Phase 2). If QPE is not available, set this to an empty string.");
-    tt->val_offset = (char *) &qpe_field_name - &_start_;
-    tt->single_val.s = tdrpStrDup("QPE");
     tt++;
     
     // Parameter 'Comment 6'
@@ -869,6 +797,122 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 6");
+    tt->comment_hdr = tdrpStrDup("ANCILLARY INPUT FIELDS.");
+    tt->comment_text = tdrpStrDup("The input fields other than the reflectivity, by role. The velocity, and the precip field chosen by dp_precip_flux_source, are read whenever they are listed. The other fields are read only if an enabled property needs them (see ENHANCED STORM PROPERTIES), so listing them costs nothing otherwise. The convectivity, model temperature and model winds keep their own field name params.");
+    tt++;
+    
+    // Parameter 'ancillary_input_fields'
+    // ctype is '_ancillary_input_field_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("ancillary_input_fields");
+    tt->descr = tdrpStrDup("Ancillary input fields by role.");
+    tt->help = tdrpStrDup("role: what the field is used for. name: the field name in the input volume. required: if TRUE, a scan whose volume lacks the field (when it is needed) is not processed; if FALSE, the properties that need it are set missing for that scan, with one warning per field per run. A role not listed here is not available: remove an entry to stop using that field. The fields must be on the reflectivity grid: the 3-D fields on its levels, and the 2-D fields (FIELD_QPE_2D, FIELD_TERRAIN_HT) with a single level. A field on another grid is treated as missing for the scan.\n\nFIELD_VELOCITY is the radial velocity, used for the vorticity. List it only for single-radar input: a velocity merged from several radars has no meaning. It is to be replaced by FIELD_AZ_SHEAR.\n\nFIELD_QPE_2D is the surface precip rate estimate (QPE), in mm/hr. FIELD_PRECIP_RATE_3D is a precip rate on the radar levels, in mm/hr. See dp_precip_flux_source.\n\nFIELD_PID holds NCAR PID codes. FIELD_ECHO_TYPE_3D holds the ECCO categories. FIELD_TERRAIN_HT and FIELD_BEAM_HT are heights MSL, in m or km (from the field's units). FIELD_COVERAGE is the radar coverage flag, set (non-zero) where the radar sees the grid point. FIELD_EXTINCTION is the fraction of the beam blocked by terrain (0 to 1).");
+    tt->array_offset = (char *) &_ancillary_input_fields - &_start_;
+    tt->array_n_offset = (char *) &ancillary_input_fields_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(ancillary_input_field_t);
+    tt->array_n = 13;
+    tt->struct_def.name = tdrpStrDup("ancillary_input_field_t");
+    tt->struct_def.nfields = 3;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("field_role_t");
+      tt->struct_def.fields[0].fname = tdrpStrDup("role");
+      tt->struct_def.fields[0].ptype = ENUM_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_ancillary_input_fields->role - (char *) _ancillary_input_fields;
+        tt->struct_def.fields[0].enum_def.name = tdrpStrDup("field_role_t");
+        tt->struct_def.fields[0].enum_def.nfields = 13;
+        tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[0].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[0].enum_def.fields[0].name = tdrpStrDup("FIELD_ZDR");
+        tt->struct_def.fields[0].enum_def.fields[0].val = FIELD_ZDR;
+        tt->struct_def.fields[0].enum_def.fields[1].name = tdrpStrDup("FIELD_KDP");
+        tt->struct_def.fields[0].enum_def.fields[1].val = FIELD_KDP;
+        tt->struct_def.fields[0].enum_def.fields[2].name = tdrpStrDup("FIELD_RHOHV");
+        tt->struct_def.fields[0].enum_def.fields[2].val = FIELD_RHOHV;
+        tt->struct_def.fields[0].enum_def.fields[3].name = tdrpStrDup("FIELD_PID");
+        tt->struct_def.fields[0].enum_def.fields[3].val = FIELD_PID;
+        tt->struct_def.fields[0].enum_def.fields[4].name = tdrpStrDup("FIELD_PRECIP_RATE_3D");
+        tt->struct_def.fields[0].enum_def.fields[4].val = FIELD_PRECIP_RATE_3D;
+        tt->struct_def.fields[0].enum_def.fields[5].name = tdrpStrDup("FIELD_QPE_2D");
+        tt->struct_def.fields[0].enum_def.fields[5].val = FIELD_QPE_2D;
+        tt->struct_def.fields[0].enum_def.fields[6].name = tdrpStrDup("FIELD_ECHO_TYPE_3D");
+        tt->struct_def.fields[0].enum_def.fields[6].val = FIELD_ECHO_TYPE_3D;
+        tt->struct_def.fields[0].enum_def.fields[7].name = tdrpStrDup("FIELD_VELOCITY");
+        tt->struct_def.fields[0].enum_def.fields[7].val = FIELD_VELOCITY;
+        tt->struct_def.fields[0].enum_def.fields[8].name = tdrpStrDup("FIELD_AZ_SHEAR");
+        tt->struct_def.fields[0].enum_def.fields[8].val = FIELD_AZ_SHEAR;
+        tt->struct_def.fields[0].enum_def.fields[9].name = tdrpStrDup("FIELD_TERRAIN_HT");
+        tt->struct_def.fields[0].enum_def.fields[9].val = FIELD_TERRAIN_HT;
+        tt->struct_def.fields[0].enum_def.fields[10].name = tdrpStrDup("FIELD_COVERAGE");
+        tt->struct_def.fields[0].enum_def.fields[10].val = FIELD_COVERAGE;
+        tt->struct_def.fields[0].enum_def.fields[11].name = tdrpStrDup("FIELD_BEAM_HT");
+        tt->struct_def.fields[0].enum_def.fields[11].val = FIELD_BEAM_HT;
+        tt->struct_def.fields[0].enum_def.fields[12].name = tdrpStrDup("FIELD_EXTINCTION");
+        tt->struct_def.fields[0].enum_def.fields[12].val = FIELD_EXTINCTION;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("name");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_ancillary_input_fields->name - (char *) _ancillary_input_fields;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[2].fname = tdrpStrDup("required");
+      tt->struct_def.fields[2].ptype = BOOL_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_ancillary_input_fields->required - (char *) _ancillary_input_fields;
+    tt->n_struct_vals = 39;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].e = FIELD_ZDR;
+      tt->struct_vals[1].s = tdrpStrDup("ZDR");
+      tt->struct_vals[2].b = pFALSE;
+      tt->struct_vals[3].e = FIELD_KDP;
+      tt->struct_vals[4].s = tdrpStrDup("KDP");
+      tt->struct_vals[5].b = pFALSE;
+      tt->struct_vals[6].e = FIELD_RHOHV;
+      tt->struct_vals[7].s = tdrpStrDup("RHOHV");
+      tt->struct_vals[8].b = pFALSE;
+      tt->struct_vals[9].e = FIELD_PID;
+      tt->struct_vals[10].s = tdrpStrDup("PID");
+      tt->struct_vals[11].b = pFALSE;
+      tt->struct_vals[12].e = FIELD_PRECIP_RATE_3D;
+      tt->struct_vals[13].s = tdrpStrDup("RATE_HYBRID");
+      tt->struct_vals[14].b = pFALSE;
+      tt->struct_vals[15].e = FIELD_QPE_2D;
+      tt->struct_vals[16].s = tdrpStrDup("QPE_HYBRID");
+      tt->struct_vals[17].b = pFALSE;
+      tt->struct_vals[18].e = FIELD_ECHO_TYPE_3D;
+      tt->struct_vals[19].s = tdrpStrDup("EchoType3D");
+      tt->struct_vals[20].b = pFALSE;
+      tt->struct_vals[21].e = FIELD_VELOCITY;
+      tt->struct_vals[22].s = tdrpStrDup("VEL");
+      tt->struct_vals[23].b = pFALSE;
+      tt->struct_vals[24].e = FIELD_AZ_SHEAR;
+      tt->struct_vals[25].s = tdrpStrDup("AzShear");
+      tt->struct_vals[26].b = pFALSE;
+      tt->struct_vals[27].e = FIELD_TERRAIN_HT;
+      tt->struct_vals[28].s = tdrpStrDup("terrain_ht");
+      tt->struct_vals[29].b = pFALSE;
+      tt->struct_vals[30].e = FIELD_COVERAGE;
+      tt->struct_vals[31].s = tdrpStrDup("Coverage");
+      tt->struct_vals[32].b = pFALSE;
+      tt->struct_vals[33].e = FIELD_BEAM_HT;
+      tt->struct_vals[34].s = tdrpStrDup("BeamHt");
+      tt->struct_vals[35].b = pFALSE;
+      tt->struct_vals[36].e = FIELD_EXTINCTION;
+      tt->struct_vals[37].s = tdrpStrDup("extinction");
+      tt->struct_vals[38].b = pFALSE;
+    tt++;
+    
+    // Parameter 'Comment 7'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 7");
     tt->comment_hdr = tdrpStrDup("REMAPPING THE VERTICAL LEVELS TO CONSTANT SPACING.");
     tt->comment_text = tdrpStrDup("If the input files do not have constant spacing between the vertical levels, they need to be remapped to a constant delta heights. Titan can do this automatically, using the smallest delta Z in the data grid. But you have the option to specify the remapping manually. In that case, use this section to set the following parameters.");
     tt++;
@@ -921,11 +965,11 @@
       tt->struct_vals[2].d = 0.5;
     tt++;
     
-    // Parameter 'Comment 7'
+    // Parameter 'Comment 8'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 7");
+    tt->param_name = tdrpStrDup("Comment 8");
     tt->comment_hdr = tdrpStrDup("STORM IDENTIFICATION PARAMETERS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -992,11 +1036,11 @@
     tt->single_val.d = 18;
     tt++;
     
-    // Parameter 'Comment 8'
+    // Parameter 'Comment 9'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 8");
+    tt->param_name = tdrpStrDup("Comment 9");
     tt->comment_hdr = tdrpStrDup("OPTION TO THRESHOLD ON CONVECTIVITY.");
     tt->comment_text = tdrpStrDup("Prerequisite: Ecco has previously been run on this data set.\n\nTitan is generally intended for identifying and tracking convective storms. Regions of stratiform rain, especially with embedded bright-band, can confuse the algorithm and lead to the identification of large entities, often close to the radar. Using this option to identify convective regions prior to storm identification can help mitigate this problem.\n\nThis section gives you the option to constrain storms to regions of higher convectivity. This allows you to avoid stratiform regions and concentrate tracking convective storms.");
     tt++;
@@ -1032,7 +1076,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("low_convectivity_threshold");
     tt->descr = tdrpStrDup("Lower convectivity threshold for storm identification.");
-    tt->help = tdrpStrDup("This threshold will be applied in addion to low_dbz_threshold.");
+    tt->help = tdrpStrDup("This threshold will be applied in addition to low_dbz_threshold.");
     tt->val_offset = (char *) &low_convectivity_threshold - &_start_;
     tt->single_val.d = 0.5;
     tt++;
@@ -1044,16 +1088,16 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("high_convectivity_threshold");
     tt->descr = tdrpStrDup("Upper convectivity threshold for storm identification.");
-    tt->help = tdrpStrDup("This threshold will be applied in addion to high_dbz_threshold.");
+    tt->help = tdrpStrDup("This threshold will be applied in addition to high_dbz_threshold.");
     tt->val_offset = (char *) &high_convectivity_threshold - &_start_;
     tt->single_val.d = 1;
     tt++;
     
-    // Parameter 'Comment 9'
+    // Parameter 'Comment 10'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 9");
+    tt->param_name = tdrpStrDup("Comment 10");
     tt->comment_hdr = tdrpStrDup("OPTION TO USE DUAL THRESHOLDS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1065,7 +1109,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("use_dual_threshold");
     tt->descr = tdrpStrDup("Option to perform identification using dual thresholds.");
-    tt->help = tdrpStrDup("If set, the identification is performed in multiple stages. First, an outer storm envelope is computed, using the low_dbz_threshold. This is the default method which has always been used in TITAN. Then, using the dual_threshold parameters, a search is performed for storms within the envelope exceeding the dbz_threshold. If there is only one region at the higher reflectivity, the entire outer envelope is used. If there are two or more regions which meet or exceed the required characteristics, these regions are grown back out to the original envelop, but stop growing where they meet between the higher-reflectivity areas. The final storms are computed by breaking the original storm into regions based upon these secondary areas.\n\nNOTE: work done in South Africa by the SAWS found the following parameter settings to be optimal for strong convection and squall lines:\n\tlow_dbz_threshold: 33 dBZ\n\tmin_storm_size: 100 km3\n\tdual dbz_threshold: 45 dBZ\n\tmin_fraction_all_parts: 0.10\n\tmin_fration_each_part: 0.005\n\tmin_area_each_part: 10 km2\n\n");
+    tt->help = tdrpStrDup("If set, the identification is performed in multiple stages. First, an outer storm envelope is computed, using the low_dbz_threshold. This is the default method which has always been used in TITAN. Then, using the dual_threshold parameters, a search is performed for storms within the envelope exceeding the dbz_threshold. If there is only one region at the higher reflectivity, the entire outer envelope is used. If there are two or more regions which meet or exceed the required characteristics, these regions are grown back out to the original envelope, but stop growing where they meet between the higher-reflectivity areas. The final storms are computed by breaking the original storm into regions based upon these secondary areas.\n\nNOTE: work done in South Africa by the SAWS found the following parameter settings to be optimal for strong convection and squall lines:\n\tlow_dbz_threshold: 33 dBZ\n\tmin_storm_size: 100 km3\n\tdual dbz_threshold: 45 dBZ\n\tmin_fraction_all_parts: 0.10\n\tmin_fraction_each_part: 0.005\n\tmin_area_each_part: 10 km2\n\n");
     tt->val_offset = (char *) &use_dual_threshold - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -1136,11 +1180,11 @@
     tt->single_val.s = tdrpStrDup("mdv/dual_threshold");
     tt++;
     
-    // Parameter 'Comment 10'
+    // Parameter 'Comment 11'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 10");
+    tt->param_name = tdrpStrDup("Comment 11");
     tt->comment_hdr = tdrpStrDup("LIMITS TO BASE, TOP, STORM SIZE.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1151,8 +1195,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("base_threshold");
-    tt->descr = tdrpStrDup("Storm base threshold (km).");
-    tt->help = tdrpStrDup("Storms identification is only performed using CAPPIs at or above this threshold. Reflectivity values in CAPPIs below the base are ignored.");
+    tt->descr = tdrpStrDup("Storm base threshold (km MSL).");
+    tt->help = tdrpStrDup("Storm identification is only performed using CAPPIs at or above this threshold. Reflectivity values in CAPPIs below the base are ignored.");
     tt->val_offset = (char *) &base_threshold - &_start_;
     tt->single_val.d = 0;
     tt++;
@@ -1163,8 +1207,8 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("top_threshold");
-    tt->descr = tdrpStrDup("Storm top threshold (km).");
-    tt->help = tdrpStrDup("Storms identification is only performed using CAPPIs at or below this threshold. Reflectivity values in CAPPIs above the top are ignored.");
+    tt->descr = tdrpStrDup("Storm top threshold (km MSL).");
+    tt->help = tdrpStrDup("Storm identification is only performed using CAPPIs at or below this threshold. Reflectivity values in CAPPIs above the top are ignored.");
     tt->val_offset = (char *) &top_threshold - &_start_;
     tt->single_val.d = 30;
     tt++;
@@ -1176,7 +1220,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("min_storm_size");
     tt->descr = tdrpStrDup("Minimum storm size (km2 or km3 depending on input grid type).");
-    tt->help = tdrpStrDup("Storms must exceed this size to be considered valie.  If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, units are km3.");
+    tt->help = tdrpStrDup("Storms must exceed this size to be considered valid. If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, units are km3.");
     tt->val_offset = (char *) &min_storm_size - &_start_;
     tt->single_val.d = 30;
     tt++;
@@ -1188,16 +1232,16 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("max_storm_size");
     tt->descr = tdrpStrDup("Maximum storm size (km2 or km3 depending on input grid type).");
-    tt->help = tdrpStrDup("Storms must not exceed this size to be considered valid.  If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, the units are km3.");
+    tt->help = tdrpStrDup("Storms must not exceed this size to be considered valid. If the data is 2D (i.e. nz == 1), the units are km2; if the data is 3D, the units are km3.");
     tt->val_offset = (char *) &max_storm_size - &_start_;
     tt->single_val.d = 1e+09;
     tt++;
     
-    // Parameter 'Comment 11'
+    // Parameter 'Comment 12'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 11");
+    tt->param_name = tdrpStrDup("Comment 12");
     tt->comment_hdr = tdrpStrDup("OPTIONS TO CHECK RANGE LIMITS AND SECOND TRIP.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1221,7 +1265,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("check_second_trip");
     tt->descr = tdrpStrDup("Option to check for second trip characteristics.");
-    tt->help = tdrpStrDup("If set, the storm orientation and shape are checked for second trip characteristics. An elongated, low storm with a major axis lined up with the radar indicates a likely second-trip echo. For a storm to be considered second-trip, all 3 of the following tests must be passwd: (a) the horizontal aspect ratio exceeds the given parameter; (b) the vertical aspect ratio exceeds the given parameter; (c) the horizontal orientation lies close to the line from the radra. If the storm is thought to be second-trip, the second-trip flag is set.");
+    tt->help = tdrpStrDup("If set, the storm orientation and shape are checked for second trip characteristics. An elongated, low storm with a major axis lined up with the radar indicates a likely second-trip echo. For a storm to be considered second-trip, all 3 of the following tests must be passed: (a) the horizontal aspect ratio exceeds the given parameter; (b) the vertical aspect ratio exceeds the given parameter; (c) the horizontal orientation lies close to the line from the radar. If the storm is thought to be second-trip, the second-trip flag is set.");
     tt->val_offset = (char *) &check_second_trip - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -1274,25 +1318,13 @@
     tt->single_val.d = 10;
     tt++;
     
-    // Parameter 'Comment 12'
+    // Parameter 'Comment 13'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 12");
-    tt->comment_hdr = tdrpStrDup("PRECIP RATE AND MASS PARAMETERS.");
-    tt->comment_text = tdrpStrDup("");
-    tt++;
-    
-    // Parameter 'hail_dbz_threshold'
-    // ctype is 'double'
-    
-    memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = DOUBLE_TYPE;
-    tt->param_name = tdrpStrDup("hail_dbz_threshold");
-    tt->descr = tdrpStrDup("Hail reflectivity threshold");
-    tt->help = tdrpStrDup("The threshold between rain and hail (dBZ)");
-    tt->val_offset = (char *) &hail_dbz_threshold - &_start_;
-    tt->single_val.d = 55;
+    tt->param_name = tdrpStrDup("Comment 13");
+    tt->comment_hdr = tdrpStrDup("PRECIP FLUX.");
+    tt->comment_text = tdrpStrDup("The storm-total precip flux (m3/s) is computed at each scan, in two ways:\n\n(a) precip_flux, from the reflectivity with the Z-R relationship (ZR), over the storm's precip area on the plane chosen by precip_computation_mode. Always computed, as in Titan, so that a flux is available when only reflectivity is.\n\n(b) dp_precip_flux, from the precip field chosen by dp_precip_flux_source: by default the 2-D QPE field (FIELD_QPE_2D in ancillary_input_fields). Computed whenever that field is listed and present in the volume. If it is not available, dp_precip_flux is missing, and precip_flux, from Z-R, is the flux to use.");
     tt++;
     
     // Parameter 'ZR'
@@ -1302,7 +1334,7 @@
     tt->ptype = STRUCT_TYPE;
     tt->param_name = tdrpStrDup("ZR");
     tt->descr = tdrpStrDup("Z-R parameters for rainfall");
-    tt->help = tdrpStrDup("Parameters in Z-R relationship for rainfall.");
+    tt->help = tdrpStrDup("Parameters in Z-R relationship for rainfall, Z = coeff * R^expon, for precip_flux.");
     tt->val_offset = (char *) &ZR - &_start_;
     tt->struct_def.name = tdrpStrDup("zr_t");
     tt->struct_def.nfields = 2;
@@ -1325,34 +1357,24 @@
       tt->struct_vals[1].d = 1.6;
     tt++;
     
-    // Parameter 'ZM'
-    // ctype is '_zr_t'
+    // Parameter 'dp_precip_flux_source'
+    // ctype is '_dp_precip_flux_source_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = STRUCT_TYPE;
-    tt->param_name = tdrpStrDup("ZM");
-    tt->descr = tdrpStrDup("Z-M parameters for rain");
-    tt->help = tdrpStrDup("Parameters in Z-M relationship for rain.");
-    tt->val_offset = (char *) &ZM - &_start_;
-    tt->struct_def.name = tdrpStrDup("zr_t");
-    tt->struct_def.nfields = 2;
-    tt->struct_def.fields = (struct_field_t *)
-        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
-      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[0].fname = tdrpStrDup("coeff");
-      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[0].rel_offset = 
-        (char *) &ZM.coeff - (char *) &ZM;
-      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
-      tt->struct_def.fields[1].fname = tdrpStrDup("expon");
-      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
-      tt->struct_def.fields[1].rel_offset = 
-        (char *) &ZM.expon - (char *) &ZM;
-    tt->n_struct_vals = 2;
-    tt->struct_vals = (tdrpVal_t *)
-        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
-      tt->struct_vals[0].d = 20465;
-      tt->struct_vals[1].d = 1.75;
+    tt->ptype = ENUM_TYPE;
+    tt->param_name = tdrpStrDup("dp_precip_flux_source");
+    tt->descr = tdrpStrDup("Source of the precip rate for dp_precip_flux.");
+    tt->help = tdrpStrDup("PRECIP_FLUX_FROM_2D_QPE: the surface precip rate estimate, FIELD_QPE_2D, over the storm's projected area. PRECIP_FLUX_FROM_3D_RATE: the 3-D precip rate, FIELD_PRECIP_RATE_3D, on the plane chosen by precip_computation_mode, within the storm's projected area. Either way, the mean and max precip rate over the same cells are also stored.");
+    tt->val_offset = (char *) &dp_precip_flux_source - &_start_;
+    tt->enum_def.name = tdrpStrDup("dp_precip_flux_source_t");
+    tt->enum_def.nfields = 2;
+    tt->enum_def.fields = (enum_field_t *)
+        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
+      tt->enum_def.fields[0].name = tdrpStrDup("PRECIP_FLUX_FROM_2D_QPE");
+      tt->enum_def.fields[0].val = PRECIP_FLUX_FROM_2D_QPE;
+      tt->enum_def.fields[1].name = tdrpStrDup("PRECIP_FLUX_FROM_3D_RATE");
+      tt->enum_def.fields[1].val = PRECIP_FLUX_FROM_3D_RATE;
+    tt->single_val.e = PRECIP_FLUX_FROM_2D_QPE;
     tt++;
     
     // Parameter 'precip_computation_mode'
@@ -1362,7 +1384,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("precip_computation_mode");
     tt->descr = tdrpStrDup("Mode for computing precipitation.");
-    tt->help = tdrpStrDup("PRECIP_FROM_COLUMN_MAX: compute precip from the column-max reflectivity.\n\nPRECIP_AT_SPECIFIED_HT: specify the height of the plane from which precip is to be computed. See 'precip_plane_ht'.\n\nPRECIP_FROM_LOWEST_VALID_HT: compute precip from the lowest valid plane in the storm, i.e. the CAPPI corresponding to 'base_threshold'.\n\nPRECIP_FROM_LOWEST_AVAILABLE_REFL: compute precip from lowest available reflectivity in a column, i.e. from the lowest point at which non-missing reflectivity appears.");
+    tt->help = tdrpStrDup("PRECIP_FROM_COLUMN_MAX: compute precip from the column-max reflectivity.\n\nPRECIP_AT_SPECIFIED_HT: specify the height of the plane from which precip is to be computed. See 'precip_plane_ht'.\n\nPRECIP_AT_LOWEST_VALID_HT: compute precip from the lowest valid plane in the storm, i.e. the CAPPI corresponding to 'base_threshold'.\n\nPRECIP_FROM_LOWEST_AVAILABLE_REFL: compute precip from lowest available reflectivity in a column, i.e. from the lowest point at which non-missing reflectivity appears.");
     tt->val_offset = (char *) &precip_computation_mode - &_start_;
     tt->enum_def.name = tdrpStrDup("precip_mode_t");
     tt->enum_def.nfields = 4;
@@ -1386,7 +1408,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("precip_min_ht");
     tt->descr = tdrpStrDup("Minimum height for computing precip (km).");
-    tt->help = tdrpStrDup("See 'precip_mode'. This is the minimum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
+    tt->help = tdrpStrDup("See 'precip_computation_mode'. This is the minimum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
     tt->val_offset = (char *) &precip_min_ht - &_start_;
     tt->single_val.d = 0;
     tt++;
@@ -1398,7 +1420,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("precip_max_ht");
     tt->descr = tdrpStrDup("Maximum height for computing precip (km).");
-    tt->help = tdrpStrDup("See 'precip_mode'. This is the maximum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
+    tt->help = tdrpStrDup("See 'precip_computation_mode'. This is the maximum height, in km MSL, of any plane used for computing precip, for the following modes: PRECIP_FROM_COLUMN_MAX or PRECIP_FROM_LOWEST_AVAILABLE_REFL. Data from planes outside these limits will not be used.");
     tt->val_offset = (char *) &precip_max_ht - &_start_;
     tt->single_val.d = 6;
     tt++;
@@ -1410,18 +1432,69 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("precip_plane_ht");
     tt->descr = tdrpStrDup("Height of precip plane (km).");
-    tt->help = tdrpStrDup("See 'precip_mode'. This is the height, in km MSL, of the plane from which precip will be computed if precip_mode is PRECIP_AT_SPECIFIED_HT.");
+    tt->help = tdrpStrDup("See 'precip_computation_mode'. This is the height, in km MSL, of the plane from which precip will be computed if precip_computation_mode is PRECIP_AT_SPECIFIED_HT.");
     tt->val_offset = (char *) &precip_plane_ht - &_start_;
     tt->single_val.d = 2;
     tt++;
     
-    // Parameter 'Comment 13'
+    // Parameter 'Comment 14'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 13");
+    tt->param_name = tdrpStrDup("Comment 14");
+    tt->comment_hdr = tdrpStrDup("MASS ESTIMATION.");
+    tt->comment_text = tdrpStrDup("The storm mass (ktons), and the mass per layer, are computed from the reflectivity with the Z-M relationship (ZM), over the whole storm volume. The hail mass for the hail metrics has its own relationship (hail_ZM, in the hail metrics section).");
+    tt++;
+    
+    // Parameter 'ZM'
+    // ctype is '_zr_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("ZM");
+    tt->descr = tdrpStrDup("Z-M parameters for rain");
+    tt->help = tdrpStrDup("Parameters in Z-M relationship for rain, Z = coeff * M^expon.");
+    tt->val_offset = (char *) &ZM - &_start_;
+    tt->struct_def.name = tdrpStrDup("zr_t");
+    tt->struct_def.nfields = 2;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[0].fname = tdrpStrDup("coeff");
+      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &ZM.coeff - (char *) &ZM;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("expon");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &ZM.expon - (char *) &ZM;
+    tt->n_struct_vals = 2;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].d = 20465;
+      tt->struct_vals[1].d = 1.75;
+    tt++;
+    
+    // Parameter 'hail_dbz_threshold'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("hail_dbz_threshold");
+    tt->descr = tdrpStrDup("Hail reflectivity threshold (dBZ).");
+    tt->help = tdrpStrDup("The threshold between rain and hail. For the mass and the reflectivity-weighted properties, reflectivity above this value is set to it, so hail does not dominate them. A storm with reflectivity above it is flagged as having hail present. The Z-R precip_flux is not affected.");
+    tt->val_offset = (char *) &hail_dbz_threshold - &_start_;
+    tt->single_val.d = 55;
+    tt++;
+    
+    // Parameter 'Comment 15'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 15");
     tt->comment_hdr = tdrpStrDup("REFLECTIVITY DISTRIBUTION.");
-    tt->comment_text = tdrpStrDup("NOTE: the 2D reflectivity histogram will be computed for a plane in the same manner as precipitation. See 'precip_mode' parameter for more details.");
+    tt->comment_text = tdrpStrDup("NOTE: the 2D reflectivity histogram will be computed for a plane in the same manner as precipitation. See the 'precip_computation_mode' parameter for more details.");
     tt++;
     
     // Parameter 'dbz_hist_interval'
@@ -1430,17 +1503,17 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("dbz_hist_interval");
-    tt->descr = tdrpStrDup("Dbz histogram interval.");
+    tt->descr = tdrpStrDup("dBZ histogram interval (dBZ).");
     tt->help = tdrpStrDup("Reflectivity interval for the 2-D and 3-D reflectivity distributions.");
     tt->val_offset = (char *) &dbz_hist_interval - &_start_;
     tt->single_val.d = 3;
     tt++;
     
-    // Parameter 'Comment 14'
+    // Parameter 'Comment 16'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 14");
+    tt->param_name = tdrpStrDup("Comment 16");
     tt->comment_hdr = tdrpStrDup("MODEL DATA");
     tt->comment_text = tdrpStrDup("Model fields used by TitanDP: the temperature, for the freezing level and the hail metrics, and the U and V winds, for the early motion of young storms (see 'override_early_storm_motion_using_model_winds'). They come either from the input volume, or from separate model data at model_data_url. The vertical levels must be heights in km MSL. If the model temperature is not used, or is not available, TitanDP uses the ICAO standard atmosphere, as Titan does by default.");
     tt++;
@@ -1541,33 +1614,711 @@
     tt->single_val.s = tdrpStrDup("V");
     tt++;
     
-    // Parameter 'Comment 15'
+    // Parameter 'Comment 17'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 15");
-    tt->comment_hdr = tdrpStrDup("OPTION FOR CALCULATING HAIL METRICS.");
-    tt->comment_text = tdrpStrDup("The freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.");
+    tt->param_name = tdrpStrDup("Comment 17");
+    tt->comment_hdr = tdrpStrDup("ENHANCED STORM PROPERTIES.");
+    tt->comment_text = tdrpStrDup("IN DEVELOPMENT: every group is computed except the rotation (compute_rotation), which waits for the azimuthal shear field; turning it on reads the fields it needs, and records the setting in the storms file, but its properties stay missing. dp_precip_flux (see PRECIP FLUX) has no switch. Each group is off by default, so a params file without these settings runs as before. The settings are stored in the storms file, and must not change within a day: on restart with different settings, the day's files are started again.");
     tt++;
     
-    // Parameter 'hail_detection_mode'
-    // ctype is '_hail_detection_mode_t'
+    // Parameter 'compute_temp_props'
+    // ctype is 'tdrp_bool_t'
     
     memset(tt, 0, sizeof(TDRPtable));
-    tt->ptype = ENUM_TYPE;
-    tt->param_name = tdrpStrDup("hail_detection_mode");
-    tt->descr = tdrpStrDup("Mode for detecting hail.");
-    tt->help = tdrpStrDup("\n\nHAIL_METRICS: compute the hail metrics: Foot-Krauss category (FOKR), Waldvogel-probability-of-hail, hail-mass-aloft and vertically-integrated-hail-mass (VIHM). This is the legacy mode in Titan. \n\nNEXRAD_HDA: run the NEXRAD Hail Detection Algorithm. This computes POH - the probability of hail (Waldvogel), SHI - the Severe Hail Index, POSH - the Probability Of Severe Hail, and MESM - the Maximum Estimated Hail Size (mm).\n\nThe NEXRAD HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumph, J. T. Johnson, E DeWayne Mitchell and Kevin W Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.");
-    tt->val_offset = (char *) &hail_detection_mode - &_start_;
-    tt->enum_def.name = tdrpStrDup("hail_detection_mode_t");
-    tt->enum_def.nfields = 2;
-    tt->enum_def.fields = (enum_field_t *)
-        tdrpMalloc(tt->enum_def.nfields * sizeof(enum_field_t));
-      tt->enum_def.fields[0].name = tdrpStrDup("HAIL_METRICS");
-      tt->enum_def.fields[0].val = HAIL_METRICS;
-      tt->enum_def.fields[1].name = tdrpStrDup("NEXRAD_HDA");
-      tt->enum_def.fields[1].val = NEXRAD_HDA;
-    tt->single_val.e = HAIL_METRICS;
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_temp_props");
+    tt->descr = tdrpStrDup("Option to compute the temperature properties.");
+    tt->help = tdrpStrDup("Freezing level, -20C and divergence level heights at the storm, the storm's top, base and height of max dBZ relative to the freezing level, and the fractions and volumes of the storm in the temperature regions. Each level is the HIGHEST crossing of its temperature in a grid column, so the column is colder than it everywhere above; the storm's level is the mean over its projected-area columns. The regions are: below the freezing level (above 0C); at or above it (below 0C); from the freezing level to the divergence level (the mixed-phase layer); at or above the divergence level; and, for columns with no temperature, missing. Needs the model temperature (model_temp_field_name) in the input volume (use_model_data_from_input_volume), on the reflectivity grid.");
+    tt->val_offset = (char *) &compute_temp_props - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'divergence_level_temp_c'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("divergence_level_temp_c");
+    tt->descr = tdrpStrDup("Temperature of the divergence level (C).");
+    tt->help = tdrpStrDup("The divergence level is the top of the mixed-phase layer, as in ECCO (Dixon and Romatschke, 2022, use -25C; the ConvStrat and Ecco default is -25C too). Used by compute_temp_props, and stored in the storms file.");
+    tt->val_offset = (char *) &divergence_level_temp_c - &_start_;
+    tt->single_val.d = -25;
+    tt++;
+    
+    // Parameter 'compute_pid_props'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_pid_props");
+    tt->descr = tdrpStrDup("Option to compute the PID properties.");
+    tt->help = tdrpStrDup("From FIELD_PID, with the classes in pid_classes. Every fraction is of the whole storm volume, so fraction x volume gives the volume. pid_weather_frac, pid_nonweather_frac, pid_missing_frac: the storm volume with a weather class, with any other code (a non-weather class, or a code not in pid_classes), and with no PID (code 0, low SNR or interest, or no value); they add to 1. pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail: the storm volume in the classes with each group flag; a class may be in more than one group. pid_vol_frac: a 2-D column (n_pid_classes), the fraction in each weather class, in the order of pid_classes. graupel_hail_vol_mixed_phase (km3): the volume of the graupel and hail classes between the freezing level and the divergence level, the charging region; needs the temperature, as for compute_temp_props. hail_top_ht (km): the height of the highest cell with a hail class. The class table is stored in the storms file.");
+    tt->val_offset = (char *) &compute_pid_props - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'pid_classes'
+    // ctype is '_pid_class_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("pid_classes");
+    tt->descr = tdrpStrDup("PID classes, for compute_pid_props.");
+    tt->help = tdrpStrDup("pid_code: the NCAR PID code (NcarParticleId). label: a name for the class, stored in the storms file. is_weather: the class gets a column in pid_vol_frac and counts in pid_weather_frac; other codes count as non-weather. is_liquid, is_ice, is_mixed, is_graupel, is_hail: the groups the class is in. Code 0 (no PID) always counts as missing; a code not in the table counts as non-weather. Graupel and small hail (code 8) is its own group, apart from hail (codes 6 and 7): on the KFTG test data it is most of the strong echo, and would swamp the hail fraction (user, 2026-12-26; to be checked with more results). The table must not change within a day file.");
+    tt->array_offset = (char *) &_pid_classes - &_start_;
+    tt->array_n_offset = (char *) &pid_classes_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(pid_class_t);
+    tt->array_n = 20;
+    tt->struct_def.name = tdrpStrDup("pid_class_t");
+    tt->struct_def.nfields = 8;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[0].fname = tdrpStrDup("pid_code");
+      tt->struct_def.fields[0].ptype = INT_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_pid_classes->pid_code - (char *) _pid_classes;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("label");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_pid_classes->label - (char *) _pid_classes;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[2].fname = tdrpStrDup("is_weather");
+      tt->struct_def.fields[2].ptype = BOOL_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_pid_classes->is_weather - (char *) _pid_classes;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[3].fname = tdrpStrDup("is_liquid");
+      tt->struct_def.fields[3].ptype = BOOL_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &_pid_classes->is_liquid - (char *) _pid_classes;
+      tt->struct_def.fields[4].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[4].fname = tdrpStrDup("is_ice");
+      tt->struct_def.fields[4].ptype = BOOL_TYPE;
+      tt->struct_def.fields[4].rel_offset = 
+        (char *) &_pid_classes->is_ice - (char *) _pid_classes;
+      tt->struct_def.fields[5].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[5].fname = tdrpStrDup("is_mixed");
+      tt->struct_def.fields[5].ptype = BOOL_TYPE;
+      tt->struct_def.fields[5].rel_offset = 
+        (char *) &_pid_classes->is_mixed - (char *) _pid_classes;
+      tt->struct_def.fields[6].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[6].fname = tdrpStrDup("is_graupel");
+      tt->struct_def.fields[6].ptype = BOOL_TYPE;
+      tt->struct_def.fields[6].rel_offset = 
+        (char *) &_pid_classes->is_graupel - (char *) _pid_classes;
+      tt->struct_def.fields[7].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[7].fname = tdrpStrDup("is_hail");
+      tt->struct_def.fields[7].ptype = BOOL_TYPE;
+      tt->struct_def.fields[7].rel_offset = 
+        (char *) &_pid_classes->is_hail - (char *) _pid_classes;
+    tt->n_struct_vals = 160;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].i = 1;
+      tt->struct_vals[1].s = tdrpStrDup("cloud");
+      tt->struct_vals[2].b = pTRUE;
+      tt->struct_vals[3].b = pTRUE;
+      tt->struct_vals[4].b = pFALSE;
+      tt->struct_vals[5].b = pFALSE;
+      tt->struct_vals[6].b = pFALSE;
+      tt->struct_vals[7].b = pFALSE;
+      tt->struct_vals[8].i = 2;
+      tt->struct_vals[9].s = tdrpStrDup("drizzle");
+      tt->struct_vals[10].b = pTRUE;
+      tt->struct_vals[11].b = pTRUE;
+      tt->struct_vals[12].b = pFALSE;
+      tt->struct_vals[13].b = pFALSE;
+      tt->struct_vals[14].b = pFALSE;
+      tt->struct_vals[15].b = pFALSE;
+      tt->struct_vals[16].i = 3;
+      tt->struct_vals[17].s = tdrpStrDup("light_rain");
+      tt->struct_vals[18].b = pTRUE;
+      tt->struct_vals[19].b = pTRUE;
+      tt->struct_vals[20].b = pFALSE;
+      tt->struct_vals[21].b = pFALSE;
+      tt->struct_vals[22].b = pFALSE;
+      tt->struct_vals[23].b = pFALSE;
+      tt->struct_vals[24].i = 4;
+      tt->struct_vals[25].s = tdrpStrDup("moderate_rain");
+      tt->struct_vals[26].b = pTRUE;
+      tt->struct_vals[27].b = pTRUE;
+      tt->struct_vals[28].b = pFALSE;
+      tt->struct_vals[29].b = pFALSE;
+      tt->struct_vals[30].b = pFALSE;
+      tt->struct_vals[31].b = pFALSE;
+      tt->struct_vals[32].i = 5;
+      tt->struct_vals[33].s = tdrpStrDup("heavy_rain");
+      tt->struct_vals[34].b = pTRUE;
+      tt->struct_vals[35].b = pTRUE;
+      tt->struct_vals[36].b = pFALSE;
+      tt->struct_vals[37].b = pFALSE;
+      tt->struct_vals[38].b = pFALSE;
+      tt->struct_vals[39].b = pFALSE;
+      tt->struct_vals[40].i = 6;
+      tt->struct_vals[41].s = tdrpStrDup("hail");
+      tt->struct_vals[42].b = pTRUE;
+      tt->struct_vals[43].b = pFALSE;
+      tt->struct_vals[44].b = pFALSE;
+      tt->struct_vals[45].b = pFALSE;
+      tt->struct_vals[46].b = pFALSE;
+      tt->struct_vals[47].b = pTRUE;
+      tt->struct_vals[48].i = 7;
+      tt->struct_vals[49].s = tdrpStrDup("rain_hail_mixture");
+      tt->struct_vals[50].b = pTRUE;
+      tt->struct_vals[51].b = pFALSE;
+      tt->struct_vals[52].b = pFALSE;
+      tt->struct_vals[53].b = pTRUE;
+      tt->struct_vals[54].b = pFALSE;
+      tt->struct_vals[55].b = pTRUE;
+      tt->struct_vals[56].i = 8;
+      tt->struct_vals[57].s = tdrpStrDup("graupel_small_hail");
+      tt->struct_vals[58].b = pTRUE;
+      tt->struct_vals[59].b = pFALSE;
+      tt->struct_vals[60].b = pFALSE;
+      tt->struct_vals[61].b = pFALSE;
+      tt->struct_vals[62].b = pTRUE;
+      tt->struct_vals[63].b = pFALSE;
+      tt->struct_vals[64].i = 9;
+      tt->struct_vals[65].s = tdrpStrDup("graupel_rain");
+      tt->struct_vals[66].b = pTRUE;
+      tt->struct_vals[67].b = pFALSE;
+      tt->struct_vals[68].b = pFALSE;
+      tt->struct_vals[69].b = pTRUE;
+      tt->struct_vals[70].b = pFALSE;
+      tt->struct_vals[71].b = pFALSE;
+      tt->struct_vals[72].i = 10;
+      tt->struct_vals[73].s = tdrpStrDup("dry_snow");
+      tt->struct_vals[74].b = pTRUE;
+      tt->struct_vals[75].b = pFALSE;
+      tt->struct_vals[76].b = pTRUE;
+      tt->struct_vals[77].b = pFALSE;
+      tt->struct_vals[78].b = pFALSE;
+      tt->struct_vals[79].b = pFALSE;
+      tt->struct_vals[80].i = 11;
+      tt->struct_vals[81].s = tdrpStrDup("wet_snow");
+      tt->struct_vals[82].b = pTRUE;
+      tt->struct_vals[83].b = pFALSE;
+      tt->struct_vals[84].b = pFALSE;
+      tt->struct_vals[85].b = pTRUE;
+      tt->struct_vals[86].b = pFALSE;
+      tt->struct_vals[87].b = pFALSE;
+      tt->struct_vals[88].i = 12;
+      tt->struct_vals[89].s = tdrpStrDup("ice_crystals");
+      tt->struct_vals[90].b = pTRUE;
+      tt->struct_vals[91].b = pFALSE;
+      tt->struct_vals[92].b = pTRUE;
+      tt->struct_vals[93].b = pFALSE;
+      tt->struct_vals[94].b = pFALSE;
+      tt->struct_vals[95].b = pFALSE;
+      tt->struct_vals[96].i = 13;
+      tt->struct_vals[97].s = tdrpStrDup("irreg_ice_crystals");
+      tt->struct_vals[98].b = pTRUE;
+      tt->struct_vals[99].b = pFALSE;
+      tt->struct_vals[100].b = pTRUE;
+      tt->struct_vals[101].b = pFALSE;
+      tt->struct_vals[102].b = pFALSE;
+      tt->struct_vals[103].b = pFALSE;
+      tt->struct_vals[104].i = 14;
+      tt->struct_vals[105].s = tdrpStrDup("supercooled_drops");
+      tt->struct_vals[106].b = pTRUE;
+      tt->struct_vals[107].b = pTRUE;
+      tt->struct_vals[108].b = pFALSE;
+      tt->struct_vals[109].b = pFALSE;
+      tt->struct_vals[110].b = pFALSE;
+      tt->struct_vals[111].b = pFALSE;
+      tt->struct_vals[112].i = 15;
+      tt->struct_vals[113].s = tdrpStrDup("flying_insects");
+      tt->struct_vals[114].b = pFALSE;
+      tt->struct_vals[115].b = pFALSE;
+      tt->struct_vals[116].b = pFALSE;
+      tt->struct_vals[117].b = pFALSE;
+      tt->struct_vals[118].b = pFALSE;
+      tt->struct_vals[119].b = pFALSE;
+      tt->struct_vals[120].i = 16;
+      tt->struct_vals[121].s = tdrpStrDup("second_trip");
+      tt->struct_vals[122].b = pFALSE;
+      tt->struct_vals[123].b = pFALSE;
+      tt->struct_vals[124].b = pFALSE;
+      tt->struct_vals[125].b = pFALSE;
+      tt->struct_vals[126].b = pFALSE;
+      tt->struct_vals[127].b = pFALSE;
+      tt->struct_vals[128].i = 17;
+      tt->struct_vals[129].s = tdrpStrDup("ground_clutter");
+      tt->struct_vals[130].b = pFALSE;
+      tt->struct_vals[131].b = pFALSE;
+      tt->struct_vals[132].b = pFALSE;
+      tt->struct_vals[133].b = pFALSE;
+      tt->struct_vals[134].b = pFALSE;
+      tt->struct_vals[135].b = pFALSE;
+      tt->struct_vals[136].i = 18;
+      tt->struct_vals[137].s = tdrpStrDup("saturated_snr");
+      tt->struct_vals[138].b = pFALSE;
+      tt->struct_vals[139].b = pFALSE;
+      tt->struct_vals[140].b = pFALSE;
+      tt->struct_vals[141].b = pFALSE;
+      tt->struct_vals[142].b = pFALSE;
+      tt->struct_vals[143].b = pFALSE;
+      tt->struct_vals[144].i = 19;
+      tt->struct_vals[145].s = tdrpStrDup("chaff");
+      tt->struct_vals[146].b = pFALSE;
+      tt->struct_vals[147].b = pFALSE;
+      tt->struct_vals[148].b = pFALSE;
+      tt->struct_vals[149].b = pFALSE;
+      tt->struct_vals[150].b = pFALSE;
+      tt->struct_vals[151].b = pFALSE;
+      tt->struct_vals[152].i = 20;
+      tt->struct_vals[153].s = tdrpStrDup("misc");
+      tt->struct_vals[154].b = pFALSE;
+      tt->struct_vals[155].b = pFALSE;
+      tt->struct_vals[156].b = pFALSE;
+      tt->struct_vals[157].b = pFALSE;
+      tt->struct_vals[158].b = pFALSE;
+      tt->struct_vals[159].b = pFALSE;
+    tt++;
+    
+    // Parameter 'compute_echo_type_props'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_echo_type_props");
+    tt->descr = tdrpStrDup("Option to compute the echo type properties.");
+    tt->help = tdrpStrDup("From FIELD_ECHO_TYPE_3D, the ECCO categories, with the types in echo_types (plan §5.5). Volume fractions are of the whole storm volume, area fractions of the storm's projected area, so fraction x volume (or area) gives the volume (or area). convective_vol_frac, stratiform_vol_frac: the storm volume in the types with each flag. echo_type_missing_frac: the storm volume with no echo type (code 0, or no value). echo_type_vol_frac: a 2-D column (n_echo_types), the fraction in each type, in the order of echo_types. The area fractions use one type per grid column, the largest code among the storm's cells in the column, which is the most convective: convective_area_frac, stratiform_area_frac, echo_type_missing_area_frac (columns with no echo type) and echo_type_area_frac (2-D, n_echo_types). A code not in echo_types is in no type, and not missing. With compute_layer_props, the layers get convective_frac, stratiform_frac and echo_type_missing_frac, fractions of the storm volume in the layer. The convectivity statistics are in dp_storm_stats (STATS_CONVECTIVITY). The type table is stored in the storms file.");
+    tt->val_offset = (char *) &compute_echo_type_props - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'echo_types'
+    // ctype is '_echo_type_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("echo_types");
+    tt->descr = tdrpStrDup("ECCO echo types, for compute_echo_type_props and the CONVECTIVE and STRATIFORM regions of dp_storm_stats.");
+    tt->help = tdrpStrDup("code: the ECCO category (ConvStratFinder::category_t). label: a name for the type, stored in the storms file. is_convective, is_stratiform: the groups the type is in; mixed is in neither. Every type gets a column in echo_type_vol_frac and echo_type_area_frac. A code outside 1 to 255, or listed again, is left out with a warning. The table must not change within a day file.");
+    tt->array_offset = (char *) &_echo_types - &_start_;
+    tt->array_n_offset = (char *) &echo_types_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(echo_type_t);
+    tt->array_n = 10;
+    tt->struct_def.name = tdrpStrDup("echo_type_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[0].fname = tdrpStrDup("code");
+      tt->struct_def.fields[0].ptype = INT_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_echo_types->code - (char *) _echo_types;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("label");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_echo_types->label - (char *) _echo_types;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[2].fname = tdrpStrDup("is_convective");
+      tt->struct_def.fields[2].ptype = BOOL_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_echo_types->is_convective - (char *) _echo_types;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("boolean");
+      tt->struct_def.fields[3].fname = tdrpStrDup("is_stratiform");
+      tt->struct_def.fields[3].ptype = BOOL_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &_echo_types->is_stratiform - (char *) _echo_types;
+    tt->n_struct_vals = 40;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].i = 14;
+      tt->struct_vals[1].s = tdrpStrDup("stratiform_low");
+      tt->struct_vals[2].b = pFALSE;
+      tt->struct_vals[3].b = pTRUE;
+      tt->struct_vals[4].i = 15;
+      tt->struct_vals[5].s = tdrpStrDup("stratiform");
+      tt->struct_vals[6].b = pFALSE;
+      tt->struct_vals[7].b = pTRUE;
+      tt->struct_vals[8].i = 16;
+      tt->struct_vals[9].s = tdrpStrDup("stratiform_mid");
+      tt->struct_vals[10].b = pFALSE;
+      tt->struct_vals[11].b = pTRUE;
+      tt->struct_vals[12].i = 18;
+      tt->struct_vals[13].s = tdrpStrDup("stratiform_high");
+      tt->struct_vals[14].b = pFALSE;
+      tt->struct_vals[15].b = pTRUE;
+      tt->struct_vals[16].i = 25;
+      tt->struct_vals[17].s = tdrpStrDup("mixed");
+      tt->struct_vals[18].b = pFALSE;
+      tt->struct_vals[19].b = pFALSE;
+      tt->struct_vals[20].i = 32;
+      tt->struct_vals[21].s = tdrpStrDup("convective_elevated");
+      tt->struct_vals[22].b = pTRUE;
+      tt->struct_vals[23].b = pFALSE;
+      tt->struct_vals[24].i = 34;
+      tt->struct_vals[25].s = tdrpStrDup("convective_shallow");
+      tt->struct_vals[26].b = pTRUE;
+      tt->struct_vals[27].b = pFALSE;
+      tt->struct_vals[28].i = 35;
+      tt->struct_vals[29].s = tdrpStrDup("convective");
+      tt->struct_vals[30].b = pTRUE;
+      tt->struct_vals[31].b = pFALSE;
+      tt->struct_vals[32].i = 36;
+      tt->struct_vals[33].s = tdrpStrDup("convective_mid");
+      tt->struct_vals[34].b = pTRUE;
+      tt->struct_vals[35].b = pFALSE;
+      tt->struct_vals[36].i = 38;
+      tt->struct_vals[37].s = tdrpStrDup("convective_deep");
+      tt->struct_vals[38].b = pTRUE;
+      tt->struct_vals[39].b = pFALSE;
+    tt++;
+    
+    // Parameter 'compute_zdr_kdp_columns'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_zdr_kdp_columns");
+    tt->descr = tdrpStrDup("Option to compute the ZDR and KDP columns.");
+    tt->help = tdrpStrDup("Candidate updraft (ZDR) and heavy-rain (KDP) columns, found by clumping within each storm (plan §5.6). The storm's cells whose field value is at or above the threshold, and whose temperature is below max_temp_c, are clumped in 3-D, as the storms themselves are, so a column that tilts with height stays in one clump; the largest clump by volume is the column. zdr_col_n: the number of clumps of at least min_vol_km3 (0: no column). zdr_col_vol: the volume of the largest clump (km3; 0 if none). zdr_col_ht: its top (km MSL). zdr_col_depth: its top minus the freezing level, the mean of the freezing level over the clump's grid columns (km). zdr_col_max: the largest ZDR in it. The same for KDP. All are missing for a scan without the field or the temperature. See zdr_column and kdp_column. Needs FIELD_ZDR, FIELD_KDP and the model temperature in the input volume.");
+    tt->val_offset = (char *) &compute_zdr_kdp_columns - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'zdr_column'
+    // ctype is '_dp_column_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("zdr_column");
+    tt->descr = tdrpStrDup("ZDR column settings, for compute_zdr_kdp_columns.");
+    tt->help = tdrpStrDup("threshold: a cell is a candidate if its ZDR is at or above this (dB). max_temp_c: and its temperature is below this (C). The default, 20 C, keeps nearly all of the storm, so that good candidates are not left out while we gain experience (user, 2026-12-26); lowering it towards 0 C restricts the column to the cold part of the storm. min_overlap: as min_grid_overlap, for joining the runs of candidate cells into clumps: runs in adjacent rows of a level, or in the same row of adjacent levels, join if they overlap by at least this many cells. The default, 1, joins cells that share a face, the same in x, y and height: a column that tilts stays in one clump as long as it has some width and does not shift by its full width from one level to the next, which is not physically likely (user, 2026-12-26). 0 also joins runs whose corners touch, but only along x, so it is not symmetrical in x and y. min_vol_km3: a clump smaller than this is not counted as a column. Stored in the storms file.");
+    tt->val_offset = (char *) &zdr_column - &_start_;
+    tt->struct_def.name = tdrpStrDup("dp_column_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[0].fname = tdrpStrDup("threshold");
+      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &zdr_column.threshold - (char *) &zdr_column;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("max_temp_c");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &zdr_column.max_temp_c - (char *) &zdr_column;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[2].fname = tdrpStrDup("min_overlap");
+      tt->struct_def.fields[2].ptype = INT_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &zdr_column.min_overlap - (char *) &zdr_column;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[3].fname = tdrpStrDup("min_vol_km3");
+      tt->struct_def.fields[3].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &zdr_column.min_vol_km3 - (char *) &zdr_column;
+    tt->n_struct_vals = 4;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].d = 1;
+      tt->struct_vals[1].d = 20;
+      tt->struct_vals[2].i = 1;
+      tt->struct_vals[3].d = 1;
+    tt++;
+    
+    // Parameter 'kdp_column'
+    // ctype is '_dp_column_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("kdp_column");
+    tt->descr = tdrpStrDup("KDP column settings, for compute_zdr_kdp_columns.");
+    tt->help = tdrpStrDup("As zdr_column, with threshold in deg/km.");
+    tt->val_offset = (char *) &kdp_column - &_start_;
+    tt->struct_def.name = tdrpStrDup("dp_column_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[0].fname = tdrpStrDup("threshold");
+      tt->struct_def.fields[0].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &kdp_column.threshold - (char *) &kdp_column;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("max_temp_c");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &kdp_column.max_temp_c - (char *) &kdp_column;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[2].fname = tdrpStrDup("min_overlap");
+      tt->struct_def.fields[2].ptype = INT_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &kdp_column.min_overlap - (char *) &kdp_column;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[3].fname = tdrpStrDup("min_vol_km3");
+      tt->struct_def.fields[3].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &kdp_column.min_vol_km3 - (char *) &kdp_column;
+    tt->n_struct_vals = 4;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].d = 1;
+      tt->struct_vals[1].d = 20;
+      tt->struct_vals[2].i = 1;
+      tt->struct_vals[3].d = 1;
+    tt++;
+    
+    // Parameter 'compute_layer_props'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_layer_props");
+    tt->descr = tdrpStrDup("Option to compute the enhanced properties per layer.");
+    tt->help = tdrpStrDup("Columns of the layers table, one value per storm layer, for the groups that are on (plan §5.9). With compute_temp_props: temp_mean, the mean model temperature of the storm's cells in the layer (C). With compute_pid_props: pid_weather_frac, pid_nonweather_frac, pid_missing_frac and pid_vol_frac_liquid, _ice, _mixed, _graupel, _hail, as the storm properties of the same names, but as fractions of the storm volume in the layer, not of the whole storm (user, 2026-12-26); fraction x the layer's area x the scan's delta_z gives the volume. Also pid_dominant, the PID code of the weather class with the most volume in the layer (ties to the first in pid_classes); pid_dominant_frac, that class's fraction of the storm volume in the layer; and pid_dominant_group, the group with the most volume, numbered 1 liquid, 2 ice, 3 mixed, 4 graupel, 5 hail (ties to the first; a class may be in more than one group); missing for a layer with no weather class. The class and group tables are stored in the storms file (pid_class_code, pid_class_label, pid_group_code, pid_group_label), to label them (user, 2026-12-30). With compute_echo_type_props: convective_frac, stratiform_frac and echo_type_missing_frac, as the storm volume fractions of the similar names. With compute_zdr_kdp_columns: zdr_mean (dB) and kdp_mean (deg/km), means over the storm's cells in the layer with a valid value. A value is missing for a layer with no storm cells, or with no valid values for a mean, and for a scan without the field.");
+    tt->val_offset = (char *) &compute_layer_props - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'compute_histograms'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_histograms");
+    tt->descr = tdrpStrDup("Option to compute fixed-bin histograms of fields over each storm.");
+    tt->help = tdrpStrDup("For each entry in dp_histograms, a 2-D column of the gprops table, <field>_hist_vol, dimension n_<field>_hist_bins: the fraction of the whole storm volume in each bin (plan §5.10), so fraction x volume gives the volume in the bin. The bins are fixed for the day file, unlike the v5 dBZ histogram. The first bin also takes the values below it, and the last the values above it, so no valid value is left out; <field>_hist_missing_frac is the fraction with no valid value, so the bins and it add to 1. The lower edges of the bins, and their width, are stored in the storms file (<field>_hist_bin_lower, <field>_hist_bin_width). All are missing for a scan without the field.");
+    tt->val_offset = (char *) &compute_histograms - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'dp_histograms'
+    // ctype is '_dp_hist_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("dp_histograms");
+    tt->descr = tdrpStrDup("Histograms, for compute_histograms.");
+    tt->help = tdrpStrDup("field: HIST_ZDR (FIELD_ZDR, dB), HIST_KDP (FIELD_KDP, deg/km), HIST_RHOHV (FIELD_RHOHV), HIST_TEMP (the model temperature, model_temp_field_name, in C; needs use_model_data_from_input_volume) or HIST_CONVECTIVITY (convectivity_field_name). bin_start: the lower edge of the first bin. bin_width: the width of each bin (> 0). n_bins: the number of bins (>= 1); the bins run from bin_start to bin_start + n_bins x bin_width, with the first and last open-ended. The column names come from the field: zdr, kdp, rhohv, temp, convectivity. A field listed twice uses its first entry. The table must not change within a day file.");
+    tt->array_offset = (char *) &_dp_histograms - &_start_;
+    tt->array_n_offset = (char *) &dp_histograms_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(dp_hist_t);
+    tt->array_n = 4;
+    tt->struct_def.name = tdrpStrDup("dp_hist_t");
+    tt->struct_def.nfields = 4;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("hist_field_t");
+      tt->struct_def.fields[0].fname = tdrpStrDup("field");
+      tt->struct_def.fields[0].ptype = ENUM_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_dp_histograms->field - (char *) _dp_histograms;
+        tt->struct_def.fields[0].enum_def.name = tdrpStrDup("hist_field_t");
+        tt->struct_def.fields[0].enum_def.nfields = 5;
+        tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[0].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[0].enum_def.fields[0].name = tdrpStrDup("HIST_ZDR");
+        tt->struct_def.fields[0].enum_def.fields[0].val = HIST_ZDR;
+        tt->struct_def.fields[0].enum_def.fields[1].name = tdrpStrDup("HIST_KDP");
+        tt->struct_def.fields[0].enum_def.fields[1].val = HIST_KDP;
+        tt->struct_def.fields[0].enum_def.fields[2].name = tdrpStrDup("HIST_RHOHV");
+        tt->struct_def.fields[0].enum_def.fields[2].val = HIST_RHOHV;
+        tt->struct_def.fields[0].enum_def.fields[3].name = tdrpStrDup("HIST_TEMP");
+        tt->struct_def.fields[0].enum_def.fields[3].val = HIST_TEMP;
+        tt->struct_def.fields[0].enum_def.fields[4].name = tdrpStrDup("HIST_CONVECTIVITY");
+        tt->struct_def.fields[0].enum_def.fields[4].val = HIST_CONVECTIVITY;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[1].fname = tdrpStrDup("bin_start");
+      tt->struct_def.fields[1].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_dp_histograms->bin_start - (char *) _dp_histograms;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("double");
+      tt->struct_def.fields[2].fname = tdrpStrDup("bin_width");
+      tt->struct_def.fields[2].ptype = DOUBLE_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_dp_histograms->bin_width - (char *) _dp_histograms;
+      tt->struct_def.fields[3].ftype = tdrpStrDup("int");
+      tt->struct_def.fields[3].fname = tdrpStrDup("n_bins");
+      tt->struct_def.fields[3].ptype = INT_TYPE;
+      tt->struct_def.fields[3].rel_offset = 
+        (char *) &_dp_histograms->n_bins - (char *) _dp_histograms;
+    tt->n_struct_vals = 16;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].e = HIST_ZDR;
+      tt->struct_vals[1].d = -2;
+      tt->struct_vals[2].d = 0.5;
+      tt->struct_vals[3].i = 16;
+      tt->struct_vals[4].e = HIST_KDP;
+      tt->struct_vals[5].d = -1;
+      tt->struct_vals[6].d = 0.25;
+      tt->struct_vals[7].i = 20;
+      tt->struct_vals[8].e = HIST_TEMP;
+      tt->struct_vals[9].d = -70;
+      tt->struct_vals[10].d = 5;
+      tt->struct_vals[11].i = 20;
+      tt->struct_vals[12].e = HIST_CONVECTIVITY;
+      tt->struct_vals[13].d = 0;
+      tt->struct_vals[14].d = 0.1;
+      tt->struct_vals[15].i = 10;
+    tt++;
+    
+    // Parameter 'compute_storm_stats'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_storm_stats");
+    tt->descr = tdrpStrDup("Option to compute statistics of fields over each storm.");
+    tt->help = tdrpStrDup("For each entry in dp_storm_stats, one gprops column per statistic, named <field>_<stat>[_<region>] (plan §5.6), e.g. zdr_mean, kdp_p90_below_frz. The statistics are over the storm's cells in the region with a valid value, each cell weighted by its volume, as the storm volume is. MEAN: the mean. SD: the standard deviation (population, volume-weighted). MIN, MAX. P10, P50, P90: percentiles, the first value, in increasing order, at which the cumulative volume reaches 10, 50 or 90% of the volume with a valid value. A statistic is missing if the region has no valid value, and for a scan without the field, or without what the region needs (the temperature, or the echo type). The columns are listed in the storms file, one entry per column (storm_stats_column, storm_stats_field, storm_stats_stat, storm_stats_region).");
+    tt->val_offset = (char *) &compute_storm_stats - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'dp_storm_stats'
+    // ctype is '_dp_storm_stat_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = STRUCT_TYPE;
+    tt->param_name = tdrpStrDup("dp_storm_stats");
+    tt->descr = tdrpStrDup("Field statistics, for compute_storm_stats.");
+    tt->help = tdrpStrDup("field: STATS_ZDR (FIELD_ZDR, dB), STATS_KDP (FIELD_KDP, deg/km), STATS_RHOHV (FIELD_RHOHV) or STATS_CONVECTIVITY (convectivity_field_name). stats: a comma-separated list of MEAN, SD, MIN, MAX, P10, P50, P90 (case does not matter). region: the storm's cells to use, by the height of the cell against the levels of its grid column, as for the temperature properties: REGION_ALL, every cell; REGION_BELOW_FREEZING, below the freezing level (suffix _below_frz); REGION_ABOVE_FREEZING, at or above it (_above_frz); REGION_MIXED_PHASE_LAYER, from the freezing level up to the divergence level (_mixed_phase); REGION_CONVECTIVE, cells with a convective echo type (_conv); REGION_STRATIFORM, with a stratiform echo type (_strat). The freezing-level regions need the model temperature (model_temp_field_name, use_model_data_from_input_volume); a cell in a column with no temperature is in none of them. The echo type regions need FIELD_ECHO_TYPE_3D, with the types in echo_types; a cell with no echo type is in neither. An unknown statistic, or a column already given by an earlier entry, is left out with a warning. The table must not change within a day file.");
+    tt->array_offset = (char *) &_dp_storm_stats - &_start_;
+    tt->array_n_offset = (char *) &dp_storm_stats_n - &_start_;
+    tt->is_array = TRUE;
+    tt->array_len_fixed = FALSE;
+    tt->array_elem_size = sizeof(dp_storm_stat_t);
+    tt->array_n = 4;
+    tt->struct_def.name = tdrpStrDup("dp_storm_stat_t");
+    tt->struct_def.nfields = 3;
+    tt->struct_def.fields = (struct_field_t *)
+        tdrpMalloc(tt->struct_def.nfields * sizeof(struct_field_t));
+      tt->struct_def.fields[0].ftype = tdrpStrDup("stats_field_t");
+      tt->struct_def.fields[0].fname = tdrpStrDup("field");
+      tt->struct_def.fields[0].ptype = ENUM_TYPE;
+      tt->struct_def.fields[0].rel_offset = 
+        (char *) &_dp_storm_stats->field - (char *) _dp_storm_stats;
+        tt->struct_def.fields[0].enum_def.name = tdrpStrDup("stats_field_t");
+        tt->struct_def.fields[0].enum_def.nfields = 4;
+        tt->struct_def.fields[0].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[0].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[0].enum_def.fields[0].name = tdrpStrDup("STATS_ZDR");
+        tt->struct_def.fields[0].enum_def.fields[0].val = STATS_ZDR;
+        tt->struct_def.fields[0].enum_def.fields[1].name = tdrpStrDup("STATS_KDP");
+        tt->struct_def.fields[0].enum_def.fields[1].val = STATS_KDP;
+        tt->struct_def.fields[0].enum_def.fields[2].name = tdrpStrDup("STATS_RHOHV");
+        tt->struct_def.fields[0].enum_def.fields[2].val = STATS_RHOHV;
+        tt->struct_def.fields[0].enum_def.fields[3].name = tdrpStrDup("STATS_CONVECTIVITY");
+        tt->struct_def.fields[0].enum_def.fields[3].val = STATS_CONVECTIVITY;
+      tt->struct_def.fields[1].ftype = tdrpStrDup("string");
+      tt->struct_def.fields[1].fname = tdrpStrDup("stats");
+      tt->struct_def.fields[1].ptype = STRING_TYPE;
+      tt->struct_def.fields[1].rel_offset = 
+        (char *) &_dp_storm_stats->stats - (char *) _dp_storm_stats;
+      tt->struct_def.fields[2].ftype = tdrpStrDup("stats_region_t");
+      tt->struct_def.fields[2].fname = tdrpStrDup("region");
+      tt->struct_def.fields[2].ptype = ENUM_TYPE;
+      tt->struct_def.fields[2].rel_offset = 
+        (char *) &_dp_storm_stats->region - (char *) _dp_storm_stats;
+        tt->struct_def.fields[2].enum_def.name = tdrpStrDup("stats_region_t");
+        tt->struct_def.fields[2].enum_def.nfields = 6;
+        tt->struct_def.fields[2].enum_def.fields = (enum_field_t *) tdrpMalloc
+          (tt->struct_def.fields[2].enum_def.nfields * sizeof(enum_field_t));
+        tt->struct_def.fields[2].enum_def.fields[0].name = tdrpStrDup("REGION_ALL");
+        tt->struct_def.fields[2].enum_def.fields[0].val = REGION_ALL;
+        tt->struct_def.fields[2].enum_def.fields[1].name = tdrpStrDup("REGION_BELOW_FREEZING");
+        tt->struct_def.fields[2].enum_def.fields[1].val = REGION_BELOW_FREEZING;
+        tt->struct_def.fields[2].enum_def.fields[2].name = tdrpStrDup("REGION_ABOVE_FREEZING");
+        tt->struct_def.fields[2].enum_def.fields[2].val = REGION_ABOVE_FREEZING;
+        tt->struct_def.fields[2].enum_def.fields[3].name = tdrpStrDup("REGION_MIXED_PHASE_LAYER");
+        tt->struct_def.fields[2].enum_def.fields[3].val = REGION_MIXED_PHASE_LAYER;
+        tt->struct_def.fields[2].enum_def.fields[4].name = tdrpStrDup("REGION_CONVECTIVE");
+        tt->struct_def.fields[2].enum_def.fields[4].val = REGION_CONVECTIVE;
+        tt->struct_def.fields[2].enum_def.fields[5].name = tdrpStrDup("REGION_STRATIFORM");
+        tt->struct_def.fields[2].enum_def.fields[5].val = REGION_STRATIFORM;
+    tt->n_struct_vals = 12;
+    tt->struct_vals = (tdrpVal_t *)
+        tdrpMalloc(tt->n_struct_vals * sizeof(tdrpVal_t));
+      tt->struct_vals[0].e = STATS_ZDR;
+      tt->struct_vals[1].s = tdrpStrDup("MEAN,MAX,P90");
+      tt->struct_vals[2].e = REGION_ALL;
+      tt->struct_vals[3].e = STATS_ZDR;
+      tt->struct_vals[4].s = tdrpStrDup("MEAN,MAX");
+      tt->struct_vals[5].e = REGION_ABOVE_FREEZING;
+      tt->struct_vals[6].e = STATS_KDP;
+      tt->struct_vals[7].s = tdrpStrDup("MEAN,MAX,P90");
+      tt->struct_vals[8].e = REGION_BELOW_FREEZING;
+      tt->struct_vals[9].e = STATS_RHOHV;
+      tt->struct_vals[10].s = tdrpStrDup("MIN,MEAN");
+      tt->struct_vals[11].e = REGION_ALL;
+    tt++;
+    
+    // Parameter 'compute_rotation'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_rotation");
+    tt->descr = tdrpStrDup("Option to compute the rotation properties.");
+    tt->help = tdrpStrDup("Azimuthal shear maxima and mesocyclone depth. Needs FIELD_AZ_SHEAR, and FIELD_TERRAIN_HT for the layers above ground level.");
+    tt->val_offset = (char *) &compute_rotation - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'compute_terrain_props'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("compute_terrain_props");
+    tt->descr = tdrpStrDup("Option to compute the terrain and data quality properties.");
+    tt->help = tdrpStrDup("terrain_ht_mean: the mean terrain height under the storm's projected area. base_agl, top_agl: the storm base and top above it. coverage_frac: the fraction of the storm volume with radar coverage. lowest_beam_ht_mean: the mean, over the projected-area columns, of the lowest beam height in each column. blocked_frac: the fraction of the storm volume whose beam blockage (extinction) exceeds blockage_extinction_threshold. Needs FIELD_TERRAIN_HT, FIELD_COVERAGE, FIELD_BEAM_HT and FIELD_EXTINCTION; a property whose field is missing in a scan is missing.");
+    tt->val_offset = (char *) &compute_terrain_props - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'blockage_extinction_threshold'
+    // ctype is 'double'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = DOUBLE_TYPE;
+    tt->param_name = tdrpStrDup("blockage_extinction_threshold");
+    tt->descr = tdrpStrDup("Beam blockage above which a grid cell counts as blocked.");
+    tt->help = tdrpStrDup("For blocked_frac (compute_terrain_props): a storm cell counts as blocked if its FIELD_EXTINCTION value, the fraction of the beam blocked by terrain, is greater than this. The default matches RadxCartDP's qpe_max_extinction_fraction. Stored in the storms file.");
+    tt->val_offset = (char *) &blockage_extinction_threshold - &_start_;
+    tt->has_min = TRUE;
+    tt->has_max = TRUE;
+    tt->min_val.d = 0;
+    tt->max_val.d = 1;
+    tt->single_val.d = 0.5;
+    tt++;
+    
+    // Parameter 'store_model_winds'
+    // ctype is 'tdrp_bool_t'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = BOOL_TYPE;
+    tt->param_name = tdrpStrDup("store_model_winds");
+    tt->descr = tdrpStrDup("Option to store the model winds at each storm.");
+    tt->help = tdrpStrDup("So that the storms can be retracked from the storms file alone. All from the grid column nearest the storm's projected area centroid. model_u_mean, model_v_mean: the mean wind in the steering layer, model_winds_min_altitude_km to model_winds_max_altitude_km, as the early storm motion option computes it. shear_0_6km_u, shear_0_6km_v: the bulk shear, 0-6 km above ground as nearly as the grid allows. With FIELD_TERRAIN_HT listed in ancillary_input_fields, the base of the layer is the lowest grid level at or above the terrain with a valid wind, and the top is 6 km above the terrain; without it, the base is the lowest grid level with a valid wind, and the top 6 km above the base. model_wind_terrain_ht and shear_base_ht record the layer used. model_u_profile, model_v_profile: U and V at every grid level, 2-D columns of the gprops table; the level heights are the scan's grid levels. Needs the model winds (model_u_field_name, model_v_field_name) in the input volume (use_model_data_from_input_volume), on the reflectivity grid; uses FIELD_TERRAIN_HT if it is listed.");
+    tt->val_offset = (char *) &store_model_winds - &_start_;
+    tt->single_val.b = pFALSE;
+    tt++;
+    
+    // Parameter 'Comment 18'
+    
+    memset(tt, 0, sizeof(TDRPtable));
+    tt->ptype = COMMENT_TYPE;
+    tt->param_name = tdrpStrDup("Comment 18");
+    tt->comment_hdr = tdrpStrDup("HAIL METRICS.");
+    tt->comment_text = tdrpStrDup("Both sets of hail metrics are computed and stored for every storm (in Titan v5 they shared a union in the storm properties, and hail_detection_mode chose one set; that param is gone).\n\nThe Titan hail metrics: the Foote-Krauss category (FOKR), the Waldvogel probability of hail, the hail mass aloft and the vertically integrated hail mass (VIHM).\n\nThe NEXRAD Hail Detection Algorithm (HDA): POH, the probability of hail (Waldvogel); SHI, the severe hail index; POSH, the probability of severe hail; and MEHS, the maximum expected hail size (mm). The HDA is described in: Arthur Witt, Michael D. Eilts, Gregory J. Stumpf, J. T. Johnson, E. DeWayne Mitchell and Kevin W. Thomas: An Enhanced Hail Detection Algorithm for the WSR-88D. Weather and Forecasting, Volume 13, June 1998.\n\nThe freezing level and the height of -20C used for the hail metrics come from the model temperature, or the ICAO standard atmosphere - see the MODEL DATA section above.");
     tt++;
     
     // Parameter 'debug_hail_metrics'
@@ -1636,11 +2387,11 @@
     tt->single_val.d = 45;
     tt++;
     
-    // Parameter 'Comment 16'
+    // Parameter 'Comment 19'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 16");
+    tt->param_name = tdrpStrDup("Comment 19");
     tt->comment_hdr = tdrpStrDup("The Foote-Krauss Category (FOKR)");
     tt->comment_text = tdrpStrDup("The FOKR Category is intended to separate non-hailstorms (Category 0 and 1) from potentially developing hailers (Cat. 2), likely hailstorms (Cat. 3) and severe hailstorms (Cat. 4)");
     tt++;
@@ -1651,7 +2402,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("FOKR_cat1_zmax_thresh");
-    tt->descr = tdrpStrDup("For S-band use 40, for C-band use use 40");
+    tt->descr = tdrpStrDup("For S-band use 40, for C-band use 40.");
     tt->help = tdrpStrDup("");
     tt->val_offset = (char *) &FOKR_cat1_zmax_thresh - &_start_;
     tt->single_val.d = 40;
@@ -1693,11 +2444,11 @@
     tt->single_val.d = 65;
     tt++;
     
-    // Parameter 'Comment 17'
+    // Parameter 'Comment 20'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 17");
+    tt->param_name = tdrpStrDup("Comment 20");
     tt->comment_hdr = tdrpStrDup("DATA OUTPUT.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1709,7 +2460,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("storm_data_dir");
     tt->descr = tdrpStrDup("Storms data directory. The storm files are written to this directory.");
-    tt->help = tdrpStrDup("It is strongly recommended that you use an absolute path for this directory - i.e. start either with '/' or '.'. It is also common to start with an environment variable, e.g. $(DATA_DIR).");
+    tt->help = tdrpStrDup("It is strongly recommended that you use an absolute path for this directory, i.e. start with '/'. It is also common to start with an environment variable, e.g. $(DATA_DIR).");
     tt->val_offset = (char *) &storm_data_dir - &_start_;
     tt->single_val.s = tdrpStrDup("$(DATA_DIR)/titan/storms");
     tt++;
@@ -1726,13 +2477,13 @@
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'Comment 18'
+    // Parameter 'Comment 21'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 18");
+    tt->param_name = tdrpStrDup("Comment 21");
     tt->comment_hdr = tdrpStrDup("RETRACK MODE.");
-    tt->comment_text = tdrpStrDup("In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.");
+    tt->comment_text = tdrpStrDup("In RETRACK mode, TitanDP tracks the storms in existing storms files (YYYYMMDD.titandp.storms.nc) again, with the tracking params in this file, and writes new tracks files. The storms files are only read. The days are those from -start to -end in storm_data_dir, or the storms files given with -f. Retracking with the params of the real-time run gives the real-time tracks file again, apart from the file time and the write counter, provided the model data for the early storm motion (if used) is still there. With other params it is a tracking sensitivity study: give a tag, so several tracks files can exist for one storms file.");
     tt++;
     
     // Parameter 'retrack_tag'
@@ -1742,7 +2493,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("retrack_tag");
     tt->descr = tdrpStrDup("Tag for the names of the retracked tracks files.");
-    tt->help = tdrpStrDup("RETRACK mode only. If set, the tracks files are named YYYYMMDD.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.");
+    tt->help = tdrpStrDup("RETRACK mode only. If set, the tracks files are named YYYYMMDD.titandp.tracks.<tag>.nc and record the tag in their 'tag' attribute. If empty, they are named YYYYMMDD.titandp.tracks.nc and replace the existing tracks files: do not do that for a day TitanDP is still writing. Set on the command line with -tag.");
     tt->val_offset = (char *) &retrack_tag - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;
@@ -1759,11 +2510,11 @@
     tt->single_val.s = tdrpStrDup("");
     tt++;
     
-    // Parameter 'Comment 19'
+    // Parameter 'Comment 22'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 19");
+    tt->param_name = tdrpStrDup("Comment 22");
     tt->comment_hdr = tdrpStrDup("OPTION TO CREATE VERIFICATION FILES.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1792,11 +2543,11 @@
     tt->single_val.s = tdrpStrDup("mdv/verify");
     tt++;
     
-    // Parameter 'Comment 20'
+    // Parameter 'Comment 23'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 20");
+    tt->param_name = tdrpStrDup("Comment 23");
     tt->comment_hdr = tdrpStrDup("TRACKING PARAMETERS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1808,7 +2559,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("perform_tracking");
     tt->descr = tdrpStrDup("Option to run tracking automatically.");
-    tt->help = tdrpStrDup("If this is set, StormIdent will communicate with the storm tracking program, so that the tracking is performed after each scan.");
+    tt->help = tdrpStrDup("If this is set, the storms are tracked after each scan is identified. If not, only the storms file is written.");
     tt->val_offset = (char *) &perform_tracking - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -1819,7 +2570,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_max_speed");
-    tt->descr = tdrpStrDup("Maximum allowable speed for tracks");
+    tt->descr = tdrpStrDup("Maximum allowable speed for tracks (km/hr).");
     tt->help = tdrpStrDup("This value is used to limit the search for a match in the tracking algorithm.");
     tt->val_offset = (char *) &tracking_max_speed - &_start_;
     tt->single_val.d = 100;
@@ -1884,18 +2635,18 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_min_sum_fraction_overlap");
     tt->descr = tdrpStrDup("Min sum overlap fraction.");
-    tt->help = tdrpStrDup("To characterize the overap of storm shapes at successive scan times, two overlap fractions can be computed: (1) the overlap area divided by the area of the storm at time 1, and (2) the overlap area divided by the area of the storm at time 2. These two fractions are summed and tested against this parameter. If the sum is less than the parameter value, the overlap is not considered valid. For a perfect overlap the sum will be 2.0. For no overlap at all the sum will be 0.0.");
+    tt->help = tdrpStrDup("To characterize the overlap of storm shapes at successive scan times, two overlap fractions can be computed: (1) the overlap area divided by the area of the storm at time 1, and (2) the overlap area divided by the area of the storm at time 2. These two fractions are summed and tested against this parameter. If the sum is less than the parameter value, the overlap is not considered valid. For a perfect overlap the sum will be 2.0. For no overlap at all the sum will be 0.0.");
     tt->val_offset = (char *) &tracking_min_sum_fraction_overlap - &_start_;
     tt->has_max = TRUE;
     tt->max_val.d = 2;
     tt->single_val.d = 0.6;
     tt++;
     
-    // Parameter 'Comment 21'
+    // Parameter 'Comment 24'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 21");
+    tt->param_name = tdrpStrDup("Comment 24");
     tt->comment_hdr = tdrpStrDup("FORECAST PARAMETERS.");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -1907,7 +2658,7 @@
     tt->ptype = ENUM_TYPE;
     tt->param_name = tdrpStrDup("tracking_forecast_type");
     tt->descr = tdrpStrDup("Forecast mode");
-    tt->help = tdrpStrDup("TREND - linear trend. PARABOLIC - parabolic trend on growth, linear trend on decay. The parabola peaks at time parabolic_growth_period from present. REGRESSION - uses regression equations for forecast (experimental).");
+    tt->help = tdrpStrDup("TREND - linear trend. PARABOLIC - parabolic trend on growth, linear trend on decay. The parabola peaks at time tracking_parabolic_growth_period from present. REGRESSION - uses regression equations for forecast (experimental).");
     tt->val_offset = (char *) &tracking_forecast_type - &_start_;
     tt->enum_def.name = tdrpStrDup("forecast_type_t");
     tt->enum_def.nfields = 3;
@@ -2020,7 +2771,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_scale_forecasts_by_history");
     tt->descr = tdrpStrDup("Option to scale forecasts by history");
-    tt->help = tdrpStrDup("If this is set, forecasts are scaled by the ratio of history over min_history_for_scaling.");
+    tt->help = tdrpStrDup("If this is set, forecasts are scaled by the ratio of history over tracking_history_for_scaling.");
     tt->val_offset = (char *) &tracking_scale_forecasts_by_history - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -2032,7 +2783,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_history_for_scaling");
     tt->descr = tdrpStrDup("History value for scaling forecasts (secs).");
-    tt->help = tdrpStrDup("If a storm has a history less than this value, the forecast values are scaled by the ratio of history over history_for_scaling. If the storm history exceeds this value, the scale factor is 1.0");
+    tt->help = tdrpStrDup("If a storm has a history less than this value, the forecast values are scaled by the ratio of history over tracking_history_for_scaling. If the storm history exceeds this value, the scale factor is 1.0");
     tt->val_offset = (char *) &tracking_history_for_scaling - &_start_;
     tt->single_val.d = 1200;
     tt++;
@@ -2044,7 +2795,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_limit_rel_speed_change");
     tt->descr = tdrpStrDup("Option to limit relative changes in track speed.");
-    tt->help = tdrpStrDup("If this is TRUE, a check is made for significant speed changes in the track. First, the movements of the centroid from scan to scan for the recent history are put into a list. The median of this list is computed. If any value in the list exceeds the median by a given factor, the value is replaced by the median. After this is done, the history is updated. See 'tracking_max_rel_speed_change.'");
+    tt->help = tdrpStrDup("If this is TRUE, a check is made for significant speed changes in the track. First, the movements of the centroid from scan to scan for the recent history are put into a list. The median of this list is computed. If any value in the list exceeds the median by a given factor, the value is replaced by the median. After this is done, the history is updated. See 'tracking_rel_speed_max_change'.");
     tt->val_offset = (char *) &tracking_limit_rel_speed_change - &_start_;
     tt->single_val.b = pFALSE;
     tt++;
@@ -2068,27 +2819,27 @@
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("tracking_rel_speed_min_nscans");
     tt->descr = tdrpStrDup("Min number of scans for relative speed check.");
-    tt->help = tdrpStrDup("See 'tracking_limit_rel_speed_change'. The track must have this number of scans before the check can be applied. For the speed check to work this number must be less than on equal to the size of the tracking_forecast_weights array.");
+    tt->help = tdrpStrDup("See 'tracking_limit_rel_speed_change'. The track must have this number of scans before the check can be applied. For the speed check to work this number must be less than or equal to the size of the tracking_forecast_weights array.");
     tt->val_offset = (char *) &tracking_rel_speed_min_nscans - &_start_;
     tt->has_min = TRUE;
     tt->min_val.i = 3;
     tt->single_val.i = 5;
     tt++;
     
-    // Parameter 'Comment 22'
+    // Parameter 'Comment 25'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 22");
+    tt->param_name = tdrpStrDup("Comment 25");
     tt->comment_hdr = tdrpStrDup("SMOOTHING THE MOTION FORECAST.");
     tt->comment_text = tdrpStrDup("Options for smoothing motion forecasts. The smoothed motion is computed using the motion of surrounding storms. The storms included are out to a given radius from the storm undergoing smoothing. NOTE: smoothing is not done for a scan in which the model winds are used to override the early storm motion (override_early_storm_motion_using_model_winds).");
     tt++;
     
-    // Parameter 'Comment 23'
+    // Parameter 'Comment 26'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 23");
+    tt->param_name = tdrpStrDup("Comment 26");
     tt->comment_hdr = tdrpStrDup("SMOOTHING CATEGORIES.");
     tt->comment_text = tdrpStrDup("For smoothing, you can turn on the following options separately or together: (a) tracking_smooth_invalid_forecasts: smooth motion for storms without a valid forecast; (b) tracking_spatial_smoothing: smooth motion for storms with a valid forecast; (c) tracking_smooth_fast_growth_decay: smooth the forecast for storms which have a rapid growth or decay. In addition to these main categories, you can set other parameters to control the way the smoothing is done.");
     tt++;
@@ -2112,16 +2863,16 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_spatial_smoothing");
     tt->descr = tdrpStrDup("Option to perform motion smoothing on valid forecasts.");
-    tt->help = tdrpStrDup("If this is TRUE, spatial smoothing is performed on storms with a valid forecast. The smoothed motion INCLUDES the motion of the storm being smoothed. See also tracking_smooth_erratic_motion.");
+    tt->help = tdrpStrDup("If this is TRUE, spatial smoothing is performed on storms with a valid forecast. The smoothed motion INCLUDES the motion of the storm being smoothed. See also tracking_smooth_erratic_only.");
     tt->val_offset = (char *) &tracking_spatial_smoothing - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
     
-    // Parameter 'Comment 24'
+    // Parameter 'Comment 27'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 24");
+    tt->param_name = tdrpStrDup("Comment 27");
     tt->comment_hdr = tdrpStrDup("SMOOTHING RADIUS OF INFLUENCE");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2147,16 +2898,16 @@
     tt->ptype = INT_TYPE;
     tt->param_name = tdrpStrDup("tracking_smoothing_min_nstorms");
     tt->descr = tdrpStrDup("Min number of other storms for smoothing.");
-    tt->help = tdrpStrDup("This is the minumum number of storms to be used for smoothing. If this criteria is not met, smoothing will not be performed.");
+    tt->help = tdrpStrDup("This is the minimum number of storms to be used for smoothing. If this criterion is not met, smoothing will not be performed.");
     tt->val_offset = (char *) &tracking_smoothing_min_nstorms - &_start_;
     tt->single_val.i = 5;
     tt++;
     
-    // Parameter 'Comment 25'
+    // Parameter 'Comment 28'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 25");
+    tt->param_name = tdrpStrDup("Comment 28");
     tt->comment_hdr = tdrpStrDup("SMOOTHING WEIGHTS");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2167,7 +2918,7 @@
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("smoothing_weight_uses_inverse_distance");
-    tt->descr = tdrpStrDup("Option to weight motion based on the inverse of the distacne apart.");
+    tt->descr = tdrpStrDup("Option to weight motion based on the inverse of the distance apart.");
     tt->help = tdrpStrDup("If true, the motion of each storm is weighted by the inverse of the distance away from the storm to be smoothed.");
     tt->val_offset = (char *) &smoothing_weight_uses_inverse_distance - &_start_;
     tt->single_val.b = pTRUE;
@@ -2197,11 +2948,11 @@
     tt->single_val.b = pFALSE;
     tt++;
     
-    // Parameter 'Comment 26'
+    // Parameter 'Comment 29'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 26");
+    tt->param_name = tdrpStrDup("Comment 29");
     tt->comment_hdr = tdrpStrDup("SMOOTHING THRESHOLDS FOR FAST GROWTH AND DECAY");
     tt->comment_text = tdrpStrDup("");
     tt++;
@@ -2225,7 +2976,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_smoothing_growth_threshold");
     tt->descr = tdrpStrDup("Area growth ratio threshold for smoothing motion.");
-    tt->help = tdrpStrDup("See tracking_smooth_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio exceeds the specified value. The normal checks on smoothing will apply - search radius, min and max number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
+    tt->help = tdrpStrDup("See tracking_smooth_fast_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio exceeds the specified value. The normal checks on smoothing will apply - search radius and min number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
     tt->val_offset = (char *) &tracking_smoothing_growth_threshold - &_start_;
     tt->single_val.d = 2;
     tt++;
@@ -2237,18 +2988,18 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("tracking_smoothing_decay_threshold");
     tt->descr = tdrpStrDup("Area decay ratio threshold for smoothing motion.");
-    tt->help = tdrpStrDup("See tracking_smooth_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio is less than the specified value. The normal checks on smoothing will apply - search radius, min and max number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
+    tt->help = tdrpStrDup("See tracking_smooth_fast_growth_decay. The area ratio is defined as (a2 - a1) / a1, where a2 is the current area and a1 is the previous area. Motion will only be smoothed if the ratio is less than the specified value. The normal checks on smoothing will apply - search radius and min number of storms to be used for smoothing. If the smoothing fails the forecast will be marked as invalid.");
     tt->val_offset = (char *) &tracking_smoothing_decay_threshold - &_start_;
     tt->single_val.d = -0.5;
     tt++;
     
-    // Parameter 'Comment 27'
+    // Parameter 'Comment 30'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 27");
+    tt->param_name = tdrpStrDup("Comment 30");
     tt->comment_hdr = tdrpStrDup("SMOOTHING - DETECTING ERRATIC FORECASTS");
-    tt->comment_text = tdrpStrDup("To determine whether a forecast is eratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.");
+    tt->comment_text = tdrpStrDup("To determine whether a forecast is erratic, the error of the speed and direction is computed for a storm as compared with the mean motion for the storms within the radius of influence.");
     tt++;
     
     // Parameter 'tracking_smooth_erratic_only'
@@ -2258,7 +3009,7 @@
     tt->ptype = BOOL_TYPE;
     tt->param_name = tdrpStrDup("tracking_smooth_erratic_only");
     tt->descr = tdrpStrDup("Option to only perform smoothing on storms which have an erratic forecast.");
-    tt->help = tdrpStrDup("This is a qualifier to tracking_spatial_smoothing. If TRUE, smoothing is only performed on storms with an erratic motion forecast. The smoothed motion DOES NOT INCLUDE the motion of the storm being smoothed. A forecast is considered erratic if the speed or direction of the forecast differs significantly from the mean motion of surrounding storms. See also max_speed_error and max_dirn_error.");
+    tt->help = tdrpStrDup("This is a qualifier to tracking_spatial_smoothing. If TRUE, smoothing is only performed on storms with an erratic motion forecast. The smoothed motion DOES NOT INCLUDE the motion of the storm being smoothed. A forecast is considered erratic if the speed or direction of the forecast differs significantly from the mean motion of surrounding storms. See also erratic_forecast_speed_error and erratic_forecast_direction_error.");
     tt->val_offset = (char *) &tracking_smooth_erratic_only - &_start_;
     tt->single_val.b = pTRUE;
     tt++;
@@ -2270,7 +3021,7 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("erratic_forecast_speed_error");
     tt->descr = tdrpStrDup("Speed error for erratic forecasts - percent.");
-    tt->help = tdrpStrDup("The speed error is computed as:\n\t(100 * abs(speed - mean_speed)) / max(speed, mean_speed)\nIf the speed error exceeds this this value, the forecast is considered erratic.");
+    tt->help = tdrpStrDup("The speed error is computed as:\n\t(100 * abs(speed - mean_speed)) / max(speed, mean_speed)\nIf the speed error exceeds this value, the forecast is considered erratic.");
     tt->val_offset = (char *) &erratic_forecast_speed_error - &_start_;
     tt->single_val.d = 55;
     tt++;
@@ -2282,16 +3033,16 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("erratic_forecast_direction_error");
     tt->descr = tdrpStrDup("Direction error for erratic forecasts - degrees.");
-    tt->help = tdrpStrDup("If the forecast direction speed for a storm differes from the mean direction by more than this value, the forecast is considered erratic.");
+    tt->help = tdrpStrDup("If the forecast direction for a storm differs from the mean direction by more than this value, the forecast is considered erratic.");
     tt->val_offset = (char *) &erratic_forecast_direction_error - &_start_;
     tt->single_val.d = 50;
     tt++;
     
-    // Parameter 'Comment 28'
+    // Parameter 'Comment 31'
     
     memset(tt, 0, sizeof(TDRPtable));
     tt->ptype = COMMENT_TYPE;
-    tt->param_name = tdrpStrDup("Comment 28");
+    tt->param_name = tdrpStrDup("Comment 31");
     tt->comment_hdr = tdrpStrDup("OVERRIDE EARLY STORM MOTION USING MODEL WINDS");
     tt->comment_text = tdrpStrDup("The motion of a young storm is not well characterized by its track. This option sets the early motion from the model wind: the mean U and V over the layer from model_winds_min_altitude_km to model_winds_max_altitude_km, at the grid point closest to the storm's projected area centroid. The winds are the model_u_field_name and model_v_field_name fields, from the source set in the MODEL DATA section. If the winds cannot be found, or a storm is outside the model grid, the storm keeps its Titan motion, and is tracked as if this option were off. NOTE: for a scan in which the model winds are found, the spatial smoothing of the motion forecast is not done.");
     tt++;

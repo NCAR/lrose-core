@@ -44,7 +44,8 @@ using namespace std;
 //
 
 InputMdv::InputMdv(const string &prog_name, const Params &params) :
-        Worker(prog_name, params)
+        Worker(prog_name, params),
+        dpFields(prog_name, params)
 
 {
 
@@ -86,31 +87,38 @@ void InputMdv::_setUpRead(time_t data_time, bool withModelData)
 		    _params.input_url,
 		    0, data_time);
 
-  mdvx.addReadField(_params.dbz_field_name);
+  // The fields InputMdv and ModelProfile use, in v5's order. Their
+  // names are kept, so that the enhanced properties' fields are not
+  // requested twice.
 
-  if (strlen(_params.vel_field_name) > 0) {
-    mdvx.addReadField(_params.vel_field_name);
-  }
+  set<string> names;
+  auto addField = [&](const string &name) {
+    mdvx.addReadField(name);
+    names.insert(name);
+  };
 
-  // The dual-pol and QPE fields (zdr, kdp, pid, qpe_field_name) are
-  // not read yet: nothing uses them until the dual-pol properties of
-  // Phase 2 (design doc §6, Phase 2). Reading them cost more than half the run
-  // time (plan M10), and a missing one would fail the whole read.
+  addField(_params.reflectivity_field_name);
 
   if (_params.apply_convectivity_threshold) {
-    mdvx.addReadField(_params.convectivity_field_name);
+    addField(_params.convectivity_field_name);
   }
 
   if (withModelData) {
     if (_params.override_early_storm_motion_using_model_winds) {
-      mdvx.addReadField(_params.model_u_field_name);
-      mdvx.addReadField(_params.model_v_field_name);
+      addField(_params.model_u_field_name);
+      addField(_params.model_v_field_name);
     }
     if (_params.use_model_temperature) {
-      mdvx.addReadField(_params.model_temp_field_name);
+      addField(_params.model_temp_field_name);
     }
   }
   
+  // The ancillary fields, the velocity included: only those that are
+  // needed and that the volume holds (plan §3.1; reading every field
+  // doubled the run time, plan M10).
+
+  dpFields.addReadFields(mdvx, names);
+
   mdvx.setReadEncodingType(Mdvx::ENCODING_FLOAT32);
   mdvx.setReadCompressionType(Mdvx::COMPRESSION_NONE);
 
@@ -128,10 +136,10 @@ int InputMdv::read(time_t data_time)
 
 {
 
-  if (strlen(_params.dbz_field_name) == 0) {
+  if (strlen(_params.reflectivity_field_name) == 0) {
     cerr << "ERROR - " << _progName << ": InputMdv::read" << endl;
-    cerr << "  parameter dbz_field_name is empty" << endl;
-    cerr << "  You must specify a valid dbz_field_name" << endl;
+    cerr << "  parameter reflectivity_field_name is empty" << endl;
+    cerr << "  You must specify a valid reflectivity_field_name" << endl;
     return -1;
   }
 
@@ -144,6 +152,18 @@ int InputMdv::read(time_t data_time)
     _params.use_model_data_from_input_volume &&
     (_params.override_early_storm_motion_using_model_winds ||
      _params.use_model_temperature);
+
+  // First ask for the ancillary fields the volume is expected to hold
+  // (DpFields::choosePresent), so a scan usually costs one read. Only
+  // if that read fails are the headers read, to find which fields the
+  // volume holds, and the volume read again without the missing ones.
+  // A header read on every scan cost about as much as the read itself
+  // on CF NetCDF volumes (storm properties plan §9.2).
+
+  dpFields.clearScan();
+  tempGrid.clear();
+  dpFields.choosePresent(data_time);
+
   _setUpRead(data_time, withModelData);
 
   if (_params.debug >= Params::DEBUG_EXTRA) {
@@ -152,7 +172,16 @@ int InputMdv::read(time_t data_time)
   
   // perform the read
   
-  if (mdvx.readVolume()) {
+  int readFailed = mdvx.readVolume();
+  if (readFailed && dpFields.anyNeeded()) {
+    if (_findDpFields(data_time)) {
+      return -1;
+    }
+    _setUpRead(data_time, withModelData);
+    readFailed = mdvx.readVolume();
+  }
+
+  if (readFailed) {
     bool failed = true;
     if (withModelData) {
       string errStr = mdvx.getErrStr();
@@ -185,25 +214,14 @@ int InputMdv::read(time_t data_time)
   velField = nullptr;
   convField = nullptr;
 
-  dbzField = mdvx.getField(_params.dbz_field_name);
-  velField = mdvx.getField(_params.vel_field_name);
+  dbzField = mdvx.getField(_params.reflectivity_field_name);
   
   // check for dbz field
   
   if (dbzField == nullptr) {
     cerr << "ERROR - InputMdv::read()" << endl;
-    cerr << "  Cannot find dbz field: " << _params.dbz_field_name << endl;
-    return -1;
-  }
-
-  // Props reads velVol for every storm when vel_available is set, so a
-  // missing velocity field is an error rather than a null or stale
-  // pointer from the previous volume.
-
-  if (_params.vel_available && velField == nullptr) {
-    cerr << "ERROR - InputMdv::read()" << endl;
-    cerr << "  vel_available is set, but cannot find vel field: "
-         << _params.vel_field_name << endl;
+    cerr << "  Cannot find reflectivity field: "
+         << _params.reflectivity_field_name << endl;
     return -1;
   }
 
@@ -216,7 +234,7 @@ int InputMdv::read(time_t data_time)
   // negate reflectivity field if requested
   // this applies to e.g. sat IR temps used as dbz
   
-  if (_params.negate_dbz_field) {
+  if (_params.negate_reflectivity_field) {
     dbzField->negate();
   }
 
@@ -320,8 +338,69 @@ int InputMdv::read(time_t data_time)
   
   _setFieldPointers();
 
+  // the ancillary fields, after the vertical remap, checked against the
+  // reflectivity grid
+
+  if (dpFields.anyNeeded()) {
+    dpFields.setFields(mdvx, *dbzField);
+  }
+
+  // The velocity is an ancillary field, so it is used only if it is
+  // listed, in this volume and on the reflectivity grid. Otherwise
+  // velVol stays null for the scan, and Props leaves out the vorticity.
+
+  if (dpFields.data(DpFields::kVelocity).vol != nullptr) {
+    velField = mdvx.getField(dpFields.fieldName(DpFields::kVelocity).c_str());
+    _setFieldPointers();
+  }
+
+  // The temperature levels per column, once per scan, for the
+  // temperature properties. Without a temperature field on the
+  // reflectivity grid the TempGrid stays invalid for the scan, and
+  // those properties are missing.
+
+  const DpFields::Data &temp = dpFields.data(DpFields::kModelTemp);
+  // the PID group's charging-region volume, the depth of the ZDR and
+  // KDP columns above the freezing level, and the regions of the field
+  // statistics need the levels too
+  if ((_params.compute_temp_props || _params.compute_pid_props ||
+       _params.compute_zdr_kdp_columns || _params.compute_storm_stats) &&
+      temp.vol != nullptr) {
+    tempGrid.setDivergenceTempC(_params.divergence_level_temp_c);
+    tempGrid.compute(temp, grid.nx, grid.ny, grid.nz, grid.minz, grid.dz);
+  }
+
   return 0;
   
+}
+
+/////////////////////////////////////////////////////////////
+// _findDpFields()
+//
+// Read the headers of the volume for data_time, and find which of the
+// ancillary fields it holds. Called only after a read that asked for
+// every needed field has failed.
+//
+// Returns 0 on success, -1 if the headers cannot be read or a
+// required field is missing.
+
+int InputMdv::_findDpFields(time_t data_time)
+
+{
+
+  mdvx.clearRead();
+  mdvx.setReadTime(Mdvx::READ_FIRST_BEFORE,
+                   _params.input_url,
+                   0, data_time);
+  if (mdvx.readAllHeaders()) {
+    cerr << "ERROR - " << _progName << ": InputMdv::_findDpFields" << endl;
+    cerr << "  Cannot read headers for time: " << utimstr(data_time) << endl;
+    cerr << mdvx.getErrStr();
+    return -1;
+  }
+
+  return dpFields.findPresent(mdvx, data_time);
+
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -538,6 +617,7 @@ void InputMdv::clear()
 
 {
 
+  dpFields.clearScan();
   mdvx.clear();
   
 }

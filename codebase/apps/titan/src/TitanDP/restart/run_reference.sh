@@ -93,7 +93,7 @@ runs() {
     -start "$start" -end "$end" -mode ARCHIVE > "$out/archive.log" 2>&1
   echo "  done in $(( $(date +%s) - t0 )) s"
 
-  days=$(cd "$out/storms" && ls *.storms.nc | sed 's/\.storms\.nc$//')
+  days=$(cd "$out/storms" && ls *.titandp.storms.nc | sed 's/\.titandp\.storms\.nc$//')
   if [ -z "$days" ]; then
     echo "run_reference: no storms files written, see $out/archive.log" >&2
     exit 1
@@ -102,7 +102,7 @@ runs() {
   # 2. RETRACK, on copies of the storms files
 
   for d in $days; do
-    cp -p "$out/storms/$d.storms.nc" "$out/retrack/"
+    cp -p "$out/storms/$d.titandp.storms.nc" "$out/retrack/"
   done
   echo "run_reference: retrack"
   t0=$(date +%s)
@@ -113,19 +113,19 @@ runs() {
 }
 
 [ $checks_only -eq 1 ] || runs
-days=$(cd "$out/storms" && ls *.storms.nc | sed 's/\.storms\.nc$//')
+days=$(cd "$out/storms" && ls *.titandp.storms.nc | sed 's/\.titandp\.storms\.nc$//')
 
 # 3. Checks
 
 checks() {
   local status=0
   for d in $days; do
-    "$print" -f "$out/storms/$d.storms.nc" -both -full \
+    "$print" -f "$out/storms/$d.titandp.storms.nc" -both -full \
       > "$out/print/$d.txt" 2> /dev/null
     nscans=$(grep -m1 -E '^ *n_scans_committed = ' "$out/print/$d.txt" |
              sed 's/.*= //')
     echo "$d: $nscans scans"
-    if cmp -s "$out/storms/$d.storms.nc" "$out/retrack/$d.storms.nc"; then
+    if cmp -s "$out/storms/$d.titandp.storms.nc" "$out/retrack/$d.titandp.storms.nc"; then
       echo "$d: retrack left the storms file unchanged"
     else
       echo "$d: FAIL: retrack changed the storms file"
@@ -136,8 +136,8 @@ checks() {
   prev=
   for d in $days; do
     if [ -n "$prev" ]; then
-      "$here/check_overlap.py" "$out/storms/$prev.storms.nc" \
-                               "$out/storms/$d.storms.nc" || status=1
+      "$here/check_overlap.py" "$out/storms/$prev.titandp.storms.nc" \
+                               "$out/storms/$d.titandp.storms.nc" || status=1
     fi
     prev=$d
   done

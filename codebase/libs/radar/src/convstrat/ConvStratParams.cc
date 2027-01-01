@@ -922,9 +922,9 @@
     tt->ptype = DOUBLE_TYPE;
     tt->param_name = tdrpStrDup("deep_threshold_temp");
     tt->descr = tdrpStrDup("Deep cloud temperature threshold (degC).");
-    tt->help = tdrpStrDup("Deep clouds extend above this height. Used if vert_levels_type = VERT_LEVELS_BY_TEMP.");
+    tt->help = tdrpStrDup("Deep clouds extend above this height. Used if vert_levels_type = VERT_LEVELS_BY_TEMP. This is the divergence level of the ECCO paper (Dixon and Romatschke 2022, https://doi.org/10.1175/JTECH-D-22-0018.1), which uses -25C.");
     tt->val_offset = (char *) &deep_threshold_temp - &_start_;
-    tt->single_val.d = -12;
+    tt->single_val.d = -25;
     tt++;
     
     // Parameter 'shallow_threshold_ht'

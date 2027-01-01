@@ -298,13 +298,22 @@ public:
     void initialize();
     void setFromLegacy(const storm_file_params_t &params,
                        const storm_file_global_props_t &gprops);
-    storm_file_global_props_t convertToLegacy() const;
-    void convertToLegacy(storm_file_global_props_t &gprops) const;
+    // The v5 gprops hold one hail metric set, in a union: unionType
+    // (UNION_HAIL or UNION_NEXRAD_HDA, the storm params'
+    // gprops_union_type) says which set to put there; UNION_NONE
+    // leaves it zero. The default, -1, guesses from the values (the
+    // Titan set if any of it is non-zero), for callers without the
+    // params; that is only safe when one set is zero, as in data read
+    // from a v5 file.
+    storm_file_global_props_t convertToLegacy(int unionType = -1) const;
+    void convertToLegacy(storm_file_global_props_t &gprops,
+                         int unionType = -1) const;
     static void setFromLegacy(const storm_file_params_t &params,
                               const storm_file_global_props_t *legacyGprops,
                               vector<TitanData::StormGprops> &gprops);
     static void convertToLegacy(const vector<TitanData::StormGprops> &gprops,
-                                storm_file_global_props_t *legacyGprops);
+                                storm_file_global_props_t *legacyGprops,
+                                int unionType = -1);
     void print(FILE *out, const char *spacer,
                const StormParams &params, const ScanHeader &scan) const;
      

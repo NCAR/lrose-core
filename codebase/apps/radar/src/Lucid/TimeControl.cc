@@ -342,6 +342,24 @@ void TimeControl::_populateGui()
           &TimeControl::_setSweep);
 #endif
 
+  // frames from scan times, shown only when offered (enableScanFrames)
+
+  _scanFramesFrame = new QFrame(timeUpper);
+  QVBoxLayout *scanFramesLayout = new QVBoxLayout;
+  _scanFramesFrame->setLayout(scanFramesLayout);
+  scanFramesLayout->setSpacing(5);
+  scanFramesLayout->setContentsMargins(5, 5, 5, 5);
+  _scanFramesTitle = new QLabel(_scanFramesFrame);
+  _scanFramesTitle->setAlignment(Qt::AlignHCenter);
+  _scanFramesSelector = new QCheckBox(_scanFramesFrame);
+  scanFramesLayout->addWidget(_scanFramesTitle, 0,
+                              Qt::AlignTop | Qt::AlignCenter);
+  scanFramesLayout->addWidget(_scanFramesSelector, 0,
+                              Qt::AlignBottom | Qt::AlignCenter);
+  connect(_scanFramesSelector, &QCheckBox::toggled,
+          this, &TimeControl::_setScanFrames);
+  _scanFramesFrame->setVisible(false);
+
   // loop dwell (msecs)
   
   QFrame *loopDwellFrame = new QFrame(timeUpper);
@@ -613,7 +631,7 @@ void TimeControl::_populateGui()
   _timeSlider->setFixedWidth(200);
   _timeSlider->setToolTip("Drag to change time frame");
   _timeSlider->setMinimum(0);
-  _timeSlider->setMaximum(_nFramesMovie - 1);
+  _timeSlider->setMaximum(std::max(0, getFrameCount() - 1));
   
   // nframes and frame interval
 
@@ -671,6 +689,8 @@ void TimeControl::_populateGui()
   timeUpperLayout->addWidget(realtimeFrame, stretch,
                              Qt::AlignLeft | Qt::AlignTop);
   timeUpperLayout->addWidget(sweepFrame, stretch,
+                             Qt::AlignLeft | Qt::AlignTop);
+  timeUpperLayout->addWidget(_scanFramesFrame, stretch,
                              Qt::AlignLeft | Qt::AlignTop);
   timeUpperLayout->addWidget(loopDwellFrame, stretch, Qt::AlignRight);
   timeUpperLayout->addWidget(loopDelayFrame, stretch, Qt::AlignRight);
@@ -758,7 +778,15 @@ DateTime TimeControl::_getGuiSelectedTime() const
   if (isMovieActive()) {
     const TimelineFrame *frame = getFrame(_guiFrameIndex);
     if (frame) {
-      return DateTime(frame->start);
+      return DateTime(scanFramesActive() ? frame->mid : frame->start);
+    }
+  }
+  if (scanFramesActive()) {
+    // with scan frames, the scan time
+    const vector<TimelineFrame> frames = _guiFrames();
+    if (!frames.empty()) {
+      return DateTime(frames[std::clamp(_guiFrameIndex, 0,
+                                        (int) frames.size() - 1)].mid);
     }
   }
   DateTime stime(_guiStartTime + _guiFrameIndex * _guiFrameIntervalSecs);
@@ -770,14 +798,29 @@ DateTime TimeControl::_getGuiSelectedTime() const
 
 DateTime TimeControl::getEndTime() const
 {
-  const TimelineFrame *frame = getFrame(_nFramesMovie - 1);
-  return frame ? DateTime(frame->start) : _startTime;
+  const TimelineFrame *frame = getFrame(getFrameCount() - 1);
+  if (!frame) {
+    return _startTime;
+  }
+  return DateTime(scanFramesActive() ? frame->mid : frame->start);
 }
 
 DateTime TimeControl::_getGuiEndTime() const
 {
+  if (scanFramesActive()) {
+    const vector<TimelineFrame> frames = _guiFrames();
+    if (!frames.empty()) {
+      return DateTime(frames.back().mid);
+    }
+  }
   DateTime stime(_guiStartTime + (_guiNFramesMovie - 1) * _guiFrameIntervalSecs);
   return stime;
+}
+
+int TimeControl::getFrameCount() const
+{
+  return static_cast<int>(isMovieActive() ? _movieTimelineFrames.size() :
+                          _timelineFrames.size());
 }
 
 /////////////////////////////////////////////////////////////
@@ -793,6 +836,8 @@ void TimeControl::configureAutomaticImageTime(const DateTime &imageTime)
   // Centre the single frame on the target time, as CIDD did for its
   // archive start, so the data gathered for the frame (closest to its
   // centre, by default) are those nearest the image's nominal time.
+  // one regular frame, even with scan frames on
+  _scanFramesSuspended = true;
   _startTime = imageTime;
   _startTime -= _frameIntervalSecs / 2.0;
   _nFramesMovie = 1;
@@ -826,6 +871,7 @@ void TimeControl::restoreAfterAutomaticImages(const DateTime &startTime,
                MovieStopPolicy::StayArchive);
   }
 
+  _scanFramesSuspended = false;
   _startTime = startTime;
   _nFramesMovie = std::max(1, frameCount);
   _frameIntervalSecs = std::max(1.0, frameIntervalSecs);
@@ -900,7 +946,7 @@ void TimeControl::_cancelGuiSelections()
   const QSignalBlocker sliderBlocker(_timeSlider);
   _nFramesSelector->setValue(_guiNFramesMovie);
   _frameIntervalSelector->setValue(_guiFrameIntervalSecs);
-  _timeSlider->setMaximum(_guiNFramesMovie - 1);
+  _timeSlider->setMaximum(std::max(0, _guiFrameCount() - 1));
   _timeSlider->setSliderPosition(_guiFrameIndex);
   _resetDefinitionValid = false;
   _enableAcceptCancel(false);
@@ -1019,7 +1065,7 @@ void TimeControl::_resetMovieDefinition()
     _guiNFramesMovie = _resetNFramesMovie;
     _guiFrameIntervalSecs = _resetFrameIntervalSecs;
     _guiFrameIndex = std::clamp(
-      _resetFrameIndex, 0, _guiNFramesMovie - 1);
+      _resetFrameIndex, 0, std::max(0, _guiFrameCount() - 1));
 
     // Publish the interdependent controls as one definition. Their normal
     // edit handlers must not observe a partially restored range.
@@ -1030,7 +1076,7 @@ void TimeControl::_resetMovieDefinition()
     _startTimeEdit->setDateTime(getQDateTime(_guiStartTime));
     _nFramesSelector->setValue(_guiNFramesMovie);
     _frameIntervalSelector->setValue(_guiFrameIntervalSecs);
-    _timeSlider->setMaximum(_guiNFramesMovie - 1);
+    _timeSlider->setMaximum(std::max(0, _guiFrameCount() - 1));
     _timeSlider->setSliderPosition(_guiFrameIndex);
     _acceptGuiSelections();
     _setRealtimeMode(restoreRealtime);
@@ -1173,7 +1219,7 @@ void TimeControl::_showPlaybackFrame(int frameIndex, bool firstFrame)
   }
   _updateSelectedTimeInGui();
 
-  const int lastFrame = _nFramesMovie - 1;
+  const int lastFrame = getFrameCount() - 1;
   const bool endpoint = !firstFrame &&
     ((!_isSweep && frameIndex == lastFrame) ||
      (_isSweep && ((_playbackDirection > 0 && frameIndex == lastFrame) ||
@@ -1183,15 +1229,15 @@ void TimeControl::_showPlaybackFrame(int frameIndex, bool firstFrame)
 
 void TimeControl::_advanceMoviePlayback()
 {
-  if (!isMoviePlaying() || _nFramesMovie < 1) {
+  if (!isMoviePlaying() || getFrameCount() < 1) {
     return;
   }
-  if (_nFramesMovie == 1) {
+  if (getFrameCount() == 1) {
     _showPlaybackFrame(0);
     return;
   }
 
-  const int lastFrame = _nFramesMovie - 1;
+  const int lastFrame = getFrameCount() - 1;
   int nextFrame = _playbackFrameIndex;
   if (_isSweep) {
     if (_playbackFrameIndex >= lastFrame) {
@@ -1276,11 +1322,21 @@ void TimeControl::_updateTimesInGui()
   const QSignalBlocker startBlocker(_startTimeEdit);
   _startTimeEdit->setDateTime(qtime);
   
+  // the pending frames may differ in number (scan frames)
+  const int nGuiFrames = std::max(1, _guiFrameCount());
+  _guiFrameIndex = std::clamp(_guiFrameIndex, 0, nGuiFrames - 1);
+  if (_timeSlider) {
+    const QSignalBlocker sliderBlocker(_timeSlider);
+    _timeSlider->setMaximum(nGuiFrames - 1);
+    _timeSlider->setSliderPosition(_guiFrameIndex);
+  }
+
   _endTimeLabel->setText(_getGuiEndTime().asString(0).c_str());
   _selectedTimeLabel->setText(_getGuiSelectedTime().asString(0).c_str());
 
   _computeFrameTimes();
   _updateTimePlot();
+  _updateScanFramesControl();
 
 }
 
@@ -1302,6 +1358,18 @@ void TimeControl::_updateSelectedTimeInGui()
 void TimeControl::_updateTimePlot()
 {
   if (_timePlot) {
+    vector<time_t> edges;
+    if (scanFramesActive()) {
+      const vector<TimelineFrame> frames =
+        isMovieActive() ? _movieTimelineFrames : _guiFrames();
+      for (const TimelineFrame &frame : frames) {
+        edges.push_back(frame.start);
+      }
+      if (!frames.empty()) {
+        edges.push_back(frames.back().end);
+      }
+    }
+    _timePlot->setFrameEdges(edges);
     _timePlot->setMovieState(_guiStartTime.utime(), _guiNFramesMovie,
                              _guiFrameIntervalSecs, _guiFrameIndex);
   }
@@ -1383,7 +1451,7 @@ void TimeControl::refreshDataAvailability()
 
 void TimeControl::_selectFrameFromTimePlot(int frameIndex)
 {
-  if (frameIndex < 0 || frameIndex >= _guiNFramesMovie ||
+  if (frameIndex < 0 || frameIndex >= _guiFrameCount() ||
       frameIndex == _guiFrameIndex) {
     return;
   }
@@ -1419,10 +1487,14 @@ void TimeControl::_applyPendingMovieRange(time_t startTime, int nFrames)
   const DateTime selectedTime = _getGuiSelectedTime();
   _guiStartTime.set(startTime);
   _guiNFramesMovie = nFrames;
-  _guiFrameIndex = std::clamp(
-    static_cast<int>(llround((selectedTime.utime() - startTime) /
-                             _guiFrameIntervalSecs)),
-    0, nFrames - 1);
+  if (scanFramesActive()) {
+    _guiFrameIndex = _frameIndexForTime(_guiFrames(), selectedTime.utime());
+  } else {
+    _guiFrameIndex = std::clamp(
+      static_cast<int>(llround((selectedTime.utime() - startTime) /
+                               _guiFrameIntervalSecs)),
+      0, nFrames - 1);
+  }
 
   // All drag gestures change several interdependent controls. Block their
   // signals so observers see one coherent pending movie definition and only
@@ -1432,7 +1504,7 @@ void TimeControl::_applyPendingMovieRange(time_t startTime, int nFrames)
   const QSignalBlocker sliderBlocker(_timeSlider);
   _startTimeEdit->setDateTime(getQDateTime(_guiStartTime));
   _nFramesSelector->setValue(_guiNFramesMovie);
-  _timeSlider->setMaximum(_guiNFramesMovie - 1);
+  _timeSlider->setMaximum(std::max(0, _guiFrameCount() - 1));
   _timeSlider->setSliderPosition(_guiFrameIndex);
   _endTimeLabel->setText(_getGuiEndTime().asString(0).c_str());
   _selectedTimeLabel->setText(_getGuiSelectedTime().asString(0).c_str());
@@ -1518,10 +1590,11 @@ void TimeControl::goFwd1()
     _stopMovie("next-frame action", MovieStopPolicy::StayArchive);
   }
   // change index
-  if (_guiFrameIndex == _nFramesMovie - 1) {
+  const int nFrames = _guiFrameCount();
+  if (_guiFrameIndex == nFrames - 1) {
     return;
-  } else if (_guiFrameIndex >= _nFramesMovie) {
-    _guiFrameIndex = _nFramesMovie - 1;
+  } else if (_guiFrameIndex >= nFrames) {
+    _guiFrameIndex = nFrames - 1;
   } else {
     _guiFrameIndex += 1;
   }
@@ -1596,7 +1669,7 @@ void TimeControl::_timeSliderActionTriggered(int action) {
     return;
   }
   const int position = _timeSlider->sliderPosition();
-  if (position < 0 || position > _nFramesMovie - 1) {
+  if (position < 0 || position > _guiFrameCount() - 1) {
     return;
   }
   if (isMovieActive()) {
@@ -1611,7 +1684,7 @@ void TimeControl::_timeSliderActionTriggered(int action) {
 
 void TimeControl::_timeSliderValueChanged(int value) 
 {
-  if (value < 0 || value > _nFramesMovie - 1) {
+  if (value < 0 || value > _guiFrameCount() - 1) {
     return;
   }
   if (_params.debug >= Params::DEBUG_VERBOSE) {
@@ -1630,7 +1703,7 @@ void TimeControl::_timeSliderReleased()
   if (_params.debug >= Params::DEBUG_VERBOSE) {
     cerr << "Time slider released, value: " << value << endl;
   }
-  if (value < 0 || value > _nFramesMovie - 1) {
+  if (value < 0 || value > _guiFrameCount() - 1) {
     return;
   }
   _timeSliderInProgress = false;
@@ -1672,11 +1745,7 @@ void TimeControl::_setNFrames(int val)
   }
   _captureResetDefinition();
   _guiNFramesMovie = val;
-  _timeSlider->setMaximum(_guiNFramesMovie - 1);
-  if (_guiFrameIndex >= _guiNFramesMovie) {
-    _guiFrameIndex = _guiNFramesMovie - 1;
-    _timeSlider->setSliderPosition(_guiFrameIndex);
-  }
+  // the slider range and selection follow in _updateTimesInGui
   _updateTimesInGui();
   _enableAcceptCancel(true);
 }
@@ -1701,20 +1770,33 @@ void TimeControl::_setFrameIntervalSecs(double val)
 
 void TimeControl::_computeFrameTimes()
 {
-  _timelineFrames.clear();
-  _timelineFrames.reserve(_nFramesMovie);
+  _timelineFrames = _framesFor(_startTime, _nFramesMovie, _frameIntervalSecs);
+  _frameIndex = std::clamp(_frameIndex, 0,
+                           std::max(0, (int) _timelineFrames.size() - 1));
+}
+
+// The frames of a movie definition: regular, or the climatology
+// frames; or, with scan frames active, one frame per scan in the
+// span, tiling it (see enableScanFrames).
+
+vector<TimelineFrame> TimeControl::_framesFor(const DateTime &startTime,
+                                              int nFrames,
+                                              double frameIntervalSecs) const
+{
+  vector<TimelineFrame> frames;
+  frames.reserve(nFrames);
 
   UTIMstruct frameDate;
   if (_params.climo_mode == Params::CLIMO_YEARLY_INTERVAL) {
-    UTIMunix_to_date(_startTime.utime(), &frameDate);
+    UTIMunix_to_date(startTime.utime(), &frameDate);
   }
 
-  for (int ii = 0; ii < _nFramesMovie; ++ii) {
+  for (int ii = 0; ii < nFrames; ++ii) {
     TimelineFrame frame;
     switch (_params.climo_mode) {
       case Params::CLIMO_DAILY_INTERVAL:
         frame.start = static_cast<time_t>(
-          _startTime.utime() + ii * 1440.0 * 60.0);
+          startTime.utime() + ii * 1440.0 * 60.0);
         frame.mid = static_cast<time_t>(
           frame.start + _params.climo_frame_span_mins * 30.0);
         frame.end = static_cast<time_t>(
@@ -1733,17 +1815,81 @@ void TimeControl::_computeFrameTimes()
       case Params::CLIMO_REGULAR_INTERVAL:
       default:
         frame.start = static_cast<time_t>(
-          _startTime.utime() + ii * _frameIntervalSecs + 0.5);
+          startTime.utime() + ii * frameIntervalSecs + 0.5);
         frame.mid = static_cast<time_t>(
-          _startTime.utime() + (ii + 0.5) * _frameIntervalSecs + 0.5);
+          startTime.utime() + (ii + 0.5) * frameIntervalSecs + 0.5);
         frame.end = static_cast<time_t>(
-          frame.start + _frameIntervalSecs + 0.5);
+          frame.start + frameIntervalSecs + 0.5);
         break;
     }
-    _timelineFrames.push_back(frame);
+    frames.push_back(frame);
   }
 
-  _frameIndex = std::clamp(_frameIndex, 0, std::max(0, _nFramesMovie - 1));
+  if (!scanFramesActive() || frames.empty()) {
+    return frames;
+  }
+
+  const time_t spanStart = frames.front().start;
+  const time_t spanEnd = frames.back().end;
+  auto first = std::lower_bound(_scanTimes.begin(), _scanTimes.end(),
+                                spanStart);
+  auto last = std::lower_bound(first, _scanTimes.end(), spanEnd);
+  if (first == last) {
+    return frames;   // no scans in the span: regular frames
+  }
+  vector<TimelineFrame> scanFrames;
+  scanFrames.reserve(last - first);
+  for (auto it = first; it != last; ++it) {
+    TimelineFrame frame;
+    frame.mid = *it;
+    frame.start = (it == first) ? spanStart : *(it - 1) + (*it - *(it - 1)) / 2;
+    frame.end = (it + 1 == last) ? spanEnd : *it + (*(it + 1) - *it) / 2;
+    scanFrames.push_back(frame);
+  }
+  return scanFrames;
+}
+
+vector<TimelineFrame> TimeControl::_guiFrames() const
+{
+  return _framesFor(_guiStartTime, _guiNFramesMovie, _guiFrameIntervalSecs);
+}
+
+int TimeControl::_guiFrameCount() const
+{
+  if (isMovieActive()) {
+    return static_cast<int>(_movieTimelineFrames.size());
+  }
+  if (!scanFramesActive()) {
+    return _guiNFramesMovie;
+  }
+  return static_cast<int>(_guiFrames().size());
+}
+
+// the frame holding t: the last whose start is at or before t, so a
+// time before the first frame gives 0
+
+int TimeControl::_frameIndexForTime(const vector<TimelineFrame> &frames,
+                                    time_t t)
+{
+  int index = 0;
+  for (size_t ii = 0; ii < frames.size(); ii++) {
+    if (frames[ii].start <= t) {
+      index = static_cast<int>(ii);
+    }
+  }
+  return index;
+}
+
+const TimelineFrame *TimeControl::frameWithMid(time_t mid) const
+{
+  const vector<TimelineFrame> &frames =
+    isMovieActive() ? _movieTimelineFrames : _timelineFrames;
+  for (const TimelineFrame &frame : frames) {
+    if (frame.mid == mid) {
+      return &frame;
+    }
+  }
+  return nullptr;
 }
 
 void TimeControl::_publishTimelineRange()
@@ -1801,6 +1947,9 @@ bool TimeControl::advanceRealtimeToNow()
   _startTime.set(startTime);
   _frameIndex = liveFrame;
   _computeFrameTimes();
+  // the live edge is the last frame, which with scan frames is the
+  // latest scan, not frame liveFrame of the definition
+  _frameIndex = std::max(0, (int) _timelineFrames.size() - 1);
   _publishTimelineRange();
 
   if (rangeChanged) {
@@ -1961,6 +2110,7 @@ void TimeControl::_setMovieDefinitionControlsEnabled(bool enabled)
   _nFramesSelector->setEnabled(enabled);
   _frameIntervalSelector->setEnabled(enabled);
   _realtimeSelector->setEnabled(enabled);
+  _scanFramesSelector->setEnabled(enabled);
   _updateResetButton();
   if (!enabled) {
     _acceptButton->setEnabled(false);
@@ -1983,3 +2133,154 @@ QDateTime TimeControl::getQDateTime(const DateTime &rtime)
   return qtime;
 }
 
+
+////////////////////////////////////////////////////////
+// frames from scan times
+
+void TimeControl::enableScanFrames(const QString &title, bool on)
+{
+  _scanFramesEnabled = true;
+  _scanFramesTitle->setText(title);
+  _scanFramesFrame->setVisible(true);
+  {
+    const QSignalBlocker blocker(_scanFramesSelector);
+    _scanFramesSelector->setChecked(on);
+  }
+  _setScanFrames(on);
+}
+
+bool TimeControl::scanFramesActive() const
+{
+  return _scanFramesEnabled && _useScanFrames && !_scanFramesSuspended &&
+    _params.climo_mode == Params::CLIMO_REGULAR_INTERVAL;
+}
+
+void TimeControl::setScanTimes(std::vector<time_t> times)
+{
+  std::sort(times.begin(), times.end());
+  times.erase(std::unique(times.begin(), times.end()), times.end());
+  if (times == _scanTimes) {
+    return;
+  }
+  // keep the selected time, read before the frames change
+  const time_t keepTime = getSelectedFrameMid().utime();
+  _scanTimes = std::move(times);
+  if (scanFramesActive()) {
+    _scanFramesChanged(keepTime);
+  } else {
+    _updateScanFramesControl();
+  }
+}
+
+void TimeControl::_setScanFrames(bool on)
+{
+  const time_t keepTime = getSelectedFrameMid().utime();
+  if (on == _useScanFrames) {
+    _updateScanFramesControl();
+    return;
+  }
+  _useScanFrames = on;
+  _scanFramesChanged(keepTime);
+}
+
+// The frames changed with the scan times or the switch: recompute
+// them, keep the selection on the frame holding keepTime (the latest
+// frame in realtime), and redraw if the selected frame changed. The
+// span is unchanged, so the timeline range is too. A movie keeps its
+// frozen frames.
+
+void TimeControl::_scanFramesChanged(time_t keepTime)
+{
+  if (isMovieActive()) {
+    _updateScanFramesControl();
+    return;
+  }
+  const TimelineFrame *before = getFrame(_frameIndex);
+  const TimelineFrame oldFrame = before ? *before : TimelineFrame();
+  const bool guiPending = _guiStartTime != _startTime ||
+    _guiNFramesMovie != _nFramesMovie ||
+    fabs(_guiFrameIntervalSecs - _frameIntervalSecs) > 1.0e-6;
+
+  _computeFrameTimes();
+  _frameIndex = isRealtime() ?
+    std::max(0, (int) _timelineFrames.size() - 1) :
+    _frameIndexForTime(_timelineFrames, keepTime);
+  if (!guiPending) {
+    _guiFrameIndex = _frameIndex;
+  }
+  _updateTimesInGui();
+  _publishSelectedFrame();
+
+  const TimelineFrame *after = getFrame(_frameIndex);
+  if (after && (after->start != oldFrame.start ||
+                after->mid != oldFrame.mid || after->end != oldFrame.end)) {
+    _timeHasChanged = true;
+    emit selectedTimeChanged();
+  }
+}
+
+void TimeControl::_updateScanFramesControl()
+{
+  if (!_scanFramesSelector || !_scanFramesEnabled) {
+    return;
+  }
+  QString tip;
+  if (_params.climo_mode != Params::CLIMO_REGULAR_INTERVAL) {
+    tip = "Not available in the climatology modes";
+  } else if (!_useScanFrames) {
+    tip = "One frame per scan within the movie span, instead of regular"
+      " frames";
+  } else if (scanFramesActive() && _guiFrameCount() > 0) {
+    const vector<TimelineFrame> frames = _guiFrames();
+    const bool fromScans = !frames.empty() &&
+      std::binary_search(_scanTimes.begin(), _scanTimes.end(),
+                         frames.front().mid);
+    tip = fromScans ?
+      QString("%1 frames, one per scan in the movie span").arg(frames.size()) :
+      QString("No scans in the movie span: regular frames");
+  }
+  _scanFramesSelector->setToolTip(tip);
+  _scanFramesTitle->setToolTip(tip);
+}
+
+////////////////////////////////////////////////////////
+// select the frame closest to a time
+
+void TimeControl::selectTime(time_t t)
+{
+  if (isMovieActive()) {
+    _stopMovie("time selection", MovieStopPolicy::StayArchive);
+  }
+  _enterArchiveModeForTimeChange();
+
+  // Pending edits are dropped: the accepted definition, moved if t is
+  // outside its span so that t falls in the middle frame.
+  _guiStartTime = _startTime;
+  _guiNFramesMovie = _nFramesMovie;
+  _guiFrameIntervalSecs = _frameIntervalSecs;
+  vector<TimelineFrame> frames = _guiFrames();
+  if (frames.empty() || t < frames.front().start || t >= frames.back().end) {
+    time_t start = t - static_cast<time_t>(
+      (_nFramesMovie / 2 + 0.5) * _frameIntervalSecs);
+    const int roundingSecs = std::max(1, _params.temporal_rounding);
+    start -= start % roundingSecs;
+    _guiStartTime.set(start);
+    frames = _guiFrames();
+  }
+  // the frame whose time is closest to t: the scan time with scan
+  // frames, else the frame start
+  const bool scans = scanFramesActive();
+  int best = _frameIndexForTime(frames, t);
+  double bestDiff = std::numeric_limits<double>::infinity();
+  for (size_t ii = 0; ii < frames.size(); ii++) {
+    const time_t frameTime = scans ? frames[ii].mid : frames[ii].start;
+    const double diff = fabs((double) frameTime - (double) t);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = (int) ii;
+    }
+  }
+  _guiFrameIndex = best;
+  _updateTimesInGui();
+  _acceptGuiSelections();
+}

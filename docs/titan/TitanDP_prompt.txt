@@ -1,0 +1,96 @@
+TitanDP enhancements over Titan
+
+1. Goal
+
+TitanDP is intended to build on the basic Titan, using both dual polarization radar data and independent information such as terrain, numerical models, convectivity and lightning data. Storm properties will be expanded to include those derived from all of this information.
+
+The tracking will, to begin with, be largely unchanged. However it would be good to take care of the messiness of the day overlap issue. But this is secondary and will be done after the first round of expanded storm properties.
+
+2. Convectivity and convective/stratiform partitioning.
+
+Please review:
+
+libs/radar/src/convstrat
+apps/radar/src/Ecco
+https://doi.org/10.1175/JTECH-D-22-0018.1
+~/papers/atot-JTECH-D-22-0018.1.pdf
+
+3. PID - NCAR version of Hydrometeor Classification
+
+Please review:
+
+libs/radar/src/pid
+apps/Radx/src/RadxPid
+10.1175/1520-0477(1999)080<0381:CMRUSB>2.0.CO;2
+~/papers/bams-1520-0477_1999_080_0381_cmrusb_2_0_co_2.pdf
+
+4. Numerical model data
+
+I want to be able to use basic fields from all common models, such as GFS, ERA5, HRRR, WRF.
+
+Fields to be used:
+
+  temperature
+  humidity
+  u, v, w winds
+
+5. Upstream processing
+
+I envsion 3 main data flow paths:
+
+(a) RadxCartDP -> TitanDP
+
+(b) Multiple RadxCartDP -> MdvMergeDP -> TitanDP
+
+MdvMergeDP is yet to be written. The legacy app is MdvMerge2.
+
+(c) External sources, for example MRMS 3D reflectivity, MRMS QPE
+
+In (a) and (b), the model data will be included in the MDV files that TitanDP reads.
+In (c) the model data will be independent of the radar and QPE data.
+
+6. Enhanced storm properties. This is an initial list.
+
+Precip flux using QPE field. Legacy uses ZR relationship. Options for both.
+
+Storm-averaged freezing level.
+
+Volume fraction with temp > 0 C.
+Volume fraction with temp < 0 C.
+Volume fraction with temp > 0 C and < divergence level temperature. (See ECCO).
+
+Volume fraction for each PID type.
+Volume fraction for liquid.
+Volume fraction for ice.
+Volume fraction for mixed phase.
+
+Number of lightning strikes in/near storm volume. (Some info already in Titan).
+
+Measure of rotation - improve on what is in Titan.
+
+Presence of meso-cyclone. Will probably require pre-processing upstream.
+
+Properties that indicate storm is a super-cell. Left-mover, right-mover.
+
+Expanded layer properties.
+
+Expanded histograms.
+
+7. Parameters
+
+For PID we will need a parameter array specifying:
+
+PID type ID (libs/radar/src/include/radar/NcarParticleId.hh)
+String for desription
+is_weather boolean
+is_liquid boolean
+is_ice boolean
+is_mixed boolean
+etc.
+
+
+
+
+
+
+

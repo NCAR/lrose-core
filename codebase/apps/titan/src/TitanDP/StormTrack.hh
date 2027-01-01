@@ -75,8 +75,8 @@ public:
   // ds holds the storms. modelProfile supplies the model winds for
   // early storm motion. Both are owned by the caller, and must
   // outlive this object. The tracks file is written in tracks_dir
-  // (default: storm_data_dir), named YYYYMMDD.tracks.nc, or
-  // YYYYMMDD.tracks.<tag>.nc if tag is not empty (plan D8; RETRACK
+  // (default: storm_data_dir), named YYYYMMDD.titandp.tracks.nc, or
+  // YYYYMMDD.titandp.tracks.<tag>.nc if tag is not empty (plan D8; RETRACK
   // mode).
 
   StormTrack (const string &prog_name, const Params &params,

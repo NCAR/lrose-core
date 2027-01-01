@@ -161,13 +161,19 @@ TitanData::StormGprops TitanDPToV5::gprops(int64_t stormIndex) const
   V5_COPY(hda_posh);
   V5_COPY(hda_mehs);
 
-  // TitanDP dropped ltg_count (design doc §6.1); a file that has it
-  // (TitanFile) loads it as an extension column
+  // The lightning count: TitanDP's own (dp_ltg_count, storm
+  // properties plan §5.7) if computed, else the v5 ltg_count column
+  // of a converted file (TitanFile), which loads as an extension
+  // column.
 
   out.ltg_count = 0.0f;
-  int icol = _ds.gpropsExt().findColumn("ltg_count");
-  if (icol >= 0) {
-    out.ltg_count = _ds.gpropsExt().value((size_t) icol, (size_t) stormIndex);
+  if (in.dp.ltg_count != titan_dp::kMissingInt32) {
+    out.ltg_count = (float) in.dp.ltg_count;
+  } else {
+    int icol = _ds.gpropsExt().findColumn("ltg_count");
+    if (icol >= 0) {
+      out.ltg_count = _ds.gpropsExt().value((size_t) icol, (size_t) stormIndex);
+    }
   }
 
   return out;

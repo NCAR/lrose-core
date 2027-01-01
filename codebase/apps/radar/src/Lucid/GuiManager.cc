@@ -33,6 +33,7 @@
 ///////////////////////////////////////////////////////////////
 
 #include <algorithm>
+#include <cctype>
 #include <string>
 #include <cmath>
 #include <cstdlib>
@@ -94,6 +95,9 @@
 #include <Ncxx/H5x.hh>
 
 #include "GuiManager.hh"
+#include "TitanDialog.hh"
+#include "TitanHistWindow.hh"
+#include "TitanManager.hh"
 #include "ImageGenerationManager.hh"
 #include "MovieManager.hh"
 #include "ProductMgr.hh"
@@ -334,6 +338,9 @@ GuiManager::GuiManager() :
     if (_gd.wind_mgr && !_gd.wind_mgr->activeWindsSettled()) {
       pending << tr("horizontal winds");
     }
+    if (!_titanSettled()) {
+      pending << tr("TITAN storms");
+    }
     if (_movieManager && _movieManager->includesVertical() &&
         _gd.wind_mgr && !_gd.wind_mgr->activeVerticalWindsSettled()) {
       pending << tr("vertical winds");
@@ -571,7 +578,7 @@ void GuiManager::beginMovieFrameBuild(uint64_t buildId, int frameIndex)
 {
   _movieManager->beginFrameBuild(
     buildId, frameIndex,
-    _timeControl ? _timeControl->getNFramesMovie() : 0);
+    _timeControl ? _timeControl->getFrameCount() : 0);
 }
 
 void GuiManager::cancelMovieBuild()
@@ -592,7 +599,7 @@ bool GuiManager::exportMovieLoop(QString &message)
     return false;
   }
   return _movieManager->exportLoop(
-    _timeControl->getNFramesMovie(), _timeControl->getStartTime(), message);
+    _timeControl->getFrameCount(), _timeControl->getStartTime(), message);
 }
 
 void GuiManager::stopMoviePlayback()
@@ -662,6 +669,9 @@ void GuiManager::movieStateChanged()
   }
   if (_productsMenu) {
     _productsMenu->setEnabled(interactive && !building);
+  }
+  if (_titanMenu) {
+    _titanMenu->setEnabled(interactive && !building);
   }
   if (_overlaysMenu) {
     _overlaysMenu->setEnabled(interactive && !building);
@@ -751,6 +761,14 @@ void GuiManager::setTerrainEnabled(bool enabled)
   }
 }
 
+// The TITAN layer is ready when shown with no read in flight or
+// waiting (or not shown).
+
+bool GuiManager::_titanSettled() const
+{
+  return !_titanMgr || !_titanMgr->options().show || _titanMgr->settled();
+}
+
 void GuiManager::_checkMovieFrameReady()
 {
   if (!_movieManager || _movieManager->buildFrame() < 0) {
@@ -766,6 +784,7 @@ void GuiManager::_checkMovieFrameReady()
   const bool verticalTerrainReady =
     !_movieManager->includesVertical() || _terrainVerticalSettled;
   const bool layersReady = _horizontalLayersSettled();
+  const bool titanReady = _titanSettled();
   if (_params.debug) {
     cerr << "Movie readiness: frame=" << _movieManager->buildFrame() + 1
          << " products=" << (productsReady ? "ready" : "pending")
@@ -774,7 +793,8 @@ void GuiManager::_checkMovieFrameReady()
          << " horizTerrain="
          << (_terrainHorizontalSettled ? "ready" : "pending")
          << " vertTerrain=" << (verticalTerrainReady ? "ready" : "pending")
-         << " layers=" << (layersReady ? "ready" : "pending");
+         << " layers=" << (layersReady ? "ready" : "pending")
+         << " titan=" << (titanReady ? "ready" : "pending");
     if (!productsReady && _gd.prod_mgr) {
       cerr << " productRequests="
            << (_gd.prod_mgr->activeProductRequestsSettled() ?
@@ -786,7 +806,8 @@ void GuiManager::_checkMovieFrameReady()
   }
   _movieManager->checkFrameReady(
     productsReady && horizontalWindsReady && verticalWindsReady &&
-    _terrainHorizontalSettled && verticalTerrainReady && layersReady);
+    _terrainHorizontalSettled && verticalTerrainReady && layersReady &&
+    titanReady);
 }
 
 //////////////////////////////////////////////////
@@ -1100,6 +1121,63 @@ void GuiManager::_setupWindows()
   
   _timeControl = new TimeControl(this);
   _timeControl->refreshDataAvailability();
+
+  // TITAN data, only with titan_active: the days follow the timeline.
+  // Nothing is read while titan_data_dir is empty. Without
+  // titan_active there is no manager: nothing is read or drawn, and
+  // the readiness checks skip TITAN (_titanSettled).
+
+  if (_params.titan_active) {
+
+    _titanMgr = new TitanManager(_params, this);
+    connect(_timeControl, &TimeControl::timelineRangeChanged,
+            _titanMgr, &TitanManager::setTimeRange);
+    _titanMgr->setTimeRange(_timeControl->getStartTime().utime(),
+                            _timeControl->getEndTime().utime());
+    // The plan view takes the snapshot, the options and the selection
+    // pushed to it, and draws them for the frame it renders. It reports
+    // back the scan it drew (the dialog's track table follows it), and
+    // the storms picked by clicking.
+    auto pushTitan = [this]() {
+      if (_horiz) {
+        _horiz->setTitanLayer(_titanMgr->snapshot(), _titanMgr->options(),
+                              _titanMgr->selection());
+      }
+    };
+    connect(_titanMgr, &TitanManager::dataChanged, this, pushTitan);
+    connect(_titanMgr, &TitanManager::optionsChanged, this, pushTitan);
+    connect(_titanMgr, &TitanManager::selectionChanged, this, pushTitan);
+    if (_horiz) {
+      connect(_horiz, &HorizView::titanScanRendered,
+              _titanMgr, &TitanManager::setCurrentScan);
+      connect(_horiz, &HorizView::titanStormPicked, _titanMgr,
+              [this](int iday, qint64 stormIndex) {
+                _titanMgr->selectStorm(iday, stormIndex);
+              });
+    }
+    // Frames from the TITAN scans (TitanDP_plan.md §4.6): the time controller offers the
+    // switch, and takes the scan times of each new snapshot.
+    _timeControl->enableScanFrames(tr("TITAN scans?"),
+                                   _params.titan_frames_from_scans);
+    connect(_titanMgr, &TitanManager::dataChanged, this, [this]() {
+      std::vector<time_t> times;
+      if (auto snap = _titanMgr->snapshot()) {
+        times.reserve(snap->nScans());
+        for (int ii = 0; ii < snap->nScans(); ii++) {
+          times.push_back(snap->scan(ii).time);
+        }
+      }
+      _timeControl->setScanTimes(std::move(times));
+    });
+    // a read that finishes or fails may be what a movie frame or an
+    // automatic image is waiting for
+    connect(_titanMgr, &TitanManager::readFinished, this,
+            [this]() {
+              _checkMovieFrameReady();
+              _checkAutomaticImageReady();
+            });
+  }
+
   // Until the first data are rendered, render against the first frame.
   if (_horiz && _timeControl->getFrame(0)) {
     _horiz->setRenderFrame(0, *_timeControl->getFrame(0));
@@ -1204,6 +1282,9 @@ void GuiManager::_configureAutomaticImageUi()
   _zoomOutAct->setEnabled(false);
   _mapsMenu->setEnabled(false);
   _productsMenu->setEnabled(false);
+  if (_titanMenu) {
+    _titanMenu->setEnabled(false);
+  }
   _windsMenu->setEnabled(false);
   _zoomsMenu->setEnabled(false);
   _overlaysMenu->setEnabled(false);
@@ -1308,7 +1389,7 @@ void GuiManager::_createActions()
           this, &GuiManager::_showFieldMenu);
   
   // show time control window
-  _showTimeControlAct = new QAction(tr("Movie"), this);
+  _showTimeControlAct = new QAction(tr("Time"), this);
   _showTimeControlAct->setStatusTip(tr("Show time control window"));
   connect(_showTimeControlAct, &QAction::triggered,
           this, &GuiManager::_showTimeControl);
@@ -1491,6 +1572,31 @@ void GuiManager::_createMenus()
   
   _windsMenu = menuBar()->addMenu(tr("Winds"));
   _populateWindsMenu();
+
+  // TITAN storms and tracks, from TitanDP files, with titan_active:
+  // a menu of the Titan windows; the data directory can be set in the
+  // Data summary window
+
+  if (_params.titan_active) {
+    _titanMenu = menuBar()->addMenu(tr("Titan"));
+    _titanMenu->setStatusTip(tr("TITAN storms and tracks"));
+    QAction *act = _titanMenu->addAction(tr("Plan view settings"));
+    act->setStatusTip(tr("How the storms and tracks are drawn"));
+    connect(act, &QAction::triggered, this,
+            [this]() { _showTitanDialog((int) TitanDialog::Page::kPlanView); });
+    act = _titanMenu->addAction(tr("Track selection settings"));
+    act->setStatusTip(tr("Track selection, and the tracks at the current scan"));
+    connect(act, &QAction::triggered, this,
+            [this]() { _showTitanDialog((int) TitanDialog::Page::kSelection); });
+    act = _titanMenu->addAction(tr("Time history"));
+    act->setStatusTip(tr("The selected track's properties against time"));
+    connect(act, &QAction::triggered, this, &GuiManager::_showTitanHistory);
+    act = _titanMenu->addAction(tr("Data summary"));
+    act->setStatusTip(tr("The data directory, the days read, and the"
+                         " properties in the files"));
+    connect(act, &QAction::triggered, this,
+            [this]() { _showTitanDialog((int) TitanDialog::Page::kData); });
+  }
 
   // add zooms menu
   
@@ -1675,7 +1781,113 @@ void GuiManager::_populateProductsMenu()
     _productsMenu->addAction(act);
 
   } // iprod
-  
+
+}
+
+/////////////////////////////////////////////////////////////
+// show a Titan settings or summary window (a TitanDialog::Page),
+// created on first use and placed then, beside the main window,
+// staggered so that the windows do not cover each other exactly
+
+void GuiManager::_showTitanDialog(int page)
+{
+  if (!_titanMgr || page < 0 || page > 2) {
+    return;
+  }
+  TitanDialog *&dialog = _titanDialogs[page];
+  if (!dialog) {
+    dialog = new TitanDialog(_titanMgr, (TitanDialog::Page) page, this);
+    // staggered in the menu's order: plan view, selection, (time
+    // history), data
+    const int step = (page == (int) TitanDialog::Page::kData) ? 3 : page;
+    dialog->move(x() + width() + 5 + step * 30, y() + step * 30);
+  }
+  dialog->show();
+  dialog->raise();
+  dialog->activateWindow();
+}
+
+/////////////////////////////////////////////////////////////
+// show the TITAN time-history window, created on first use: it
+// follows the TITAN manager by itself; its double click selects a
+// time in the time controller, and its key presses step time as the
+// main window's do
+
+void GuiManager::_showTitanHistory()
+{
+  if (!_titanMgr) {
+    return;
+  }
+  if (!_titanHist) {
+    TitanHistOptions histOpts = TitanHistOptions::fromParams(_params);
+    histOpts.pidColors =
+      _titanFieldColors(_params.titan_hist_pid_color_field, "pid");
+    histOpts.dbzColors =
+      _titanFieldColors(_params.titan_hist_dbz_color_field, "dbz");
+    _titanHist = new TitanHistWindow(_titanMgr, histOpts, this);
+    connect(_titanHist, &TitanHistWindow::keyPressed,
+            this, &GuiManager::keyPressEvent);
+    connect(_titanHist, &TitanHistWindow::timeSelected, this,
+            [this](time_t clickedTime) { _timeControl->selectTime(clickedTime); });
+    _titanHist->move(x() + width() + 5 + 2 * 30, y() + 2 * 30);
+  }
+  _titanHist->show();
+  _titanHist->raise();
+  _titanHist->activateWindow();
+}
+
+/////////////////////////////////////////////////////////////
+// The colour map of a field, for the TITAN time-history panels: spec
+// 'auto' takes the first field whose field name, button label or
+// colour map file name contains autoKey (any case); otherwise the
+// field with spec as its button label, legend label or field name.
+// 'none', empty, or no such field with a colour map: null. A copy,
+// as the field's map may be edited later.
+
+std::shared_ptr<const ColorMap>
+  GuiManager::_titanFieldColors(const std::string &spec,
+                                const std::string &autoKey) const
+{
+  auto lower = [](std::string str) {
+    std::transform(str.begin(), str.end(), str.begin(),
+                   [](unsigned char cc) { return (char) std::tolower(cc); });
+    return str;
+  };
+  const std::string want = lower(spec);
+  if (want.empty() || want == "none") {
+    return nullptr;
+  }
+  for (int ii = 0; ii < _gd.num_datafields; ii++) {
+    const MdvReader *reader = _gd.mread[ii];
+    if (reader == nullptr || reader->color_file.empty() ||
+        reader->colorMap.getEntries().empty()) {
+      continue;
+    }
+    bool match = false;
+    if (want == "auto") {
+      match = lower(reader->field_label).find(autoKey) != std::string::npos ||
+        lower(reader->button_name).find(autoKey) != std::string::npos ||
+        lower(reader->color_file).find(autoKey) != std::string::npos;
+    } else {
+      match = lower(reader->button_name) == want ||
+        lower(reader->legend_name) == want ||
+        lower(reader->field_label) == want;
+    }
+    if (match) {
+      if (_params.debug) {
+        cerr << "TITAN time history: colours for '" << autoKey
+             << "' panels from field " << reader->button_name
+             << " (" << reader->color_file << ")" << endl;
+      }
+      return std::make_shared<const ColorMap>(reader->colorMap);
+    }
+  }
+  if (want != "auto") {
+    cerr << "WARNING - Lucid: no field '" << spec
+         << "' with a colour map, for the TITAN " << autoKey
+         << " panels; using Lucid's own colours" << endl;
+  }
+  return nullptr;
 }
 
 ////////////////////////////////////////////////////////////
@@ -2966,11 +3178,14 @@ void GuiManager::_checkAutomaticImageReady()
     _imageGenerationManager->currentJobIsVertical() ?
       _terrainVerticalSettled :
       (_terrainHorizontalSettled && _horizontalLayersSettled());
+  const bool titanReady =
+    _imageGenerationManager->currentJobIsVertical() || _titanSettled();
   const int unavailableProducts =
     productsRelevant && !_params.images_require_all_symprods ?
       _gd.prod_mgr->numActiveProductsUnavailable() : 0;
   _imageGenerationManager->checkReady(
-    productsReady && windsReady && terrainReady, unavailableProducts);
+    productsReady && windsReady && terrainReady && titanReady,
+    unavailableProducts);
 }
 
 /////////////////////////////////////////////////////////////

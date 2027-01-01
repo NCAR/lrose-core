@@ -15,15 +15,15 @@
 # tracks alive at the day start a history, so some entries at the first
 # scan of the day must have history_in_secs > 0.
 #
-# Usage: check_overlap.py earlier.storms.nc later.storms.nc
+# Usage: check_overlap.py earlier.titandp.storms.nc later.titandp.storms.nc
 #   The later day's tracks file is found next to its storms file.
 #
-#        check_overlap.py --prefix part.storms.nc full.storms.nc
+#        check_overlap.py --prefix part.titandp.storms.nc full.titandp.storms.nc
 #   Checks instead that the scans of part are the first scans of full,
 #   one day's file from two runs, with identical storms. For a run that
 #   was stopped before the end of a day and missed the rest of it.
 #
-#        check_overlap.py --within part.storms.nc full.storms.nc
+#        check_overlap.py --within part.titandp.storms.nc full.titandp.storms.nc
 #   As --prefix, but the scans of part may be any consecutive scans of
 #   full: for a run that started later in the day.
 #
@@ -139,7 +139,7 @@ def day_start(day):
 def check_tracks(late, errors):
     """Count the entries at the first scan of the later day that have
     history from the overlap."""
-    path = late.path.replace(".storms.nc", ".tracks.nc")
+    path = late.path.replace(".titandp.storms.nc", ".titandp.tracks.nc")
     if not os.path.exists(path):
         errors.append(f"no tracks file {path}")
         return
@@ -206,7 +206,7 @@ def main():
         args = args[1:]
     if len(args) != 2:
         print("usage: check_overlap.py [--prefix|--within] "
-              "a.storms.nc b.storms.nc", file=sys.stderr)
+              "a.titandp.storms.nc b.titandp.storms.nc", file=sys.stderr)
         sys.exit(1)
     errors = []
     if mode:

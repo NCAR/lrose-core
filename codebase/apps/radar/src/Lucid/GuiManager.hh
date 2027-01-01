@@ -42,6 +42,7 @@
 #ifndef GuiManager_HH
 #define GuiManager_HH
 
+#include <memory>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -85,6 +86,10 @@ class ProdMenuItem;
 class WindMenuItem;
 class ZoomMenuItem;
 class TimeControl;
+class ColorMap;
+class TitanDialog;
+class TitanHistWindow;
+class TitanManager;
 class VlevelSelector;
 class ImageGenerationManager;
 class MovieManager;
@@ -377,6 +382,16 @@ private:
   QAction *_productsEnabledAct;
   bool _productsEnabled;
   vector<ProdMenuItem *> _productMenuItems;
+
+  // TITAN storms and tracks (docs/titan/TitanDP_plan.md): the data,
+  // and the Titan windows, each created when first shown; all Qt
+  // children of this window, shown and raised independently
+
+  TitanManager *_titanMgr = nullptr;   // null unless titan_active
+  QMenu *_titanMenu = nullptr;         // the menu bar menu, ditto
+  // the settings and summary windows, indexed by TitanDialog::Page
+  TitanDialog *_titanDialogs[3] = { nullptr, nullptr, nullptr };
+  TitanHistWindow *_titanHist = nullptr;
   
   // zooms
 
@@ -435,6 +450,11 @@ private:
   void _createMenus();
   void _populateMapsMenu();
   void _populateProductsMenu();
+  void _showTitanDialog(int page);
+  void _showTitanHistory();
+  std::shared_ptr<const ColorMap> _titanFieldColors(const std::string &spec,
+                                                   const std::string &autoKey) const;
+  bool _titanSettled() const;
   void _populateWindsMenu();
   void _populateZoomsMenu();
   void _populateOverlaysMenu();

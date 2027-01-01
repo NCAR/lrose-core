@@ -45,7 +45,7 @@ mkdir -p "$dumps"
 
 for side in a b; do
   dir=${!side}
-  f=$dir/$day.storms.nc
+  f=$dir/$day.titandp.storms.nc
   if [ ! -e "$f" ]; then
     echo "compare_runs: no $f" >&2
     exit 2

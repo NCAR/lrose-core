@@ -64,6 +64,12 @@
 #include "WorldPlot.hh"
 #include "XyBox.hh"
 #include "VsectionRoute.hh"
+#include "TitanOptions.hh"
+#include "TitanSelection.hh"
+
+#include <memory>
+
+class TitanSnapshot;
 
 class VertView;
 class QLabel;
@@ -150,6 +156,14 @@ class DLL_EXPORT HorizView : public QWidget
   void setCurrentProductsOnly(bool currentOnly);
   void rerenderWinds();
 
+  // The TITAN storms and tracks to draw, how, and the selected track
+  // (pushed by the owner when TitanManager's data, options or
+  // selection change). A null snapshot draws nothing. The layer is
+  // drawn for the rendered frame.
+  void setTitanLayer(std::shared_ptr<const TitanSnapshot> snapshot,
+                     const TitanDisplayOptions &options,
+                     const TitanSelection &selection);
+
   void clearMovieFrames(int frameCount);
   bool hasMovieFrame(int frameIndex) const;
   QImage movieFrameImage(int frameIndex) const;
@@ -173,6 +187,14 @@ class DLL_EXPORT HorizView : public QWidget
  
   void clickReportAvailable(const ClickReport &report);
   void verticalRouteCompleted(const VsectionRoute &route);
+
+  // The TITAN layer was drawn for this scan of the snapshot (-1:
+  // none), each time it is drawn.
+  void titanScanRendered(int scanIndex);
+
+  // A click picked this TITAN storm (day index in the snapshot, storm
+  // index in the day), with click selection on.
+  void titanStormPicked(int iday, qint64 stormIndex);
 
   // The zoom or display transform changed: new data are needed. The
   // change is also recorded for checkForZoomChange().
@@ -269,6 +291,16 @@ class DLL_EXPORT HorizView : public QWidget
 
   bool _renderFrameValid;
   TimelineFrame _renderFrame;
+
+  // The TITAN layer: its inputs, as pushed by setTitanLayer(), and its
+  // image, drawn by _renderTitan() for the rendered frame. The
+  // snapshot is shared, read only, with TitanManager.
+
+  std::shared_ptr<const TitanSnapshot> _titanSnapshot;
+  TitanDisplayOptions _titanOptions;
+  TitanSelection _titanSelection;
+  int _titanScan = -1;   // the scan the layer was last drawn for
+  QImage _titanImage;
 
   // Class to create labels wiith nicely scaled values and approriate units.
   
@@ -393,6 +425,7 @@ class DLL_EXPORT HorizView : public QWidget
   void _renderGrids();
 
   void _renderProducts();
+  void _renderTitan();
   void _renderWinds();
   
   // render the maps

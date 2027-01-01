@@ -172,7 +172,7 @@ public:
   // perform the read
   //
   // dir holds either v5 files (YYYYMMDD.sh5 ...) or TitanDP files
-  // (YYYYMMDD.storms.nc and .tracks.nc); the format is found from the
+  // (YYYYMMDD.titandp.storms.nc and .titandp.tracks.nc); the format is found from the
   // files, and TitanDP data is returned as the same v5 structs
   // (docs/titan/TitanDP_v5_server_design.md). Both formats in the
   // files a read looks at is an error.

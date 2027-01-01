@@ -64,6 +64,9 @@ class DLL_EXPORT ColorMap {
 
   public:
     string colorName;
+    // the entry's label, from the text after '!' in a RAL/CIDD color
+    // scale line (e.g. "7.5 8.5 #1fa51f !gr/sm-hail"); empty if none
+    string label;
     int red;
     int green;
     int blue;
@@ -430,7 +433,8 @@ class DLL_EXPORT ColorMap {
   int _parseRalColorScaleLine(const char *line, 
                               double &start_val, 
                               double &end_val, 
-                              string &colorname);
+                              string &colorname,
+                              string &label);
 
   // split a line into tokens
 

@@ -36,8 +36,8 @@
 // Two kinds of table:
 //
 //  - LeafField<S>: members of scalar or fixed-array type. Used for
-//    the small structs embedded in rows (Grid, FcastProps,
-//    Contingency).
+//    the structs embedded in rows (Grid, FcastProps, Contingency,
+//    DpProps).
 //  - Field<Row>: as LeafField, plus Embed<Row, Sub> entries, which
 //    include a whole embedded struct through its own leaf table, with
 //    a name prefix. Embedding is one level deep only: leaf tables
@@ -104,6 +104,10 @@ struct LeafField {
   LeafMember<S> member;
   const char *units;     // may hold a units token
   const char *longName;  // NetCDF long_name
+  // Keep units and long name as they are in a per-hour Embed: for a
+  // member that holds a value rather than a rate even there, such as
+  // the storm speed and direction the tracker stores in dval_dt.
+  bool keepUnits = false;
 };
 
 // an embedded struct, included through its leaf table
@@ -124,7 +128,9 @@ using RowMember = std::variant<float Row::*,
                                WeightsArray Row::*,
                                Embed<Row, Grid>,
                                Embed<Row, FcastProps>,
-                               Embed<Row, Contingency>>;
+                               Embed<Row, Contingency>,
+                               Embed<Row, DpProps>,
+                               Embed<Row, LayerDpProps>>;
 
 // For an Embed entry, name is the prefix put in front of the names of
 // the embedded fields, and longName the prefix of their long names;
@@ -144,6 +150,8 @@ struct Field {
 const std::vector<LeafField<Grid>> &gridFields();
 const std::vector<LeafField<FcastProps>> &fcastPropsFields();
 const std::vector<LeafField<Contingency>> &contingencyFields();
+const std::vector<LeafField<DpProps>> &dpPropsFields();
+const std::vector<LeafField<LayerDpProps>> &layerDpPropsFields();
 
 const std::vector<Field<StormParams>> &stormParamsFields();
 const std::vector<Field<ScanRow>> &scanFields();
@@ -225,8 +233,13 @@ void forEachField(F &&f)
         for (const auto &leaf : mem.fields()) {
           FieldInfo info;
           info.name = std::string(fld.name) + leaf.name;
-          info.units = mem.perHour ? unitsPerHour(leaf.units) : leaf.units;
-          info.longName = std::string(fld.longName) + leaf.longName;
+          if (mem.perHour && leaf.keepUnits) {
+            info.units = leaf.units;
+            info.longName = leaf.longName;
+          } else {
+            info.units = mem.perHour ? unitsPerHour(leaf.units) : leaf.units;
+            info.longName = std::string(fld.longName) + leaf.longName;
+          }
           std::visit([&](auto inner) {
             using Sub = typename detail::EmbedSub<M>::type;
             using V = std::remove_reference_t<

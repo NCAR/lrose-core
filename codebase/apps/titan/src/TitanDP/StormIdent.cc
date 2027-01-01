@@ -441,7 +441,7 @@ int StormIdent::_processScan(int scan_num, time_t scan_time,
   // identify storms
   
   if (_identify.run(scan_num)) {
-    _fatalError = false;
+    _fatalError = _identify.fatalError();
     return -1;
   }
     
@@ -517,7 +517,10 @@ void StormIdent::_loadStormParams(titan_dp::StormParams &sparams)
 
   sparams.poly_delta_az = 360.0 / (double) titan_dp::kNPolySides;
 
-  sparams.vel_available = _params.vel_available;
+  // velocity is listed as an ancillary field; a scan whose volume
+  // lacks it still has no vorticity
+  sparams.vel_available =
+    _inputMdv.dpFields.needed(DpFields::kVelocity) ? 1 : 0;
 
   sparams.hail_z_m_coeff = _params.hail_ZM.coeff;
   
@@ -566,7 +569,7 @@ int StormIdent::_writeLdataInfo()
     return 0;
   }
 
-  // the storms file name, YYYYMMDD.storms.nc, and its day
+  // the storms file name, YYYYMMDD.titandp.storms.nc, and its day
 
   Path path(_stormsPath);
   string day = titan_dp::dayString(_fileTime);
@@ -644,6 +647,7 @@ int StormIdent::_prepareNew(const titan_dp::StormParams &sparams)
   _dataset.clear();
   _dataset.setFileTime(_fileTime);
   _dataset.params() = sparams;
+  _dataset.dpParams() = _loadDpParams();
   _readCommit = titan_dp::CommitInfo();
 
   return 0;
@@ -694,8 +698,37 @@ int StormIdent::_openAndCheck(const titan_dp::StormParams &expected)
     return -1;
   }
 
+  // The settings of the enhanced properties must not change within a
+  // day file (the writer refuses such an append), so a change starts
+  // the day again, as a change in the storm params does.
+
+  titan_dp::DpParams expectedDp = _loadDpParams();
+  if (_dataset.dpParams() != expectedDp) {
+    if (_params.debug) {
+      cerr << "WARNING - " << _progName << ":StormIdent::_openAndCheck" << endl;
+      cerr << "  Settings of the enhanced storm properties differ from the file's: "
+           << expectedDp.firstDifference(_dataset.dpParams()) << endl;
+      cerr << "  New file will be started." << endl;
+    }
+    return -1;
+  }
+
   return 0;
 
+}
+
+/////////////////////////////////////////////////////////////////////
+// _loadDpParams()
+//
+// The settings of the enhanced storm properties, as stored in the
+// storms file (plan §4.2). Empty if none is enabled.
+
+titan_dp::DpParams StormIdent::_loadDpParams() const
+
+{
+  titan_dp::DpParams dpParams;
+  _inputMdv.dpFields.loadSettings(dpParams);
+  return dpParams;
 }
 
 /////////////////////////////////////////////////////////////////////

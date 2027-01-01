@@ -166,6 +166,24 @@ int defDim(int grp, const std::string &name, size_t len)
   return dimid;
 }
 
+int defFixedDim(int grp, const std::string &name, size_t len)
+{
+  if (len == 0) {
+    throw Error("titan_dp::nc: dimension " + name + " of length 0");
+  }
+  int dimid = findDim(grp, name);
+  if (dimid >= 0) {
+    if (dimLen(grp, dimid) != len) {
+      throw Error("titan_dp::nc: dimension " + name + " has length " +
+                  std::to_string(dimLen(grp, dimid)) + " in the file, not " +
+                  std::to_string(len));
+    }
+    return dimid;
+  }
+  check(nc_def_dim(grp, name.c_str(), len, &dimid), "defining dimension " + name);
+  return dimid;
+}
+
 int findDim(int grp, const std::string &name)
 {
   int dimid = -1;
@@ -312,19 +330,48 @@ std::string resolve(const Table &t, const std::string &units)
 void writeExtColumns(const Table &t, const ExtColumnSet &ext,
                      int64_t start, size_t n)
 {
+  writeExtColumns(t, ext, start, (size_t) start, n);
+}
+
+void writeExtColumns(const Table &t, const ExtColumnSet &ext,
+                     int64_t fileStart, size_t extStart, size_t n)
+{
+  int dimGrp = t.extDimGrp >= 0 ? t.extDimGrp : t.grp;
   for (size_t icol = 0; icol < ext.nColumns(); icol++) {
     const ExtColumn &col = ext.column(icol);
     float fill = kMissingFloat;
-    detail::defVar(t, col.name, NC_FLOAT, -1, 0, &fill,
-                   detail::resolve(t, col.units), col.longName);
+    int varid = findVar(t.grp, col.name);
+    if (varid < 0) {
+      int arrayDim = -1;
+      size_t arrayLen = 0;
+      if (!col.dimName.empty()) {
+        arrayDim = defFixedDim(dimGrp, col.dimName, col.width);
+        arrayLen = col.width;
+      }
+      varid = detail::defVar(t, col.name, NC_FLOAT, arrayDim, arrayLen, &fill,
+                             detail::resolve(t, col.units), col.longName);
+    } else {
+      // an existing variable must have the column's shape
+      size_t fileLen = 0;
+      size_t colLen = col.dimName.empty() ? 0 : col.width;
+      if (!detail::fileArrayLen(t, varid, colLen, fileLen) || fileLen != colLen) {
+        throw Error("titan_dp::nc::writeExtColumns: column " + col.name +
+                    " has another shape in the file");
+      }
+    }
     if (n == 0) {
       continue;
     }
-    if ((size_t) start + n > col.data.size()) {
+    if ((extStart + n) * col.width > col.data.size()) {
       throw Error("titan_dp::nc::writeExtColumns: column " + col.name +
                   " is shorter than its table");
     }
-    putValues<float>(t, col.name, start, col.data.data() + start, n);
+    size_t starts[2], counts[2];
+    detail::startCount(t, fileStart, n, col.dimName.empty() ? 0 : col.width,
+                       starts, counts);
+    check(nc_put_vara_float(t.grp, varid, starts, counts,
+                            col.data.data() + extStart * col.width),
+          "writing " + col.name);
   }
 }
 
@@ -342,22 +389,157 @@ void readExtColumns(const Table &t, const std::vector<std::string> &knownNames,
     int dims[NC_MAX_VAR_DIMS];
     check(nc_inq_var(t.grp, varid, name, &type, &ndims, dims, nullptr),
           "inquiring variable");
-    if (ndims != 1 || dims[0] != t.rowDim ||
+    if (ndims < 1 || ndims > 2 || dims[0] != t.rowDim ||
+        (ndims == 2 && dims[1] == t.rowDim) ||
         type == NC_CHAR || type == NC_STRING || type > NC_STRING) {
       continue;
     }
     if (std::find(knownNames.begin(), knownNames.end(), name) != knownNames.end()) {
       continue;
     }
-    size_t icol = ext.addColumn(name, getAttText(t.grp, varid, "units"),
-                                getAttText(t.grp, varid, "long_name"));
+    std::string units = getAttText(t.grp, varid, "units");
+    std::string longName = getAttText(t.grp, varid, "long_name");
+    size_t icol = 0;
+    size_t width = 1;
+    if (ndims == 2) {
+      char dimName[NC_MAX_NAME + 1];
+      check(nc_inq_dimname(t.grp, dims[1], dimName), "inquiring dimension");
+      width = dimLen(t.grp, dims[1]);
+      if (width == 0) {
+        continue;
+      }
+      icol = ext.addColumn2D(name, width, dimName, units, longName);
+    } else {
+      icol = ext.addColumn(name, units, longName);
+    }
     std::vector<float> &data = ext.column(icol).data;
-    if (extStart + n > data.size()) {
+    if ((extStart + n) * width > data.size()) {
       throw Error("titan_dp::nc::readExtColumns: extension columns too short");
     }
-    if (!getValues<float>(t, name, start, data.data() + extStart, n)) {
-      throw Error(std::string("titan_dp::nc::readExtColumns: lost variable ") + name);
+    if (n == 0) {
+      continue;
     }
+    size_t starts[2], counts[2];
+    detail::startCount(t, start, n, ndims == 2 ? width : 0, starts, counts);
+    check(nc_get_vara_float(t.grp, varid, starts, counts,
+                            data.data() + extStart * width),
+          std::string("reading ") + name);
+  }
+}
+
+/////////////////////////////////////////////////////////////
+// DpParams
+
+void writeDpParams(int grp, int dimGrp, const DpParams &params)
+{
+  for (const auto &e : params.entries()) {
+    const DpParam &p = e.second;
+    int dims[1];
+    int ndims = 0;
+    if (!p.isScalar()) {
+      dims[0] = defFixedDim(dimGrp, p.dimName, p.size());
+      ndims = 1;
+    }
+    nc_type type = NC_INT;
+    if (p.type == DpParam::Type::kDouble) {
+      type = NC_DOUBLE;
+    } else if (p.type == DpParam::Type::kString) {
+      type = NC_STRING;
+    }
+    int varid = findVar(grp, p.name);
+    if (varid < 0) {
+      check(nc_def_var(grp, p.name.c_str(), type, ndims, dims, &varid),
+            "defining " + p.name);
+      if (!p.units.empty()) {
+        putAtt(grp, varid, "units", p.units);
+      }
+      if (!p.longName.empty()) {
+        putAtt(grp, varid, "long_name", p.longName);
+      }
+    }
+    size_t start[1] = {0};
+    size_t count[1] = {p.size()};
+    switch (p.type) {
+      case DpParam::Type::kInt: {
+        std::vector<int> buf(p.ints.begin(), p.ints.end());
+        check(nc_put_vara_int(grp, varid, start, count, buf.data()),
+              "writing " + p.name);
+        break;
+      }
+      case DpParam::Type::kDouble:
+        check(nc_put_vara_double(grp, varid, start, count, p.doubles.data()),
+              "writing " + p.name);
+        break;
+      case DpParam::Type::kString: {
+        std::vector<const char *> buf;
+        for (const std::string &str : p.strings) {
+          buf.push_back(str.c_str());
+        }
+        check(nc_put_vara_string(grp, varid, start, count, buf.data()),
+              "writing " + p.name);
+        break;
+      }
+    }
+  }
+}
+
+void readDpParams(int grp, DpParams &params)
+{
+  params.clear();
+  int nvars = 0;
+  check(nc_inq_varids(grp, &nvars, nullptr), "listing variables");
+  std::vector<int> varids(nvars);
+  check(nc_inq_varids(grp, &nvars, varids.data()), "listing variables");
+  for (int varid : varids) {
+    char name[NC_MAX_NAME + 1];
+    nc_type type;
+    int ndims = 0;
+    int dims[NC_MAX_VAR_DIMS];
+    check(nc_inq_var(grp, varid, name, &type, &ndims, dims, nullptr),
+          "inquiring variable");
+    if (ndims > 1) {
+      continue;
+    }
+    DpParam p;
+    p.name = name;
+    p.units = getAttText(grp, varid, "units");
+    p.longName = getAttText(grp, varid, "long_name");
+    size_t n = 1;
+    if (ndims == 1) {
+      char dimName[NC_MAX_NAME + 1];
+      check(nc_inq_dimname(grp, dims[0], dimName), "inquiring dimension");
+      p.dimName = dimName;
+      n = dimLen(grp, dims[0]);
+      if (n == 0) {
+        continue;
+      }
+    }
+    size_t start[1] = {0};
+    size_t count[1] = {n};
+    if (type == NC_STRING) {
+      p.type = DpParam::Type::kString;
+      std::vector<char *> buf(n, nullptr);
+      check(nc_get_vara_string(grp, varid, start, count, buf.data()),
+            std::string("reading ") + name);
+      for (char *str : buf) {
+        p.strings.push_back(str != nullptr ? str : "");
+      }
+      nc_free_string(n, buf.data());
+    } else if (type == NC_FLOAT || type == NC_DOUBLE) {
+      p.type = DpParam::Type::kDouble;
+      p.doubles.resize(n);
+      check(nc_get_vara_double(grp, varid, start, count, p.doubles.data()),
+            std::string("reading ") + name);
+    } else if (type == NC_CHAR || type > NC_STRING) {
+      continue;
+    } else {
+      p.type = DpParam::Type::kInt;
+      std::vector<int> buf(n);
+      check(nc_get_vara_int(grp, varid, start, count, buf.data()),
+            std::string("reading ") + name);
+      p.ints.assign(buf.begin(), buf.end());
+    }
+    params.set(p);
   }
 }
 

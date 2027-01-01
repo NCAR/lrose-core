@@ -24,7 +24,7 @@
 ////////////////////////////////////////////////////////////////
 // titan/dp/StormsFile.hh
 //
-// The TitanDP storms file, YYYYMMDD.storms.nc (design doc §4.2,
+// The TitanDP storms file, YYYYMMDD.titandp.storms.nc (design doc §4.2,
 // §4.3): the root scalars, and the scans and storms groups of the
 // TitanData model, for one day. Written by appending in place, one
 // scan (or a few) at a time, under a commit protocol.
@@ -56,7 +56,13 @@
 
 namespace titan_dp {
 
-// dir/YYYYMMDD.storms.nc, for the UTC day of time
+// The storms file name after YYYYMMDD: the "titandp" makes the format
+// plain in a directory listing, and keeps the files apart from those
+// of other programs.
+
+inline constexpr const char *kStormsFileExt = "titandp.storms.nc";
+
+// dir/YYYYMMDD.titandp.storms.nc, for the UTC day of time
 
 std::string stormsFilePath(const std::string &dir, int64_t time);
 
@@ -96,6 +102,13 @@ public:
   // the truncated scan count, overwriting the stale rows, and sets the
   // committed counts back (design doc §4.3).
   //
+  // DP settings: ds.dpParams() is stored in the storms/dp_params group
+  // of a new file. Appending to a file whose stored settings differ
+  // fails (errStr says what differs), since they fix the file's class
+  // and bin dimensions and the meaning of its columns; unless the
+  // append starts from the file's first scan, when the file is made
+  // again.
+  //
   // The file is named from ds.fileTime(). If that is not set, all
   // scans of ds must be on one UTC day. No scan may be in progress.
 
@@ -108,6 +121,10 @@ public:
 
   // true if the last failure was a locked file
   bool lastFailureWasLock() const { return _lockFailure; }
+
+  // true if the last failure was a refused append because the DP
+  // settings differ from the file's: retrying cannot succeed
+  bool lastFailureWasSettings() const { return _settingsFailure; }
   const std::string &errStr() const { return _errStr; }
 
 private:
@@ -117,6 +134,7 @@ private:
   std::string _path;
   CommitInfo _commit;
   bool _lockFailure = false;
+  bool _settingsFailure = false;
   std::string _errStr;
 
 };
@@ -146,7 +164,9 @@ public:
   // field tables don't have become gprops extension columns (design
   // doc §3.4). Detail rows are read through each storm's stored
   // offsets and counts, so a file need not be compact; in ds they are
-  // compact. Returns 0 on success, -1 on error.
+  // compact. The DP settings and the layer extension columns (layer
+  // variables the field tables don't have) are read too. Returns 0
+  // on success, -1 on error.
 
   int read(const std::string &path, Dataset &ds);
   int read(const std::string &path, Dataset &ds, const Options &options);

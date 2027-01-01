@@ -566,7 +566,7 @@
     tt->ptype = COMMENT_TYPE;
     tt->param_name = tdrpStrDup("Comment 0");
     tt->comment_hdr = tdrpStrDup("PrintTitanDP program");
-    tt->comment_text = tdrpStrDup("PrintTitanDP prints the contents of TitanDP storms and tracks files (YYYYMMDD.storms.nc, YYYYMMDD.tracks.nc) as text. It also reads TitanFile NetCDF files, for example those written by Tstorms2NetCDF, which hold storms and tracks in one file.");
+    tt->comment_text = tdrpStrDup("PrintTitanDP prints the contents of TitanDP storms and tracks files (YYYYMMDD.titandp.storms.nc, YYYYMMDD.titandp.tracks.nc) as text. It also reads TitanFile NetCDF files, for example those written by Tstorms2NetCDF, which hold storms and tracks in one file.");
     tt++;
     
     // Parameter 'Comment 1'
@@ -616,7 +616,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("storms_path");
     tt->descr = tdrpStrDup("Path of the storms file.");
-    tt->help = tdrpStrDup("A TitanDP storms file (YYYYMMDD.storms.nc), or a TitanFile NetCDF file holding both storms and tracks. Set on the command line with -f.");
+    tt->help = tdrpStrDup("A TitanDP storms file (YYYYMMDD.titandp.storms.nc), or a TitanFile NetCDF file holding both storms and tracks. Set on the command line with -f.");
     tt->val_offset = (char *) &storms_path - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;
@@ -628,7 +628,7 @@
     tt->ptype = STRING_TYPE;
     tt->param_name = tdrpStrDup("tracks_path");
     tt->descr = tdrpStrDup("Path of the tracks file.");
-    tt->help = tdrpStrDup("If empty: for a storms path ending in '.storms.nc' the tracks file is the same path ending in '.tracks.nc'; otherwise the storms path itself is used, as a TitanFile NetCDF file holds both. Set on the command line with -tracks.");
+    tt->help = tdrpStrDup("If empty: for a storms path ending in '.titandp.storms.nc' the tracks file is the same path ending in '.titandp.tracks.nc'; otherwise the storms path itself is used, as a TitanFile NetCDF file holds both. Set on the command line with -tracks.");
     tt->val_offset = (char *) &tracks_path - &_start_;
     tt->single_val.s = tdrpStrDup("");
     tt++;
