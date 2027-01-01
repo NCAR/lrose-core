@@ -53,6 +53,9 @@
 
 #include <cstdlib>
 #include <cassert>
+#include <cerrno>
+#include <cstring>
+#include <unistd.h>
 #include <toolsa/TaStr.hh>
 #include <toolsa/DateTime.hh>
 #include <toolsa/uusleep.h>
@@ -60,6 +63,7 @@
 #include <toolsa/safe_snprintf.hh>
 #include <Mdv/NcfMdv.hh>
 #include <Mdv/Mdv2NcfTrans.hh>
+#include <Ncxx/NcxxMtCompress.hh>
 #include <Mdv/MdvxChunk.hh>
 #include <Mdv/MdvxRadar.hh>
 #include <Radx/NcfRadxFile.hh>
@@ -194,11 +198,28 @@ int Mdv2NcfTrans::writeCf(const Mdvx &mdv, const string &ncFilePath)
     return -1;
   }
 
+  // multi-threaded compression? (see Ncxx/NcxxMtCompress.hh)
+  // If so, the file is written uncompressed to a raw file, which is
+  // then copied to the output path with the fields compressed on
+  // worker threads. The output is the same as when netCDF compresses.
+
+  bool mtCompress = (NcxxMtCompress::isEnabled() &&
+                     _mdv->_ncfCompress &&
+                     (_ncFormat == Nc3File::Netcdf4 ||
+                      _ncFormat == Nc3File::Netcdf4Classic));
+  string writePath = _ncFilePath;
+  if (mtCompress) {
+    writePath = _ncFilePath + ".mtc_raw.tmp";
+    for (size_t ii = 0; ii < _fieldData.size(); ii++) {
+      _fieldData[ii]->setMtCompress(true);
+    }
+  }
+
   // open the output Nc file
 
-  if (_openNcFile(_ncFilePath)) {
+  if (_openNcFile(writePath)) {
     TaStr::AddStr(_errStr, "ERROR - Mdv2NcfTrans::writeCf");
-    TaStr::AddStr(_errStr, "  Opening Nc File, path: ", _ncFilePath);
+    TaStr::AddStr(_errStr, "  Opening Nc File, path: ", writePath);
     return -1;
   }
 
@@ -206,13 +227,76 @@ int Mdv2NcfTrans::writeCf(const Mdvx &mdv, const string &ncFilePath)
 
   if (_writeNcFile()) {
     TaStr::AddStr(_errStr, "ERROR - Mdv2NcfTrans::writeCf");
-    TaStr::AddStr(_errStr, "  Writing Nc File, path: ", _ncFilePath);
+    TaStr::AddStr(_errStr, "  Writing Nc File, path: ", writePath);
+    if (mtCompress) {
+      _closeNcFile();
+      unlink(writePath.c_str());
+    }
     return -1;
   }
 
   // close the Nc file
 
   _closeNcFile();
+
+  // compress into the output path
+
+  if (mtCompress) {
+    if (_mtCompressFile(writePath, _ncFilePath)) {
+      return -1;
+    }
+  }
+
+  return 0;
+
+}
+
+////////////////////////////////////////////////////////////////
+// Multi-threaded compression: copy the raw (uncompressed) file to
+// the output path, compressing the fields on worker threads.
+// If that fails, the raw file is used as it is, uncompressed,
+// with a warning.
+// Returns 0 on success, -1 on failure.
+
+int Mdv2NcfTrans::_mtCompressFile(const string &rawPath,
+                                  const string &outPath)
+
+{
+
+  // the variables that would have been compressed
+
+  vector<string> vars;
+  for (size_t ii = 0; ii < _fieldData.size(); ii++) {
+    const string &name = _fieldData[ii]->getMtCompressVarName();
+    if (name.size() > 0) {
+      vars.push_back("/" + name);
+    }
+  }
+
+  string errStr;
+  if (vars.size() > 0 &&
+      NcxxMtCompress::compressFile(rawPath, outPath,
+                                   _mdv->_ncfCompressionLevel,
+                                   false, vars, errStr) == 0) {
+    unlink(rawPath.c_str());
+    return 0;
+  }
+
+  if (vars.size() > 0) {
+    cerr << "WARNING - Mdv2NcfTrans::writeCf" << endl;
+    cerr << "  Multi-threaded compression failed, "
+         << "writing uncompressed: " << outPath << endl;
+    cerr << "  " << errStr << endl;
+  }
+  if (rename(rawPath.c_str(), outPath.c_str())) {
+    int errNum = errno;
+    TaStr::AddStr(_errStr, "ERROR - Mdv2NcfTrans::writeCf");
+    TaStr::AddStr(_errStr, "  Cannot rename: ", rawPath);
+    TaStr::AddStr(_errStr, "  to: ", outPath);
+    TaStr::AddStr(_errStr, "  ", strerror(errNum));
+    unlink(rawPath.c_str());
+    return -1;
+  }
 
   return 0;
 

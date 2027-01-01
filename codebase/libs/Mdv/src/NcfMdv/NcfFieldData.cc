@@ -82,6 +82,7 @@ NcfFieldData::NcfFieldData(bool debug,
   
   _addOffset = 0.0;
   _scaleFactor = 1.0;
+  _mtCompress = false;
   _packedMin = 0;
   _packedMax = 0;
   _packedFill = 0;
@@ -642,6 +643,14 @@ int NcfFieldData::_setCompression(Nc3File *ncFile,
   fileId = ncFile->id();
   varId = _ncVar->id();
   deflateLevel = _compressionLevel;
+
+  // multi-threaded compression: leave the variable uncompressed here,
+  // it is compressed after the file is closed - see Mdv2NcfTrans
+
+  if (_mtCompress) {
+    _mtCompressVarName = _ncVar->name();
+    return 0;
+  }
 
   nc_inq_var_deflate(fileId, varId, &shuffle, &deflateControl, &newLevel);
  

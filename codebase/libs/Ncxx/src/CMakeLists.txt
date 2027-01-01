@@ -137,6 +137,7 @@ set (SRCS
       ./Ncxx/NcxxVar.cc
       ./Ncxx/NcxxVarAtt.cc
       ./Ncxx/NcxxVlenType.cc
+      ./Ncxx/NcxxMtCompress.cc
    )
 
 if(APPLE)
@@ -148,7 +149,7 @@ else(APPLE)
 endif(APPLE)
 
 # libraries this library calls; see ../../CMakeLists.txt
-target_link_libraries (Ncxx PRIVATE netcdf hdf5)
+target_link_libraries (Ncxx PRIVATE netcdf hdf5 z pthread)
 
 # install
 

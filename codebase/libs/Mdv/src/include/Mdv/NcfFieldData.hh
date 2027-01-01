@@ -101,6 +101,14 @@ public:
   const string &getNameLong() const { return _nameLong; }
   const string &getUnits() const { return _units; }
 
+  // multi-threaded compression (see Ncxx/NcxxMtCompress.hh).
+  // If set before addToNc(), the deflate filter is not defined on the
+  // variable; instead the variable is marked for compression after
+  // the file is closed, and getMtCompressVarName() returns its name.
+
+  void setMtCompress(bool val) { _mtCompress = val; }
+  const string &getMtCompressVarName() const { return _mtCompressVarName; }
+
   // get compression parameters
 
   int getCompressionParameters(Nc3File *ncFile,
@@ -161,6 +169,10 @@ private:
   bool _compress;
   int _compressionLevel;
   Nc3File::FileFormat _ncFormat;
+
+  // multi-threaded compression
+  bool _mtCompress;
+  string _mtCompressVarName;
 
   Nc3Var *_ncVar;
 

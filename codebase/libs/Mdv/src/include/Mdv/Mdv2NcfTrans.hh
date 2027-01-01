@@ -239,6 +239,9 @@ protected:
   
   void _closeNcFile();
 
+  // multi-threaded compression of the raw file into the output path
+  int _mtCompressFile(const string &rawPath, const string &outPath);
+
   /// write data to netCDF file
   /// Returns 0 on success, -1 on failure
 

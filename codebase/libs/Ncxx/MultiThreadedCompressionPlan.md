@@ -12,6 +12,40 @@ produce the files (such as RadxCartDP); faster reading helps the programs that
 consume them (such as TitanDP, which spends about half of its read time in
 decompression).
 
+## Status
+
+**2026-12-31, phase 1 started (branch mdvfix-devel).**
+
+* `NcxxMtCompress` is in Ncxx (`include/Ncxx/NcxxMtCompress.hh`,
+  `Ncxx/NcxxMtCompress.cc`), with `NCXX_MT_COMPRESS`,
+  `NCXX_MT_COMPRESS_THREADS` and `NCXX_MT_COMPRESS_DEBUG`. The pipeline
+  runs across all the compressed variables of a file, so the threads stay
+  busy even when each variable has only a few chunks.
+* Unit test: `test/mt_compress_test.cc` and `test/mt_compress_test.sh`.
+  For netCDF-4 and netCDF-4 classic files (groups, strings, chars, scalars,
+  edge chunks, an unchunked variable, a variable named like a dimension, an
+  unlimited dimension), the output has the same `ncdump -hs` header as
+  netCDF's own compression, `h5diff` finds no data differences, and every
+  variable reads back identical to the source. Tested with level 4 without
+  shuffle and level 6 with shuffle. netCDF-3 input is refused.
+* The Mdv writer uses it (`Mdv2NcfTrans::writeCf`, `NcfFieldData`), so all
+  Mdvx NCF output can use it, including RadxCartDP's.
+* KFTG volume (27 fields, 800 x 800 x 34, int16, 1.1 GB raw, 364 MB
+  compressed), `MdvConvert -netcdf4`, 8 cores:
+
+  | Compression | Total | Compression stage |
+  |---|---|---|
+  | netCDF (single-threaded) | 23.2 s | |
+  | NcxxMtCompress, 1 thread | 23.1 s | 16.3 s |
+  | NcxxMtCompress, 2 threads | 15.2 s | 8.5 s |
+  | NcxxMtCompress, 4 threads | 12.2 s | 4.7 s |
+  | NcxxMtCompress, 8 threads | 10.2 s | 3.4 s |
+
+  The headers are the same apart from the write time, and `h5diff` finds the
+  data identical. The files differ in size by 149 bytes. The remaining
+  ~6.7 s is reading the input and writing the raw file.
+* Still to do in phase 1: the Radx writers (NcfRadxFile first).
+
 ## Guiding principles
 
 1. **Same output, faster.** Turning the feature on must not change what a file
