@@ -103,8 +103,8 @@ In rough order. The plan file orders the larger steps.
    (see "`lrose-config`"), then drop it with the legacy build, or
    replace it with an installed CMake package.
 9. **CIDD utility apps**: check whether the four apps outside
-   `cidd/src` that link `libcidd` use it, before removing `libs/cidd`;
-   consider renaming the `cidd` category (see "CIDD").
+   `displays/src` that link `libcidd` use it, before removing `libs/cidd`
+   (see "CIDD"). The `cidd` category has been renamed `displays`.
 10. Optional: move the unbuilt code directories with no
    `CMakeLists.txt` (`libs/forayRal`, `libs/rdi`, `libs/trmm_rsl`,
    `apps/radar/src/TerrainHtServer`, ...; list under "Source trimming"
@@ -240,14 +240,16 @@ modernization.
 
 ### CIDD
 
-The CIDD display was moved to `deprecated/`. `codebase/apps/cidd/src`
-still holds ten utility apps that are kept: CiddParams2JazzXml,
+The CIDD display was moved to `deprecated/`. On 2027-01-01
+`codebase/apps/cidd` was renamed `codebase/apps/displays`, and the
+displays were moved there from `apps/radar` (Lucid, HawkEye, HawkEdit,
+IpsEye, Sprite) and `apps/titan` (Rview, TimeHist). It also holds the ten
+utility apps that were in `apps/cidd`: CiddParams2JazzXml,
 MapCircles, MapGrid, OverlayCreate, Shape2Map, ShapeAscii2Map,
 ShapeGridPt2Mdv, fix_map, shapefile2Mapfile, toneDownColorscale. Only
 shapefile2Mapfile links `libcidd` and X11. Four apps elsewhere also link
 `libcidd`: mdvWindRose, wrfFreezingLevel, wrfLtgPotential,
 ASCII2Sounding. Check whether they use it before removing `libs/cidd`.
-Consider renaming the `cidd` app category (e.g. to `maps`) later.
 
 ## Build selection
 
@@ -377,7 +379,7 @@ are gone.
 
 From the checked-in CMakeLists.txt files:
 
-- Seven apps link X11: Rview, TimeHist (titan), shapefile2Mapfile (cidd),
+- Seven apps link X11: Rview, TimeHist, shapefile2Mapfile (displays),
   mdvWindRose, wrfFreezingLevel, wrfLtgPotential (mdv_utils),
   ASCII2Sounding (spdb_utils).
 - Libraries using X11: `cidd` and `rapplot` (tagged `REQUIRES X11`).

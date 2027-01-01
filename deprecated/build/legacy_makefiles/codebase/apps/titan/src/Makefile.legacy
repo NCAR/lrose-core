@@ -26,7 +26,6 @@ SUB_DIRS = \
 	RdasSim \
 	RdasSimTest \
 	RdasTest \
-	Rview \
 	ScaleSep \
 	SeedTable2CaseTracks \
 	StormInit2Field \
@@ -39,7 +38,6 @@ SUB_DIRS = \
 	StormModel \
 	Storms2Xml \
 	Storms2Xml2 \
-	TimeHist \
 	TimeProps \
 	Titan \
 	TitanDP \
