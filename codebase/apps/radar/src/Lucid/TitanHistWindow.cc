@@ -99,11 +99,11 @@ std::string fmtTime(time_t tt, const char *format)
 std::string familyLabel(TitanCombine rule)
 {
   switch (rule) {
-    case TitanCombine::kSum: return "family total";
-    case TitanCombine::kMax: return "family max";
-    case TitanCombine::kMin: return "family min";
-    case TitanCombine::kLargest: return "family: largest storm";
-    default: return "family mean (vol-wtd)";
+    case TitanCombine::kSum: return "complex total";
+    case TitanCombine::kMax: return "complex max";
+    case TitanCombine::kMin: return "complex min";
+    case TitanCombine::kLargest: return "complex: largest storm";
+    default: return "complex mean (vol-wtd)";
   }
 }
 
@@ -164,11 +164,20 @@ void TitanHistCanvas::_layout()
   double xMin = -pad, xMax = span + pad;
 
   const int width = std::max(1, this->width());
-  const bool wide = std::any_of(
+  // the wide right margin holds the colour scales and class legends of
+  // the time-height and distribution panels, and the legends of the
+  // time series panels, so the legends do not cover the lines
+  const bool anyTimeSeries = std::any_of(
+          _opts.panels.begin(), _opts.panels.end(),
+          [](const TitanHistOptions::Panel &pp) {
+            return pp.type == TitanHistOptions::PanelType::kTimeSeries;
+          });
+  const bool wide = (_opts.legend && anyTimeSeries) || std::any_of(
           _opts.panels.begin(), _opts.panels.end(),
           [](const TitanHistOptions::Panel &pp) {
             return pp.type != TitanHistOptions::PanelType::kTimeSeries;
           });
+  _wideMargin = wide;
   const int avail = std::max((int) nPanels,
                              height() - kHeaderHeight - kTimeLabelsHeight);
   const int panelHeight = avail / (int) nPanels;
@@ -481,7 +490,7 @@ void TitanHistCanvas::_drawTimeSeries(QPainter &painter, size_t index)
         label += " (" + ser.units + ")";
       }
       if (multi) {
-        label += std::string(" - family: ") + titanCombineLabel(ser.combine);
+        label += std::string(" - complex: ") + titanCombineLabel(ser.combine);
       }
     }
   }
@@ -493,7 +502,7 @@ void TitanHistCanvas::_drawTimeSeries(QPainter &painter, size_t index)
   }
   _drawPanelLabel(painter, plot, label);
   if (_opts.legend) {
-    _drawLegend(painter, plot, legend, false);
+    _drawLegend(painter, plot, legend, _wideMargin);
   }
 }
 
@@ -566,6 +575,22 @@ void TitanHistCanvas::_drawLegend(QPainter &painter, const WorldPlot &plot,
   const int sample = inMargin ? 12 : 18, gap = 4, lineHt = fm.height();
   const double plotHt = plot.getYMinPixel() - plot.getYMaxPixel();
   if (inMargin) {
+    // a label too wide for the margin is split before its units,
+    // " (...)", which go on a line of their own
+    const int textRoom = kWideRightMargin - 5 * gap - sample;
+    std::vector<LegendItem> split;
+    for (const auto &item : items) {
+      size_t pos = item.label.rfind(" (");
+      if (fm.horizontalAdvance(item.label.c_str()) > textRoom &&
+          pos != std::string::npos && pos > 0) {
+        split.push_back({item.label.substr(0, pos), item.pen, item.fill});
+        split.push_back({item.label.substr(pos + 1), QPen(Qt::NoPen),
+                         QColor()});
+      } else {
+        split.push_back(item);
+      }
+    }
+    items.swap(split);
     const int maxLines = std::max(1, (int) ((plotHt - 2 * gap) / lineHt));
     if ((int) items.size() > maxLines) {
       const size_t nLeft = items.size() - (maxLines - 1);
@@ -903,21 +928,33 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
     }
   }
   painter.setRenderHint(QPainter::Antialiasing, true);
-  std::vector<LegendItem> legend;
   static const char *traceColors[] = {
     "white", "#e0e0e0", "magenta", "#80ff80", "#ffd0ff", "black" };
+  auto tracePen = [&](size_t itr) {
+    QColor color(traceColors[itr % (sizeof(traceColors) / sizeof(traceColors[0]))]);
+    Qt::PenStyle style = (itr % 2 == 1) ? Qt::DashLine : Qt::SolidLine;
+    return QPen(color, 1.5, style);
+  };
+  // the traces' legend is drawn before the traces, so that the traces
+  // are drawn over it where they cross
+  if (_opts.legend) {
+    std::vector<LegendItem> legend;
+    for (size_t itr = 0; itr < traces.size(); itr++) {
+      if (traces[itr].found) {
+        legend.push_back({traces[itr].label, tracePen(itr), QColor()});
+      }
+    }
+    _drawLegend(painter, plot, legend, false);
+  }
   for (size_t itr = 0; itr < traces.size(); itr++) {
     const TitanHistorySeries &tr = traces[itr];
     if (!tr.found) {
       continue;
     }
-    QColor color(traceColors[itr % (sizeof(traceColors) / sizeof(traceColors[0]))]);
-    Qt::PenStyle style = (itr % 2 == 1) ? Qt::DashLine : Qt::SolidLine;
-    QPen edge(QColor(0, 0, 0, 200), 3.5, style);
-    QPen pen(color, 1.5, style);
+    QPen pen = tracePen(itr);
+    QPen edge(QColor(0, 0, 0, 200), 3.5, pen.style());
     _drawTrace(painter, plot, tr.family.times, tr.family.values, false, edge);
     _drawTrace(painter, plot, tr.family.times, tr.family.values, false, pen);
-    legend.push_back({tr.label, pen, QColor()});
   }
   plot.setClippingOff(painter);
   painter.restore();
@@ -951,13 +988,10 @@ void TitanHistCanvas::_drawTimeHeight(QPainter &painter, size_t index)
     }
     label += " by height (km MSL)";
     if (_history.nSimples() > 1) {
-      label += std::string(" - family: ") + titanCombineLabel(th.combine);
+      label += std::string(" - complex: ") + titanCombineLabel(th.combine);
     }
   }
   _drawPanelLabel(painter, plot, label);
-  if (_opts.legend) {
-    _drawLegend(painter, plot, legend, false);
-  }
 }
 
 // A stacked-distribution panel: at each scan, a column of the
@@ -1075,7 +1109,7 @@ void TitanHistCanvas::_drawDistribution(QPainter &painter, size_t index)
   } else {
     label += " - fraction of the volume";
     if (_history.nSimples() > 1) {
-      label += " (family)";
+      label += " (complex)";
     }
   }
   _drawPanelLabel(painter, plot, label);
@@ -1392,7 +1426,7 @@ void TitanHistWindow::_createMenus()
   _simplesAct->setCheckable(true);
   _simplesAct->setStatusTip("A trace per simple track, for a track with"
                             " mergers or splits");
-  _familyAct = viewMenu->addAction("Family combined");
+  _familyAct = viewMenu->addAction("Complex combined");
   _familyAct->setCheckable(true);
   _familyAct->setStatusTip("The simple tracks combined, for a track with"
                            " mergers or splits");
@@ -1457,7 +1491,7 @@ std::vector<TitanColumnChooser::Entry>
   const std::vector<TitanColumn> &cols = (kind == ChooserKind::kLayer) ?
     snap->layerColumns() : snap->stormColumns();
   for (const TitanColumn &col : cols) {
-    QString tip = QString::fromStdString(col.longName) + "\nfamily: " +
+    QString tip = QString::fromStdString(col.longName) + "\ncomplex: " +
       titanCombineLabel(titanCombineRule(col.name));
     if (kind == ChooserKind::kDistribution) {
       if (col.is2D() && col.source == TitanColumn::Source::kGpropsExt) {

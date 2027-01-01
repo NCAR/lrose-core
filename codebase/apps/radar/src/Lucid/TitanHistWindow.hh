@@ -130,6 +130,8 @@ private:
   std::vector<std::unique_ptr<WorldPlot>> _plots;
   // x world coordinate: seconds since _t0
   time_t _t0 = 0;
+  // the right margin is wide: room for colour scales and legends
+  bool _wideMargin = false;
 
   struct LegendItem {
     std::string label;
