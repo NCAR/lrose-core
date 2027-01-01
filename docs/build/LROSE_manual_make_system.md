@@ -167,7 +167,7 @@ For application examples, see:
 
 * [codebase/apps/Radx/src/RadxConvert/Makefile.legacy](../../codebase/apps/Radx/src/RadxConvert/Makefile.legacy)
 * [codebase/apps/mdv_utils/src/PrintMdv/Makefile.legacy](../../codebase/apps/mdv_utils/src/PrintMdv/Makefile.legacy)
-* [codebase/apps/radar/src/HawkEye/Makefile.legacy](../../codebase/apps/radar/src/HawkEye/Makefile.legacy)
+* [codebase/apps/displays/src/HawkEye/Makefile.legacy](../../codebase/apps/displays/src/HawkEye/Makefile.legacy)
 
 The HawkEye example is more complicated, because it is a QT application, so we need to handle the QT complexities.
 
