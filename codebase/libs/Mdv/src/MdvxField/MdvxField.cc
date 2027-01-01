@@ -167,7 +167,7 @@ MdvxField::MdvxField(const MdvxField &rhs, int plane_num)
   
   int compression_type = _fhdr.compression_type;
   size_t nBytesIn = 
-    _fhdr.nx * _fhdr.ny * _fhdr.nz  * _fhdr.data_element_nbytes;
+    (int64_t) _fhdr.nx * _fhdr.ny * _fhdr.nz  * _fhdr.data_element_nbytes;
   if (decompress()) {
     // data decompression error
     if (nBytesIn == _volBuf.getLen()) {
@@ -195,6 +195,27 @@ MdvxField::MdvxField(const MdvxField &rhs, int plane_num)
     return;
   }
 
+  // check the plane number is in range
+
+  int nPlanes =
+    (_fhdr.proj_type == Mdvx::PROJ_VSECTION) ? _fhdr.ny : _fhdr.nz;
+  if (nPlanes > 1 && (plane_num < 0 || plane_num >= nPlanes)) {
+    cerr << "WARNING - MdvxField single-plane copy constructor" << endl;
+    cerr << "  Plane number out of range: " << plane_num
+         << ", nplanes: " << nPlanes << endl;
+    cerr << "  Field name: " << _fhdr.field_name << endl;
+    _fhdr.compression_type = Mdvx::COMPRESSION_NONE;
+    _fhdr.transform_type = Mdvx::DATA_TRANSFORM_NONE;
+    _fhdr.scaling_type = Mdvx::SCALING_NONE;
+    _fhdr.volume_size = 0;
+    _fhdr.data_element_nbytes = 0;
+    _fhdr.nx = 0;
+    _fhdr.ny = 0;
+    _fhdr.nz = 0;
+    _volBuf.clear();
+    return;
+  }
+
   if (_fhdr.proj_type == Mdvx::PROJ_VSECTION) {
     
     // vert section data
@@ -202,12 +223,14 @@ MdvxField::MdvxField(const MdvxField &rhs, int plane_num)
     if (_fhdr.ny > 1) {
       // copy the plane
       MemBuf tmpBuf;
-      int64_t nbytesPlane = _fhdr.nx * _fhdr.nz * _fhdr.data_element_nbytes;
+      int64_t nbytesPlane =
+        (int64_t) _fhdr.nx * _fhdr.nz * _fhdr.data_element_nbytes;
       int64_t planeOffset =  plane_num * nbytesPlane;
       void *planePtr = (ui08 *) _volBuf.getPtr() + planeOffset;
       tmpBuf.add(planePtr, nbytesPlane);
       _volBuf = tmpBuf;
       _fhdr.ny = 1;
+      _fhdr.volume_size = nbytesPlane;
     }
 
   } else {
@@ -217,12 +240,20 @@ MdvxField::MdvxField(const MdvxField &rhs, int plane_num)
     if (_fhdr.nz > 1) {
       // copy the plane
       MemBuf tmpBuf;
-      int64_t nbytesPlane = _fhdr.nx * _fhdr.ny * _fhdr.data_element_nbytes;
+      int64_t nbytesPlane =
+        (int64_t) _fhdr.nx * _fhdr.ny * _fhdr.data_element_nbytes;
       int64_t planeOffset =  plane_num * nbytesPlane;
       void *planePtr = (ui08 *) _volBuf.getPtr() + planeOffset;
       tmpBuf.add(planePtr, nbytesPlane);
       _volBuf = tmpBuf;
       _fhdr.nz = 1;
+      _fhdr.volume_size = nbytesPlane;
+      // the single level is the level of the extracted plane
+      if (plane_num < MDV_MAX_VLEVELS) {
+        _vhdr.level[0] = _vhdr.level[plane_num];
+        _vhdr.type[0] = _vhdr.type[plane_num];
+        _fhdr.grid_minz = _vhdr.level[0];
+      }
     }
     
   }
@@ -342,6 +373,12 @@ MdvxField &MdvxField::_copy(const MdvxField &rhs)
 
   _volBuf = rhs._volBuf;
 
+  // the plane pointers must point into our own buffer, not the
+  // buffer of rhs, or any buffer we had before the copy
+
+  _planeData.clear();
+  _planeSizes.clear();
+  _planeOffsets.clear();
   if (rhs._planeSizes.size() > 0) {
     setPlanePtrs();
   }
@@ -3954,19 +3991,23 @@ void MdvxField::setPlanePtrs() const
   }
   
   int64_t nz = _fhdr.nz;
+  if (nz < 0) {
+    nz = 0;
+  }
 
-  _planeData.erase(_planeData.begin(), _planeData.end());
-  _planeSizes.erase(_planeSizes.begin(), _planeSizes.end());
-  _planeOffsets.erase(_planeOffsets.begin(), _planeOffsets.end());
-  _planeData.reserve(nz);
-  _planeSizes.reserve(nz);
-  _planeOffsets.reserve(nz);
+  _planeData.clear();
+  _planeSizes.clear();
+  _planeOffsets.clear();
 
   if (!isCompressed()) {
 
     // not compressed
 
-    int64_t size = _fhdr.nx * _fhdr.ny * _fhdr.data_element_nbytes;
+    _planeData.resize(nz);
+    _planeSizes.resize(nz);
+    _planeOffsets.resize(nz);
+
+    int64_t size = (int64_t) _fhdr.nx * _fhdr.ny * _fhdr.data_element_nbytes;
 
     for (int64_t i = 0; i < nz; i++) {
       int64_t offset = i * size;
@@ -3975,18 +4016,93 @@ void MdvxField::setPlanePtrs() const
       _planeData[i] = (void *) ((ui08 *) _volBuf.getPtr() + _planeOffsets[i]);
     }
     
-  } else {
+    return;
 
-    si32* be_offsets = (si32*) _volBuf.getPtr();
-    si32* be_sizes = be_offsets + nz;
+  }
 
-    for (int i = 0; i < nz; i++) {
-      _planeSizes[i] = BE_to_si32(be_sizes[i]);
-      _planeOffsets[i] = BE_to_si32(be_offsets[i]);
-      _planeData[i] = (void *) ((ui08 *) _volBuf.getPtr() + _planeOffsets[i]);
+  // compressed
+  //
+  // The plane offsets and sizes here refer to the compressed planes.
+  // The offsets are from the start of the volume buffer, i.e. they
+  // include the plane index (and the 64-bit flags if present).
+  // GZIP_VOL has no planes, so the plane vectors are left empty.
+
+  int64_t nbytes_buf = _volBuf.getLen();
+  const ui08 *buf = (const ui08 *) _volBuf.getPtr();
+
+  if (ta_gzip_buffer(_volBuf.getPtr())) {
+    cerr << "WARNING - MdvxField::setPlanePtrs()" << endl;
+    cerr << "  GZIP_VOL compression has no planes, field: "
+         << getFieldName() << endl;
+    return;
+  }
+
+  vector<int64_t> offsets(nz), sizes(nz);
+  int64_t header_size = 0;
+  
+  ui32 flags64[2] = { 0, 0 };
+  if (nbytes_buf >= (int64_t) sizeof(flags64)) {
+    memcpy(flags64, buf, sizeof(flags64));
+  }
+
+  if (flags64[0] == MDV_FLAG_64 && flags64[1] == MDV_FLAG_64) {
+    // 64-bit index
+    int64_t index_array_size = nz * sizeof(ui64);
+    header_size = sizeof(flags64) + 2 * index_array_size;
+    if (nbytes_buf >= header_size) {
+      vector<ui64> be_offsets(nz), be_sizes(nz);
+      memcpy(be_offsets.data(), buf + sizeof(flags64), index_array_size);
+      memcpy(be_sizes.data(), buf + sizeof(flags64) + index_array_size,
+             index_array_size);
+      BE_to_array_64(be_offsets.data(), index_array_size);
+      BE_to_array_64(be_sizes.data(), index_array_size);
+      for (int64_t i = 0; i < nz; i++) {
+        offsets[i] = be_offsets[i];
+        sizes[i] = be_sizes[i];
+      }
     }
+  } else {
+    // 32-bit index
+    int64_t index_array_size = nz * sizeof(ui32);
+    header_size = 2 * index_array_size;
+    if (nbytes_buf >= header_size) {
+      vector<ui32> be_offsets(nz), be_sizes(nz);
+      memcpy(be_offsets.data(), buf, index_array_size);
+      memcpy(be_sizes.data(), buf + index_array_size, index_array_size);
+      BE_to_array_32(be_offsets.data(), index_array_size);
+      BE_to_array_32(be_sizes.data(), index_array_size);
+      for (int64_t i = 0; i < nz; i++) {
+        offsets[i] = be_offsets[i];
+        sizes[i] = be_sizes[i];
+      }
+    }
+  }
 
-  } // if (!isCompressed())
+  // check the index lies within the buffer
+
+  bool valid = (nbytes_buf >= header_size);
+  for (int64_t i = 0; valid && i < nz; i++) {
+    if (offsets[i] < 0 || sizes[i] < 0 ||
+        offsets[i] > nbytes_buf - header_size ||
+        sizes[i] > nbytes_buf - header_size - offsets[i]) {
+      valid = false;
+    }
+  }
+  if (!valid) {
+    cerr << "WARNING - MdvxField::setPlanePtrs()" << endl;
+    cerr << "  Bad compressed plane index, field: "
+         << getFieldName() << endl;
+    return;
+  }
+
+  _planeData.resize(nz);
+  _planeSizes.resize(nz);
+  _planeOffsets.resize(nz);
+  for (int64_t i = 0; i < nz; i++) {
+    _planeSizes[i] = sizes[i];
+    _planeOffsets[i] = header_size + offsets[i];
+    _planeData[i] = (void *) ((ui08 *) _volBuf.getPtr() + _planeOffsets[i]);
+  }
 
 }
 
@@ -4654,37 +4770,67 @@ void MdvxField::constrainVertical(const Mdvx &mdvx)
   }
 
   int outNz = maxPlane - minPlane + 1;
+  int inNz = _fhdr.nz;
 
-  // if compressed with GZIP_VOL, decompress
+  // if compressed with GZIP_VOL, or with the 64-bit plane index,
+  // decompress - only the 32-bit plane index is handled in place below
   
-  if (isCompressed() && ta_gzip_buffer(_volBuf.getPtr())) {
-    _decompressGzipVol();
+  if (isCompressed()) {
+    bool is64 = false;
+    if (_volBuf.getLen() >= 2 * sizeof(ui32)) {
+      ui32 flags64[2];
+      memcpy(flags64, _volBuf.getPtr(), sizeof(flags64));
+      is64 = (flags64[0] == MDV_FLAG_64 && flags64[1] == MDV_FLAG_64);
+    }
+    if (is64 || ta_gzip_buffer(_volBuf.getPtr())) {
+      if (decompress()) {
+        cerr << "WARNING - MdvxField::constrainVertical()" << endl;
+        cerr << "  Cannot decompress field: " << getFieldName() << endl;
+        cerr << _errStr;
+        return;
+      }
+    }
   }
   
   if (isCompressed()) {
 
-    // compressed data
+    // compressed data - 32-bit plane index
     
+    int64_t nbytes_buf = _volBuf.getLen();
+    int64_t index_size = 2 * (int64_t) inNz * sizeof(ui32);
+    if (nbytes_buf < index_size) {
+      cerr << "WARNING - MdvxField::constrainVertical()" << endl;
+      cerr << "  Compressed buffer too short, field: "
+           << getFieldName() << endl;
+      return;
+    }
+
     MemBuf outBuf;
-    ui32 outPlaneOffsets[MDV_MAX_VLEVELS];
-    ui32 outPlaneSizes[MDV_MAX_VLEVELS];
+    vector<ui32> outPlaneOffsets(outNz);
+    vector<ui32> outPlaneSizes(outNz);
     
     // assemble out buffers plane-by-plane
     
     ui32 *be_in_offsets = (ui32 *) _volBuf.getPtr();
-    ui32 *be_in_sizes = be_in_offsets + _fhdr.nz;
+    ui32 *be_in_sizes = be_in_offsets + inNz;
     
     for (int iz = 0; iz < outNz; iz++) {
       
       ui32 in_offset = BE_to_ui32(be_in_offsets[iz + minPlane]);
       ui32 in_size = BE_to_ui32(be_in_sizes[iz + minPlane]);
+
+      if (index_size + (int64_t) in_offset + (int64_t) in_size > nbytes_buf) {
+        cerr << "WARNING - MdvxField::constrainVertical()" << endl;
+        cerr << "  Bad compressed plane offset, field: "
+             << getFieldName() << ", plane: " << iz + minPlane << endl;
+        return;
+      }
       
       outPlaneOffsets[iz] = BE_from_ui32(outBuf.getLen());
       outPlaneSizes[iz] = BE_from_ui32(in_size);
       
       void *outData =
-	((ui08 *) _volBuf.getPtr() +
-	 2 * _fhdr.nz * sizeof(ui32) + in_offset);
+	((ui08 *) _volBuf.getPtr() + index_size + in_offset);
       outBuf.add(outData, in_size);
       
     }
@@ -4692,8 +4838,8 @@ void MdvxField::constrainVertical(const Mdvx &mdvx)
     // assemble volume buffer
     
     _volBuf.free();
-    _volBuf.add(outPlaneOffsets, outNz * sizeof(ui32));
-    _volBuf.add(outPlaneSizes, outNz * sizeof(ui32));
+    _volBuf.add(outPlaneOffsets.data(), outNz * sizeof(ui32));
+    _volBuf.add(outPlaneSizes.data(), outNz * sizeof(ui32));
     _volBuf.add(outBuf.getPtr(), outBuf.getLen());
 
     // set volume size
@@ -4705,9 +4851,10 @@ void MdvxField::constrainVertical(const Mdvx &mdvx)
     // uncompressed data
     
     MemBuf outBuf;
-    int64_t outOffset = (_fhdr.nx * _fhdr.ny *
+    int64_t outOffset = ((int64_t) _fhdr.nx * _fhdr.ny *
                          _fhdr.data_element_nbytes * minPlane);
-    int64_t outSize = _fhdr.nx * _fhdr.ny * outNz * _fhdr.data_element_nbytes;
+    int64_t outSize =
+      (int64_t) _fhdr.nx * _fhdr.ny * outNz * _fhdr.data_element_nbytes;
     void *outData = ((ui08 *) _volBuf.getPtr() + outOffset);
     outBuf.add(outData, outSize);
     _volBuf = outBuf;
@@ -4720,9 +4867,15 @@ void MdvxField::constrainVertical(const Mdvx &mdvx)
   _fhdr.nz = outNz;
   for (int i = 0; i < outNz; i++) {
     _vhdr.level[i] = _vhdr.level[i + minPlane];
+    _vhdr.type[i] = _vhdr.type[i + minPlane];
   }
-  for (int i = outNz; i < maxPlane; i++) {
+  int clearNz = inNz;
+  if (clearNz > MDV_MAX_VLEVELS) {
+    clearNz = MDV_MAX_VLEVELS;
+  }
+  for (int i = outNz; i < clearNz; i++) {
     _vhdr.level[i] = 0.0;
+    _vhdr.type[i] = 0;
   }
   _fhdr.grid_minz = _vhdr.level[0];
 
@@ -5797,10 +5950,14 @@ int MdvxField::compress(int compression_type) const
   // proceed with gzip compression
 
   int nz = _fhdr.nz;
-  int64_t npoints_plane = _fhdr.nx * _fhdr.ny;
+  int64_t npoints_plane = (int64_t) _fhdr.nx * _fhdr.ny;
   int64_t nbytes_plane = npoints_plane * _fhdr.data_element_nbytes;
   int64_t nbytes_vol = nbytes_plane * nz;
   int64_t next_offset = 0;
+
+  // the plane offsets and sizes are stored as ui32s
+
+  const int64_t maxOffset32 = numeric_limits<ui32>::max();
 
   // swap volume data to BE as appropriate
 
@@ -5812,8 +5969,8 @@ int MdvxField::compress(int compression_type) const
 
   // compress plane-by-plane
   
-  ui32 plane_offsets[MDV_MAX_VLEVELS];
-  ui32 plane_sizes[MDV_MAX_VLEVELS];
+  vector<ui32> plane_offsets(nz > 0 ? nz : 0);
+  vector<ui32> plane_sizes(nz > 0 ? nz : 0);
 
   for (int iz = 0; iz < nz; iz++) {
 
@@ -5827,8 +5984,24 @@ int MdvxField::compress(int compression_type) const
                                          &nbytes_compressed);
     
     if (compressed_plane == NULL) {
+      // restore the volume data to host byte order
+      buffer_from_BE(_volBuf.getPtr(), nbytes_vol, _fhdr.encoding_type);
       _errStr += "ERROR - MdvxField::_compress.\n";
       _errStr +=  "  Compression failed.\n";
+      return -1;
+    }
+
+    // the 32-bit index cannot hold offsets beyond 4 GiB
+
+    if (next_offset + (int64_t) nbytes_compressed > maxOffset32) {
+      ta_compress_free(compressed_plane);
+      buffer_from_BE(_volBuf.getPtr(), nbytes_vol, _fhdr.encoding_type);
+      _errStr += "ERROR - MdvxField::_compress.\n";
+      char errstr[1024];
+      snprintf(errstr, 1024,
+               "  Field: %s, compressed volume too large for 32-bit index\n",
+               getFieldName());
+      _errStr += errstr;
       return -1;
     }
 
@@ -5844,14 +6017,14 @@ int MdvxField::compress(int compression_type) const
   // swap plane offset and size arrays
 
   int64_t index_array_size = nz * sizeof(ui32);
-  BE_from_array_32(plane_offsets, index_array_size);
-  BE_from_array_32(plane_sizes, index_array_size);
+  BE_from_array_32(plane_offsets.data(), index_array_size);
+  BE_from_array_32(plane_sizes.data(), index_array_size);
 
   // assemble compressed buffer
   
   _volBuf.free();
-  _volBuf.add(plane_offsets, index_array_size);
-  _volBuf.add(plane_sizes, index_array_size);
+  _volBuf.add(plane_offsets.data(), index_array_size);
+  _volBuf.add(plane_sizes.data(), index_array_size);
   _volBuf.add(workBuf.getPtr(), workBuf.getLen());
 
   // adjust header
@@ -5923,7 +6096,7 @@ int MdvxField::compress64(int compression_type) const
 
   ui32 flags64[2] = { MDV_FLAG_64, MDV_FLAG_64 };
   int nz = _fhdr.nz;
-  int64_t npoints_plane = _fhdr.nx * _fhdr.ny;
+  int64_t npoints_plane = (int64_t) _fhdr.nx * _fhdr.ny;
   int64_t nbytes_plane = npoints_plane * _fhdr.data_element_nbytes;
   int64_t nbytes_vol = nbytes_plane * nz;
   int64_t next_offset = 0;
@@ -5938,8 +6111,8 @@ int MdvxField::compress64(int compression_type) const
   
   // compress plane-by-plane
   
-  ui64 plane_offsets[MDV_MAX_VLEVELS];
-  ui64 plane_sizes[MDV_MAX_VLEVELS];
+  vector<ui64> plane_offsets(nz > 0 ? nz : 0);
+  vector<ui64> plane_sizes(nz > 0 ? nz : 0);
 
   for (int iz = 0; iz < nz; iz++) {
 
@@ -5953,7 +6126,9 @@ int MdvxField::compress64(int compression_type) const
                                          &nbytes_compressed);
     
     if (compressed_plane == NULL) {
-      _errStr += "ERROR - MdvxField::_compress.\n";
+      // restore the volume data to host byte order
+      buffer_from_BE(_volBuf.getPtr(), nbytes_vol, _fhdr.encoding_type);
+      _errStr += "ERROR - MdvxField::compress64.\n";
       _errStr +=  "  Compression failed.\n";
       return -1;
     }
@@ -5970,21 +6145,21 @@ int MdvxField::compress64(int compression_type) const
   // swap plane offset and size arrays
 
   int64_t index_array_size = nz * sizeof(ui64);
-  BE_from_array_64(plane_offsets, index_array_size);
-  BE_from_array_64(plane_sizes, index_array_size);
+  BE_from_array_64(plane_offsets.data(), index_array_size);
+  BE_from_array_64(plane_sizes.data(), index_array_size);
 
   // assemble compressed buffer
   
   _volBuf.free();
   _volBuf.add(flags64, sizeof(flags64));
-  _volBuf.add(plane_offsets, index_array_size);
-  _volBuf.add(plane_sizes, index_array_size);
+  _volBuf.add(plane_offsets.data(), index_array_size);
+  _volBuf.add(plane_sizes.data(), index_array_size);
   _volBuf.add(workBuf.getPtr(), workBuf.getLen());
 
-  // adjust header
+  // adjust header - the volume includes the 64-bit flags
 
   _fhdr.compression_type = Mdvx::COMPRESSION_GZIP;
-  _fhdr.volume_size = next_offset + 2 * index_array_size;
+  _fhdr.volume_size = sizeof(flags64) + next_offset + 2 * index_array_size;
 
   return 0;
 
@@ -6001,7 +6176,7 @@ int MdvxField::_compressGzipVol() const
 
 {
 
-  int64_t npoints_plane = _fhdr.nx * _fhdr.ny;
+  int64_t npoints_plane = (int64_t) _fhdr.nx * _fhdr.ny;
   int64_t nbytes_plane = npoints_plane * _fhdr.data_element_nbytes;
   int64_t nbytes_vol = nbytes_plane * _fhdr.nz;
 
@@ -6019,6 +6194,8 @@ int MdvxField::_compressGzipVol() const
                                      &nbytes_compressed);
   
   if (compressed_vol == NULL) {
+    // restore the volume data to host byte order
+    buffer_from_BE(_volBuf.getPtr(), nbytes_vol, _fhdr.encoding_type);
     _errStr += "ERROR - MdvxField::_compressGzipVol.\n";
     _errStr +=  "  Compression failed.\n";
     return -1;
@@ -6083,18 +6260,34 @@ int MdvxField::decompress() const
   }
   
   int nz = _fhdr.nz;
-  int64_t npoints_plane = _fhdr.nx * _fhdr.ny;
+  int64_t npoints_plane = (int64_t) _fhdr.nx * _fhdr.ny;
   int64_t nbytes_plane = npoints_plane * _fhdr.data_element_nbytes;
   int64_t nbytes_vol = nz * nbytes_plane;
   int64_t index_array_size =  nz * sizeof(ui32);
+  int64_t nbytes_buf = _volBuf.getLen();
 
-  ui32 *plane_offsets = (ui32 *) _volBuf.getPtr();
-  ui32 *plane_sizes = plane_offsets + nz;
+  // check the buffer is big enough to hold the plane index
 
-  // swap offsets and sizes
+  if (nz < 0 || nbytes_buf < 2 * index_array_size) {
+    _errStr += "ERROR - MdvxField::decompress.\n";
+    char errstr[1024];
+    snprintf(errstr, 1024,
+             "  Field: %s, nz: %d, buffer too short for index: %ld bytes\n",
+             getFieldName(), nz, (long) nbytes_buf);
+    _errStr += errstr;
+    return -1;
+  }
 
-  BE_to_array_32(plane_offsets, index_array_size);
-  BE_to_array_32(plane_sizes, index_array_size);
+  // copy the offsets and sizes into local arrays and swap them there,
+  // so the buffer is left unchanged if we fail
+
+  vector<ui32> plane_offsets(nz);
+  vector<ui32> plane_sizes(nz);
+  memcpy(plane_offsets.data(), _volBuf.getPtr(), index_array_size);
+  memcpy(plane_sizes.data(),
+         (char *) _volBuf.getPtr() + index_array_size, index_array_size);
+  BE_to_array_32(plane_offsets.data(), index_array_size);
+  BE_to_array_32(plane_sizes.data(), index_array_size);
 
   // create work buffer
 
@@ -6105,18 +6298,21 @@ int MdvxField::decompress() const
     char *compressed_plane = NULL;
     void *uncompressed_plane = NULL;
     ui64 nbytes_uncompressed = 0;
-    ui32 this_offset = plane_offsets[iz] + 2 * index_array_size;
+    int64_t this_offset = (int64_t) plane_offsets[iz] + 2 * index_array_size;
+    int64_t this_size = plane_sizes[iz];
 
-    // check for valid offset
+    // check the plane lies within the buffer
 
-    if (this_offset > _volBuf.getLen() - 1) {
+    if (this_offset > nbytes_buf - 1 ||
+        this_size > nbytes_buf - this_offset) {
       _errStr += "ERROR - MdvxField::decompress.\n";
       char errstr[1024];
       snprintf(errstr, 1024,
                "  Field, plane: %s, %d\n", getFieldName(), iz);
       _errStr += errstr;
       snprintf(errstr, 1024,
-               "  Bad field offset: %ud\n", this_offset);
+               "  Bad plane offset, size: %ld, %ld, buffer len: %ld\n",
+               (long) this_offset, (long) this_size, (long) nbytes_buf);
       _errStr += errstr;
       return -1;
     }
@@ -6132,7 +6328,7 @@ int MdvxField::decompress() const
       return -1;
     }
 
-    if ((int) nbytes_uncompressed != nbytes_plane) {
+    if ((int64_t) nbytes_uncompressed != nbytes_plane) {
       _errStr += "ERROR - MdvxField::decompress.\n";
       _errStr +=  "  Wrong number of bytes in plane.\n";
       char errstr[128];
@@ -6150,7 +6346,7 @@ int MdvxField::decompress() const
 
   // check
   
-  if ((int) workBuf.getLen() != nbytes_vol) {
+  if ((int64_t) workBuf.getLen() != nbytes_vol) {
     _errStr += "ERROR - MdvxField::decompress.\n";
     _errStr +=  "  Wrong number of bytes in vol.\n";
     char errstr[128];
@@ -6188,24 +6384,37 @@ int MdvxField::_decompress64() const
 {
 
   int nz = _fhdr.nz;
-  int64_t npoints_plane = _fhdr.nx * _fhdr.ny;
+  int64_t npoints_plane = (int64_t) _fhdr.nx * _fhdr.ny;
   int64_t nbytes_plane = npoints_plane * _fhdr.data_element_nbytes;
   int64_t nbytes_vol = nz * nbytes_plane;
   int64_t index_array_size =  nz * sizeof(ui64);
-
-  // get plane offsets and sizes
-  // these follow the 64-bit flag
-
+  int64_t nbytes_buf = _volBuf.getLen();
   ui32 flags64[2];
+  int64_t header_size = sizeof(flags64) + 2 * index_array_size;
+
+  // check the buffer is big enough to hold the flags and plane index
+
+  if (nz < 0 || nbytes_buf < header_size) {
+    _errStr += "ERROR - MdvxField::decompress64.\n";
+    char errstr[1024];
+    snprintf(errstr, 1024,
+             "  Field: %s, nz: %d, buffer too short for index: %ld bytes\n",
+             getFieldName(), nz, (long) nbytes_buf);
+    _errStr += errstr;
+    return -1;
+  }
+
+  // get plane offsets and sizes - these follow the 64-bit flag.
+  // copy them into local arrays and swap them there,
+  // so the buffer is left unchanged if we fail
+
   char *offsetsStart = (char *) _volBuf.getPtr() + sizeof(flags64);
-  
-  ui64 *plane_offsets = (ui64 *) offsetsStart;
-  ui64 *plane_sizes = plane_offsets + nz;
-
-  // swap offsets and sizes
-
-  BE_to_array_64(plane_offsets, index_array_size);
-  BE_to_array_64(plane_sizes, index_array_size);
+  vector<ui64> plane_offsets(nz);
+  vector<ui64> plane_sizes(nz);
+  memcpy(plane_offsets.data(), offsetsStart, index_array_size);
+  memcpy(plane_sizes.data(), offsetsStart + index_array_size, index_array_size);
+  BE_to_array_64(plane_offsets.data(), index_array_size);
+  BE_to_array_64(plane_sizes.data(), index_array_size);
 
   // create work buffer
 
@@ -6216,21 +6425,25 @@ int MdvxField::_decompress64() const
     char *compressed_plane;
     void *uncompressed_plane;
     ui64 nbytes_uncompressed;
-    ui64 this_offset = plane_offsets[iz] + sizeof(flags64) + 2 * index_array_size;
 
-    // check for valid offset
+    // check the plane lies within the buffer
 
-    if (this_offset > _volBuf.getLen() - 1) {
+    ui64 max_len = nbytes_buf - header_size;
+    if (plane_offsets[iz] >= max_len ||
+        plane_sizes[iz] > max_len - plane_offsets[iz]) {
       _errStr += "ERROR - MdvxField::decompress64.\n";
       char errstr[1024];
       snprintf(errstr, 1024,
                "  Field, plane: %s, %d\n", getFieldName(), iz);
       _errStr += errstr;
       snprintf(errstr, 1024,
-               "  Bad field offset: %lu\n", (unsigned long) this_offset);
+               "  Bad plane offset, size: %lu, %lu, buffer len: %ld\n",
+               (unsigned long) plane_offsets[iz],
+               (unsigned long) plane_sizes[iz], (long) nbytes_buf);
       _errStr += errstr;
       return -1;
     }
+    ui64 this_offset = plane_offsets[iz] + header_size;
 
     compressed_plane = ((char *) _volBuf.getPtr() + this_offset);
     
@@ -6243,7 +6456,7 @@ int MdvxField::_decompress64() const
       return -1;
     }
 
-    if ((int) nbytes_uncompressed != nbytes_plane) {
+    if ((int64_t) nbytes_uncompressed != nbytes_plane) {
       _errStr += "ERROR - MdvxField::decompress64.\n";
       _errStr +=  "  Wrong number of bytes in plane.\n";
       char errstr[1024];
@@ -6261,8 +6474,8 @@ int MdvxField::_decompress64() const
 
   // check
   
-  if ((int) workBuf.getLen() != nbytes_vol) {
-    _errStr += "ERROR - MdvxField::decompress.\n";
+  if ((int64_t) workBuf.getLen() != nbytes_vol) {
+    _errStr += "ERROR - MdvxField::decompress64.\n";
     _errStr +=  "  Wrong number of bytes in vol.\n";
     char errstr[1024];
     snprintf(errstr, 1024, "  %ld expected, %ld found.\n",
@@ -6299,7 +6512,7 @@ int MdvxField::_decompressGzipVol() const
   
 {
 
-  int64_t npoints_plane = _fhdr.nx * _fhdr.ny;
+  int64_t npoints_plane = (int64_t) _fhdr.nx * _fhdr.ny;
   int64_t nbytes_plane = npoints_plane * _fhdr.data_element_nbytes;
   int64_t nbytes_vol = _fhdr.nz * nbytes_plane;
 
@@ -6318,7 +6531,7 @@ int MdvxField::_decompressGzipVol() const
 
   // check size
 
-  if ((int) nbytes_uncompressed != nbytes_vol) {
+  if ((int64_t) nbytes_uncompressed != nbytes_vol) {
     _errStr += "ERROR - MdvxField::_decompressGzipVol.\n";
     _errStr +=  "  Wrong number of bytes in vol.\n";
     char errstr[1024];
@@ -6882,7 +7095,13 @@ int MdvxField::_write_volume(TaFile &outfile,
 
   // compress if previously requested
 
-  compressIfRequested();
+  if (compressIfRequested()) {
+    _errStr += "ERROR - MdvxField::_write_volume.\n";
+    _errStr += "  Cannot compress field: ";
+    _errStr += _fhdr.field_name;
+    _errStr += "\n";
+    return -1;
+  }
 
   // get sizes
 

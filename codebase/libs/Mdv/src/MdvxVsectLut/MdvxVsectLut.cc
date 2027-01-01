@@ -107,6 +107,13 @@ void MdvxVsectLut::computeSamplePts(const vector<Mdvx::vsect_waypt_t> &waypts,
   // compute dkm from length and number of sampling points
   
   _nSamplesRequested = n_samples;
+
+  // the sample points have changed, so the offsets and weights
+  // must be recomputed
+
+  _offsetsComputed = false;
+  _weightsComputed = false;
+
   if (count == 0) {
     _dxKm = 1.0;
   } else {
@@ -171,6 +178,11 @@ void MdvxVsectLut::computeOffsets(const MdvxProj &proj)
     }
   }
 
+  // weights computed for a different grid are now out of date
+
+  if (memcmp(&_proj.getCoord(), &proj.getCoord(), sizeof(Mdvx::coord_t))) {
+    _weightsComputed = false;
+  }
   _offsetsComputed = true;
   _proj = proj;
 
@@ -189,7 +201,7 @@ void MdvxVsectLut::computeOffsets(const vector<Mdvx::vsect_waypt_t> &waypts,
 
   // do not recompute if nothing has changed
 
-  if (_geometryChanged(waypts, n_samples, proj)) {
+  if (_geometryChanged(waypts, n_samples, proj) || !_offsetsComputed) {
     computeOffsets(proj);
   }
 
@@ -222,6 +234,12 @@ void MdvxVsectLut::computeWeights(const MdvxProj &proj)
 
 	int ix = (int) xx;
 	int iy = (int) yy;
+
+	// neighbours to the east and north - on the last column or row
+	// these are clamped to the edge, so they stay inside the plane
+
+	int ix1 = (ix < coord.nx - 1) ? ix + 1 : ix;
+	int iy1 = (iy < coord.ny - 1) ? iy + 1 : iy;
 
 	double diff_x = xx - ix;
 	double diff_y = yy - iy;
@@ -270,18 +288,18 @@ void MdvxVsectLut::computeWeights(const MdvxProj &proj)
 
 	// load up lut entry
 
-	int64_t index = iy * coord.nx + ix;
+	int64_t nx = coord.nx;
 
-	entry.offsets[0] = index;
+	entry.offsets[0] = iy * nx + ix;
 	entry.wts[0] = sw_inv / sum_inv;
 
-	entry.offsets[1] = index + 1;
+	entry.offsets[1] = iy * nx + ix1;
 	entry.wts[1] = se_inv / sum_inv;
 	
-	entry.offsets[2] = index + 1 + coord.nx;
+	entry.offsets[2] = iy1 * nx + ix1;
 	entry.wts[2] = ne_inv / sum_inv;
 
-	entry.offsets[3] = index + coord.nx;
+	entry.offsets[3] = iy1 * nx + ix;
 	entry.wts[3] = nw_inv / sum_inv;
 
 	entry.set = true;
@@ -294,6 +312,11 @@ void MdvxVsectLut::computeWeights(const MdvxProj &proj)
 
   } // i
 
+  // offsets computed for a different grid are now out of date
+
+  if (memcmp(&_proj.getCoord(), &proj.getCoord(), sizeof(Mdvx::coord_t))) {
+    _offsetsComputed = false;
+  }
   _weightsComputed = true;
   _proj = proj;
 
@@ -312,7 +335,7 @@ void MdvxVsectLut::computeWeights(const vector<Mdvx::vsect_waypt_t> &waypts,
 
   // do not recompute if nothing has changed
 
-  if (_geometryChanged(waypts, n_samples, proj)) {
+  if (_geometryChanged(waypts, n_samples, proj) || !_weightsComputed) {
     computeWeights(proj);
   }
 
@@ -358,9 +381,13 @@ bool MdvxVsectLut::_geometryChanged(const vector<Mdvx::vsect_waypt_t> &waypts,
     coordsDiffer = false;
   }
 
-  // do not recompute if nothing has changed
+  // if the geometry has changed, both the offsets and the weights
+  // are out of date. The callers also check their own computed flag,
+  // since offsets and weights are computed separately.
 
-  if (samplePtsDiffer || coordsDiffer || !_offsetsComputed) {
+  if (samplePtsDiffer || coordsDiffer) {
+    _offsetsComputed = false;
+    _weightsComputed = false;
     return true;
   } else {
     return false;
