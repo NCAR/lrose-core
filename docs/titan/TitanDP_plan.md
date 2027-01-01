@@ -2,7 +2,7 @@
 
 Plan, 2026-12-21; revised 2026-12-26 for the stage 2 decisions, and
 2026-12-28, when the Lucid TITAN display plan (formerly
-`codebase/apps/radar/src/Lucid/docs/titan_display_plan.md`, 2026-12-27)
+`codebase/apps/displays/src/Lucid/docs/titan_display_plan.md`, 2026-12-27)
 was merged in as §4, so that there is one plan; status brought up to
 date 2026-12-30.
 
@@ -57,7 +57,7 @@ Related: [TitanDP_storm_properties_plan.md](TitanDP_storm_properties_plan.md)
 storms are held in memory),
 [TitanDP_tests.md](TitanDP_tests.md),
 [TitanDP_test_log.md](TitanDP_test_log.md),
-`codebase/apps/radar/src/Lucid/docs/review_2026-12-21.md` (the general
+`codebase/apps/displays/src/Lucid/docs/review_2026-12-21.md` (the general
 Lucid review).
 
 ## 1. Why this order
@@ -235,7 +235,7 @@ Rview- and TimeHist-type displays in Lucid, reading TitanDP files,
 showing the storms, the tracks and the new storm properties. Rview and
 TimeHist stay as they are, as the v5 reference (user, 2026-12-20).
 Lucid is the Qt replacement for CIDD, with its own docs
-(`codebase/apps/radar/src/Lucid/docs`).
+(`codebase/apps/displays/src/Lucid/docs`).
 
 History: the general review of Lucid was done 2026-12-21
 (`review_2026-12-21.md`: bugs, cleanup, signals and slots, RGBA image

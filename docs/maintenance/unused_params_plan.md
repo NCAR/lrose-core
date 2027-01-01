@@ -64,8 +64,8 @@ is removed.
 ## Background
 
 Lucid's parameters were cleaned up this way in December 2026
-(`codebase/apps/radar/src/Lucid/docs/parameter_status.txt` and review
-§4 item 8 in `codebase/apps/radar/src/Lucid/docs/review_2026-12-21.md`).
+(`codebase/apps/displays/src/Lucid/docs/parameter_status.txt` and review
+§4 item 8 in `codebase/apps/displays/src/Lucid/docs/review_2026-12-21.md`).
 A survey of `paramdef.Lucid` found 266 parameters, of which 23 were read
 by no code; about ten more were read only into state that nothing used.
 All were confirmed by hand and removed.
@@ -95,7 +95,7 @@ By group:
 - Apps built by CMake, that is, listed with `lrose_add_app()` in their
   category manifest. Six directories with paramdef files are not built,
   and go in a separate section of the output, unchecked:
-  `radar/src/Ecco/ResTestEcco`, `radar/src/HawkEye/legacy/HawkEyeGl`,
+  `radar/src/Ecco/ResTestEcco`, `displays/src/HawkEye/legacy/HawkEyeGl`,
   `radar/src/HcrVelCorrect/ReadEgm2008`, `radar/src/RadarModelQc`,
   `radar/src/TerrainHtServer` and `spdb_utils/src/SpdbMultSim`.
 - Leave out the TDRP test apps in `apps/tdrp` (4 paramdef files).
@@ -148,7 +148,7 @@ what is left.
    before. Discard the worktree afterwards; the removal itself is a
    separate step (see "Removal").
 5. Calibrate on Lucid first. A pass over Lucid before its cleanup
-   (`git show 9467a1667:codebase/apps/radar/src/Lucid/paramdef.Lucid`)
+   (`git show 9467a1667:codebase/apps/displays/src/Lucid/paramdef.Lucid`)
    should find the same 23 parameters, and no others. Explain every
    extra parameter it reports (a false positive) and every one of the
    23 it misses before going on. The roughly ten **no effect**
