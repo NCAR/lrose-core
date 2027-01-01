@@ -45,6 +45,7 @@
 #include <toolsa/DateTime.hh>
 #include <didss/LdataInfo.hh>
 #include <titan/TitanDPDay.hh>
+#include <titan/dp/StormsFile.hh>
 #include <algorithm>
 #include <sys/stat.h>
 #include <exception>
@@ -1291,8 +1292,8 @@ int TitanServer::_compileTrackSet(TitanTrackFile &tfile)
 // for the requested scan (_findScan) and its time rules are shared
 // with v5; only the scan list, the latest scan and the read differ.
 
-// TitanDP storms file extension, after YYYYMMDD. (StormsFile.hh)
-static const char *kDpStormsExt = "storms.nc";
+// TitanDP storms file extension, after YYYYMMDD.
+static const char *kDpStormsExt = titan_dp::kStormsFileExt;
 
 /////////////////////////////////////////////////////////////////////
 // Format of the files for a day, or FORMAT_NONE if there are none.
@@ -1704,7 +1705,11 @@ int TitanServer::_fillEntryDP(TitanDPDay &day, int64_t stormIndex,
   // does not hold it, so convertToLegacy() leaves it zero.
   entry._scan.nbytes_char = TITAN_N_GRID_LABELS * TITAN_GRID_UNITS_LEN;
   entry._scan.grid.nbytes_char = TITAN_N_GRID_LABELS * TITAN_GRID_UNITS_LEN;
-  entry._gprops = conv.gprops(stormIndex).convertToLegacy();
+  // the hail set by the union type: TitanDP holds both sets, so the
+  // value-based guess would put the HDA set in the union of a storm
+  // whose Titan hail metrics are all zero
+  entry._gprops = conv.gprops(stormIndex).convertToLegacy(
+      conv.stormParams().gprops_union_type);
 
   if (_readLprops || _readDbzHist || _readRuns || _readProjRuns) {
     if (day.loadDetails(iscan)) {

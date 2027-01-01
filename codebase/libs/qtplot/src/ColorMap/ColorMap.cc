@@ -141,6 +141,7 @@ static RGB
 
 ColorMap::CmapEntry::CmapEntry() :
         colorName(""),
+        label(""),
         red(0),
         green(0),
         blue(0),
@@ -221,6 +222,7 @@ ColorMap::CmapEntry &ColorMap::CmapEntry::_copy(const CmapEntry &rhs)
 {
   if (this != &rhs) {
     colorName = rhs.colorName;
+    label = rhs.label;
     red = rhs.red;
     green = rhs.green;
     blue = rhs.blue;
@@ -679,13 +681,13 @@ int ColorMap::readRalMap(const std::string &file_path)
   char line[BUFSIZ];
   while(fgets(line, BUFSIZ, file) != NULL) {
     
-    string colorname;
+    string colorname, label;
     double start_val, end_val;
-    if (_parseRalColorScaleLine(line, start_val, end_val, colorname) == 0) {
+    if (_parseRalColorScaleLine(line, start_val, end_val,
+                                colorname, label) == 0) {
       CmapEntry entry;
-      // strip the color name of any "!" characters
-      colorname.erase(std::remove(colorname.begin(), colorname.end(), '!'), colorname.end());
       entry.colorName = colorname;
+      entry.label = label;
       entry.minVal = start_val;
       entry.maxVal = end_val;
       _entries.push_back(entry);
@@ -776,9 +778,12 @@ int ColorMap::readRalMap(const std::string &file_path)
 int ColorMap::_parseRalColorScaleLine(const char *line, 
                                       double &start_val, 
                                       double &end_val, 
-                                      string &colorname)
+                                      string &colorname,
+                                      string &label)
   
 {
+
+  label.clear();
 
   // check for starting #
 
@@ -790,9 +795,24 @@ int ColorMap::_parseRalColorScaleLine(const char *line,
     return -1;
   }
   
-  // tokenize the line on white space
+  // an optional label follows a '!': "minval maxval colorname !label"
 
   string lineStr(line);
+  size_t bang = lineStr.find('!');
+  if (bang != string::npos) {
+    label = lineStr.substr(bang + 1);
+    lineStr.resize(bang);
+    size_t first = label.find_first_not_of(" \t\r\n");
+    size_t last = label.find_last_not_of(" \t\r\n");
+    if (first == string::npos) {
+      label.clear();
+    } else {
+      label = label.substr(first, last - first + 1);
+    }
+  }
+
+  // tokenize the line on white space
+
   for (size_t ii = 0; ii < lineStr.size(); ii++) {
     if (isspace(lineStr[ii])) {
       lineStr[ii] = ' ';
@@ -881,7 +901,11 @@ void ColorMap::print(ostream &out) const
 	<< entry.colorName << ", "
 	<< entry.red << ", "
 	<< entry.green << ", "
-	<< entry.blue << endl;
+	<< entry.blue;
+    if (!entry.label.empty()) {
+      out << ", label: " << entry.label;
+    }
+    out << endl;
   }
   out << "============================" << endl;
 

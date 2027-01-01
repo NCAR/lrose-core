@@ -120,6 +120,7 @@ set (SRCS
       ./TitanDP/io/TracksFileReader.cc
       ./TitanDP/io/TracksFileWriter.cc
       ./TitanDP/model/Dataset.cc
+      ./TitanDP/model/DpParams.cc
       ./TitanDP/model/ExtColumns.cc
       ./TitanDP/model/TrackSet.cc
       ./TitanDP/schema/Fields.cc

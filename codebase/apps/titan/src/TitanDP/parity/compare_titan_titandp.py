@@ -5,7 +5,7 @@
 #
 # Compares a Tstorms2NetCDF conversion of the v5 Titan files for one
 # day (titan_YYYYMMDD.nc) with the TitanDP storms and tracks files for
-# the same day (YYYYMMDD.storms.nc, YYYYMMDD.tracks.nc), run with the
+# the same day (YYYYMMDD.titandp.storms.nc, YYYYMMDD.titandp.tracks.nc), run with the
 # same params on the same input.
 #
 # - Scans are matched by time.
@@ -30,9 +30,12 @@
 # gprops union type, the commit counters), the fixed-size v5 parent
 # and child arrays (compared as links), max_complex_track_num (v5
 # stores the last complex track created, TitanDP the highest present),
-# and the file write times.
+# the file write times, and the hail metrics v5 did not compute: v5
+# holds one set in a union (gprops_union_type: the Titan metrics, or
+# the NEXRAD HDA), and its other set is zero, while TitanDP stores
+# both.
 #
-# Usage: compare_titan_titandp.py [-n N] titan_YYYYMMDD.nc YYYYMMDD.storms.nc
+# Usage: compare_titan_titandp.py [-n N] titan_YYYYMMDD.nc YYYYMMDD.titandp.storms.nc
 #   The tracks file is found next to the storms file.
 #   -n N  print at most N differences (default 30)
 #
@@ -89,6 +92,23 @@ EXPECTED = [
     "TitanDP the highest present",
     "file_time: when the files were written",
 ]
+
+# The two hail metric sets; v5 computed one (its gprops_union_type),
+# TitanDP both. UNION_HAIL 1, UNION_NEXRAD_HDA 2 (storm_v5.h).
+HAIL_TITAN = {"hail_FOKRcategory", "hail_waldvogelProbability",
+              "hail_hailMassAloft", "hail_vihm"}
+HAIL_HDA = {"hail_poh", "hail_shi", "hail_posh", "hail_mehs"}
+
+
+def hail_not_in_v5(v5):
+    """The hail columns the v5 file did not compute, and a label."""
+    union = int(v5.params.get("gprops_union_type", 0))
+    if union == 1:
+        return HAIL_HDA, "NEXRAD HDA (v5 computed the Titan hail metrics)"
+    if union == 2:
+        return HAIL_TITAN, "Titan hail metrics (v5 computed the NEXRAD HDA)"
+    return HAIL_TITAN | HAIL_HDA, "all hail metrics (v5 computed none)"
+
 
 
 def fill_value(var):
@@ -281,7 +301,7 @@ def compare_storms(a, b, rep):
     storm_map = {}
     scan_map = {}
     skip_scans = POSITIONS["scans"]
-    skip_gprops = POSITIONS["gprops"]
+    skip_gprops = POSITIONS["gprops"] | hail_not_in_v5(a)[0]
     for t in common:
         ia = int(np.nonzero(a.times == t)[0][0])
         ib = int(np.nonzero(b.times == t)[0][0])
@@ -456,15 +476,15 @@ def main():
         args = args[2:]
     if len(args) != 2:
         print("usage: compare_titan_titandp.py [-n N] titan_YYYYMMDD.nc "
-              "YYYYMMDD.storms.nc", file=sys.stderr)
+              "YYYYMMDD.titandp.storms.nc", file=sys.stderr)
         sys.exit(2)
     v5_path, dp_path = args
-    if not dp_path.endswith(".storms.nc"):
+    if not dp_path.endswith(".titandp.storms.nc"):
         print("compare_titan_titandp: the TitanDP file must be "
-              "YYYYMMDD.storms.nc", file=sys.stderr)
+              "YYYYMMDD.titandp.storms.nc", file=sys.stderr)
         sys.exit(2)
     a = Side("v5", v5_path, v5_path)
-    b = Side("TitanDP", dp_path, dp_path.replace(".storms.nc", ".tracks.nc"))
+    b = Side("TitanDP", dp_path, dp_path.replace(".titandp.storms.nc", ".titandp.tracks.nc"))
     rep = Report(max_print)
 
     storm_map, _, nscans = compare_storms(a, b, rep)
@@ -483,7 +503,8 @@ def main():
         f"; total {sum(rep.compared.values())}")
     print(f"  values that differ within the tolerance: {rep.within}")
     print("  expected differences, not compared:")
-    for e in EXPECTED:
+    for e in EXPECTED + ["hail metrics v5 did not compute, zero in v5: " +
+                         hail_not_in_v5(a)[1]]:
         print("    - " + e)
     if rep.ndiff == 0:
         print("compare_titan_titandp: OK, no differences beyond tolerance")

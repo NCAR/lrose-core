@@ -55,6 +55,8 @@
 #include <string>
 #include <type_traits>
 #include <vector>
+#include <titan/dp/DpParams.hh>
+#include <titan/dp/ExtColumns.hh>
 #include <titan/dp/Fields.hh>
 #include <titan/dp/Grid.hh>
 #include <titan/dp/Span.hh>
@@ -190,6 +192,54 @@ void printTable(FILE *out, const char *indent, const char *title,
     fprintf(out, "\n");
   }
 
+}
+
+// An extension column value of row irow: one value, or for a 2-D
+// column its values, space separated, in brackets.
+
+inline std::string extValueStr(const titan_dp::ExtColumnSet &ext,
+                               size_t icol, size_t irow)
+{
+  const titan_dp::ExtColumn &col = ext.column(icol);
+  if (col.dimName.empty()) {
+    return valueStr(ext.value(icol, irow));
+  }
+  std::string text = "[";
+  for (size_t k = 0; k < col.width; k++) {
+    if (k > 0) {
+      text += " ";
+    }
+    text += valueStr(ext.value(icol, irow, k));
+  }
+  return text + "]";
+}
+
+// The DP settings as 'name = value(s) units' lines; arrays are
+// listed with their dimension.
+
+inline void printDpParams(FILE *out, const char *indent,
+                          const titan_dp::DpParams &params)
+{
+  using titan_dp::DpParam;
+  for (const auto &e : params.entries()) {
+    const DpParam &p = e.second;
+    std::string text;
+    for (size_t i = 0; i < p.size(); i++) {
+      if (i > 0) {
+        text += ", ";
+      }
+      switch (p.type) {
+        case DpParam::Type::kInt: text += std::to_string(p.ints[i]); break;
+        case DpParam::Type::kDouble: text += valueStr(p.doubles[i]); break;
+        case DpParam::Type::kString: text += "\"" + p.strings[i] + "\""; break;
+      }
+    }
+    if (!p.isScalar()) {
+      text = "{" + text + "} (" + p.dimName + ")";
+    }
+    fprintf(out, "%s%s = %s%s%s\n", indent, p.name.c_str(), text.c_str(),
+            p.units.empty() ? "" : " ", p.units.c_str());
+  }
 }
 
 // a list of integers, space separated

@@ -40,6 +40,7 @@
 #include <cmath>
 #include <algorithm>
 #include <limits>
+#include <ctime>
 #include <QtCore/QLineF>
 #include <QtGui/QPainterPath>
 
@@ -1028,6 +1029,7 @@ void WorldPlot::drawAxisLeft(QPainter &painter,
                            _yTickMin, _yTickDelta);
 
   if (_leftTicks.size() < 2) {
+    painter.restore();
     return;
   }
 	
@@ -1133,6 +1135,7 @@ void WorldPlot::drawAxisRight(QPainter &painter,
                             _yNTicksIdeal, _ySpecifyTicks,
                             _yTickMin, _yTickDelta);
   if (_rightTicks.size() < 2) {
+    painter.restore();
     return;
   }
 	
@@ -1240,6 +1243,7 @@ void WorldPlot::drawAxisBottom(QPainter &painter,
                              _xNTicksIdeal, _xSpecifyTicks,
                              _xTickMin, _xTickDelta);
   if (_bottomTicks.size() < 2) {
+    painter.restore();
     return;
   }
 	
@@ -1355,6 +1359,7 @@ void WorldPlot::drawAxisTop(QPainter &painter,
                           _xNTicksIdeal, _xSpecifyTicks,
                           _xTickMin, _xTickDelta);
   if (_topTicks.size() < 2) {
+    painter.restore();
     return;
   }
   
@@ -1592,6 +1597,202 @@ string WorldPlot::getAxisLabel(double delta, double val)
 
   return text;
     
+}
+
+//////////////////////////////////////////////////////////
+// Time axis at the bottom (ported from HawkEye's drawTimeAxes, for
+// the TITAN time histories). The x world coordinate is seconds since
+// startTime. The tick interval is the smallest canonical interval
+// that leaves room for about three labels' width between ticks; the
+// labels are HH:MM, or HH:MM:SS below a minute. A day boundary gets
+// a full-height line. Ticks are always drawn, the labels only if
+// doLabels, so stacked panels can share the labels of the bottom one.
+
+int WorldPlot::timeTickIntervalSecs(double minIntervalSecs)
+{
+  static const int canonicalSecs[] = {
+    1, 2, 3, 5, 10, 15, 20, 30,
+    1 * 60, 2 * 60, 3 * 60, 5 * 60, 10 * 60, 15 * 60, 20 * 60, 30 * 60,
+    1 * 3600, 2 * 3600, 3 * 3600, 4 * 3600, 6 * 3600, 8 * 3600,
+    12 * 3600, 24 * 3600 };
+  for (int secs : canonicalSecs) {
+    if (secs >= minIntervalSecs) {
+      return secs;
+    }
+  }
+  return 24 * 3600;
+}
+
+void WorldPlot::drawTimeAxisBottom(QPainter &painter,
+                                   time_t startTime,
+                                   bool doLabels,
+                                   bool doGrid)
+
+{
+
+  painter.save();
+
+  QColor textColor(_axisTextColor.c_str());
+  QColor lineColor(_axisLineColor.c_str());
+
+  painter.setPen(lineColor);
+  painter.drawLine(QLineF(_xMinPixel, _yMinPixel, _xMaxPixel, _yMinPixel));
+
+  QFont font(painter.font());
+  font.setPointSizeF(_tickValuesFontSize);
+  painter.setFont(font);
+  QRect templRect(painter.fontMetrics().tightBoundingRect("00:00:00"));
+  double minIntervalSecs =
+    _xPixelsPerWorld > 0 ? (templRect.width() / _xPixelsPerWorld) * 1.5 : 3600;
+  int intervalSecs = timeTickIntervalSecs(minIntervalSecs);
+
+  // axis units label, at the right end
+
+  font.setPointSizeF(_axisLabelFontSize);
+  font.setBold(true);
+  painter.setFont(font);
+  string units("UTC");
+  QRect htRect(painter.fontMetrics().tightBoundingRect("XXXyyygg"));
+  QRect unitsRect(painter.fontMetrics().tightBoundingRect(units.c_str()));
+  qreal unitsX = (qreal) (_xMaxPixel - unitsRect.width());
+  qreal unitsY = (qreal) (_yMinPixel + htRect.height() - 2);
+  if (doLabels) {
+    painter.setPen(textColor);
+    painter.drawText(QRectF(unitsX, unitsY, unitsRect.width() + 2,
+                            htRect.height() + 5),
+                     Qt::AlignCenter, units.c_str());
+  }
+  font.setPointSizeF(_tickValuesFontSize);
+  painter.setFont(font);
+
+  _bottomTicks.clear();
+  time_t tStart = startTime + (time_t) floor(_xMinWorld);
+  time_t tEnd = startTime + (time_t) ceil(_xMaxWorld);
+  time_t tFirst = ((tStart + intervalSecs - 1) / intervalSecs) * intervalSecs;
+  for (time_t tick = tFirst; tick <= tEnd; tick += intervalSecs) {
+
+    double val = (double) (tick - startTime);
+    double xpix = getXPixel(val);
+    _bottomTicks.push_back(val);
+
+    painter.setPen(lineColor);
+    painter.drawLine(QLineF(xpix, _yMinPixel, xpix, _yMinPixel - _xAxisTickLen));
+
+    if (tick % 86400 == 0) {
+      painter.drawLine(QLineF(xpix, _yMinPixel, xpix, _yMaxPixel));
+    } else if (doGrid && xpix != _xMinPixel && xpix != _xMaxPixel) {
+      painter.setPen(_gridColor.c_str());
+      painter.drawLine(QLineF(xpix, _yMinPixel, xpix, _yMaxPixel));
+    }
+
+    if (doLabels) {
+      struct tm tms;
+      gmtime_r(&tick, &tms);
+      char label[32];
+      if (intervalSecs < 60) {
+        snprintf(label, sizeof(label), "%.2d:%.2d:%.2d",
+                 tms.tm_hour, tms.tm_min, tms.tm_sec);
+      } else {
+        snprintf(label, sizeof(label), "%.2d:%.2d", tms.tm_hour, tms.tm_min);
+      }
+      QRect labelRect(painter.fontMetrics().tightBoundingRect(label));
+      if (((xpix + labelRect.width() / 2 + _axisTextMargin) < unitsX) &&
+          ((xpix - labelRect.width() / 2 - _axisTextMargin) > _xMinPixel)) {
+        painter.setPen(textColor);
+        painter.drawText(QRectF(xpix - labelRect.width() / 2.0, unitsY,
+                                labelRect.width() + 2, labelRect.height() + 5),
+                         Qt::AlignCenter, label);
+      }
+    }
+
+  }
+
+  painter.restore();
+
+}
+
+//////////////////////////////////////////////////////////
+// Left axis for a log10 scale: the y world coordinate is log10 of the
+// value. Ticks at each decade, labelled with the value (0.01 ... 1e+06),
+// and at 2 and 5 times the decade, unlabelled, when the decades are
+// far enough apart to show them.
+
+void WorldPlot::drawAxisLeftLog10(QPainter &painter,
+                                  const string &units,
+                                  bool doGrid)
+
+{
+
+  painter.save();
+
+  QColor textColor(_axisTextColor.c_str());
+  QColor lineColor(_axisLineColor.c_str());
+
+  painter.setPen(lineColor);
+  painter.drawLine(QLineF(_xMinPixel, _yMinPixel, _xMinPixel, _yMaxPixel));
+
+  QFont font(painter.font());
+  font.setPointSizeF(_axisLabelFontSize);
+  font.setBold(true);
+  painter.setFont(font);
+  QRect unitsRect(painter.fontMetrics().tightBoundingRect(units.c_str()));
+  qreal unitsX = (qreal) (_xMinPixel - unitsRect.width() - _axisTextMargin);
+  qreal unitsY = (qreal) (_yMaxPixel + (unitsRect.height() / 2));
+  painter.setPen(textColor);
+  painter.drawText(QRectF(unitsX, unitsY, unitsRect.width() + 2,
+                          unitsRect.height() + 5),
+                   Qt::AlignCenter, units.c_str());
+
+  font.setPointSizeF(_tickValuesFontSize);
+  painter.setFont(font);
+  double pixPerDecade = fabs(_yPixelsPerWorld);
+  bool minorTicks = pixPerDecade > 40;
+
+  _leftTicks.clear();
+  int dMin = (int) floor(_yMinWorld);
+  int dMax = (int) ceil(_yMaxWorld);
+  for (int decade = dMin; decade <= dMax; decade++) {
+    for (int mult : {1, 2, 5}) {
+      if (mult != 1 && !minorTicks) {
+        continue;
+      }
+      double val = decade + log10((double) mult);
+      if (val < _yMinWorld || val > _yMaxWorld) {
+        continue;
+      }
+      double ypix = getYPixel(val);
+      painter.setPen(lineColor);
+      int tickLen = mult == 1 ? _yAxisTickLen : _yAxisTickLen / 2;
+      painter.drawLine(QLineF(_xMinPixel, ypix, _xMinPixel + tickLen, ypix));
+      if (doGrid && mult == 1 && ypix != _yMinPixel && ypix != _yMaxPixel) {
+        painter.setPen(_gridColor.c_str());
+        painter.drawLine(QLineF(_xMinPixel, ypix, _xMaxPixel, ypix));
+      }
+      if (mult != 1) {
+        continue;
+      }
+      _leftTicks.push_back(val);
+      char label[32];
+      if (decade >= -3 && decade <= 5) {
+        snprintf(label, sizeof(label), "%g", pow(10.0, decade));
+      } else {
+        snprintf(label, sizeof(label), "1e%d", decade);
+      }
+      QRect labelRect(painter.fontMetrics().tightBoundingRect(label));
+      qreal labelX = (qreal) (_xMinPixel - labelRect.width() - _axisTextMargin);
+      qreal labelY = (qreal) (ypix - (labelRect.height() / 2));
+      if (units.empty() ||
+          fabs(labelY - unitsY) > labelRect.height() + _axisTextMargin) {
+        painter.setPen(textColor);
+        painter.drawText(QRectF(labelX, labelY, labelRect.width() + 2,
+                                labelRect.height() + 2),
+                         Qt::AlignCenter, label);
+      }
+    }
+  }
+
+  painter.restore();
+
 }
 
 //////////////////////////////////////////////////////////
@@ -1858,8 +2059,58 @@ void WorldPlot::drawColorScale(const ColorMap &colorMap,
   QRect tRect(painter.fontMetrics().tightBoundingRect("1.0"));
   int textHt = tRect.height();
   
-  if (colorMap.labelsSetByValue()) {
-  
+  size_t nLabelled = 0;
+  for (const auto &entry : cmap) {
+    if (!entry.label.empty()) {
+      nLabelled++;
+    }
+  }
+
+  if (nLabelled * 2 >= cmap.size()) {
+
+    // labels given per entry in the color scale file (the text after
+    // '!', as in pid.colors), centred in each swatch: the widest label
+    // sets the font, shrunk to fit the swatch width and height. An
+    // entry without a label shows its lower value. Only when at least
+    // half the entries have one: a stray label in a scale of values
+    // (as in ht.colors) leaves the values at the transitions.
+
+    vector<QString> texts;
+    for (size_t ii = 0; ii < cmap.size(); ii++) {
+      const ColorMap::CmapEntry &entry = cmap[ii];
+      texts.push_back(entry.label.empty() ?
+                      QString("%1").arg(entry.minVal, 0, format, ndecimals) :
+                      QString::fromStdString(entry.label));
+    }
+    QFont labelFont(scaledFont);
+    double labelSize = fontSize;
+    const double minLabelSize = 5.0;
+    while (labelSize > minLabelSize) {
+      labelFont.setPointSizeF(labelSize);
+      QFontMetrics fm(labelFont);
+      int widest = 0;
+      for (const QString &text : texts) {
+        widest = std::max(widest, fm.horizontalAdvance(text));
+      }
+      if (widest <= width - 2 && fm.height() <= patchHt) {
+        break;
+      }
+      labelSize -= 0.5;
+    }
+    labelFont.setPointSizeF(std::max(labelSize, minLabelSize));
+    painter.setFont(labelFont);
+    QFontMetrics fm(labelFont);
+    for (size_t ii = 0; ii < cmap.size(); ii++) {
+      // too long even at the smallest size: elided, within the strip
+      QString text = fm.elidedText(texts[ii], Qt::ElideRight, width);
+      painter.drawText(QRectF(xStart, topY[ii], width, patchHt),
+                       Qt::AlignCenter, text);
+    }
+    // the units label, below, at the usual size
+    painter.setFont(scaledFont);
+
+  } else if (colorMap.labelsSetByValue()) {
+
     // label values specified in the color scale file
     
     const vector<ColorMap::CmapLabel> &labels = colorMap.getSpecifiedLabels();

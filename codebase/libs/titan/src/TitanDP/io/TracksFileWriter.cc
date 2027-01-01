@@ -49,11 +49,12 @@ namespace titan_dp {
 std::string tracksFilePath(const std::string &dir, int64_t time,
                            const std::string &tag)
 {
-  std::string path = dir + "/" + dayString(time) + ".tracks";
+  std::string path = dir + "/" + dayString(time) + "." + kTracksFileExt;
   if (!tag.empty()) {
-    path += "." + tag;
+    // YYYYMMDD.titandp.tracks.<tag>.nc
+    path.insert(path.size() - 3, "." + tag);
   }
-  return path + ".nc";
+  return path;
 }
 
 namespace {

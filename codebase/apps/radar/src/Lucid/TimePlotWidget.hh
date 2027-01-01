@@ -39,6 +39,11 @@ public:
 
   void setMovieState(time_t startTime, int nFrames,
                      double frameIntervalSecs, int selectedFrame);
+  // Irregular frames (scan frames): the frame edges, one more than the
+  // frames, used for drawing the frames and for selecting one by
+  // clicking; empty for the regular frames of the movie definition,
+  // which range gestures always use. Set before setMovieState().
+  void setFrameEdges(const std::vector<time_t> &edges);
   void setGridSeries(const TimePlotSeries &series, time_t selectedTime);
   void setProductSeries(const std::vector<TimePlotSeries> &series);
   void setRenderedFrames(const std::vector<bool> &renderedFrames,
@@ -72,6 +77,7 @@ private:
   double _pressViewEnd;
   double _frameIntervalSecs;
   int _nFrames;
+  std::vector<time_t> _frameEdges;
   int _selectedFrame;
   TimePlotSeries _gridSeries;
   time_t _selectedGridTime;
@@ -85,6 +91,10 @@ private:
   QRectF _plotRect() const;
   double _pixelForTime(double time) const;
   double _timeForPixel(double x, double start, double end) const;
+  int _frameCount() const;
+  double _frameLeft(int frame) const;
+  double _frameRight(int frame) const;
+  int _frameAt(double time) const;
   double _floorToFrame(double time) const;
   double _ceilToFrame(double time) const;
   void _updateMinimumHeight();

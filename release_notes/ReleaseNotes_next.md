@@ -43,9 +43,12 @@
 
 # Titan
 
-* **New: TitanDP** (`apps/titan/TitanDP`), a dual-polarization version of Titan, under development. This release identifies and tracks storms on reflectivity, and gives the same storms and tracks as Titan on the test cases; the dual-polarization storm properties come in later releases. It writes a pair of NetCDF files per day, `YYYYMMDD.storms.nc` and `YYYYMMDD.tracks.nc`, and can retrack existing storms files with other tracking parameters (`-mode RETRACK`). The file format will gain columns in later releases; files written now will stay readable. Design and test docs are in `docs/titan`.
+* **New: TitanDP** (`apps/titan/TitanDP`), a dual-polarization version of Titan, under development. It identifies and tracks storms on reflectivity, and gives the same storms and tracks as Titan on the test cases. It writes a pair of NetCDF files per day, `YYYYMMDD.titandp.storms.nc` and `YYYYMMDD.titandp.tracks.nc`, and can retrack existing storms files with other tracking parameters (`-mode RETRACK`). The file format will gain columns in later releases; files written now will stay readable. Design and test docs are in `docs/titan`, starting with `TitanDP_plan.md`.
+  * **Enhanced storm properties**, each group off by default, so that with all of them off the Titan properties are unchanged: temperature levels and the storm fractions above and below them (`compute_temp_props`), PID class fractions and derived hail and graupel properties (`compute_pid_props`), ECCO echo type fractions (`compute_echo_type_props`), ZDR and KDP columns (`compute_zdr_kdp_columns`), per-layer properties, among them the dominant PID class and group of each layer for time-height plots (`compute_layer_props`), fixed-bin histograms of any field (`compute_histograms`), statistics of any field over each storm (`compute_storm_stats`), terrain and data-quality properties (`compute_terrain_props`), and the model winds at each storm (`store_model_winds`). The precip flux is also computed from a QPE or precip rate field when one is present (`dp_precip_flux`). The input fields other than the reflectivity are listed by role in `ancillary_input_fields`, and are read only when an enabled property needs them.
   * New library code in `libs/titan` (namespace `titan_dp`, headers in `titan/dp`) for the TitanDP data model and files.
   * New apps: `PrintTitanDP` (prints TitanDP files, or with `-v5` in the Titan v5 layout) and `TitanDPTest` (unit tests and timing).
+
+* **New in Lucid: a TITAN storm and track display** for TitanDP files, under development (set `titan_active`; the Titan menu on the main menu bar opens the Plan view settings, Track selection settings, Time history and Data summary windows). It reads the TitanDP day files directly from `titan_data_dir`, draws the storms and tracks in the plan view (shapes, past and future, forecasts, vectors, annotation by any storm property), selects a complex, simple or partial track by clicking or from a track table, can step the time controller scan by scan ("TITAN scans?"), and plots the selected track's properties in a time-history window: time series, time-height images and stacked distributions of any storm column, the dual-polarization properties included. The main menu's "Movie" is now "Time". Titan v5 files are not supported; Rview stays the display for them.
 
 * **Rview, TimeHist and the other `DsTitanServer` clients can show TitanDP output.** `TitanServer` (`libs/titan`) reads TitanDP files as well as Titan v5 files, and serves them in the v5 structures; set the storm data URL to the TitanDP storms directory. A directory holding both formats is an error. The `TitanServer` class layout changed, so programs built outside lrose-core that link `libtitan` must be rebuilt.
 
@@ -58,6 +61,12 @@
 * **PrintTitanFiles** - for a NetCDF file, prints storms and tracks by default; `-full` now prints the track scan index (it printed zeros).
 
 * **Titan** - the temperature-override message from the sounding is printed only at the verbose debug level.
+
+# ECCO (convective/stratiform partitioning)
+
+* **Freezing and divergence level heights fixed** - `ConvStratFinder` (libs/radar) and `Ecco` interpolated the height of a temperature from the level above the crossing instead of the level below, so the heights came out one level spacing too high. This changes the ECCO echo types (shallow, mid, deep and the stratiform layers) wherever temperature-based levels are used, in the output of Ecco, EccoStats, RadxCartDP, Radx2Grid and Titan (`identify_convective_regions`).
+
+* **Divergence level default is now -25C** (`deep_threshold_temp`, was -12C), as in the ECCO paper (Dixon and Romatschke 2022, https://doi.org/10.1175/JTECH-D-22-0018.1). Params files that set it keep their value.
 
 # MdvSim
 
@@ -72,6 +81,8 @@
 * **apps/ingest/Image2Mdv is back**, rewritten with Qt (`QImage`) in place of Imlib2, which had made it hard to build. It converts PNG, JPEG, BMP and GIF images (TIFF with the Qt imageformats plugins) into RGBA MDV files, for image backgrounds in Lucid and CIDD. The grid can come from a world file (`.pgw`, `.jgw`, ...). Fixes to the projection parameters and to a one-pixel grid offset; older parameter files need `debug` changed to `DEBUG_OFF`/`DEBUG_NORM`/`DEBUG_VERBOSE`. See its `README.md`. `scripts/make_srtm_relief.py` makes shaded-relief test images from SRTM elevation tiles.
 
 * **apps/mdv_utils/Mdv2Image is back**, also rewritten with Qt. It writes each field and plane of an MDV file as an image: RGBA fields with their own colours, data fields through CIDD/Lucid colour scales (new: the old version only wrote RGBA fields). It can write a world file with each image, so Image2Mdv reads the image back onto the same grid. See its `README.md`.
+
+* **Lucid: colour scale labels from the colour scale file.** In a CIDD/RAL `.colors` file, text after `!` on an entry is that entry's label (as in `pid.colors`: `7.5 8.5 #1fa51f !gr/sm-hail`). The qtplot `ColorMap` reader used to fold the label into the colour name, losing it (and turning a named colour with a label, such as `red !rain`, black); it now keeps it as `CmapEntry::label`. Lucid's colour scales show the labels centred in their swatches, in place of the values, when at least half the entries have one, as CIDD did.
 
 # Deprecated applications
 

@@ -65,6 +65,11 @@ const char *const kKgPerM2 = "kg/m2";
 const char *const kKmPerHr = "km/hr";
 const char *const kPercent = "%";
 const char *const kMm = "mm";
+const char *const kMmPerHr = "mm/hr";
+const char *const kPerMin = "/min";
+const char *const kDb = "dB";
+const char *const kDegPerKm = "deg/km";
+const char *const kDegC = "C";
 
 } // namespace
 
@@ -155,8 +160,13 @@ const std::vector<LeafField<FcastProps>> &fcastPropsFields()
       "smoothed proj area centroid x" },
     { "smoothed_proj_area_centroid_y", &P::smoothed_proj_area_centroid_y, kUnitsHoriz,
       "smoothed proj area centroid y" },
-    { "smoothed_speed", &P::smoothed_speed, kUnitsSpeed, "smoothed speed" },
-    { "smoothed_direction", &P::smoothed_direction, kDeg, "smoothed direction" },
+    // Storm speed and direction of motion, not rates, in dval_dt too
+    // (TrForecast::_compute_motion). The speed is converted to km/hr
+    // on lat/lon grids as well, so it is always km/hr.
+    { "smoothed_speed", &P::smoothed_speed, kKmPerHr,
+      "smoothed storm speed", true },
+    { "smoothed_direction", &P::smoothed_direction, kDeg,
+      "smoothed storm direction of motion, degrees true", true },
   };
   return table;
 }
@@ -168,6 +178,117 @@ const std::vector<LeafField<Contingency>> &contingencyFields()
     { "n_success", &C::n_success, kNone, "number of successes" },
     { "n_failure", &C::n_failure, kNone, "number of failures" },
     { "n_false_alarm", &C::n_false_alarm, kNone, "number of false alarms" },
+  };
+  return table;
+}
+
+const std::vector<LeafField<DpProps>> &dpPropsFields()
+{
+  using D = DpProps;
+  static const std::vector<LeafField<D>> table = {
+    { "precip_flux", &D::precip_flux, kM3PerSec,
+      "precip flux from the QPE or precip rate field, over the projected area" },
+    { "precip_rate_mean", &D::precip_rate_mean, kMmPerHr,
+      "mean precip rate over the projected area" },
+    { "precip_rate_max", &D::precip_rate_max, kMmPerHr,
+      "max precip rate over the projected area" },
+    { "freezing_level_ht", &D::freezing_level_ht, kKm,
+      "freezing level, mean over the projected area" },
+    { "ht_minus20", &D::ht_minus20, kKm,
+      "height of -20C, mean over the projected area" },
+    { "divergence_level_ht", &D::divergence_level_ht, kKm,
+      "height of the divergence level temperature, mean over the projected area" },
+    { "top_above_frz", &D::top_above_frz, kKm, "storm top above the freezing level" },
+    { "base_below_frz", &D::base_below_frz, kKm, "storm base below the freezing level" },
+    { "ht_of_dbz_max_above_frz", &D::ht_of_dbz_max_above_frz, kKm,
+      "height of max reflectivity above the freezing level" },
+    { "vol_frac_temp_above_0c", &D::vol_frac_temp_above_0c, kNone,
+      "volume fraction with temperature above 0C" },
+    { "vol_frac_temp_below_0c", &D::vol_frac_temp_below_0c, kNone,
+      "volume fraction with temperature below 0C" },
+    { "vol_frac_mixed_phase_layer", &D::vol_frac_mixed_phase_layer, kNone,
+      "volume fraction between 0C and the divergence level temperature" },
+    { "vol_frac_above_div_level", &D::vol_frac_above_div_level, kNone,
+      "volume fraction colder than the divergence level temperature" },
+    { "vol_frac_temp_missing", &D::vol_frac_temp_missing, kNone,
+      "volume fraction with no temperature" },
+    { "vol_above_frz", &D::vol_above_frz, kKm3, "volume above the freezing level" },
+    { "vol_mixed_phase_layer", &D::vol_mixed_phase_layer, kKm3,
+      "volume between 0C and the divergence level temperature" },
+    { "pid_weather_frac", &D::pid_weather_frac, kNone,
+      "volume fraction with a weather PID class" },
+    { "pid_nonweather_frac", &D::pid_nonweather_frac, kNone,
+      "volume fraction with a non-weather PID code" },
+    { "pid_missing_frac", &D::pid_missing_frac, kNone,
+      "volume fraction with no PID" },
+    { "pid_vol_frac_liquid", &D::pid_vol_frac_liquid, kNone,
+      "volume fraction in the liquid PID classes" },
+    { "pid_vol_frac_ice", &D::pid_vol_frac_ice, kNone,
+      "volume fraction in the ice PID classes" },
+    { "pid_vol_frac_mixed", &D::pid_vol_frac_mixed, kNone,
+      "volume fraction in the mixed-phase PID classes" },
+    { "pid_vol_frac_graupel", &D::pid_vol_frac_graupel, kNone,
+      "volume fraction in the graupel PID classes" },
+    { "pid_vol_frac_hail", &D::pid_vol_frac_hail, kNone,
+      "volume fraction in the hail PID classes" },
+    { "graupel_hail_vol_mixed_phase", &D::graupel_hail_vol_mixed_phase, kKm3,
+      "graupel and hail volume between the freezing and divergence levels" },
+    { "hail_top_ht", &D::hail_top_ht, kKm,
+      "height of the highest cell with a hail PID class" },
+    { "convective_vol_frac", &D::convective_vol_frac, kNone,
+      "volume fraction with a convective echo type" },
+    { "stratiform_vol_frac", &D::stratiform_vol_frac, kNone,
+      "volume fraction with a stratiform echo type" },
+    { "echo_type_missing_frac", &D::echo_type_missing_frac, kNone,
+      "volume fraction with no echo type" },
+    { "convective_area_frac", &D::convective_area_frac, kNone,
+      "projected area fraction whose column echo type is convective" },
+    { "stratiform_area_frac", &D::stratiform_area_frac, kNone,
+      "projected area fraction whose column echo type is stratiform" },
+    { "echo_type_missing_area_frac", &D::echo_type_missing_area_frac, kNone,
+      "projected area fraction with no echo type in the column" },
+    { "zdr_col_vol", &D::zdr_col_vol, kKm3, "ZDR column volume" },
+    { "zdr_col_ht", &D::zdr_col_ht, kKm, "ZDR column top" },
+    { "zdr_col_depth", &D::zdr_col_depth, kKm,
+      "ZDR column top above the freezing level" },
+    { "zdr_col_max", &D::zdr_col_max, kDb, "max ZDR in the ZDR column" },
+    { "kdp_col_vol", &D::kdp_col_vol, kKm3, "KDP column volume" },
+    { "kdp_col_ht", &D::kdp_col_ht, kKm, "KDP column top" },
+    { "kdp_col_depth", &D::kdp_col_depth, kKm,
+      "KDP column top above the freezing level" },
+    { "kdp_col_max", &D::kdp_col_max, kDegPerKm, "max KDP in the KDP column" },
+    { "model_u_mean", &D::model_u_mean, kMPerSec, "model U, steering layer mean" },
+    { "model_v_mean", &D::model_v_mean, kMPerSec, "model V, steering layer mean" },
+    { "shear_0_6km_u", &D::shear_0_6km_u, kMPerSec, "model 0-6 km bulk shear, U" },
+    { "shear_0_6km_v", &D::shear_0_6km_v, kMPerSec, "model 0-6 km bulk shear, V" },
+    { "model_wind_terrain_ht", &D::model_wind_terrain_ht, kKm, "terrain height in the model wind column" },
+    { "shear_base_ht", &D::shear_base_ht, kKm, "base of the bulk shear layer" },
+    { "rh_mean_mid", &D::rh_mean_mid, kPercent, "model RH, mid-level mean" },
+    { "az_shear_max_low", &D::az_shear_max_low, kPerSec, "max azimuthal shear, 0-2 km AGL" },
+    { "az_shear_max_mid", &D::az_shear_max_mid, kPerSec, "max azimuthal shear, 3-6 km AGL" },
+    { "meso_depth", &D::meso_depth, kKm, "depth of rotation above the meso threshold" },
+    { "terrain_ht_mean", &D::terrain_ht_mean, kKm,
+      "terrain height, mean over the projected area" },
+    { "base_agl", &D::base_agl, kKm, "storm base above ground" },
+    { "top_agl", &D::top_agl, kKm, "storm top above ground" },
+    { "coverage_frac", &D::coverage_frac, kNone, "volume fraction with radar coverage" },
+    { "lowest_beam_ht_mean", &D::lowest_beam_ht_mean, kKm,
+      "lowest beam height, mean over the projected area" },
+    { "blocked_frac", &D::blocked_frac, kNone, "volume fraction with beam blockage" },
+    { "ltg_rate", &D::ltg_rate, kPerMin, "lightning rate" },
+    { "ltg_cg_pos_frac", &D::ltg_cg_pos_frac, kNone,
+      "fraction of cloud-to-ground strikes with positive polarity" },
+    { "ltg_count", &D::ltg_count, kNone, "lightning strike count" },
+    { "ltg_count_cg", &D::ltg_count_cg, kNone, "cloud-to-ground strike count" },
+    { "ltg_count_ic", &D::ltg_count_ic, kNone, "intra-cloud strike count" },
+    { "zdr_col_n", &D::zdr_col_n, kNone,
+      "number of ZDR column clumps (0: no column)" },
+    { "kdp_col_n", &D::kdp_col_n, kNone,
+      "number of KDP column clumps (0: no column)" },
+    { "meso_present", &D::meso_present, kNone, "flag: mesocyclone present" },
+    { "temp_source", &D::temp_source, kNone,
+      "temperature source: 1 input volume, 2 model data, 3 model column, "
+      "4 standard atmosphere" },
   };
   return table;
 }
@@ -320,6 +441,49 @@ const std::vector<Field<GpropsRow>> &gpropsFields()
     { "hail_FOKRcategory", &G::hailFOKRcategory, kNone, "Foote-Krauss hail category (0-4)" },
     { "proj_area_polygon", &G::proj_area_polygon, "grid_units",
       "lengths of rays from proj area centroid to polygon vertices" },
+    { "dp_", Embed<G, DpProps>{ &G::dp, &dpPropsFields, false }, kNone, "" },
+  };
+  return table;
+}
+
+const std::vector<LeafField<LayerDpProps>> &layerDpPropsFields()
+{
+  using D = LayerDpProps;
+  static const std::vector<LeafField<D>> table = {
+    { "temp_mean", &D::temp_mean, kDegC,
+      "mean temperature of the storm cells in the layer" },
+    { "pid_weather_frac", &D::pid_weather_frac, kNone,
+      "layer volume fraction with a weather PID class" },
+    { "pid_nonweather_frac", &D::pid_nonweather_frac, kNone,
+      "layer volume fraction with another PID code" },
+    { "pid_missing_frac", &D::pid_missing_frac, kNone,
+      "layer volume fraction with no PID" },
+    { "pid_vol_frac_liquid", &D::pid_vol_frac_liquid, kNone,
+      "layer volume fraction in the liquid PID classes" },
+    { "pid_vol_frac_ice", &D::pid_vol_frac_ice, kNone,
+      "layer volume fraction in the ice PID classes" },
+    { "pid_vol_frac_mixed", &D::pid_vol_frac_mixed, kNone,
+      "layer volume fraction in the mixed-phase PID classes" },
+    { "pid_vol_frac_graupel", &D::pid_vol_frac_graupel, kNone,
+      "layer volume fraction in the graupel PID classes" },
+    { "pid_vol_frac_hail", &D::pid_vol_frac_hail, kNone,
+      "layer volume fraction in the hail PID classes" },
+    { "pid_dominant", &D::pid_dominant, kNone,
+      "PID code of the weather class with the most volume in the layer" },
+    { "pid_dominant_frac", &D::pid_dominant_frac, kNone,
+      "layer volume fraction in the dominant PID class" },
+    { "pid_dominant_group", &D::pid_dominant_group, kNone,
+      "PID group with the most volume in the layer: 1 liquid, 2 ice,"
+      " 3 mixed, 4 graupel, 5 hail" },
+    { "convective_frac", &D::convective_frac, kNone,
+      "layer volume fraction with a convective echo type" },
+    { "stratiform_frac", &D::stratiform_frac, kNone,
+      "layer volume fraction with a stratiform echo type" },
+    { "echo_type_missing_frac", &D::echo_type_missing_frac, kNone,
+      "layer volume fraction with no echo type" },
+    { "zdr_mean", &D::zdr_mean, kDb, "mean ZDR of the storm cells in the layer" },
+    { "kdp_mean", &D::kdp_mean, kDegPerKm,
+      "mean KDP of the storm cells in the layer" },
   };
   return table;
 }
@@ -340,6 +504,7 @@ const std::vector<Field<LayerRow>> &layerFields()
     { "rad_vel_sd", &L::rad_vel_sd, kMPerSec, "sdev of radial velocity" },
     { "vorticity", &L::vorticity, kPerSec, "vorticity" },
     { "convectivity_median", &L::convectivity_median, kNone, "median convectivity" },
+    { "", Embed<L, LayerDpProps>{ &L::dp, &layerDpPropsFields, false }, kNone, "" },
   };
   return table;
 }

@@ -1,6 +1,9 @@
 # TitanDP - NetCDF output: implementation plan
 
-Draft, 2026-12-16. This plan implements
+Draft, 2026-12-16. Status (2026-12-30): Phase 1, M0 to M10, done by
+2026-12-20, and merged into master on 2026-12-21 (pull request #155).
+This page is kept as the record of Phase 1; the work after it is
+planned in [TitanDP_plan.md](TitanDP_plan.md). This plan implements
 [TitanDP_netcdf_io_design.md](./TitanDP_netcdf_io_design.md) (the
 "design", draft of 2026-12-07/08). Section numbers written §N refer to
 the design; sections of this plan are written "Part N".
@@ -89,6 +92,11 @@ done (2026-12-14). What to do now, following `CLAUDE.md`:
 - C++17 is the CMake standard for all targets; no per-target setting is
   needed.
 
+Note, 2026-12-22: the legacy build is no longer maintained, and the
+`Makefile.legacy` files were moved to `deprecated/build/legacy_makefiles`
+(`dd56e2555`). Only the `CMakeLists.txt` files are changed now; the
+legacy-build steps and checks in this page are a record of Phase 1.
+
 ### R3. The entry linked-list offsets are described three ways
 
 - §4.1 says TitanDP drops the v5 "next" pointers.
@@ -171,7 +179,8 @@ from memory, so two rules are needed:
   be a stored column. The model winds for early motion (§3.6) are an
   exception for now: tracking reads them from the input or model data,
   so retracking is exact only while that data is unchanged. Storing
-  them per storm (planned) removes the exception.
+  them per storm removes the exception (done 2026-12-26 in stage 2,
+  storm properties S3b: `dp_model_u_mean`, `dp_model_v_mean`).
 
 The retrack test (M9) checks this: it compares the files and must find
 them identical, not just equal within a tolerance.
@@ -253,11 +262,15 @@ default is accepted.
 | D5 | Parity tolerances (§6.2) | float props: relative 1e-5 or absolute 1e-3 in the property's units, whichever is larger; integer props and counts: exact; storm count per scan: exact | M8 |
 | D6 | Test days | 4 or 5 days with the cases listed in §6 Phase 1b item 3, at least one with a mid-day restart. Pick from existing Titan test data (**decided** 2026-12-19: case 1 plus the full KFTG days 2015-06-25 and 2015-06-26, with the daily restart; more days, e.g. a mid-day restart and range-limited storms, can be added later) | M0 |
 | D7 | Writer lock policy (R4) | bounded retry, then carry over to the next scan (**done** in M2, 2026-12-17, after T6: readers retry too) | M2 (after T6) |
-| D8 | File names | `YYYYMMDD.storms.nc`, `YYYYMMDD.tracks.nc`, `YYYYMMDD.tracks.<tag>.nc` from retracking (TitanDP RETRACK mode, `-tag`), under `storm_data_dir` | M2 |
+| D8 | File names | `YYYYMMDD.titandp.storms.nc`, `YYYYMMDD.titandp.tracks.nc`, `YYYYMMDD.titandp.tracks.<tag>.nc` from retracking (TitanDP RETRACK mode, `-tag`), under `storm_data_dir`. The `titandp` was added on 2026-12-28 (user), to make the format plain; files written before then are `YYYYMMDD.storms.nc` and `YYYYMMDD.tracks.nc` | M2 |
 
 The open decisions in §7 (single vs split final files, raising the
 parent/child limit, steering wind, checkpointing, consumers) are not
 needed for Phase 1.
+
+Note, 2026-12-30, on D4: lightning comes back in stage 2 as compiled
+`dp_ltg_*` columns (storm properties S1); computing them (S7) is
+deferred. `TitanServer` serves `dp_ltg_count` as v5's `ltg_count`.
 
 ---
 
@@ -279,6 +292,11 @@ codebase/libs/titan/src/include/titan/dp/
   Dataset.hh  TrackSet.hh  StormsFile.hh  TracksFile.hh  CommitInfo.hh
   PairReader.hh (M4)
 ```
+
+As built (2026-12-30): `model/` holds `Dataset.cc`, `ExtColumns.cc`,
+`TrackSet.cc` and `DpParams.cc` (the `dp_params` group, stage 2), and
+`schema/` only `Fields.cc` (M1 status); `check_includes.sh` is in
+`src/TitanDP/`; `DpParams.hh` was added to the headers.
 
 Apps:
 
@@ -662,6 +680,8 @@ boundaries and restarts on real data wait for the NEXRAD ingest (D6).
     file is read, written as in real time, read back exact, and the
     derived entry links checked against its v5 offsets. Passes on the
     KFTG case.
+- Added later, in stage 2: **T9** (extension columns and DP
+  settings) and **T10** (DP settings in the storms file).
 - Fixed while testing: `TracksFileReader` read only the first `n_simple`
   values of `simples_per_complex`; it now reads the whole variable, so
   a list relocated past them (as an in-place writer would do) is found.
@@ -897,7 +917,9 @@ the temperature and the removal of `Sounding`). Details in design
   the tracks; missing fields and a missing URL fall back cleanly.
 - Next steps, not scheduled: store the per-storm wind with the storm
   properties (optional), so retracking needs only the storms file;
-  retire `ht_of_freezing` in the scan header.
+  retire `ht_of_freezing` in the scan header. (2026-12-30: the winds
+  are stored since stage 2, S3b; `ht_of_freezing` is still in the
+  scan header.)
 
 ### M6. Port the app: identification and properties (tracking off)
 
@@ -924,7 +946,7 @@ M7, where the v5 storm writes go.
   held locked by a reader) leaves the scan uncommitted, and the next
   append writes it.
 - Checked on case 1 (KFTG, override and model temperature off):
-  - `PrintTitanDP -v5 -storms -full` of `20150626.storms.nc` equals
+  - `PrintTitanDP -v5 -storms -full` of `20150626.titandp.storms.nc` equals
     `PrintTitanFiles -storms -full` of the Tstorms2NetCDF conversion of
     the same run's `.th5`, apart from the file time.
   - `PrintTitanDP -full` (fields) equals that of the conversion
@@ -953,10 +975,11 @@ milestone, so storm properties can be checked on their own.
    `DataTimes` to read `n_scans_committed` and the last scan time.
 4. Model data (§3.6): `ModelProfile` is already in the app, owned by
    `StormIdent`, and `Identify` and `Props` use it for the freezing
-   level and the hail metrics (see "Model data" below). Keep it through
+   level and the hail metrics (see "Model data" above). Keep it through
    the port. Storing the per-storm wind as `model_u_mean` /
    `model_v_mean` gprops columns is a later improvement, not part of
-   M6 or parity.
+   M6 or parity (done in stage 2, S3b, as `dp_model_u_mean` /
+   `dp_model_v_mean`).
 5. `_latest_data_info` written after the storms file is committed.
 
 Parity check: PrintTitanDP (v5 format) vs PrintTitanFiles storm dumps
@@ -1160,8 +1183,8 @@ the library later if a second user appears, after the M10 clean-up.
 section 9.
 
 - RETRACK mode extended: `retrack_tag` (`-tag`) names the files
-  `YYYYMMDD.tracks.<tag>.nc` (empty, the default: replace
-  `YYYYMMDD.tracks.nc`); `retrack_output_dir` (`-tracks_dir`, default
+  `YYYYMMDD.titandp.tracks.<tag>.nc` (empty, the default: replace
+  `YYYYMMDD.titandp.tracks.nc`); `retrack_output_dir` (`-tracks_dir`, default
   next to the storms file); `-f` gives storms files instead of
   `-start`/`-end`. It now returns an error if a day fails, including a
   failed tracks write (`StormTrack::writeFailed()`; real-time tracking
@@ -1208,7 +1231,9 @@ exact after each step):
   well as DBZ and VEL, and nothing uses them yet. It now reads the
   same fields as v5. The two days take 591 s (v5 569 s, was 1297 s).
   The four field-name params stay, marked as reserved for Phase 2,
-  which reads each field only when a property needs it.
+  which reads each field only when a property needs it. (Replaced
+  2026-12-23, in stage 2 S2, by the `ancillary_input_fields` registry;
+  `DpFields` reads only the fields the enabled property groups need.)
 - **Unused param removed:** `vel_to_m_per_sec_scale` (never applied).
 - **`InputMdv`:** `read()` no longer repeats `_setFieldPointers()`.
   `_setFieldPointers()` clears the volume pointers first, so a field
@@ -1303,7 +1328,15 @@ Second pass (2026-12-19), the user's decisions:
 - **Next stage** (2026-12-21): merge into master, then DP properties,
   then Lucid displays, then the day boundary (which replaces the
   "Tracks across day files" item above):
-  [TitanDP_next_stage_plan.md](TitanDP_next_stage_plan.md).
+  [TitanDP_plan.md](TitanDP_plan.md). Status 2026-12-30: the merge
+  done 2026-12-21; the stage 2 properties S1 to S6 done, S7 to S9
+  deferred; the Lucid TITAN display L1 to L6 done, L7 (testing) in
+  progress; the day boundary not started.
+- **Enhanced storm properties** (stage 2, planned 2026-12-23): the
+  Phase 2 item above, widened to model, terrain, ECCO, PID and
+  lightning properties:
+  [TitanDP_storm_properties_plan.md](TitanDP_storm_properties_plan.md)
+  (step status in its §9).
 
 ---
 
