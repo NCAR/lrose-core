@@ -268,6 +268,7 @@ int Mdv2Vil::_processFile(const char *filePath)
     cerr << "Writing out results ..." << endl;
   }
 
+  mdvxOut.setWriteLdataInfo();
   if(mdvxOut.writeToDir(_params.output_dir)) {
     cerr << "ERROR - Mdv2Vil::_processFile" << endl;
     cerr << "  Cannot write data set." << endl;
