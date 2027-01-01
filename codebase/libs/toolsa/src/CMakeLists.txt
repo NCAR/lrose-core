@@ -215,6 +215,7 @@ set (SRCS
       ./umisc/uusleep.c
       ./umisc/gridLineConnect.cc
       ./umisc/ugetenv.cc
+      ./umisc/uprivilege.cc
       ./umisc/Server.cc
       ./umisc/ArchiveDates.cc
       ./utim/tu_sleep.c

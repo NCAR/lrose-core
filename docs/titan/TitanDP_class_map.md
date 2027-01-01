@@ -170,7 +170,7 @@ track data into the legacy structures used by the server and v5 print mode.
 `PrintTitanDP` also has a native field view for inspecting DP settings and
 columns (`FieldsPrint.hh`).
 
-Lucid (`apps/radar/src/Lucid`) reads the files natively, not through
+Lucid (`apps/displays/src/Lucid`) reads the files natively, not through
 `TitanServer`: `TitanReadThread` reads a day's pair with `PairReader`
 in a worker thread, `TitanSnapshot` holds the loaded days and the scan
 list, `TitanManager` coordinates loading and real-time polling, and

@@ -118,6 +118,10 @@
 
 * **Lucid: colour scale labels from the colour scale file.** In a CIDD/RAL `.colors` file, text after `!` on an entry is that entry's label (as in `pid.colors`: `7.5 8.5 #1fa51f !gr/sm-hail`). The qtplot `ColorMap` reader used to fold the label into the colour name, losing it (and turning a named colour with a label, such as `red !rain`, black); it now keeps it as `CmapEntry::label`. Lucid's colour scales show the labels centred in their swatches, in place of the values, when at least half the entries have one, as CIDD did.
 
+# Source layout
+
+* **apps/displays** - `apps/cidd` has been renamed `apps/displays`, and the displays have moved there: Lucid, HawkEye, HawkEdit, IpsEye and Sprite from `apps/radar`, and Rview and TimeHist from `apps/titan`. It also keeps the map and colour-scale utilities that were in `apps/cidd`. App names and installed programs are unchanged.
+
 # Deprecated applications
 
 * **apps/tdrp/tdrp_test, apps/titan/bearing2latlon and apps/titan/verify_grid** - moved to `deprecated/`. They used the old C version of TDRP.
@@ -135,7 +139,7 @@ Bugs found from compiler warnings (macOS clang), fixed:
 
 * Binary releases are RPM, DEB, Homebrew and conda packages; binary tarballs are no longer produced. Source tarballs no longer include `deprecated/`.
 
-* The CIDD display has been dropped from the packages and build scripts (Lucid replaces it); the utility apps in `apps/cidd` remain. CentOS is no longer supported by the package scripts.
+* The CIDD display has been dropped from the packages and build scripts (Lucid replaces it); the utility apps that were in `apps/cidd` remain, now in `apps/displays`. CentOS is no longer supported by the package scripts.
 
 * Build, packaging and release scripts are in [lrose-bootstrap](https://github.com/NCAR/lrose-bootstrap).
 
