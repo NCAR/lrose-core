@@ -340,6 +340,19 @@ int Mdvx::writeToPath(const string &outputPath)
       dtime.getYear() >= 2038) {
     _writeFormat = FORMAT_NCF;
   }
+
+  // the 32-bit MDV vlevel header cannot hold more than
+  // MDV32_MAX_VLEVELS levels, so use NetCDF instead
+
+  if (_writeFormat == FORMAT_MDV &&
+      _mhdr.max_nz > MDV32_MAX_VLEVELS) {
+    if (_debug) {
+      cerr << "DEBUG - Mdvx::writeToPath" << endl;
+      cerr << "  max_nz exceeds MDV32_MAX_VLEVELS: " << _mhdr.max_nz << endl;
+      cerr << "  Forcing NetCDF output" << endl;
+    }
+    _writeFormat = FORMAT_NCF;
+  }
   
   // if already converted into netcdf buffer, write it out directly
   // from the buffer

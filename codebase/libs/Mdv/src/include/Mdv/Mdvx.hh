@@ -731,6 +731,9 @@ protected:
                        field_header_t &fhdr,
                        TaFile &infile);
   
+  int _checkNz(const field_header_t &fhdr,
+               const char *caller) const;
+  
   int _readVlevelHeader(const int field_num,
                         const int first_vlevel_offset,
                         const field_header_t &fhdr,
@@ -831,7 +834,8 @@ protected:
   int _readXmlToMasterHdr(const string &xml,
                           int &forecast_delta);
   
-  int _loadXmlReadFieldNums(const vector<string> &fieldXmls);
+  int _loadXmlReadFieldNums(const vector<string> &fieldXmls,
+                            vector<int> &readFieldNums);
 
   int _readXmlToFieldHeaders(const string &xml,
                              time_t forecast_time,
@@ -843,7 +847,7 @@ protected:
                            const vlevel_header_t &vhdr,
                            TaFile &bufFile);
   
-  int _loadXmlReadChunkNums();
+  int _loadXmlReadChunkNums(vector<int> &readChunkNums);
 
   int _readXmlToChunkHeader(const string &xml,
                             chunk_header_t &chdr);

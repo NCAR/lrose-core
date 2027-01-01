@@ -1518,14 +1518,12 @@ int Mdvx::readAllHeaders()
       TaStr::AddStr(_errStr, "  File: ", _pathInUse);
       return -1;
     }
+    // _readVolumeXml() has loaded _fhdrsFile, _vhdrsFile and
+    // _chdrsFile with the headers for all fields and chunks in the file.
+    // _mhdr only reflects the fields and chunks selected for reading.
     _mhdrFile = _mhdr;
-    for (int ii = 0; ii < (int) _fields.size(); ii++) {
-      _fhdrsFile.push_back(_fields[ii]->getFieldHeader());
-      _vhdrsFile.push_back(_fields[ii]->getVlevelHeader());
-    }
-    for (int ii = 0; ii < (int) _chunks.size(); ii++) {
-      _chdrsFile.push_back(_chunks[ii]->getHeader());
-    }
+    _mhdrFile.n_fields = _fhdrsFile.size();
+    _mhdrFile.n_chunks = _chdrsFile.size();
 
     clearFields();
     clearChunks();
@@ -1891,10 +1889,11 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
 
   // check for 64 bit
   
-  if (buf.getLen() < (int) (2 * sizeof(si32))) {
+  int64_t bufLen = (int64_t) buf.getLen();
+  if (bufLen < (int64_t) (2 * sizeof(si32))) {
     _errStr += "ERROR - Mdvx::readFromBuffer.\n";
     _errStr += "  Buffer too short for master header.\n";
-    TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
+    TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
     return -1;
   } else {
     master_header_t mhdr;
@@ -1922,10 +1921,10 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
 
   master_header_t mhdr;
   if (_is64Bit) {
-    if (buf.getLen() < (int) sizeof(master_header_t)) {
+    if (bufLen < (int64_t) sizeof(master_header_t)) {
       _errStr += "ERROR - Mdvx::readFromBuffer.\n";
       _errStr += "  Buffer too short for master_header_t.\n";
-      TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
+      TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
       return -1;
     }
     memcpy(&mhdr, buf.getPtr(), sizeof(mhdr));
@@ -1933,10 +1932,10 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
     setMasterHeader(mhdr);
   } else {
     // 32 bit
-    if (buf.getLen() < (int) sizeof(master_header_32_t)) {
+    if (bufLen < (int64_t) sizeof(master_header_32_t)) {
       _errStr += "ERROR - Mdvx::readFromBuffer.\n";
       _errStr += "  Buffer too short for master_header_32_t.\n";
-      TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
+      TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
       return -1;
     }
     master_header_32_t mhdr32;
@@ -1950,93 +1949,94 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
   
   if (mhdr.n_fields > 0) {
 
-    field_header_t fhdr;
-    vlevel_header_t vhdr;
-    
-    if (_is64Bit) {
+    // check the buffer is long enough for the field and vlevel headers
 
-      int64_t min_len =
-        mhdr.vlevel_hdr_offset + mhdr.n_fields * sizeof(vlevel_header_t);
-      if ((int) buf.getLen() < min_len) {
-        _errStr += "ERROR - Mdvx::readFromBuffer.\n";
+    int64_t fhdrSize, vhdrSize;
+    if (_is64Bit) {
+      fhdrSize = sizeof(field_header_t);
+      vhdrSize = sizeof(vlevel_header_t);
+    } else {
+      fhdrSize = sizeof(field_header_32_t);
+      vhdrSize = sizeof(vlevel_header_32_t);
+    }
+    int64_t min_fhdr_len =
+      mhdr.field_hdr_offset + (int64_t) mhdr.n_fields * fhdrSize;
+    int64_t min_vhdr_len =
+      mhdr.vlevel_hdr_offset + (int64_t) mhdr.n_fields * vhdrSize;
+    if (mhdr.field_hdr_offset < 0 || mhdr.vlevel_hdr_offset < 0 ||
+        bufLen < min_fhdr_len || bufLen < min_vhdr_len) {
+      _errStr += "ERROR - Mdvx::readFromBuffer.\n";
+      if (_is64Bit) {
         _errStr += "  Buffer too short for field and vlevel headers.\n";
-        TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
-        return -1;
+      } else {
+        _errStr += "  Buffer too short for 32-bit field and vlevel headers.\n";
       }
+      TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
+      return -1;
+    }
     
-      for (int ifield = 0; ifield < mhdr.n_fields; ifield++) {
-        
+    for (int ifield = 0; ifield < mhdr.n_fields; ifield++) {
+      
+      field_header_t fhdr;
+      vlevel_header_t vhdr;
+    
+      if (_is64Bit) {
+
         memcpy(&fhdr, ((char *) buf.getPtr() + mhdr.field_hdr_offset +
-                       ifield * sizeof(field_header_t)), sizeof(fhdr));
+                       ifield * fhdrSize), sizeof(fhdr));
         field_header_from_BE(fhdr);
         
         memcpy(&vhdr, ((char *) buf.getPtr() + mhdr.vlevel_hdr_offset +
-                       ifield * sizeof(vlevel_header_t)), sizeof(vhdr));
+                       ifield * vhdrSize), sizeof(vhdr));
         vlevel_header_from_BE(vhdr);
         
-        int64_t min_len = fhdr.field_data_offset + fhdr.volume_size;
-        if ((int) buf.getLen() < min_len) {
-          _errStr += "ERROR - Mdvx::readFromBuffer.\n";
-          _errStr += "  Buffer too short for field volume data.\n";
-          TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
-          return -1;
-        }
-        
-      } // ifield
+      } else {
       
-    } else {
+        // 32-bit
       
-      // 32-bit
-      
-      int64_t min_len =
-        mhdr.vlevel_hdr_offset + mhdr.n_fields * sizeof(vlevel_header_32_t);
-      if ((int) buf.getLen() < min_len) {
-        _errStr += "ERROR - Mdvx::readFromBuffer.\n";
-        _errStr += "  Buffer too short for 32-bit field and vlevel headers.\n";
-        TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
-        return -1;
-      }
-    
-      for (int ifield = 0; ifield < mhdr.n_fields; ifield++) {
-        
         field_header_32_t fhdr32;
         memcpy(&fhdr32, ((char *) buf.getPtr() + mhdr.field_hdr_offset +
-                         ifield * sizeof(field_header_t)), sizeof(fhdr32));
+                         ifield * fhdrSize), sizeof(fhdr32));
         field_header_from_BE_32(fhdr32);
         _copyFieldHeader32to64(fhdr32, fhdr);
         
         vlevel_header_32_t vhdr32;
         memcpy(&vhdr32, ((char *) buf.getPtr() + mhdr.vlevel_hdr_offset +
-                         ifield * sizeof(vlevel_header_t)), sizeof(vhdr32));
+                         ifield * vhdrSize), sizeof(vhdr32));
         vlevel_header_from_BE_32(vhdr32);
         _copyVlevelHeader32to64(vhdr32, vhdr);
         
-        int64_t min_len = fhdr.field_data_offset + fhdr.volume_size;
-        if ((int) buf.getLen() < min_len) {
-          _errStr += "ERROR - Mdvx::readFromBuffer.\n";
-          _errStr += "  Buffer too short for field volume data.\n";
-          TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
-          return -1;
-        }
-        
-      } // ifield
+      }
 
-    }
-    
-    // create a tmp buffer for the data, byte-swap if not compressed
-    
-    void *volData = ((char *) buf.getPtr() + fhdr.field_data_offset);
-    MemBuf tmpbuf;
-    tmpbuf.add(volData, fhdr.volume_size);
-    MdvxField::_data_from_BE(fhdr, tmpbuf.getPtr(), tmpbuf.getLen());
-    
-    // create new field
-    
-    MdvxField *field = new MdvxField(fhdr, vhdr, tmpbuf.getPtr());
-    
-    // add field to object
-    
-    addField(field);
+      if (_checkNz(fhdr, "Mdvx::readFromBuffer")) {
+        return -1;
+      }
+        
+      int64_t min_len = fhdr.field_data_offset + fhdr.volume_size;
+      if (fhdr.field_data_offset < 0 || fhdr.volume_size < 0 ||
+          bufLen < min_len) {
+        _errStr += "ERROR - Mdvx::readFromBuffer.\n";
+        _errStr += "  Buffer too short for field volume data.\n";
+        TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
+        return -1;
+      }
+        
+      // create a tmp buffer for the data, byte-swap if not compressed
+      
+      void *volData = ((char *) buf.getPtr() + fhdr.field_data_offset);
+      MemBuf tmpbuf;
+      tmpbuf.add(volData, fhdr.volume_size);
+      MdvxField::_data_from_BE(fhdr, tmpbuf.getPtr(), tmpbuf.getLen());
+      
+      // create new field
+      
+      MdvxField *field = new MdvxField(fhdr, vhdr, tmpbuf.getPtr());
+      
+      // add field to object
+      
+      addField(field);
+      
+    } // ifield
     
   }
 
@@ -2050,10 +2050,10 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
 
       int64_t min_len =
         mhdr.chunk_hdr_offset + mhdr.n_chunks * sizeof(chunk_header_t);
-      if ((int) buf.getLen() < min_len) {
+      if (bufLen < min_len) {
         _errStr += "ERROR - Mdvx::readFromBuffer.\n";
         _errStr += "  Buffer too short for chunk headers.\n";
-        TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
+        TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
         TaStr::AddInt(_errStr, "  min_len: ", min_len);
         return -1;
       }
@@ -2064,10 +2064,10 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
                                 i * sizeof(chunk_header_t)));
         chunk_header_from_BE(chdr);
         int64_t min_len = chdr.chunk_data_offset + chdr.size;
-        if ((int) buf.getLen() < min_len) {
+        if (bufLen < min_len) {
           _errStr += "ERROR - Mdvx::readFromBuffer.\n";
           _errStr += "  Buffer too short for chunk data.\n";
-          TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
+          TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
           TaStr::AddInt(_errStr, "  min_len: ", min_len);
           return -1;
         }
@@ -2082,10 +2082,10 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
 
       int64_t min_len =
         mhdr.chunk_hdr_offset + mhdr.n_chunks * sizeof(chunk_header_32_t);
-      if ((int) buf.getLen() < min_len) {
+      if (bufLen < min_len) {
         _errStr += "ERROR - Mdvx::readFromBuffer.\n";
         _errStr += "  Buffer too short for chunk headers.\n";
-        TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
+        TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
         TaStr::AddInt(_errStr, "  min_len: ", min_len);
         return -1;
       }
@@ -2097,10 +2097,10 @@ int Mdvx::readFromBuffer(const MemBuf &buf)
                                    i * sizeof(chunk_header_32_t)));
         chunk_header_from_BE_32(chdr32);
         int64_t min_len = chdr32.chunk_data_offset + chdr32.size;
-        if ((int) buf.getLen() < min_len) {
+        if (bufLen < min_len) {
           _errStr += "ERROR - Mdvx::readFromBuffer.\n";
           _errStr += "  Buffer too short for chunk data.\n";
-          TaStr::AddInt(_errStr, "  Buffer len: ", buf.getLen());
+          TaStr::AddInt(_errStr, "  Buffer len: ", bufLen);
           TaStr::AddInt(_errStr, "  min_len: ", min_len);
           return -1;
         }
@@ -2549,6 +2549,14 @@ int Mdvx::_readFieldHeader(const int field_num,
     }
   }
   
+  // check nz against the size of the vlevel arrays
+
+  if (_checkNz(fhdr, "Mdvx::_readFieldHeader")) {
+    safe_snprintf(errstr, "  Field number: %d\n", field_num);
+    _errStr += errstr;
+    return -1;
+  }
+
   // make sure data dimension is set correctly
 
   if (fhdr.nz == 1) {
@@ -2567,13 +2575,13 @@ int Mdvx::_readFieldHeader(const int field_num,
   // consistent with the master header.
 
   if (fhdr.native_vlevel_type == 0 &&
-      _mhdr.native_vlevel_type != 0) {
-    fhdr.native_vlevel_type = _mhdr.native_vlevel_type;
+      _mhdrFile.native_vlevel_type != 0) {
+    fhdr.native_vlevel_type = _mhdrFile.native_vlevel_type;
   }
   
   if (fhdr.vlevel_type == 0 &&
-      _mhdr.vlevel_type != 0) {
-    fhdr.vlevel_type = _mhdr.vlevel_type;
+      _mhdrFile.vlevel_type != 0) {
+    fhdr.vlevel_type = _mhdrFile.vlevel_type;
   }
 
   // check the data_element_nbytes
@@ -2646,7 +2654,8 @@ int Mdvx::_readVlevelHeader(const int field_num,
     // print 32-bit header in debug mode
     if (_debug) {
       cerr << "========== Reading 32-bit field header ==========" << endl;
-      Mdvx::printVlevelHeader(vhdr32, fhdr.nz, fhdr.field_name, cerr);
+      Mdvx::printVlevelHeader(vhdr32, MIN(fhdr.nz, MDV32_MAX_VLEVELS),
+                              fhdr.field_name, cerr);
       cerr << "=================================================" << endl;
     }
   }
@@ -2871,7 +2880,11 @@ int Mdvx::_readAllHeadersMdv()
         return -1;
       }
       const char *data = (const char *) chunk.getData();
-      _dataSetInfo = data;
+      if (data != NULL && chunk.getSize() > 0) {
+        _dataSetInfo.assign(data, strnlen(data, chunk.getSize()));
+      } else {
+        _dataSetInfo.clear();
+      }
     }
 
   }
@@ -2949,15 +2962,23 @@ int Mdvx::_readVolumeMdv(bool fill_missing,
     return -1;
   }
 
+  // Make local copies of the requested field and chunk numbers.
+  // These are filled in below as required, leaving the read
+  // request unchanged for subsequent reads.
+
+  vector<int> readFieldNums = _readFieldNums;
+  vector<int> readChunkNums = _readChunkNums;
+
   // check requested field numbers
 
-  if (_readFieldNums.size() > 0) {
-    for (size_t i = 0; i < _readFieldNums.size(); i++) {
-      if (_readFieldNums[i] > _mhdr.n_fields - 1) {
+  if (readFieldNums.size() > 0) {
+    for (size_t i = 0; i < readFieldNums.size(); i++) {
+      if (readFieldNums[i] < 0 ||
+          readFieldNums[i] > _mhdr.n_fields - 1) {
         _errStr += "ERROR - Mdvx::_readVolumeMdv\n";
         _errStr += "  Requested field number out of range\n";
         TaStr::AddInt(_errStr, "  Requested field number: ",
-		      _readFieldNums[i]);
+		      readFieldNums[i]);
         TaStr::AddInt(_errStr, "  Max field number: ",
 		      _mhdr.n_fields - 1);
         _errStr += "File: ";
@@ -2969,19 +2990,19 @@ int Mdvx::_readVolumeMdv(bool fill_missing,
   }
 
   // if field names are specified, look up field numbers, and load
-  // up _readFieldNames.
+  // up readFieldNums.
 
   if (_readFieldNames.size() > 0) {
     char *mdvReadLongOnly = getenv("MDV_READ_LONG_FIELD_NAMES_ONLY");
     bool readLongOnly = (mdvReadLongOnly != NULL);
     bool error = false;
-    _readFieldNums.clear();
+    readFieldNums.clear();
     for (size_t i = 0; i < _readFieldNames.size(); i++) {
       bool fieldFound = false;
       for (int j = 0; j < _mhdr.n_fields; j++) {
 	if (readLongOnly) {
 	  if (!strcmp((char *) _readFieldNames[i].c_str(), _fhdrsFile[j].field_name_long)) {
-	    _readFieldNums.push_back(j);
+	    readFieldNums.push_back(j);
 	    fieldFound = true;
 	    break;
 	  }
@@ -2989,7 +3010,7 @@ int Mdvx::_readVolumeMdv(bool fill_missing,
 	  // short or long field name
 	  if (!strcmp((char *) _readFieldNames[i].c_str(), _fhdrsFile[j].field_name) || 
 	      !strcmp((char *) _readFieldNames[i].c_str(), _fhdrsFile[j].field_name_long)) {
-	    _readFieldNums.push_back(j);
+	    readFieldNums.push_back(j);
 	    fieldFound = true;
 	    break;
 	  }
@@ -3013,21 +3034,21 @@ int Mdvx::_readVolumeMdv(bool fill_missing,
 
   // if no field numbers specified, use all fields
 
-  if (_readFieldNums.size() == 0) {
+  if (readFieldNums.size() == 0) {
     for (int i = 0; i < _mhdr.n_fields; i++) {
-      _readFieldNums.push_back(i);
+      readFieldNums.push_back(i);
     }
   }
 
   // check requested chunk numbers
 
-  if (_readChunkNums.size() > 0) {
-    for (size_t i = 0; i < _readChunkNums.size(); i++) {
-      if (_readChunkNums[i] > _mhdr.n_chunks - 1) {
+  if (readChunkNums.size() > 0) {
+    for (size_t i = 0; i < readChunkNums.size(); i++) {
+      if (readChunkNums[i] > _mhdr.n_chunks - 1) {
         _errStr += "ERROR - Mdvx::_readVolumeMdv\n";
         _errStr += "  Requested chunk number out of range\n";
         TaStr::AddInt(_errStr, "  Requested chunk number: ",
-		      _readChunkNums[i]);
+		      readChunkNums[i]);
         TaStr::AddInt(_errStr, "  Max chunk number: ", _mhdr.n_chunks - 1);
         _errStr += "File: ";
         _errStr += _pathInUse;
@@ -3037,22 +3058,22 @@ int Mdvx::_readVolumeMdv(bool fill_missing,
     }
   }
 
-  if (_readChunkNums.size() == 0) {
+  if (readChunkNums.size() == 0) {
 
     // if no chunk numbers specified, use all chunks
 
     for (int i = 0; i < _mhdr.n_chunks; i++) {
-      _readChunkNums.push_back(i);
+      readChunkNums.push_back(i);
     }
 
-  } else if (_readChunkNums.size() > 0) {
+  } else if (readChunkNums.size() > 0) {
 
     // if a negative chunk number is specified, read no chunks
     // Calling setReadNoChunks() sets a chunk number of -1
     
-    for (size_t i = 0; i < _readChunkNums.size(); i++) {
-      if (_readChunkNums[i] < 0) {
-	clearReadChunks();
+    for (size_t i = 0; i < readChunkNums.size(); i++) {
+      if (readChunkNums[i] < 0) {
+	readChunkNums.clear();
 	break;
       }
     } // i
@@ -3063,10 +3084,10 @@ int Mdvx::_readVolumeMdv(bool fill_missing,
 
   MdvxRemapLut remapLut;
 
-  for (size_t i = 0; i < _readFieldNums.size(); i++) {
+  for (size_t i = 0; i < readFieldNums.size(); i++) {
     
-    MdvxField *field = new MdvxField(_fhdrsFile[_readFieldNums[i]],
-                                     _vhdrsFile[_readFieldNums[i]], NULL);
+    MdvxField *field = new MdvxField(_fhdrsFile[readFieldNums[i]],
+                                     _vhdrsFile[readFieldNums[i]], NULL);
     if (field == NULL) {
       _errStr += "ERROR - Mdvx::_readVolumeMdv.\n";
       char errstr[128];
@@ -3097,9 +3118,9 @@ int Mdvx::_readVolumeMdv(bool fill_missing,
 
   // create chunks, read in data for each chunk
 
-  for (size_t i = 0; i < _readChunkNums.size(); i++) {
+  for (size_t i = 0; i < readChunkNums.size(); i++) {
     
-    MdvxChunk *chunk = new MdvxChunk(_chdrsFile[_readChunkNums[i]], NULL);
+    MdvxChunk *chunk = new MdvxChunk(_chdrsFile[readChunkNums[i]], NULL);
     if (chunk == NULL){
       _errStr += "ERROR - Mdvx::_readVolumeMdv.\n";
       char errstr[128];

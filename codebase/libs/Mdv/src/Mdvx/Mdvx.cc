@@ -73,6 +73,8 @@ Mdvx::Mdvx(const Mdvx &rhs)
 
 {
   if (this != &rhs) {
+    _debug = false;
+    _heartbeatFunc = NULL;
     clear();
     _copy(rhs);
   }
@@ -160,6 +162,8 @@ Mdvx &Mdvx::_copy(const Mdvx &rhs)
   _errStr = rhs._errStr;
   _appName = rhs._appName;
   _debug = rhs._debug;
+  _is64Bit = rhs._is64Bit;
+  _heartbeatFunc = rhs._heartbeatFunc;
   _mhdrFile = rhs._mhdrFile;
   _fhdrsFile = rhs._fhdrsFile;
   _vhdrsFile = rhs._vhdrsFile;
@@ -232,7 +236,6 @@ Mdvx &Mdvx::_copy(const Mdvx &rhs)
   _readComposite = rhs._readComposite;
   _readFillMissing = rhs._readFillMissing;
 
-  _readMaxVsectSamples = rhs._readMaxVsectSamples;
   _readNVsectSamples = rhs._readNVsectSamples;
   _readMaxVsectSamples = rhs._readMaxVsectSamples;
  
@@ -266,6 +269,7 @@ Mdvx &Mdvx::_copy(const Mdvx &rhs)
 
   _writeLdataInfo = rhs._writeLdataInfo;
   _writeAsForecast = rhs._writeAsForecast;
+  _ifForecastWriteAsForecast = rhs._ifForecastWriteAsForecast;
   _useExtendedPaths = rhs._useExtendedPaths;
   _writeAddYearSubdir = rhs._writeAddYearSubdir;
 
@@ -273,6 +277,11 @@ Mdvx &Mdvx::_copy(const Mdvx &rhs)
 
   _noFilesFoundOnRead = rhs._noFilesFoundOnRead;
   _pathInUse = rhs._pathInUse;
+
+  // overwrite valid time by gen time on read
+
+  _overwriteValidTimeByGenTime = rhs._overwriteValidTimeByGenTime;
+  _genTimeForOverwrite = rhs._genTimeForOverwrite;
 
   // vertical section state
 
@@ -584,7 +593,9 @@ void Mdvx::setDataCollectionType(data_collection_type_t dtype)
 
 void Mdvx::setMasterHeader(const master_header_t &mhdr) {
   _mhdr = mhdr;
-  _dataSetInfo = mhdr.data_set_info;
+  _dataSetInfo.assign(mhdr.data_set_info,
+                      strnlen(mhdr.data_set_info,
+                              sizeof(mhdr.data_set_info)));
 }
 
 void Mdvx::clearMasterHeader() {
@@ -604,6 +615,9 @@ void Mdvx::clearMasterHeader() {
 
 void Mdvx::setDataSetInfo(const char *info)
 {
+  if (info == NULL) {
+    info = "";
+  }
   MEM_zero(_mhdr.data_set_info);
   STRncopy(_mhdr.data_set_info, info, MDV_INFO_LEN);
   _dataSetInfo = info;
@@ -634,14 +648,20 @@ void Mdvx::_setDataSetInfoFromChunks()
   MdvxChunk *chunk = getChunkById(CHUNK_DATA_SET_INFO);
   if (chunk != NULL) {
     const char *data = (const char *) chunk->getData();
-    // set string
-    _dataSetInfo = data;
+    // set string - the chunk data may not be NUL-terminated
+    if (data != NULL && chunk->getSize() > 0) {
+      _dataSetInfo.assign(data, strnlen(data, chunk->getSize()));
+    } else {
+      _dataSetInfo.clear();
+    }
     // copy from string to master header
     MEM_zero(_mhdr.data_set_info);
     STRncopy(_mhdr.data_set_info, _dataSetInfo.c_str(), MDV_INFO_LEN);
   } else {
     // copy from master header to string
-    _dataSetInfo = _mhdr.data_set_info;
+    _dataSetInfo.assign(_mhdr.data_set_info,
+                        strnlen(_mhdr.data_set_info,
+                                sizeof(_mhdr.data_set_info)));
   }
 
 }
@@ -695,6 +715,8 @@ void Mdvx::updateMasterHeader() const
   if (_fields.size() > 0) {
 
     const Mdvx::field_header_t &fhdr0 = _fields[0]->_fhdr;
+    _mhdr.vlevel_type = fhdr0.vlevel_type;
+    _mhdr.native_vlevel_type = fhdr0.native_vlevel_type;
     
     for (int i = 0; i < _mhdr.n_fields; i++) {
       const Mdvx::field_header_t &fhdr = _fields[i]->_fhdr;
@@ -714,14 +736,10 @@ void Mdvx::updateMasterHeader() const
 	  fhdr.grid_dz != fhdr0.grid_dz) {
 	_mhdr.field_grids_differ = true;
       }
-      if (fhdr.vlevel_type == fhdr0.vlevel_type) {
-	_mhdr.vlevel_type = fhdr0.vlevel_type;
-      } else {
+      if (fhdr.vlevel_type != fhdr0.vlevel_type) {
 	_mhdr.vlevel_type = VERT_TYPE_VARIABLE;
       }
-      if (fhdr.native_vlevel_type == fhdr0.native_vlevel_type) {
-	_mhdr.native_vlevel_type = fhdr0.native_vlevel_type;
-      } else {
+      if (fhdr.native_vlevel_type != fhdr0.native_vlevel_type) {
 	_mhdr.native_vlevel_type = VERT_TYPE_VARIABLE;
       }
     } // i
@@ -876,6 +894,11 @@ bool Mdvx::dzIsConstant(const field_header_t &fhdr,
     return true;
   }
 
+  if (fhdr.nz > MDV_MAX_VLEVELS) {
+    // levels beyond the end of the vlevel array are unknown
+    return false;
+  }
+
   double range = vhdr.level[fhdr.nz - 1] - vhdr.level[0];
   double maxDiff = fabs(range / 1000.0);
   double dz0 = vhdr.level[1] - vhdr.level[0];
@@ -889,6 +912,34 @@ bool Mdvx::dzIsConstant(const field_header_t &fhdr,
   } // i
 
   return true;
+
+}
+
+///////////////////////////////////////////////////
+// check that nz in a field header read from a file
+// or buffer will fit in the vlevel header arrays.
+//
+// Returns 0 if OK, -1 on error with _errStr set.
+
+int Mdvx::_checkNz(const field_header_t &fhdr,
+                   const char *caller) const
+  
+{
+
+  if (fhdr.nz > MDV_MAX_VLEVELS) {
+    _errStr += "ERROR - ";
+    _errStr += caller;
+    _errStr += "\n";
+    _errStr += "  Field: ";
+    _errStr += string(fhdr.field_name,
+                      strnlen(fhdr.field_name, sizeof(fhdr.field_name)));
+    _errStr += "\n";
+    TaStr::AddInt(_errStr, "  nz exceeds max number of vlevels, nz: ",
+                  fhdr.nz);
+    TaStr::AddInt(_errStr, "  MDV_MAX_VLEVELS: ", MDV_MAX_VLEVELS);
+    return -1;
+  }
+  return 0;
 
 }
 
@@ -1179,7 +1230,7 @@ void Mdvx::_copyFieldHeader64to32(const field_header_64_t &fhdr64,
   fhdr32.field_data_offset = fhdr64.field_data_offset;
   fhdr32.volume_size = fhdr64.volume_size;
   memcpy(fhdr32.user_data_si32, fhdr64.user_data_si32,
-         min(sizeof(fhdr64.user_data_si32), sizeof(fhdr64.user_data_si32)));
+         min(sizeof(fhdr32.user_data_si32), sizeof(fhdr64.user_data_si32)));
   fhdr32.compression_type = fhdr64.compression_type;
   fhdr32.transform_type = fhdr64.transform_type;
   fhdr32.scaling_type = fhdr64.scaling_type;
@@ -1217,14 +1268,16 @@ void Mdvx::_copyFieldHeader64to32(const field_header_64_t &fhdr64,
   fhdr32.max_value_orig_vol = fhdr64.max_value_orig_vol;
   fhdr32.unused_fl32 = fhdr64.unused_fl32[0];
 
-  memcpy(fhdr32.field_name_long, fhdr64.field_name_long,
-         sizeof(fhdr32.field_name_long));
-  memcpy(fhdr32.field_name, fhdr64.field_name,
-         sizeof(fhdr32.field_name));
-  memcpy(fhdr32.units, fhdr64.units,
-         sizeof(fhdr32.units));
-  memcpy(fhdr32.transform, fhdr64.transform,
-         sizeof(fhdr32.transform));
+  // strings are truncated to the 32-bit sizes, with NUL termination
+
+  STRncopy(fhdr32.field_name_long, fhdr64.field_name_long,
+           sizeof(fhdr32.field_name_long));
+  STRncopy(fhdr32.field_name, fhdr64.field_name,
+           sizeof(fhdr32.field_name));
+  STRncopy(fhdr32.units, fhdr64.units,
+           sizeof(fhdr32.units));
+  STRncopy(fhdr32.transform, fhdr64.transform,
+           sizeof(fhdr32.transform));
   memcpy(fhdr32.unused_char, fhdr64.unused_char,
          sizeof(fhdr32.unused_char));
 
@@ -1323,8 +1376,7 @@ void Mdvx::_copyChunkHeader64to32(const chunk_header_64_t &chdr64,
   memcpy(chdr32.unused_si32, chdr64.unused_si32,
          min(sizeof(chdr32.unused_si32), sizeof(chdr64.unused_si32)));
 
-  memcpy(chdr32.info, chdr64.info,
-         min(sizeof(chdr32.info), sizeof(chdr64.info)));
+  STRncopy(chdr32.info, chdr64.info, sizeof(chdr32.info));
 
 }
 

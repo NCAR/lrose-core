@@ -733,6 +733,41 @@ int Mdvx::_writeAsNcf(const string &outputPath) const
 }
 
 ////////////////////////////////////////////////
+// create a unique temporary file for NetCDF conversion.
+// The directory is $TMPDIR if set, otherwise /tmp.
+// The file is created (empty) with mkstemps, so that the
+// name cannot collide with another thread or process.
+// The caller must unlink the file when done.
+// returns 0 on success, -1 on failure
+
+static int _createNcfTmpFile(const char *label,
+                             string &tmpFilePath,
+                             string &errStr)
+{
+  const char *tmpDir = getenv("TMPDIR");
+  if (tmpDir == NULL || tmpDir[0] == '\0') {
+    tmpDir = "/tmp";
+  }
+  string templ(tmpDir);
+  templ += "/Mdvx_";
+  templ += label;
+  templ += "_XXXXXX.nc";
+  vector<char> buf(templ.begin(), templ.end());
+  buf.push_back('\0');
+  int fd = mkstemps(buf.data(), 3);
+  if (fd < 0) {
+    int errNum = errno;
+    TaStr::AddStr(errStr, "  Cannot create tmp file: ", templ);
+    errStr += strerror(errNum);
+    errStr += "\n";
+    return -1;
+  }
+  close(fd);
+  tmpFilePath = buf.data();
+  return 0;
+}
+
+////////////////////////////////////////////////
 // convert MDV format to NETCDF CF format
 // returns 0 on success, -1 on failure
 
@@ -756,16 +791,15 @@ int Mdvx::_writeToNcfBuf(const string &path)
 
   updateMasterHeader();
 
-  // compute temporary file path
+  // create temporary file
 
-  time_t now = time(NULL);
-  DateTime dnow(now);
-  pid_t pid = getpid();
-  char tmpFilePath[FILENAME_MAX];
-  safe_snprintf(tmpFilePath,
-                "/tmp/Mdvx_writeToNcfBuf_%.4d%.2d%.2d_%.2d%.2d%.2d_%.5d.nc",
-                dnow.getYear(), dnow.getMonth(), dnow.getDay(),
-                dnow.getHour(), dnow.getMin(), dnow.getSec(), pid);
+  string tmpPathStr;
+  if (_createNcfTmpFile("writeToNcfBuf", tmpPathStr, _errStr)) {
+    _errStr += "ERROR - Mdvx::_writeToNcfBuf.\n";
+    TaStr::AddStr(_errStr, "  Path: ", path);
+    return -1;
+  }
+  const char *tmpFilePath = tmpPathStr.c_str();
           
   Mdv2NcfTrans trans;
   trans.clearData();
@@ -778,6 +812,7 @@ int Mdvx::_writeToNcfBuf(const string &path)
     _errStr += "ERROR - Mdvx::_writeToNcfBuf.\n";
     TaStr::AddStr(_errStr, "  Path: ", path);
     _errStr += trans.getErrStr();
+    unlink(tmpFilePath);
     return -1;
   }
 
@@ -886,16 +921,15 @@ int Mdvx::_readFromNcfBuf(const string &path)
   double readScale = _readScale;
   double readBias = _readBias;
 
-  // compute temporary file path
+  // create temporary file
   
-  time_t now = time(NULL);
-  DateTime dnow(now);
-  pid_t pid = getpid();
-  char tmpFilePath[FILENAME_MAX];
-  safe_snprintf(tmpFilePath,
-                "/tmp/Mdvx_readFromNcfBuf_%.4d%.2d%.2d_%.2d%.2d%.2d_%.5d.nc",
-                dnow.getYear(), dnow.getMonth(), dnow.getDay(),
-                dnow.getHour(), dnow.getMin(), dnow.getSec(), pid);
+  string tmpPathStr;
+  if (_createNcfTmpFile("readFromNcfBuf", tmpPathStr, _errStr)) {
+    _errStr += "ERROR - Mdvx::_readFromNcfBuf\n";
+    TaStr::AddStr(_errStr, "  Path: ", path);
+    return -1;
+  }
+  const char *tmpFilePath = tmpPathStr.c_str();
 
   // write nc buffer to file
 
@@ -903,6 +937,7 @@ int Mdvx::_readFromNcfBuf(const string &path)
     _errStr += "ERROR - Mdvx::_readFromNcfBuf\n";
     TaStr::AddStr(_errStr, "  Path: ", path);
     TaStr::AddStr(_errStr, "  Cannot write buffe to tmp file: ", tmpFilePath);
+    unlink(tmpFilePath);
     return -1;
   }
           

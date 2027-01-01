@@ -561,6 +561,12 @@ int Mdvx::_readVolumeXml(bool fill_missing,
   
 {
 
+  // clear the file headers - these are reloaded from the XML
+
+  _fhdrsFile.clear();
+  _vhdrsFile.clear();
+  _chdrsFile.clear();
+
   // open XML header file
 
   TaFile xmlFile;
@@ -697,8 +703,8 @@ int Mdvx::_readVolumeXml(bool fill_missing,
 
   // load up the read field number array
 
-  if (_loadXmlReadFieldNums(fieldXmls)) {
-    _errStr += "ERROR - Mdvx::_readVolumeXml\n";
+  vector<int> readFieldNums;
+  if (_loadXmlReadFieldNums(fieldXmls, readFieldNums)) {
     _errStr += "ERROR - Mdvx::_readVolumeXml\n";
     _errStr += "  Cannot determine which fields are to be read\n";
     return -1;
@@ -729,6 +735,16 @@ int Mdvx::_readVolumeXml(bool fill_missing,
 
     _fhdrsFile.push_back(fhdr);
     _vhdrsFile.push_back(vhdr);
+
+  } // ii
+
+  // read in the requested fields
+
+  for (size_t ii = 0; ii < readFieldNums.size(); ii++) {
+
+    int fieldNum = readFieldNums[ii];
+    field_header_t fhdr = _fhdrsFile[fieldNum];
+    const vlevel_header_t &vhdr = _vhdrsFile[fieldNum];
 
     MdvxField *fld = _readXmlField(fhdr, vhdr, bufFile);
     if (fld == NULL) {
@@ -780,7 +796,8 @@ int Mdvx::_readVolumeXml(bool fill_missing,
 
   // load up the read chunk number array
 
-  if (_loadXmlReadChunkNums()) {
+  vector<int> readChunkNums;
+  if (_loadXmlReadChunkNums(readChunkNums)) {
     _errStr += "ERROR - Mdvx::_readVolumeXml.\n";
     return -1;
   }
@@ -801,6 +818,14 @@ int Mdvx::_readVolumeXml(bool fill_missing,
     }
     
     _chdrsFile.push_back(chdr);
+
+  } // ii
+
+  // read in the requested chunks
+
+  for (size_t ii = 0; ii < readChunkNums.size(); ii++) {
+
+    const chunk_header_t &chdr = _chdrsFile[readChunkNums[ii]];
 
     MdvxChunk *chunk = _readXmlChunk(chdr, bufFile);
     if (chunk == NULL) {
@@ -956,15 +981,22 @@ int Mdvx::_readXmlToMasterHdr(const string &xml,
 ////////////////////////////////////////////////
 // load up field numbers to be read
 
-int Mdvx::_loadXmlReadFieldNums(const vector<string> &fieldXmls)
+int Mdvx::_loadXmlReadFieldNums(const vector<string> &fieldXmls,
+                                vector<int> &readFieldNums)
 
 {
+
+  // start with the requested field numbers - the read request
+  // itself is left unchanged
+
+  readFieldNums = _readFieldNums;
 
   // check requested field numbers
   
   if (_readFieldNums.size() > 0) {
     for (size_t i = 0; i < _readFieldNums.size(); i++) {
-      if (_readFieldNums[i] > _mhdr.n_fields - 1) {
+      if (_readFieldNums[i] < 0 ||
+          _readFieldNums[i] > _mhdr.n_fields - 1) {
         _errStr += "  Requested field number out of range\n";
         TaStr::AddInt(_errStr, "  Requested field number: ",
 		      _readFieldNums[i]);
@@ -997,18 +1029,18 @@ int Mdvx::_loadXmlReadFieldNums(const vector<string> &fieldXmls)
   }  
 
   // if field names are specified, look up field numbers, and load
-  // up _readFieldNames.
+  // up readFieldNums.
 
   if (_readFieldNames.size() > 0) {
     bool error = false;
-    _readFieldNums.clear();
+    readFieldNums.clear();
     for (size_t ii = 0; ii < _readFieldNames.size(); ii++) {
       bool fieldFound = false;
       for (int jj = 0; jj < (int) fieldNames.size(); jj++) {
         if (_readFieldNames[ii] == fieldNames[jj] || 
             _readFieldNames[ii] == fieldNamesLong[jj]) {
           // short or long field name found
-          _readFieldNums.push_back(jj);
+          readFieldNums.push_back(jj);
           fieldFound = true;
           break;
         } 
@@ -1030,9 +1062,9 @@ int Mdvx::_loadXmlReadFieldNums(const vector<string> &fieldXmls)
 
   // if no field numbers specified, use all fields
   
-  if (_readFieldNums.size() == 0) {
+  if (readFieldNums.size() == 0) {
     for (int ii = 0; ii < (int) fieldXmls.size(); ii++) {
-      _readFieldNums.push_back(ii);
+      readFieldNums.push_back(ii);
     }
   }
   
@@ -1309,6 +1341,9 @@ int Mdvx::_readXmlToFieldHeaders(const string &xml,
     return -1;
   }  
   fhdr.nz = ival;
+  if (_checkNz(fhdr, "Mdvx::_readXmlToFieldHeaders")) {
+    return -1;
+  }
 
   if (TaXml::readString(xml, "vlevel-type", sval)) {
     _errStr += "Cannot find vlevel-type in field XML\n";
@@ -1506,39 +1541,44 @@ MdvxField *Mdvx::_readXmlField(const field_header_t &fhdr,
 ////////////////////////////////////////////////
 // load up chunk numbers to be read
 
-int Mdvx::_loadXmlReadChunkNums()
+int Mdvx::_loadXmlReadChunkNums(vector<int> &readChunkNums)
 
 {
   
-  if (_readChunkNums.size() > 0) {
-    for (size_t i = 0; i < _readChunkNums.size(); i++) {
-      if (_readChunkNums[i] > _mhdr.n_chunks - 1) {
+  // start with the requested chunk numbers - the read request
+  // itself is left unchanged
+
+  readChunkNums = _readChunkNums;
+
+  if (readChunkNums.size() > 0) {
+    for (size_t i = 0; i < readChunkNums.size(); i++) {
+      if (readChunkNums[i] > _mhdr.n_chunks - 1) {
         _errStr += "ERROR - Mdvx::_readVolumeXml\n";
         _errStr += "  Requested chunk number out of range\n";
         TaStr::AddInt(_errStr, "  Requested chunk number: ",
-		      _readChunkNums[i]);
+		      readChunkNums[i]);
         TaStr::AddInt(_errStr, "  Max chunk number: ", _mhdr.n_chunks - 1);
         return -1;
       }
     }
   }
 
-  if (_readChunkNums.size() == 0) {
+  if (readChunkNums.size() == 0) {
 
     // if no chunk numbers specified, use all chunks
     
     for (int i = 0; i < _mhdr.n_chunks; i++) {
-      _readChunkNums.push_back(i);
+      readChunkNums.push_back(i);
     }
 
-  } else if (_readChunkNums.size() > 0) {
+  } else if (readChunkNums.size() > 0) {
 
     // if a negative chunk number is specified, read no chunks
     // Calling setReadNoChunks() sets a chunk number of -1
     
-    for (size_t i = 0; i < _readChunkNums.size(); i++) {
-      if (_readChunkNums[i] < 0) {
-	clearReadChunks();
+    for (size_t i = 0; i < readChunkNums.size(); i++) {
+      if (readChunkNums[i] < 0) {
+	readChunkNums.clear();
 	break;
       }
     } // i
