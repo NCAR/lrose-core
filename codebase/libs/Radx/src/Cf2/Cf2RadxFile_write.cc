@@ -356,6 +356,11 @@ int Cf2RadxFile::writeToPath(const RadxVol &vol,
     cerr << "  Writing fields and compressing ..." << endl;
   }
 
+  // multi-threaded compression? if so, the fields are written
+  // uncompressed, and compressed on copy after the file is closed
+
+  _mtCompressInit();
+
   try {
     _file.open(_tmpPath, NcxxFile::replace, NcxxFile::nc4);
   } catch (NcxxException& e) {
@@ -472,14 +477,11 @@ int Cf2RadxFile::writeToPath(const RadxVol &vol,
 
   _file.close();
 
-  // rename the tmp to final output file path
+  // compress if multi-threaded compression is active,
+  // then rename the tmp to final output file path
   
-  if (rename(_tmpPath.c_str(), _pathInUse.c_str())) {
-    int errNum = errno;
-    _addErrStr("ERROR - Cf2RadxFile::writeToPath");
-    _addErrStr("  Cannot rename tmp file: ", _tmpPath);
-    _addErrStr("  to: ", _pathInUse);
-    _addErrStr(strerror(errNum));
+  if (_mtCompressAndRename(_tmpPath, _pathInUse,
+                           "Cf2RadxFile::writeToPath")) {
     return -1;
   }
 
@@ -3317,6 +3319,16 @@ int Cf2RadxFile::_setCompression(NcxxVar &var)
   }
   
   if (!_writeCompressed) {
+    return 0;
+  }
+
+  if (_mtCompress) {
+    // compressed after the file is closed, by NcxxMtCompress
+    string grpName = var.getParentGroup().getName(true);
+    if (grpName == "/") {
+      grpName.clear();
+    }
+    _mtCompressAddVar(grpName + "/" + var.getName());
     return 0;
   }
 

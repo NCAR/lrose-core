@@ -44,7 +44,26 @@ decompression).
   The headers are the same apart from the write time, and `h5diff` finds the
   data identical. The files differ in size by 149 bytes. The remaining
   ~6.7 s is reading the input and writing the raw file.
-* Still to do in phase 1: the Radx writers (NcfRadxFile first).
+* The Radx writers use it: NcfRadxFile (CfRadial 1), Cf2RadxFile
+  (CfRadial 2) and Fm301RadxFile (FM301). The shared code is in RadxFile
+  (`_mtCompressInit`, `_mtCompressAddVar`, `_mtCompressAndRename`). Each
+  writer's `_setCompression` records the full variable path (with the sweep
+  group for Cf2 and FM301) instead of defining deflate, and the rename after
+  close goes through `_mtCompressAndRename`. It is active only for netCDF-4
+  and netCDF-4 classic output with compression on. Because RadxFile gained
+  members, apps must be rebuilt against the new headers: an old RadxConvert
+  binary crashes with the new libRadx.
+* S-Pol volume (86 MB compressed), `RadxConvert`, 8 cores, total run time:
+
+  | Output | netCDF | NcxxMtCompress | Compression stage (MT) |
+  |---|---|---|---|
+  | CfRadial 1 (49 fields) | 4.4 s | 2.3 s | 0.6 s |
+  | CfRadial 2 (392 sweep fields) | 4.9 s | 2.9 s | 0.6 s |
+  | FM301 (392 sweep fields) | 5.0 s | 3.0 s | 0.6 s |
+
+  For each format, the `ncdump -hs` headers and the full `ncdump` data are
+  identical apart from the `created` attribute. netCDF-3 output is not
+  affected.
 
 ## Guiding principles
 

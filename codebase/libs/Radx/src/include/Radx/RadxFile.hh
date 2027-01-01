@@ -995,6 +995,14 @@ protected:
   vector<string> _writePaths; ///< list of file paths for writes
   vector<time_t> _writeDataTimes; ///< list of data times for writes
 
+  /// multi-threaded compression on write (NcxxMtCompress), netCDF-4 only.
+  /// If active, the writer defines the variables uncompressed and records
+  /// their full paths in _mtCompressVars, and _mtCompressAndRename()
+  /// compresses them on copy to the final path.
+
+  bool _mtCompress;
+  vector<string> _mtCompressVars;
+
   /// volume for reading
 
   RadxVol *_readVol; ///< volume to which data is read in
@@ -1032,6 +1040,27 @@ protected:
   
   void _addErrStr(string label, string strarg = "",
                   bool cr = true);
+
+  /// Initialize multi-threaded compression for a write.
+  /// Active if NCXX_MT_COMPRESS is TRUE, compression is requested,
+  /// and the format is netCDF-4 (not classic or 64-bit offset).
+
+  void _mtCompressInit();
+
+  /// Record a variable to be compressed by NcxxMtCompress.
+  /// fullPath is the variable path including groups, e.g. /DBZ
+  /// or /sweep_0001/DBZ.
+
+  void _mtCompressAddVar(const string &fullPath);
+
+  /// Compress the uncompressed tmp file if MT compression is active,
+  /// then move the result to the final path.
+  /// If MT compression fails the file is written uncompressed,
+  /// with a warning. Returns 0 on success, -1 if the final rename fails.
+
+  int _mtCompressAndRename(const string &tmpPath,
+                           const string &finalPath,
+                           const string &caller);
 
   /// read in rays in specified time interval
   /// must be overridden for particular formats

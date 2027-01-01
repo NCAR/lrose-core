@@ -69,6 +69,8 @@
 #include <Radx/RadxSweep.hh>
 #include <Radx/RadxPath.hh>
 #include <Ncxx/Hdf5xx.hh>
+#include <Ncxx/NcxxMtCompress.hh>
+#include <cerrno>
 #include <unistd.h>
 #include <cstring>
 #include <cstdio>
@@ -89,6 +91,7 @@ RadxFile::RadxFile()
   _verbose = false;
   _fileFormat = FILE_FORMAT_CFRADIAL;
   _ncFormat = NETCDF4;
+  _mtCompress = false;
   clearRead();
   clearWrite();
 }
@@ -3273,6 +3276,76 @@ int RadxFile::_doReadRaysInInterval(const string &dir,
 
   vol.loadSweepInfoFromRays();
   vol.loadVolumeInfoFromRays();
+
+  return 0;
+
+}
+
+/////////////////////////////////////////////////////////
+// Initialize multi-threaded compression for a write.
+
+void RadxFile::_mtCompressInit()
+{
+  _mtCompressVars.clear();
+  _mtCompress = (NcxxMtCompress::isEnabled() &&
+                 _writeCompressed &&
+                 _ncFormat != NETCDF_CLASSIC &&
+                 _ncFormat != NETCDF_OFFSET_64BIT);
+}
+
+/////////////////////////////////////////////////////////
+// Record a variable to be compressed by NcxxMtCompress.
+
+void RadxFile::_mtCompressAddVar(const string &fullPath)
+{
+  _mtCompressVars.push_back(fullPath);
+}
+
+/////////////////////////////////////////////////////////
+// Compress the tmp file if MT compression is active,
+// then move the result to the final path.
+
+int RadxFile::_mtCompressAndRename(const string &tmpPath,
+                                   const string &finalPath,
+                                   const string &caller)
+{
+
+  string srcPath = tmpPath;
+  string mtcPath = tmpPath + ".mtc";
+
+  if (_mtCompress && _mtCompressVars.size() > 0) {
+    string errStr;
+    if (_debug) {
+      cerr << "DEBUG - " << caller << endl;
+      cerr << "  Multi-threaded compression, nvars: "
+           << _mtCompressVars.size() << endl;
+    }
+    if (NcxxMtCompress::compressFile(tmpPath, mtcPath,
+                                     _compressionLevel, false,
+                                     _mtCompressVars, errStr) == 0) {
+      unlink(tmpPath.c_str());
+      srcPath = mtcPath;
+    } else {
+      cerr << "WARNING - " << caller << endl;
+      cerr << "  Multi-threaded compression failed" << endl;
+      cerr << "  " << errStr << endl;
+      cerr << "  Writing uncompressed file instead: " << finalPath << endl;
+      unlink(mtcPath.c_str());
+    }
+  }
+  _mtCompress = false;
+  _mtCompressVars.clear();
+
+  // rename the tmp to final output file path
+  
+  if (rename(srcPath.c_str(), finalPath.c_str())) {
+    int errNum = errno;
+    _addErrStr("ERROR - " + caller);
+    _addErrStr("  Cannot rename tmp file: ", srcPath);
+    _addErrStr("  to: ", finalPath);
+    _addErrStr(strerror(errNum));
+    return -1;
+  }
 
   return 0;
 
