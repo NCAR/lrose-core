@@ -944,6 +944,8 @@ int OutputMdv::_writeAsMdv()
     cerr << "  Dir path: " << _outputDir << endl;
   }
 
+  _mdvx.setWriteLdataInfo();
+
   // write out file
 
   if (_params.specify_output_filename) {
