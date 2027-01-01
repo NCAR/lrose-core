@@ -2128,6 +2128,13 @@ void Ncf2MdvTrans::_addFieldCfRadial(const RadxVol &vol,
     mdvxField->convertType(Mdvx::ENCODING_FLOAT32, Mdvx::COMPRESSION_GZIP);
   }
 
+  // the conversion to int leaves the min and max from the float data;
+  // recompute them from the converted data, since _finalizeFields()
+  // treats them as current (compression is only requested above,
+  // so the data is still uncompressed)
+
+  mdvxField->computeMinAndMax();
+
   // add to mdv volume
 
   _mdv->addField(mdvxField);
