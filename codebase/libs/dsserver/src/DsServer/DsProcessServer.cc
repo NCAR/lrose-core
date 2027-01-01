@@ -23,6 +23,7 @@
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
 
 #include <dsserver/DsProcessServer.hh>
+#include <toolsa/uprivilege.hh>
 #include <dsserver/DsServerMsg.hh>
 #include <didss/DsURL.hh>
 
@@ -81,6 +82,10 @@ DsProcessServer::DsProcessServer(const string & executableName,
   _lastPrint(0)
 
 {
+
+  // Servers must never run with privilege - exit if privileged
+
+  uprivilege_require_unprivileged(executableName.c_str());
 
   // Make sure that the messaging flags are consistent.
   // Can't have verbose without debug.
