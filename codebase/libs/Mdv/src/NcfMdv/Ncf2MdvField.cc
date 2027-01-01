@@ -45,6 +45,8 @@
 #include <Mdv/MdvxField.hh>
 #include <Mdv/NcfMdv.hh>
 #include <Mdv/Ncf2MdvField.hh>
+#include <Ncxx/NcxxMtDecompress.hh>
+#include <netcdf.h>
 
 ///////////////////////////////////////////////////////////////
 // Read the data for one volume from a variable with dimensions
@@ -54,12 +56,73 @@
 // The buffer must hold nz * ny * nx values.
 // Returns true on success, false on failure.
 
+// netCDF type for each buffer type, for NcxxMtDecompress
+
+static inline int _ncTypeOf(const ncbyte *) { return NC_BYTE; }
+static inline int _ncTypeOf(const short *) { return NC_SHORT; }
+static inline int _ncTypeOf(const int *) { return NC_INT; }
+static inline int _ncTypeOf(const float *) { return NC_FLOAT; }
+static inline int _ncTypeOf(const double *) { return NC_DOUBLE; }
+
+// Read with multi-threaded decompression if it is enabled
+// (NCXX_MT_DECOMPRESS) and applies to this variable.
+// Returns true if the data was read, false if the caller must
+// read it with Nc3Var::get().
+
 template <class T>
-static Nc3Bool _readVolume(Nc3Var *var, T *buf,
+static bool _readVolumeMt(int ncid, Nc3Var *var, T *buf,
+                          bool hasTimeDim, long timeIndex,
+                          bool hasZ, long nz, long ny, long nx)
+{
+  if (!NcxxMtDecompress::isEnabled()) {
+    return false;
+  }
+  size_t start[4] = {0, 0, 0, 0};
+  size_t count[4] = {0, 0, 0, 0};
+  int ndims = var->num_dims();
+  if (ndims == 2) {
+    count[0] = ny;
+    count[1] = nx;
+  } else if (ndims == 3 && hasTimeDim) {
+    start[0] = timeIndex;
+    count[0] = 1;
+    count[1] = ny;
+    count[2] = nx;
+  } else if (ndims == 3 && hasZ) {
+    count[0] = nz;
+    count[1] = ny;
+    count[2] = nx;
+  } else if (ndims == 4 && hasTimeDim && hasZ) {
+    start[0] = timeIndex;
+    count[0] = 1;
+    count[1] = nz;
+    count[2] = ny;
+    count[3] = nx;
+  } else {
+    return false;
+  }
+  string reason;
+  if (NcxxMtDecompress::readVara(ncid, var->id(), start, count,
+                                 _ncTypeOf(buf), buf, reason) == 0) {
+    return true;
+  }
+  if (NcxxMtDecompress::getDebug()) {
+    cerr << "NcxxMtDecompress: not used for " << var->name()
+         << ": " << reason << endl;
+  }
+  return false;
+}
+
+template <class T>
+static Nc3Bool _readVolume(int ncid, Nc3Var *var, T *buf,
                            bool hasTimeDim, long timeIndex,
                            bool hasZ, long nz, long ny, long nx,
                            string &errStr)
 {
+  if (_readVolumeMt(ncid, var, buf, hasTimeDim, timeIndex,
+                    hasZ, nz, ny, nx)) {
+    return 1;
+  }
   long cur[4] = {0, 0, 0, 0};
   Nc3Bool iret = 0;
   int ndims = var->num_dims();
@@ -1145,7 +1208,7 @@ int Ncf2MdvField::_setGridData()
           inData[kk] = _fhdr.missing_data_value;
         }
 
-        Nc3Bool iret = _readVolume(_var4Data, inData,
+        Nc3Bool iret = _readVolume(_ncFile->id(), _var4Data, inData,
                                    hasTimeDim, _timeIndex,
                                    hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
                                    _errStr);
@@ -1243,7 +1306,7 @@ int Ncf2MdvField::_setGridData()
 
         TaArray<short> inData_;
         short *inData = inData_.alloc(nPtsVol);
-        Nc3Bool iret = _readVolume(_var4Data, inData,
+        Nc3Bool iret = _readVolume(_ncFile->id(), _var4Data, inData,
                                    hasTimeDim, _timeIndex,
                                    hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
                                    _errStr);
@@ -1368,7 +1431,7 @@ int Ncf2MdvField::_setGridData()
 
         TaArray<int> inData_;
         int *inData = inData_.alloc(nPtsVol);
-        Nc3Bool iret = _readVolume(_var4Data, inData,
+        Nc3Bool iret = _readVolume(_ncFile->id(), _var4Data, inData,
                                    hasTimeDim, _timeIndex,
                                    hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
                                    _errStr);
@@ -1472,7 +1535,7 @@ int Ncf2MdvField::_setGridData()
 
         TaArray<float> inData_;
         float *inData = inData_.alloc(nPtsVol);
-        Nc3Bool iret = _readVolume(_var4Data, inData,
+        Nc3Bool iret = _readVolume(_ncFile->id(), _var4Data, inData,
                                    hasTimeDim, _timeIndex,
                                    hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
                                    _errStr);
@@ -1567,7 +1630,7 @@ int Ncf2MdvField::_setGridData()
         
         TaArray<double> inData_;
         double *inData = inData_.alloc(nPtsVol);
-        Nc3Bool iret = _readVolume(_var4Data, inData,
+        Nc3Bool iret = _readVolume(_ncFile->id(), _var4Data, inData,
                                    hasTimeDim, _timeIndex,
                                    hasZ, _fhdr.nz, _fhdr.ny, _fhdr.nx,
                                    _errStr);

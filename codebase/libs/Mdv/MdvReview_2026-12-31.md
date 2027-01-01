@@ -1,7 +1,7 @@
 # libs/Mdv code review, 2026-12-31
 
 This review was done before adding multi-threaded compression and
-decompression (see `libs/Ncxx/MultiThreadedCompressionPlan.md`). It covers
+decompression (see `libs/Ncxx/docs/MultiThreadedCompressionPlan.md`). It covers
 all of `libs/Mdv/src` (about 91,000 lines) on branch mdvfix-devel at
 55ba52909. Each finding was checked by reading the code. The ones marked
 (✓) were also checked again separately. Line numbers are relative to

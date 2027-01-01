@@ -33,8 +33,8 @@
 // HDF5 direct chunk writes (H5Dwrite_chunk), so the result is an
 // ordinary netCDF-4 file that any reader can open.
 //
-// See libs/Ncxx/MultiThreadedCompression.md and
-// libs/Ncxx/MultiThreadedCompressionPlan.md.
+// See libs/Ncxx/docs/MultiThreadedCompression.md and
+// libs/Ncxx/docs/MultiThreadedCompressionPlan.md.
 //
 // Controlled by environment variables:
 //   NCXX_MT_COMPRESS          TRUE/FALSE, default FALSE

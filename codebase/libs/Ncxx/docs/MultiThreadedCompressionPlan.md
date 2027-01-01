@@ -65,6 +65,49 @@ decompression).
   identical apart from the `created` attribute. netCDF-3 output is not
   affected.
 
+**2026-12-31, phase 5 started (branch mdvfix-devel).**
+
+* `NcxxMtDecompress::readVara` is in Ncxx (`include/Ncxx/NcxxMtDecompress.hh`,
+  `Ncxx/NcxxMtDecompress.cc`). It is a drop-in for `nc_get_vara` on a
+  netCDF-4 file open read-only. It opens the same file with HDF5, finds the
+  dataset (group path, and netCDF's `_nc4_non_coord_` prefix), reads the
+  stored chunks the request covers with `H5Dread_chunk` on the calling
+  thread, and inflates them (deflate, optionally shuffle, honouring the
+  per-chunk filter mask) on worker threads, each copying its part into the
+  caller's buffer. Unwritten chunks get the dataset's fill value. It
+  declines (returns 1, and the caller uses `nc_get_vara`) for anything else:
+  other filters, unchunked or uncompressed data, non-native byte order, a
+  type conversion, a file open for writing, requests under 256 KB, or any
+  HDF5 error. Needs HDF5 1.10.5 (`H5Dget_chunk_info_by_coord`).
+* Controlled by `NCXX_MT_DECOMPRESS` (default `FALSE`) and
+  `NCXX_MT_DECOMPRESS_DEBUG`; the thread count is shared with
+  `NCXX_MT_COMPRESS_THREADS`.
+* Test: `test/mt_decompress_test.cc`. `-make` writes a synthetic file (edge
+  chunks, shuffle, unwritten chunks with a fill value, int8/int16/int64/
+  float/double, a variable named like a dimension, a group, big-endian and
+  unchunked variables). For each variable it compares whole-variable, first
+  and last slab, and interior hyperslab reads with `nc_get_vara`, byte for
+  byte. It passes on the synthetic file, KFTG Cartesian volumes and CfRadial
+  1 and 2 files.
+* KFTG volume (800 x 800 x 34 fields, chunks of one plane), whole-variable
+  reads of all fields: `nc_get_vara` 2.4 s; `readVara` 2.4 s with 1 thread,
+  1.3 s with 2, 0.77 s with 4, 0.62 s with 8.
+* The Mdv reader uses it: `Ncf2MdvField::_readVolume` tries `readVara` first.
+  `PrintMdv -data` output on a KFTG volume is identical with it on and off.
+  TitanDP, KFTG busy window (2015-06-26 04:00-06:00): 71.5 s off, 46.9 s on
+  (8 threads), storms and tracks files identical apart from `file_time`.
+* The Radx CfRadial 1 reader uses it: `NcfRadxFile`'s `_add*FieldToRays`
+  try `readVara` first, through a file-static helper (no header change).
+  CfRadial 1 fields (`n_points`, about 8 chunks per field in the S-Pol
+  files) gain per variable: 0.71 s to 0.39 s for all the fields of one
+  volume. `RadxPrint -data` output is identical with it on and off, and
+  `RadxConvert -cf_classic` on an S-Pol volume goes from 3.8 s to 3.6 s
+  (the write dominates), with identical output.
+* CfRadial 2 and FM301 readers are not wired in. Their sweep fields are one chunk each,
+  so a per-variable read gains nothing; they would need a batch call that
+  reads many variables through one pipeline. That is not a priority
+  (decided 2026-12-31).
+
 ## Guiding principles
 
 1. **Same output, faster.** Turning the feature on must not change what a file

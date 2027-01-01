@@ -9,7 +9,7 @@
 // mt_deflate_test.cc
 //
 // Prototype and test: multi-threaded deflate for netCDF-4 files via
-// HDF5 direct chunk write. See ../MultiThreadedCompression.md.
+// HDF5 direct chunk write. See ../docs/MultiThreadedCompression.md.
 //
 // Not part of the libNcxx build. Build and run by hand:
 //

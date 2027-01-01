@@ -45,6 +45,8 @@
 #include <Radx/RadxArray.hh>
 #include <Radx/RadxStr.hh>
 #include <Radx/RadxFm301Str.hh>
+#include <Ncxx/NcxxMtDecompress.hh>
+#include <netcdf.h>
 #include <cstring>
 #include <cstdio>
 #include <cmath>
@@ -53,6 +55,37 @@
 #include <algorithm>
 #include <set>
 using namespace std;
+
+//////////////////////////////////////////////////////////////
+// Read field data with multi-threaded decompression, if enabled
+// (NCXX_MT_DECOMPRESS) and applicable to this variable.
+// n1 == 0 for a 1-D (n_points) variable, else (n0, n1).
+// Returns true if the data was read, false if the caller must
+// read it with Nc3Var::get().
+
+static bool _readFieldMt(int ncid, Nc3Var *var, void *buf, int memType,
+                         size_t n0, size_t n1)
+{
+  if (!NcxxMtDecompress::isEnabled()) {
+    return false;
+  }
+  int ndims = var->num_dims();
+  size_t start[2] = {0, 0};
+  size_t count[2] = {n0, n1};
+  if ((n1 == 0 && ndims != 1) || (n1 > 0 && ndims != 2)) {
+    return false;
+  }
+  string reason;
+  if (NcxxMtDecompress::readVara(ncid, var->id(), start, count,
+                                 memType, buf, reason) == 0) {
+    return true;
+  }
+  if (NcxxMtDecompress::getDebug()) {
+    cerr << "NcxxMtDecompress: not used for " << var->name()
+         << ": " << reason << endl;
+  }
+  return false;
+}
 
 ////////////////////////////////////////////////////////////
 // Read in data from specified path, load up volume object.
@@ -3866,6 +3899,10 @@ int NcfRadxFile::_addFl64FieldToRays(Nc3Var* var,
   int iret = 0;
   if (isQualifier) {
     iret = !var->get(data, _nTimesInFile);
+  } else if (_readFieldMt(_file.getNc3File()->id(), var, data, NC_DOUBLE,
+                          _nGatesVary ? _nPoints : _nTimesInFile,
+                          _nGatesVary ? 0 : _nRangeInFile)) {
+    iret = 0;
   } else if (_nGatesVary) {
     iret = !var->get(data, _nPoints);
   } else {
@@ -3978,6 +4015,10 @@ int NcfRadxFile::_addFl32FieldToRays(Nc3Var* var,
   int iret = 0;
   if (isQualifier) {
     iret = !var->get(data, _nTimesInFile);
+  } else if (_readFieldMt(_file.getNc3File()->id(), var, data, NC_FLOAT,
+                          _nGatesVary ? _nPoints : _nTimesInFile,
+                          _nGatesVary ? 0 : _nRangeInFile)) {
+    iret = 0;
   } else if (_nGatesVary) {
     iret = !var->get(data, _nPoints);
   } else {
@@ -4090,6 +4131,10 @@ int NcfRadxFile::_addSi32FieldToRays(Nc3Var* var,
   int iret = 0;
   if (isQualifier) {
     iret = !var->get(data, _nTimesInFile);
+  } else if (_readFieldMt(_file.getNc3File()->id(), var, data, NC_INT,
+                          _nGatesVary ? _nPoints : _nTimesInFile,
+                          _nGatesVary ? 0 : _nRangeInFile)) {
+    iret = 0;
   } else if (_nGatesVary) {
     iret = !var->get(data, _nPoints);
   } else {
@@ -4185,6 +4230,10 @@ int NcfRadxFile::_addSi16FieldToRays(Nc3Var* var,
   int iret = 0;
   if (isQualifier) {
     iret = !var->get(data, _nTimesInFile);
+  } else if (_readFieldMt(_file.getNc3File()->id(), var, data, NC_SHORT,
+                          _nGatesVary ? _nPoints : _nTimesInFile,
+                          _nGatesVary ? 0 : _nRangeInFile)) {
+    iret = 0;
   } else if (_nGatesVary) {
     iret = !var->get(data, _nPoints);
   } else {
@@ -4281,6 +4330,10 @@ int NcfRadxFile::_addUi16FieldToRays(Nc3Var* var,
   int iret = 0;
   if (isQualifier) {
     iret = !var->get(udata, _nTimesInFile);
+  } else if (_readFieldMt(_file.getNc3File()->id(), var, udata, NC_USHORT,
+                          _nGatesVary ? _nPoints : _nTimesInFile,
+                          _nGatesVary ? 0 : _nRangeInFile)) {
+    iret = 0;
   } else if (_nGatesVary) {
     iret = !var->get(udata, _nPoints);
   } else {
@@ -4387,6 +4440,10 @@ int NcfRadxFile::_addSi08FieldToRays(Nc3Var* var,
   int iret = 0;
   if (isQualifier) {
     iret = !var->get((ncbyte *) data, _nTimesInFile);
+  } else if (_readFieldMt(_file.getNc3File()->id(), var, data, NC_BYTE,
+                          _nGatesVary ? _nPoints : _nTimesInFile,
+                          _nGatesVary ? 0 : _nRangeInFile)) {
+    iret = 0;
   } else if (_nGatesVary) {
     iret = !var->get((ncbyte *) data, _nPoints);
   } else {

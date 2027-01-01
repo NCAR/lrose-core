@@ -138,6 +138,7 @@ set (SRCS
       ./Ncxx/NcxxVarAtt.cc
       ./Ncxx/NcxxVlenType.cc
       ./Ncxx/NcxxMtCompress.cc
+      ./Ncxx/NcxxMtDecompress.cc
    )
 
 if(APPLE)
