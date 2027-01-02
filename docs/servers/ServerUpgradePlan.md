@@ -1054,8 +1054,10 @@ still use the legacy protocol:**
     including writes the new service makes on behalf of clients (ldata,
     file push, MDV and Spdb writes), as DsLdataServer and DsFCopyServer do
     today.
-  * DataMapper keeps its own protocol on port 5434. It is reached on the
-    internal network only and is never routed through the proxy. It
+  * DataMapper keeps its own protocol on port 5434, with the same rule as
+    procmap: **local registration, open requests for status** (phase 0,
+    S10). PrintDataMap and SysView can query it from any host in the
+    system, directly on its port; it is not routed through the proxy. It
     already inherits the privilege check from `DsThreadedServer`, and the
     phase 0 message hardening (S2, S3) covers its parsing.
   * Worth fixing while there (review section 3): the registration throttle
@@ -1283,18 +1285,56 @@ No protocol change. Do this first, in small commits.
 * **S11:** replace the predictable `/tmp` names in `Mdvx_ncf.cc` with
   `mkstemp()` in a private directory (`$TMPDIR` if set); later, the netCDF
   memory API removes the temporary files altogether (section 4.5).
-* **S10, procmap (Q18).** procmap stays as it is: simple, local, and the
-  basis of the reliability layer. Make it local in fact:
-  * procmap binds to the loopback address by default, with an option (a
-    command-line flag or `PROCMAP_BIND`) to listen on all interfaces for
-    sites that use it remotely;
-  * PMU connects to `localhost` (127.0.0.1) when `PROCMAP_HOST` is not set,
-    instead of the host name, which may resolve to a network address;
-  * `PROCMAP_HOST`, `PROCMAP_HOST2` and `print_procmap -host` still work
-    where procmap has been opened to the network; otherwise query a remote
-    host's procmap over ssh.
-  * Note the compatibility impact in the release notes: sites that register
-    with, or query, a procmap on another host must set the new option.
+* **S10, procmap and DataMapper (Q13, Q18) – done (`44a15456f`, plus
+  `8949a4909` removing `PROCMAP_HOST`).**
+  **Rule: local registration, open requests for status.** Only processes
+  on the same host may register with (or unregister from, or delete from)
+  procmap and DataMapper, but `print_procmap`, `PrintDataMap`, SysView and
+  the auto-restart scripts may query them from any host, so that all the
+  hosts of a complex system can be monitored from one point.
+  * Both servers keep listening on all interfaces, so remote queries work
+    as before.
+  * A registration is accepted only if the peer address is loopback
+    (127.0.0.0/8, `::1`) or one of this host's own interface addresses. A
+    TCP peer address cannot be forged without completing the handshake,
+    so this reliably separates local processes from remote ones. New
+    toolsa function: `SKU_peer_is_local()`; new accessor
+    `Socket::getSd()`.
+  * procmap: `PROCMAP_REGISTER` and `PROCMAP_UNREGISTER` from a remote
+    peer get `PROCMAP_FAILURE` and a warning in the log. `GET_INFO` and
+    `GET_INFO_RELAY` are answered as before.
+  * DataMapper: `REG_LATEST_DATA_INFO`, `REG_STATUS_INFO`,
+    `REG_DATA_SET_INFO`, `REG_FULL_INFO` and `DELETE_INFO` from a remote
+    peer get an error reply and a warning in the log. Requests for info,
+    including relayed requests, are answered as before.
+  * DmapAccess already sends registrations to `localhost`, and SyncDataMap
+    registers into its local DataMapper, so DataMapper clients need no
+    change.
+  * **`PROCMAP_HOST` and `PROCMAP_HOST2` are removed** (`8949a4909`). With
+    local-only registration they no longer meant anything. PMU now always
+    registers and unregisters with the procmap on `localhost`; if none is
+    running, the connection is refused at once and nothing else happens.
+    `print_procmap -host`, `ProcmapListKill.py` and `procmap_list_kill`
+    default to this host, and `auto_restart -m` is unchanged.
+    `PROCMAP_DIR` is unchanged.
+  * Tested, using an unprivileged network namespace as the remote host:
+    registrations from this host (through `localhost` and through the
+    host's own address) were accepted; registrations from the remote
+    namespace were refused and logged; `print_procmap -host` and
+    `PrintDataMap -host` from the remote namespace worked.
+  * **Compatibility, for the release notes:**
+    * registering with a procmap on *another* host no longer works, and
+      the `PROCMAP_HOST`/`PROCMAP_HOST2` variables that selected it are no
+      longer read. Monitor remote hosts by querying their procmap;
+    * processes now register with the local procmap even where
+      `PROCMAP_HOST` used to be unset to stop them registering (batch
+      runs, tests). This is harmless: one refused local connection per
+      registration interval, or an extra entry if a procmap is running;
+    * leftover `setenv PROCMAP_HOST ...` lines are ignored. Project
+      scripts that pass `auto_restart -m $PROCMAP_HOST` still work while
+      the variable is set, but should be changed to `-m localhost`.
+    * A first version of this fix bound procmap to loopback only; it was
+      replaced by this rule before being committed.
 * **Bugs:**
   * the DsFmq NULL socket and reconnect;
   * DsClient not retrying a write after it has been sent;
@@ -1423,12 +1463,12 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 | Q10 | ~~NetCDF-4 or the bundle as the default payload?~~ **Decided:** the bundle for interactive use; NetCDF-4 for interchange and download, built in memory with the netCDF-C memory API (tested), never through temporary files (section 4.5). |
 | Q11 | ~~Jazz: still deployed?~~ **Answered:** yes, still deployed. The latest code will be imported from RAL CVS into lrose-jazz (upcoming task), and Jazz's requests will be upgraded to the new protocols (section 5.4). |
 | Q12 | ~~Which Symprod translators are still needed?~~ **Decided:** all stay in the plan, upgraded in priority order; the first tranche is Metar (plus a new WxObs2Symprod), Ltg, Tstorms, SunCal, Rhi, AcTrack, SigAirMet, GenPoly and GenPt (section 6.2). |
-| Q13 | ~~DataMapper: keep, replace or retire?~~ **Decided:** keep DataMapper as a separate monitoring app, queried for summaries; not built into the new server (section 6). |
+| Q13 | ~~DataMapper: keep, replace or retire?~~ **Decided:** keep DataMapper as a separate monitoring app, queried for summaries from any host; registrations only from local processes (section 6, phase 0 S10); not built into the new server. |
 | Q14 | ~~Lucid polar data via MDV or native Radx?~~ **Decided:** add native Radx support to Lucid; the MDV conversion regularizes the azimuths (PPI) or elevations (RHI) and loses detail (section 5.3). |
 | Q15 | ~~File distribution?~~ **Decided:** replace DsFileDist/DsFCopyServer with a new `LroseFileDist`, using rsync over ssh by default, an HTTPS transport where inbound ssh is not allowed, and LDM documented as an option (section 6.1). |
 | Q16 | Packaging: container images for servers? **Deferred.** The plan targets a normal install with systemd units; nothing in the design depends on containers, so images can be added later if a need appears. |
 | Q17 | ~~Skip v1 and go straight to v2?~~ **Decided:** keep v1, as the way of getting started (phase 1). |
-| Q18 | ~~procmap: in scope?~~ **Decided:** procmap stays as it is, a simple local service for the reliability layer, outside the upgrade. Phase 0 makes it local in fact: bind to loopback by default (review S10). |
+| Q18 | ~~procmap: in scope?~~ **Decided:** procmap stays as it is, a simple local service for the reliability layer, outside the upgrade. Rule, shared with DataMapper: local registration, open requests for status (phase 0, S10; review S10). |
 | Q19 | ~~The v1 path form?~~ **Decided:** `/lrose/v1/dsmsg[/<backend>]`; protocol and translator come from the URL inside the message, checked against an allow-list; `<backend>` is an alias configured in DsProxyServer (phase 1). |
 | Q20 | ~~Which server hosts v1 in phase 1?~~ **Decided:** DsProxyServer with an HTTP/1.1 front end (D3). |
 | Q21 | ~~Should the service terminate TLS itself?~~ **Decided:** no. No certificate handling in LROSE code; where certificates are needed, use a proxy (D1). Sites that want encryption without a full proxy use the minimal Caddy config (section 3.1). |

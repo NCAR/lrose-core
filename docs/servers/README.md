@@ -28,7 +28,8 @@ S-numbered findings.
 | S4: bounds checks in DsSpdb and DsFmq client parsing | To do |
 | S5: harden RadxMsg | To do |
 | S6: DsLdataServer honours secure and read-only modes | To do |
-| S10: procmap binds to loopback by default; PMU connects to `localhost` | To do |
+| S10: procmap and DataMapper accept registrations only from local processes; status queries stay open to all hosts | **Done** – `44a15456f` on `server-devel` |
+| Cleanup: `PROCMAP_HOST`/`PROCMAP_HOST2` removed; PMU always registers with the local procmap | **Done** – `8949a4909` on `server-devel` |
 | S11: no predictable `/tmp` names in `Mdvx_ncf.cc` (`mkstemp()` in a private directory) | To do |
 | Bugs: DsFmq NULL socket; DsClient write retry; `*Threaded` overrides; empty `DATA_DIR` | To do |
 | Lucid: narrow the NetCDF lock scope; remove stale tunnel and proxy defaults | To do |
