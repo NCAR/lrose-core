@@ -103,8 +103,9 @@ Section numbers such as "S1" refer to the security table in that document.
   |  - rate and size limits       |
   |  - static files (maps, ...)   |  U17
   +-------------------------------+
-        |  plain HTTP on localhost or an internal network,
-        |  with X-Remote-User and X-Request-Id headers
+        |  plain HTTP over a Unix domain socket (preferred) or a
+        |  restricted TCP link, with X-Remote-User and X-Request-Id
+        |  headers set by the proxy (see D1)
         v
   +-------------------------------+
   | lrose data service(s)         |  one daemon, or one per domain (Q3)
@@ -115,7 +116,7 @@ Section numbers such as "S1" refer to the security table in that document.
   |  /lrose/v2/ldata/...          |  latest data, SSE notifications
   |  /lrose/v2/titan/...          |  titan_dp files
   |  /lrose/v2/files/...          |  file push (replaces FCopy)
-  |  /lrose/v1/dsmsg/<proto>      |  legacy DsMessage over HTTP (phase 1)
+  |  /lrose/v1/dsmsg/...          |  legacy DsMessage over HTTP (phase 1, Q19)
   |  /health, /metrics            |
   +-------------------------------+
         |
@@ -130,6 +131,22 @@ Section numbers such as "S1" refer to the security table in that document.
   configured network.
 * Reasons: TLS and authentication are a security-critical commodity; sites
   already run nginx or Apache; and certificate management (ACME) comes for free.
+* **Trusting the identity header.** The service acts on `X-Remote-User`, so
+  nothing but the proxy may be able to set it:
+  * The proxy **removes** any `X-Remote-User` (and other trusted headers) that
+    arrive from the client, then sets its own from the authenticated identity:
+    the user name for token, OIDC or basic auth, or the certificate subject
+    for mTLS. The deployment examples must show this explicitly.
+  * The proxy talks to the service over a **Unix domain socket** by default.
+    The socket file is owned by the service user and readable only by the
+    proxy's group. A localhost TCP port is not enough: any local user could
+    connect to it and forge the header.
+  * If the service must listen on TCP (the proxy on another host), it accepts
+    connections only from configured proxy addresses, and preferably over
+    mTLS between proxy and service.
+  * With no proxy in front (a developer running the service alone), the
+    service ignores `X-Remote-User` and treats every request as anonymous
+    and read-only, unless a configured development switch says otherwise.
 
 **D2. Clients use libcurl for HTTP(S).**
 * libcurl brings TLS, proxies, HTTP/2, timeouts, cancellation (via progress
@@ -144,6 +161,19 @@ with a thread pool.**
 * It replaces fork-per-connection `DsProcessServer` for the new endpoints.
 * Compute-heavy requests can still run in a worker pool, or in a forked worker
   for isolation (Q4).
+* **Phase 1 is the exception.** The v1 endpoint can be served in one of two
+  ways, and the choice is Q4/Q20:
+  * **Interim:** the existing server apps accept HTTP/1.1 themselves. The
+    forking `DsProcessServer` keeps its model, and the hand-written
+    `HttpSocket` is replaced by a minimal, bounded HTTP/1.1 request parser
+    (one request per connection, `Content-Length` required, size limits).
+    This is quick and changes nothing else, but the parser is throw-away.
+  * **Direct:** the new daemon (D3's library and thread pool) hosts
+    `/lrose/v1/dsmsg` from the start, calling the handler code refactored
+    out of the apps. More work up front, but nothing is thrown away.
+
+  The recommendation is **direct** if the handler refactor (section 6) is
+  started in phase 1 anyway; otherwise interim.
 
 **D4. Requests and metadata use JSON; payloads stay binary.**
 * JSON rather than XML: it is what web tooling, Python, Java and JS consume
@@ -160,6 +190,14 @@ that returns binary data.** See section 4.
   available".
 * Chunked streaming or WebSocket for FMQ and ray data.
 * The resume cursor travels as the `Last-Event-ID` header or a `?from=` parameter.
+* **Change detection on the server.** inotify is the primary source, but it
+  only sees changes made on the local host. Where DATA_DIR is on NFS (or
+  another network file system) and is written from other hosts, inotify sees
+  nothing. The service therefore also polls the watched `_latest_data_info`
+  files (a cheap `stat` per directory, default every 1 s, configurable). It
+  uses polling alone for directories configured as network mounts, or when
+  an inotify watch cannot be added. Either way, one server-side watcher per
+  directory feeds all the SSE subscribers, instead of every client polling.
 
 **D7. Drop DsServerMgr spawning servers on demand.**
 * Services run under systemd or a container, with fixed endpoints, restart on
@@ -201,11 +239,36 @@ deployments have moved.**
 * **Server base URL mapping** (when several hosts sit behind one proxy, or
   the service is not at `/lrose`): configured with `LROSE_SERVER_MAP`, a small
   file that maps host → base URL. Open, see Q7.
+* **Mapping each part of a legacy URL.** For
+  `<proto>p:<translator>:<paramfile>//<host>:<port>:<dir>?<args>`:
+
+  | Legacy part | v2 mapping |
+  |---|---|
+  | protocol (`mdvp`, `spdbp`, ...) | the path prefix: `/lrose/v2/mdv`, `/lrose/v2/spdb`, ... |
+  | translator (`Rhi2Symprod`) | `/lrose/v2/spdb/<dir>/symprod/<translator>` (section 6); other translators are rejected unless configured |
+  | param file | not passed by name. The server applies its own per-directory override files, as DsMdvServer does today. A client-named param file is rejected, because it is a path the client chooses (S7) |
+  | host | the URL host, or the base URL given for that host in `LROSE_SERVER_MAP` |
+  | port | ignored in the mapping: legacy ports name legacy servers. An HTTPS port, if not 443, comes from `LROSE_SERVER_MAP` |
+  | port `0` (DsServerMgr) | same as no port |
+  | dir, relative | relative to the server's DATA_DIR, as today |
+  | dir, absolute | allowed only if it resolves to a path under DATA_DIR, which is then stripped; otherwise rejected (403) |
+  | `?args` | passed through as query parameters where the v2 endpoint defines them; unknown args are ignored, with a warning in the client log |
+  | empty host (DataMapper lookup) | not supported in v2; the client reports an error naming the URL |
 
 ### 4.2 Requests
 
-Each operation is an HTTP method plus a path, with a JSON body (POST) or query
-parameters (GET, for simple cases). Example: a Lucid plane read.
+Each operation is an HTTP method plus a path.
+
+* **GET with query parameters** for reads whose parameters fit in a URL:
+  time lists, latest data, headers only, and simple plane reads (one or two
+  fields, a level, a time, optional bounding box). GET responses can be
+  cached by the proxy and by clients, and support conditional requests.
+* **POST with a JSON body** for reads whose parameters are large or nested
+  (vertical-section waypoints, remap projections, batches), and for all
+  writes.
+* A GET request and the equivalent POST request give the same response.
+
+Example of a POST: a Lucid plane read with full options.
 
 ```http
 POST /lrose/v2/mdv/radar/cart/kftg/read HTTP/1.1
@@ -227,6 +290,17 @@ Accept-Encoding: zstd, gzip
 }
 ```
 
+* **Conditional fetch (U21).** Replaces the latest-valid-mod-time part with
+  standard HTTP:
+  * Every data response carries `Last-Modified` (the data file's mod time)
+    and an `ETag` (derived from the file identity, mod time and the request
+    parameters).
+  * A client that already has the data sends `If-None-Match` or
+    `If-Modified-Since`. If nothing has changed the server answers
+    `304 Not Modified`, with no body.
+  * This works for GET directly. For POST, the client sends the same
+    headers and the server honours them; proxies will not cache POSTs, but
+    the 304 still saves the transfer.
 * **Versioning.** Each request carries `api: "<name>/<major>"`. The server
   rejects majors it does not know, and ignores unknown fields within a major.
   This replaces the unused `majorVersion` fields and the dual-part trick.
@@ -239,25 +313,96 @@ Accept-Encoding: zstd, gzip
   ```
   `NO_DATA` is an explicit code, because several clients treat "no files found"
   as a normal outcome.
-* **Idempotency.** Reads use GET or POST and may be retried. Writes are
-  retried only with an `Idempotency-Key` header. This fixes the DsClient
-  double-PUT.
+* **Idempotency.** Reads may always be retried. Writes are retried only if
+  they are idempotent by nature, as declared per operation in the API
+  schema:
+  * idempotent, retried: MDV write to a path, Spdb put in overwrite mode,
+    ldata write, file push with the same name;
+  * not idempotent, never retried automatically: Spdb put in add or append
+    modes, FMQ write.
+
+  This fixes the DsClient double-PUT without a key store on the server. An
+  `Idempotency-Key` header can be added later if a non-idempotent write
+  needs safe retries.
 * **Schemas** are published in `docs/servers/api/` as OpenAPI 3.1, covering
   all endpoints, and are generated or tested in CI.
 
-### 4.3 Responses: the LROSE bundle
+### 4.3 Batch requests (U19)
 
-A minimal container that is self-describing and can be streamed:
+Remote movie builds today cost N × (round trip + transfer). A batch request
+fetches N items in one round trip:
+
+```http
+POST /lrose/v2/mdv/radar/cart/kftg/batch HTTP/1.1
+Content-Type: application/json
+
+{
+  "api": "lrose.mdv.batch/2",
+  "common": { "fields": ["DBZ"], "vlevel": {"limits": [2.0, 2.0]},
+              "horiz_limits": {...}, "encoding": {...} },
+  "items": [
+    {"id": "f0", "search": {"mode": "closest", "time": "2015-06-26T21:00:00Z"}},
+    {"id": "f1", "search": {"mode": "closest", "time": "2015-06-26T21:06:00Z"}},
+    ...
+  ]
+}
+```
+
+* `common` holds parameters shared by every item; each item adds or
+  overrides its own. An item has the same schema as a single read.
+* The response is a bundle stream (section 4.4) with **one frame per item**.
+  Each frame's manifest carries the item's `id`, its own `status`, `meta`
+  and `parts`. One item failing (for example `NO_DATA`) does not fail the
+  batch: its frame has the error status and no parts.
+* The server may process items in parallel and sends each frame as soon as
+  it is ready, so frames may arrive in any order (matched by `id`). The
+  client can display frame 0 while later frames are still being read. A
+  final frame with no parts reports the overall status.
+* Limits: a maximum number of items and a maximum total response size per
+  batch, set on the server and reported in the error body when exceeded.
+* Batches for Spdb (several products or times) follow the same pattern. A
+  batch of mixed data types is not supported; the client sends one batch per
+  endpoint.
+
+### 4.4 Responses: the LROSE bundle
+
+A minimal container that is self-describing and can be streamed. A response
+is a sequence of one or more **frames**. A simple response has exactly one.
 
 ```
- magic  "LRBNDL01"                8 bytes
- u64    json_len (little-endian)
- JSON   manifest (UTF-8)          json_len bytes
- pad    to 8 bytes
- part 0 bytes, pad to 8
- part 1 bytes, pad to 8
- ...
+ frame:
+   magic   "LRBNDL01"               8 bytes ("01" is the format version)
+   u32     flags (little-endian)    bit 0: more frames follow
+   u32     reserved, 0
+   u64     json_len (little-endian)
+   u64     data_len (little-endian) total bytes of the part area
+   JSON    manifest (UTF-8)         json_len bytes
+   pad     to 8 bytes, with zeros
+   part area                        data_len bytes:
+     part 0 bytes, pad to 8
+     part 1 bytes, pad to 8
+     ...
 ```
+
+Rules, which a reader must enforce (the lesson of S2 and S3):
+
+* **Offsets** in the manifest are relative to the start of the frame's part
+  area. Every part must satisfy `offset + length <= data_len`, with no
+  overflow, and parts must not overlap. A part's `offset` is a multiple of 8.
+* **Size limits.** The reader rejects a frame whose `json_len` exceeds a
+  maximum (default 16 MiB) or whose `data_len` exceeds the maximum response
+  size it was configured for, **before** allocating anything.
+* **Manifest first, always.** Each frame's manifest comes before its data,
+  and lists only that frame's parts. This replaces the idea of a trailing
+  manifest: a server that does not know all part lengths up front sends
+  several frames instead, one per part or per item, each with its own
+  manifest. A final frame with `"status"` in its manifest and no parts may
+  end a stream, for example to report an error after data has been sent.
+* **Checksums.** Each part entry may carry `"crc32c": <value>` over the
+  stored (compressed) bytes. The server sets it for writes and for
+  responses read from disk; the reader verifies it when present.
+* **Unknown fields** in the manifest are ignored. An unknown magic, a
+  different format version, or non-zero reserved bits are errors.
 
 Example manifest:
 
@@ -284,14 +429,15 @@ Example manifest:
 * **Byte order** is declared for each part. The default is little-endian, which
   covers all current hosts: this avoids the swap on both ends. BE is still
   allowed.
-* **Streaming.** When the server knows the part lengths up front, it sends the
-  manifest first. Otherwise it streams with chunked encoding and a trailing
-  manifest (Q8).
+* **Streaming.** Each frame is complete in itself, so the server can send
+  frames as they become ready (HTTP/1.1 chunked encoding or HTTP/2 data
+  frames), and the client can use each one as it arrives. See the frame
+  rules above; this settles Q8.
 * **Transfer compression.** `Content-Encoding` (gzip or zstd) at the HTTP
   level, or per-part compression for data that is already stored compressed.
   The server never compresses twice.
 
-### 4.4 Payload formats by data type
+### 4.5 Payload formats by data type
 
 | Data | Default payload (C++ clients) | Interchange alternative (`Accept`) |
 |---|---|---|
@@ -410,8 +556,8 @@ what it uses and what would break it.
    DsMessage with `Content-type: application/dsmessage` through
    `URLConnection`, which handles `https://` transparently. The changes
    needed are:
-   * route on the URL path `/lrose/v1/dsmsg/<proto>/<host-alias>` instead of
-     the User-Agent header;
+   * route on the URL path (`/lrose/v1/dsmsg/...`, form to be settled in
+     Q19) instead of the User-Agent header;
    * remove the hard-coded `http://` for `use_http`;
    * stop using port-0 DsServerMgr lookups.
 
@@ -540,9 +686,8 @@ No protocol change. Do this first, in small commits.
   example `/lrose/v1/dsmsg/spdbp/Rhi2Symprod/radar1`. Sections 3 and 5.4
   currently use shorter forms.
 * `ldatap` and `fmqp` are stateful and are not in v1; see D8.
-  * The first version can run inside the existing server apps: DsProcessServer
-    gains a proper HTTP/1.1 front end, which replaces `HttpSocket`.
-  * Or it can be a thin new daemon that calls the same handler code (Q4).
+  * Either the existing server apps gain a minimal HTTP/1.1 front end
+    (interim), or the new daemon hosts v1 directly. See D3 and Q20.
 * Client: the libcurl path in DsClient, selected by URL or environment.
 * Reverse proxy: configuration examples for nginx and Apache in
   `docs/servers/deploy/`.
@@ -618,7 +763,7 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 | Q5 | JSON library: nlohmann/json vs RapidJSON; or reuse TaXml and choose XML after all? |
 | Q6 | Is JSON acceptable for *metadata* in payload responses (MDV master/field headers), or should binary headers be kept for C++ clients with JSON as optional? |
 | Q7 | URL mapping: transport switch via env var vs new URL scheme (`mdvs://`) vs plain `https://` URLs in params. |
-| Q8 | Streamed responses: require the manifest first (buffer on the server) or allow a trailing manifest? |
+| Q8 | ~~Streamed responses: manifest first or trailing manifest?~~ Proposed answer in section 4.4: every frame has its manifest first; streams are sequences of frames. |
 | Q9 | Symprod: keep the binary Symprod format only, or add GeoJSON output for web/GIS clients? |
 | Q10 | NetCDF-4 as the *default* payload for MDV/Radx (simplicity) vs the bundle (speed)? |
 | Q11 | Jazz: still deployed? Who maintains it? Is a Phase 1 (HTTPS + legacy DsMessage) update enough? |
@@ -630,3 +775,4 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 | Q17 | Should the v1 (DsMessage over HTTPS) stage be skipped, going directly to v2, if Jazz is not a constraint? |
 | Q18 | procmap: in scope for this upgrade (authentication, or bind to localhost only), or left as is on internal networks? |
 | Q19 | The v1 path form: how it carries the protocol, the Symprod translator and the backend host (see phase 1). |
+| Q20 | Phase 1 server: interim HTTP front end in the existing forking servers, or the new daemon directly (D3)? |
