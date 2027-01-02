@@ -32,7 +32,7 @@
 //
 // Tests:
 //   * put and get through the server with compressed transfer:
-//     interval, refs-only, first-after, time list, latest
+//     interval, refs-only, first-after, time list, latest, times
 //   * absolute and '..' param specs rejected with an error reply
 //   * secure server refuses an absolute dir on a get
 //   * no_threads forwarding server forwards and stays up
@@ -110,6 +110,13 @@ int main(int argc, char **argv)
     DsSpdb gl;
     CHECK(gl.getLatest(db, 0, 3) == 0);
     CHECK(gl.getNChunks() == 1);
+    // remote TIMES carries the product id and label
+    DsSpdb gt;
+    time_t first, last, lastValid;
+    CHECK(gt.getTimes(db, first, last, lastValid) == 0);
+    CHECK(gt.getProdId() == 7777);
+    CHECK(gt.getProdLabel() == "srvtest");
+    CHECK(first == t0 && last == t0 + 49 * 60);
   }
 
   section("unsafe param specs rejected with an error reply");

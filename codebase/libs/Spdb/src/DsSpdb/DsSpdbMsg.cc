@@ -100,6 +100,16 @@ DsSpdbMsg &DsSpdbMsg::operator=(const DsSpdbMsg &rhs)
 void DsSpdbMsg::clearData()
 
 {
+  // Reset the per-message fields, so that a reused message (the
+  // reply in the server's failover loop, for example) does not carry
+  // old values forward (server review C7). The assemblers set the
+  // fields they need after calling this.
+  // The limits and aux XML are NOT reset: callers set them before
+  // calling an assembler (see DsSpdb), and they are cleared by
+  // disassemble() for a received message.
+  MEM_zero(_info);
+  MEM_zero(_info2);
+  _urlStr.clear();
   _errorOccurred = false;
   _errorStr.clear();
   _refBuf.free();

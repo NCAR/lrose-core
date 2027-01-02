@@ -275,6 +275,12 @@ Server::_loadLocalParams(const string &paramFile, Params &params)
 void Server::_setLimitsFromMsg(const DsSpdbMsg &inMsg)
 
 {
+  // limits apply to this request only: clear any from a
+  // previous request (no-threads mode reuses the object)
+
+  _horizLimitsSet = false;
+  _vertLimitsSet = false;
+
 
   if (inMsg.horizLimitsSet()) {
     const DsSpdbMsg::horiz_limits_t &hlimits = inMsg.getHorizLimits();

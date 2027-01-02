@@ -31,7 +31,10 @@
 //   * concurrent readers and writers in one process (threads)
 //   * locking: first put into a new dir, reads from read-only
 //     dirs, reads from a missing dir
-//   * DsSpdbMsg: compression header and chunk bounds checks
+//   * DsSpdbMsg: compression header and chunk bounds checks,
+//     clearData() resets per-message fields
+//   * an unreadable chunk is skipped, not a failed get
+//   * time lists across day boundaries; empty ranges
 //
 // Usage: SpdbTestLocal work_dir
 //   work_dir is emptied and used for the test data bases.
@@ -52,6 +55,7 @@
 #include <iostream>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fcntl.h>
 using namespace std;
 
 static int fails = 0;
@@ -240,6 +244,67 @@ static void testMsgChecks()
   }
 }
 
+static void testSkipBadChunk(const string &dir)
+{
+  section("unreadable chunk is skipped, not a failed get");
+  Spdb s; s.setPutMode(Spdb::putModeAdd);
+  for (int i = 0; i < 5; i++) {
+    char buf[64]; memset(buf, 'a' + i, sizeof(buf)); buf[63] = 0;
+    s.addPutChunk(1, t0 + i * 60, t0 + i * 60, sizeof(buf), buf);
+  }
+  CHECK(s.put(dir, 99999, "test") == 0);
+  // cut the data file so the last chunk runs past its end
+  string dataPath = dir + "/20270101.data";
+  struct stat st;
+  CHECK(stat(dataPath.c_str(), &st) == 0);
+  CHECK(truncate(dataPath.c_str(), st.st_size - 10) == 0);
+  Spdb g;
+  cerr << "  (a WARNING about an unreadable chunk is expected)" << endl;
+  CHECK(g.getInterval(dir, t0, t0 + 3600) == 0);
+  CHECK(g.getNChunks() == 4);
+}
+
+static void testTimeList(const string &dir)
+{
+  section("time list across a day boundary, empty range");
+  Spdb s; s.setPutMode(Spdb::putModeAdd);
+  // 23:59:30, 23:59:50 on day 1; 00:00:10, 00:01:00 on day 2
+  s.addPutChunk(1, t0 - 30, t0 - 30, 4, "abc");
+  s.addPutChunk(1, t0 - 10, t0 - 10, 4, "abc");
+  s.addPutChunk(1, t0 + 10, t0 + 10, 4, "abc");
+  s.addPutChunk(1, t0 + 60, t0 + 60, 4, "abc");
+  CHECK(s.put(dir, 99999, "test") == 0);
+  Spdb g;
+  CHECK(g.compileTimeList(dir, t0 - 3600, t0 + 3600, 1) == 0);
+  CHECK(g.getTimeList().size() == 4);
+  // 30 s minimum interval, measured across midnight:
+  // keeps -30, skips -10 (20 s), keeps +10 (40 s), keeps +60
+  Spdb g2;
+  CHECK(g2.compileTimeList(dir, t0 - 3600, t0 + 3600, 30) == 0);
+  CHECK(g2.getTimeList().size() == 3);
+  if (g2.getTimeList().size() == 3) {
+    CHECK(g2.getTimeList()[1] == t0 + 10);
+  }
+  // range with no day files: empty list, not an error
+  Spdb g3;
+  CHECK(g3.compileTimeList(dir, t0 + 30 * 86400, t0 + 31 * 86400) == 0);
+  CHECK(g3.getTimeList().size() == 0);
+}
+
+static void testMsgClearData()
+{
+  section("DsSpdbMsg::clearData resets per-message fields");
+  DsSpdbMsg m;
+  m.assembleGetInterval("spdbp:://localhost::x", t0, t0 + 60, 5, 6,
+                        1, 1, 0, false, 0, Spdb::COMPRESSION_NONE);
+  CHECK(m.getInfo().data_type == 5);
+  m.clearData();
+  CHECK(m.getInfo().data_type == 0);
+  CHECK(m.getInfo().data_type2 == 0);
+  CHECK(m.getInfo().get_refs_only == 0);
+  CHECK(m.getUrlStr().size() == 0);
+}
+
 int main(int argc, char **argv)
 {
   if (argc != 2) {
@@ -261,6 +326,9 @@ int main(int argc, char **argv)
   testAddUnique(work + "/unique");
   testLocking(work);
   testMsgChecks();
+  testMsgClearData();
+  testSkipBadChunk(work + "/badchunk");
+  testTimeList(work + "/timelist");
 
   cerr << (fails ? "FAILURES: " : "ALL OK ") << fails << endl;
   return fails != 0;

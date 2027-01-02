@@ -1899,11 +1899,16 @@ int Spdb::_compileTimeList(time_t start_time,
 {
   
   // loop through the days
+  //
+  // The minimum interval applies across day boundaries, measured
+  // from the last time added, and a range with no day files is an
+  // empty list, not an error (server review C11).
   
-  int iret = -1;
-
   int startDay = start_time / SECS_IN_DAY;
   int endDay = end_time / SECS_IN_DAY;
+
+  bool haveLast = false;
+  time_t lastAdded = 0;
 
   for (int iday = startDay; iday <= endDay; iday++) {
 
@@ -1913,37 +1918,37 @@ int Spdb::_compileTimeList(time_t start_time,
 
     // open files
     
-    if (_openFiles(0, "", midday, ReadMode) == 0) {
+    if (_openFiles(0, "", midday, ReadMode)) {
+      if (_emptyDay) {
+        // no data for this day
+        continue;
+      }
+      _errStr += "ERROR - Spdb::_compileTimeList\n";
+      return -1;
+    }
       
-      iret = 0;
-
-      time_t lastAdded = -1;
-      chunk_ref_t *ref = (chunk_ref_t *) _hdrRefBuf.getPtr();
-      aux_ref_t *aux = (aux_ref_t *) _hdrAuxBuf.getPtr();
-      for (int i = 0; i < _hdr.n_chunks; i++, ref++, aux++) {
-        if ((time_t) ref->valid_time >= start_time &&
-	    (time_t) ref->valid_time <= end_time) {
-          if (_checkWriteTimeOnGet &&
-              (aux->write_time > _latestValidWriteTime)) {
-            continue;
-          }
-	  if (i == 0) {
-	    _timeList.push_back(ref->valid_time);
-	    lastAdded = ref->valid_time;
-	  } else {
-	    if (ref->valid_time - lastAdded >= (int) minimum_interval) {
-	      _timeList.push_back(ref->valid_time);
-	      lastAdded = ref->valid_time;
-	    }
-	  } // if (i == 0)
-	} // if (ref->valid_time ...
-      } // i
-      
-    } // if (_openFiles ...
+    chunk_ref_t *ref = (chunk_ref_t *) _hdrRefBuf.getPtr();
+    aux_ref_t *aux = (aux_ref_t *) _hdrAuxBuf.getPtr();
+    for (int i = 0; i < _hdr.n_chunks; i++, ref++, aux++) {
+      time_t validTime = ref->valid_time;
+      if (validTime < start_time || validTime > end_time) {
+        continue;
+      }
+      if (_checkWriteTimeOnGet &&
+          (aux->write_time > _latestValidWriteTime)) {
+        continue;
+      }
+      if (!haveLast ||
+          validTime - lastAdded >= (time_t) minimum_interval) {
+        _timeList.push_back(validTime);
+        lastAdded = validTime;
+        haveLast = true;
+      }
+    } // i
     
   } // iday
 
-  return iret;
+  return 0;
 
 }
 
@@ -3763,10 +3768,21 @@ int Spdb::_checkTypeThenReadChunk(int data_type,
   } else {
     
     // read the chunk
+    // An unreadable chunk (bad offset or length, short read) is
+    // skipped with a warning, so one bad chunk does not fail the
+    // whole get and throw away everything already read (review C8).
 
+    size_t errLen = _errStr.size();
     if (_readChunk(refCopy, auxCopy,
                    readBuf, _chunkUncompressOnGet)) {
-      return -1;
+      cerr << "WARNING - Spdb::get - skipping unreadable chunk" << endl;
+      cerr << "  Dir: " << _dir << endl;
+      cerr << "  Valid time: " << utimstr(ref.valid_time)
+           << ", data_type: " << ref.data_type
+           << ", data_type2: " << ref.data_type2 << endl;
+      cerr << _errStr.substr(errLen);
+      _errStr.resize(errLen);
+      return 0;
     }
     
     // set the offset for the chunk reference in the

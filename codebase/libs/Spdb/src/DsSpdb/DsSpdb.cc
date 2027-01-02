@@ -1341,6 +1341,10 @@ int DsSpdb::doMsgGet(const DsSpdbMsg &inMsg, DsSpdbMsg::info_t &getInfo)
       getInfo.start_time = first;
       getInfo.end_time = last;
       getInfo.last_valid_time = lastValid;
+      // as a local getTimes does (server review C8)
+      getInfo.prod_id = getProdId();
+      STRncopy(getInfo.prod_label, getProdLabel().c_str(),
+               SPDB_LABEL_MAX);
       break;
       
     case DsSpdbMsg::DS_SPDB_GET_MODE_TIME_LIST:
