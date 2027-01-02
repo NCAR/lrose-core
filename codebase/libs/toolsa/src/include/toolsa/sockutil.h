@@ -150,6 +150,16 @@ extern "C" {
    *   -3 = Could not connect to specified host and port 
    */
 
+  extern int SKU_peer_is_local(int sockfd);
+  /* Is the peer of a connected socket on this host?
+   * Returns 1 if the peer address is a loopback address
+   * (127.0.0.0/8, ::1) or one of this host's own interface addresses,
+   * 0 otherwise (or if the peer address cannot be determined).
+   * Used by local services (procmap, DataMapper) to accept
+   * registrations only from processes on this host, while answering
+   * status queries from any host.
+   */
+
   extern int SKU_open_server(int port);
   /* Open up an Internet Stream socket for use as a server
    * and puts it into listen mode.

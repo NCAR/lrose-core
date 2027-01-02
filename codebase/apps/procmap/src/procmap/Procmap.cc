@@ -204,6 +204,14 @@ void *Procmap::_handleIncoming(void *thread_args)
       
     case PROCMAP_REGISTER:
     case PROCMAP_UNREGISTER:
+      // registrations are accepted only from processes on this host;
+      // status requests (GET_INFO) are answered for any host
+      if (!SKU_peer_is_local(sockFd)) {
+        cerr << "WARNING - procmap: refusing registration from "
+             << "a remote host" << endl;
+        _sendReply(sockFd, debug, startTime, PROCMAP_FAILURE);
+        break;
+      }
       _handleRegister(sockFd, debug, store, startTime,
 		      header, msg_in);
       break;
