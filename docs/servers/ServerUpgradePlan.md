@@ -90,6 +90,9 @@ Section numbers such as "S1" refer to the security table in that document.
 
 ## 3. Target architecture
 
+The diagram shows the **external** deployment profile. The proxy is optional
+in a closed system; see section 3.1.
+
 ```
   clients (C++ libs, Jazz, scripts, future web)
         |
@@ -108,7 +111,7 @@ Section numbers such as "S1" refer to the security table in that document.
         |  headers set by the proxy (see D1)
         v
   +-------------------------------+
-  | lrose data service(s)         |  one daemon, or one per domain (Q3)
+  | LroseDataServer instance(s)   |  one binary; domains per instance (Q3)
   |  /lrose/v2/mdv/...            |  reuses Mdvx, HandleMdvx logic
   |  /lrose/v2/spdb/...           |  reuses Spdb, DsSymprodServer transforms
   |  /lrose/v2/radx/...           |  new: RadxFile + RadxTimeList
@@ -123,12 +126,47 @@ Section numbers such as "S1" refer to the security table in that document.
      DATA_DIR (sandboxed: every path is resolved, then checked to be under DATA_DIR)
 ```
 
+### 3.1 Deployment profiles
+
+The service always speaks the same plain-HTTP API, with the same endpoints,
+JSON requests and bundles. The proxy adds only TLS, authentication and
+routing. A client uses the same code path whether it reaches
+`https://gateway/lrose/v2/mdv/...` through a proxy or
+`http://datahost:8080/lrose/v2/mdv/...` directly; only the scheme, host and
+credentials differ. So running without a proxy is not a second protocol.
+
+| Profile | Proxy | Transport | Authorization |
+|---|---|---|---|
+| **Closed** | none | plain HTTP on an internal network | by client network: an ACL maps CIDR ranges to read or read/write per directory prefix |
+| **Closed, encrypted** | optional small local proxy (e.g. Caddy with `tls internal`) | HTTPS with an internal CA, or mTLS between hosts | network ACL, or certificate subject |
+| **External** | required | HTTPS | user identity from the proxy, plus the network ACL |
+
+* **Closed** is the direct successor of today's setup, which also has no
+  authentication. It gains the network ACL, the central path sandbox and the
+  parser hardening. It is a supported configuration, not a degraded one:
+  closed real-time systems need remote writes (Spdb put fan-out, MDV writes,
+  file push, ldata), and the network ACL allows them.
+* **Closed, encrypted** adds TLS cheaply. Caddy is a single static binary;
+  a closed-system config is about five lines: listen on the internal
+  interface, `tls internal` (Caddy runs its own CA), and forward to the
+  service's Unix socket. Copy the CA certificate to each client host. An
+  nginx equivalent is about twenty lines. Both are shipped as templates.
+* **External** is the diagram above.
+* A closed system that later needs outside access adds the proxy; the
+  service, clients and data paths do not change.
+* **Local** access (plain paths, local `mdvp` URLs with no port) does not
+  use the service at all, as today.
+
 ### Key decisions (proposed; to be confirmed)
 
-**D1. TLS and authentication terminate at a standard reverse proxy.**
-* LROSE code does not implement TLS on the server side. It trusts the headers
-  set by the proxy, and accepts connections only from localhost or a
-  configured network.
+**D1. TLS and user authentication terminate at a standard reverse proxy,
+when they are needed.**
+* A proxy is **required** for access from outside the trusted network and
+  for per-user authentication. It is **optional** in a closed system
+  (section 3.1).
+* LROSE code does not implement TLS on the server side (but see Q21). Behind
+  a proxy, the service trusts the identity headers the proxy sets. Without
+  one, it authorizes by client network.
 * Reasons: TLS and authentication are a security-critical commodity; sites
   already run nginx or Apache; and certificate management (ACME) comes for free.
 * **Trusting the identity header.** The service acts on `X-Remote-User`, so
@@ -144,9 +182,16 @@ Section numbers such as "S1" refer to the security table in that document.
   * If the service must listen on TCP (the proxy on another host), it accepts
     connections only from configured proxy addresses, and preferably over
     mTLS between proxy and service.
-  * With no proxy in front (a developer running the service alone), the
-    service ignores `X-Remote-User` and treats every request as anonymous
-    and read-only, unless a configured development switch says otherwise.
+  * The service trusts `X-Remote-User` **only** when it is configured as
+    being behind a proxy, and then only on the proxy's socket or from the
+    proxy's addresses. Otherwise it ignores the header.
+* **Safe defaults without a proxy.**
+  * With no network ACL configured, the service listens on localhost (or
+    its Unix socket) only.
+  * To listen on another interface without a proxy, a network ACL is
+    required. The service logs a warning at startup that the traffic is
+    unencrypted and unauthenticated beyond the client network.
+  * Requests from addresses not in the ACL are refused (403).
 
 **D2. Clients use libcurl for HTTP(S).**
 * libcurl brings TLS, proxies, HTTP/2, timeouts, cancellation (via progress
@@ -161,19 +206,32 @@ with a thread pool.**
 * It replaces fork-per-connection `DsProcessServer` for the new endpoints.
 * Compute-heavy requests can still run in a worker pool, or in a forked worker
   for isolation (Q4).
-* **Phase 1 is the exception.** The v1 endpoint can be served in one of two
-  ways, and the choice is Q4/Q20:
-  * **Interim:** the existing server apps accept HTTP/1.1 themselves. The
-    forking `DsProcessServer` keeps its model, and the hand-written
-    `HttpSocket` is replaced by a minimal, bounded HTTP/1.1 request parser
-    (one request per connection, `Content-Length` required, size limits).
-    This is quick and changes nothing else, but the parser is throw-away.
+* **Phase 1 is the exception.** The v1 endpoint can be served in one of
+  three ways, and the choice is Q20:
+  * **Interim, via DsProxyServer (preferred interim).** DsProxyServer
+    already accepts any request/reply DsMessage, takes the URL out of the
+    message (translator included), and forwards it to the right legacy
+    server. Only DsProxyServer gets an HTTP/1.1 front end; the legacy
+    servers are unchanged and are reached over localhost. Because the
+    translator travels inside the message, Q19 reduces to an optional host
+    alias. It needs:
+    * a minimal, bounded HTTP/1.1 parser (one request per connection,
+      `Content-Length` required, size limits) in place of `HttpSocket`;
+    * an allow-list check on the protocol and translator from the message;
+    * a host-alias → target-host map (today it forwards to one
+      `target_host`);
+    * a bind-address option for the legacy servers, so they listen on
+      localhost only (they bind `INADDR_ANY` today);
+    * the S1 fix in DsServerMgr, or systemd-started legacy servers.
+  * **Interim, in every server.** Each legacy server app gets the HTTP
+    front end itself. More places to change, and the parser is still
+    throw-away.
   * **Direct:** the new daemon (D3's library and thread pool) hosts
     `/lrose/v1/dsmsg` from the start, calling the handler code refactored
     out of the apps. More work up front, but nothing is thrown away.
 
   The recommendation is **direct** if the handler refactor (section 6) is
-  started in phase 1 anyway; otherwise interim.
+  started in phase 1 anyway; otherwise the DsProxyServer interim.
 
 **D4. Requests and metadata use JSON; payloads stay binary.**
 * JSON rather than XML: it is what web tooling, Python, Java and JS consume
@@ -199,11 +257,60 @@ that returns binary data.** See section 4.
   an inotify watch cannot be added. Either way, one server-side watcher per
   directory feeds all the SSE subscribers, instead of every client polling.
 
-**D7. Drop DsServerMgr spawning servers on demand.**
-* Services run under systemd or a container, with fixed endpoints, restart on
-  failure, and health checks.
+**D7. Replace DsServerMgr and DsProxyServer with standard components.**
+
+The legacy pair does two jobs:
+* **DsProxyServer** is a single entry point that routes requests. It takes
+  the URL out of any request/reply DsMessage and forwards the message to the
+  right server's default port on one `target_host` (translators included;
+  FMQ refused).
+* **DsServerMgr** starts servers on demand. On a failed connection the client
+  (or DsProxyServer) asks it to start the server, then retries. Servers exit
+  after `qmax` seconds idle.
+
+So the legacy layer is already one front door, many single-purpose back
+ends, started lazily. In the new layer:
+* **Routing moves to the reverse proxy** (path prefix → back end, including
+  back ends on other hosts), or, in a closed system or a combined instance,
+  to the service's in-process router.
+* **Start-up and supervision move to systemd.** systemd **socket
+  activation** is the direct replacement for DsServerMgr: systemd owns the
+  listening socket and starts the service on the first connection; the
+  service may exit when idle (like `qmax`) and systemd restarts it on the
+  next request; it also restarts on failure and applies resource limits.
+  This removes the custom manager and S1 with it. Containers simply keep
+  the services running.
 * The legacy DsServerMgr stays for legacy clients until phase 6. It gets the
-  S1 fix in phase 0.
+  S1 fix in phase 0. DsProxyServer may serve as the phase-1 v1 endpoint
+  (D3), then retires in phase 6.
+
+**D9. One server binary; which domains run in which instance is
+configuration (answers Q3).**
+
+`LroseDataServer --domains mdv,spdb,...` is a single executable, with an
+in-process router. The shared machinery (HTTP, auth, ACLs, limits, logging,
+bundles) lives in a library, `libs/lrosesvc`.
+
+| | One daemon, everything in-process | One daemon per domain | **One binary, instances by config** |
+|---|---|---|---|
+| Deployment | simplest: one unit, one socket | one unit per domain | one unit for small sites; split for large ones |
+| Crash isolation | a bad Radx file, an old translator or an MDV compute bug takes down everything | confined to one domain | as per-domain, once split |
+| Contention | heavy vertical sections compete with ldata notifications and FMQ streams | per-service `MemoryMax`, `CPUQuota` | as per-domain, once split |
+| Workload mix | long-lived streams and short CPU-bound reads share one thread pool | each tuned separately | as per-domain, once split |
+| Upgrades | one restart restarts everything | independent | independent, once split |
+| Dependencies | links Mdv, Spdb, Radx, Titan and every translator | a site deploys only what it uses | one build; the site picks domains |
+
+* **Small or closed sites** run one instance with every domain enabled.
+* **Busy or real-time sites** split, typically into:
+  * `mdv`: heavy compute, with its own pre-forked workers (Q4);
+  * `spdb` + `symprod`: the translators are old code, worth isolating;
+  * `fmq` + `ldata` + `radx` streams: long-lived connections;
+  * `files`: writes.
+* Moving between the two is a change of systemd units and proxy routes
+  (or client `LROSE_SERVER_MAP` entries, without a proxy), not of code.
+* This keeps the legacy split of one process per domain, with routing given
+  to the proxy, start-up and supervision to systemd, and combining made a
+  deployment choice.
 
 **D8. The legacy binary protocol is kept in parallel until Jazz and any field
 deployments have moved.**
@@ -227,12 +334,16 @@ deployments have moved.**
 * **Existing URLs keep working.**
   * A `mdvp:://host::dir` URL means the legacy protocol.
   * The application chooses the transport with a single switch: the
-    environment variable `LROSE_SERVER_TRANSPORT=legacy|https` (or a DsURL
+    environment variable `LROSE_SERVER_TRANSPORT=legacy|http` (or a DsURL
     query arg). This follows the env-var approach used for MT compression.
-    With `https`, the client maps
+    With `http`, the client maps
     `mdvp:://host::dir` → `https://host/lrose/v2/mdv/dir`.
+  * **The scheme** is `https` by default. `LROSE_SERVER_MAP` can give a
+    host a plain `http://` base URL (and port), for closed systems without
+    a proxy (section 3.1).
 * **New URLs can be given directly:**
-  `https://host[:port]/lrose/v2/mdv/<dir relative to DATA_DIR>`.
+  `https://host[:port]/lrose/v2/mdv/<dir relative to DATA_DIR>`, or
+  `http://...` in a closed system.
   DsURL learns to parse these, and DsLocator treats them as remote.
 * **Local behaviour does not change.** Plain paths and local `mdvp` URLs with
   no port still mean disk I/O.
@@ -471,7 +582,9 @@ Example manifest:
   * connection pool per host, timeouts, cancellation hook, retry policy
     (reads only), proxy support from the standard `https_proxy` env var;
   * CA bundle and client certificate (`LROSE_TLS_CERT`, `LROSE_TLS_KEY`);
-  * bearer token from `LROSE_TOKEN` or a file.
+  * bearer token from `LROSE_TOKEN` or a file;
+  * plain `http://` allowed (closed systems), but the client **refuses to
+    send a bearer token, password or client key over plain http**.
 * **`DsClient::communicate*` stays the single point every request goes
   through.** It chooses between the legacy Socket path and the HTTP path per
   URL.
@@ -579,7 +692,10 @@ what it uses and what would break it.
   * an embedded HTTP server and router, a thread pool and structured logs;
   * `/health` and `/metrics` (Prometheus text format);
   * TDRP params for endpoints, DATA_DIR, read-only, size limits and the
-    per-directory override files that DsMdvServer uses today.
+    per-directory override files that DsMdvServer uses today;
+  * the set of domains this instance serves (D9), whether it is behind a
+    proxy (D1), and the network ACL;
+  * systemd socket activation supported, with optional exit when idle (D7).
 * **Handlers reuse existing code:**
   * MDV: the HandleMdvx logic (vsection, composite, derived fields, climatology,
     remap, overrides). It is refactored out of the DsMdvServer app into a
@@ -627,9 +743,14 @@ what it uses and what would break it.
   checked to be under `DATA_DIR`. There is no per-server opt-in.
 * **Limits.** Maximum request size, maximum response size and maximum
   concurrent heavy requests; deadlines per request, not per chunk.
-* **Authorization.** The proxy handles coarse authorization. The service also
-  reads an optional ACL file that maps users or groups from `X-Remote-User` to
-  read or write per directory prefix.
+* **Authorization.** One optional ACL file, with two kinds of rule, each
+  giving read or read/write per directory prefix:
+  * **network rules:** client CIDR ranges. These are the only rules in a
+    closed system without a proxy, and may also restrict proxied requests;
+  * **user rules:** users or groups from `X-Remote-User`, used only behind a
+    trusted proxy (D1).
+
+  Behind a proxy, the proxy also handles coarse authorization by path.
 * **DataMapper** (Q13): either an in-process registry (`GET /lrose/v2/datamap`),
   fed by the same inotify watchers, or retired. The `/tmp` binary state file
   goes away.
@@ -684,13 +805,16 @@ No protocol change. Do this first, in small commits.
   **To decide (Q19):** one path form, used in sections 3, 5.4 and here. A
   candidate is `/lrose/v1/dsmsg/<proto>[/<translator>][/<host-alias>]`, for
   example `/lrose/v1/dsmsg/spdbp/Rhi2Symprod/radar1`. Sections 3 and 5.4
-  currently use shorter forms.
+  currently use shorter forms. If v1 is served by DsProxyServer (D3), the
+  protocol and translator already travel inside the message, and the path
+  needs only an optional host alias.
 * `ldatap` and `fmqp` are stateful and are not in v1; see D8.
-  * Either the existing server apps gain a minimal HTTP/1.1 front end
-    (interim), or the new daemon hosts v1 directly. See D3 and Q20.
+* v1 is served by DsProxyServer with an HTTP front end (interim), by every
+  legacy server (interim), or by the new daemon directly. See D3 and Q20.
 * Client: the libcurl path in DsClient, selected by URL or environment.
 * Reverse proxy: configuration examples for nginx and Apache in
-  `docs/servers/deploy/`.
+  `docs/servers/deploy/`, plus the closed profile without a proxy
+  (section 3.1).
 * Remove the hand-rolled tunnel, proxy and `use_http` code paths (or keep them
   behind the legacy switch until phase 6).
 * **Result:** HTTPS and authentication for the Mdv, Spdb (including
@@ -744,9 +868,13 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 * **Fuzzing** of all parsers: DsMessage, bundles, JSON, RadxMsg.
 * **Load test.** N Lucid-like clients requesting planes and vertical sections
   against one server, measuring latency percentiles.
-* **Deployment recipes.**
-  * nginx with Let's Encrypt, plus systemd units.
-  * Container image (Q16).
+* **Deployment recipes**, one per profile (section 3.1):
+  * closed: no proxy, network ACL, systemd units with socket activation;
+  * closed, encrypted: the minimal Caddy config (`tls internal`) or nginx
+    equivalent, and distributing the CA certificate to clients;
+  * external: nginx with Let's Encrypt, header stripping, systemd units;
+  * single-instance and split-instance layouts (D9);
+  * container image (Q16).
 * **Rollout.** Dual stack, with legacy ports firewalled to internal networks as
   soon as phase 1 is deployed.
 
@@ -758,7 +886,7 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 |---|---|
 | Q1 | Authentication scheme(s) to support first: mTLS (good for machine-to-machine RT links), bearer tokens (simple), OIDC via the proxy (web/SSO)? |
 | Q2 | Embedded HTTP server library: cpp-httplib (simple, header-only, thread pool, HTTP/1.1 only), Boost.Beast (powerful but verbose, pulls Boost), CivetWeb (C, mature), Drogon (async, heavier)? |
-| Q3 | One daemon for everything vs one per domain (mdv, spdb, fmq, radx)? One is simpler to deploy; several isolate failures and allow different resource limits. |
+| Q3 | ~~One daemon for everything vs one per domain?~~ Proposed answer in D9: one binary, with the domains per instance set by configuration; combined for small sites, split for busy ones. |
 | Q4 | Keep fork-per-request isolation for the heavy MDV compute (a crash in a handler cannot take down the server) or use a thread pool (faster, shared caches)? Possible hybrid: a pre-forked worker pool. |
 | Q5 | JSON library: nlohmann/json vs RapidJSON; or reuse TaXml and choose XML after all? |
 | Q6 | Is JSON acceptable for *metadata* in payload responses (MDV master/field headers), or should binary headers be kept for C++ clients with JSON as optional? |
@@ -774,5 +902,6 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 | Q16 | Packaging: container images for servers? |
 | Q17 | Should the v1 (DsMessage over HTTPS) stage be skipped, going directly to v2, if Jazz is not a constraint? |
 | Q18 | procmap: in scope for this upgrade (authentication, or bind to localhost only), or left as is on internal networks? |
-| Q19 | The v1 path form: how it carries the protocol, the Symprod translator and the backend host (see phase 1). |
-| Q20 | Phase 1 server: interim HTTP front end in the existing forking servers, or the new daemon directly (D3)? |
+| Q19 | The v1 path form: how it carries the protocol, the Symprod translator and the backend host (see phase 1). Mostly moot if DsProxyServer serves v1 (Q20). |
+| Q20 | Phase 1 server: DsProxyServer with an HTTP front end, an HTTP front end in every legacy server, or the new daemon directly (D3)? |
+| Q21 | Should the service also terminate TLS itself, for sites that want encryption but no proxy? Cheap with cpp-httplib plus OpenSSL, but it puts certificate handling in LROSE code, which D1 set out to avoid. Leaning no: use the minimal Caddy config instead. |
