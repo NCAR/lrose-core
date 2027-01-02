@@ -1,6 +1,6 @@
 # LROSE server layer upgrade – plan
 
-Status: **DRAFT for iteration.** Date: 2027-01-01. Branch: `server-devel`.
+Status: **DRAFT for iteration; open questions decided except Q5 and Q16.** Date: 2027-01-01. Branch: `server-devel`.
 
 The findings behind this plan are in [ServerLayerReview.md](ServerLayerReview.md).
 Section numbers such as "S1" refer to the security table in that document.
@@ -124,7 +124,7 @@ in a closed system; see section 3.1.
   |  /lrose/v2/ldata/...          |  latest data, SSE notifications
   |  /lrose/v2/titan/...          |  titan_dp files
   |  /lrose/v2/files/...          |  file push (replaces FCopy)
-  |  /lrose/v1/dsmsg/...          |  legacy DsMessage over HTTP (phase 1, Q19)
+  |  /lrose/v1/dsmsg[/<backend>]  |  legacy DsMessage over HTTP (phase 1, via DsProxyServer)
   |  /health, /metrics            |
   +-------------------------------+
         |
@@ -312,18 +312,20 @@ kills only that child. The parent and every other request carry on.
   state loaded once in the fork server (params, plugins) is shared.
 * **The legacy servers and the v1 path** (DsProxyServer, D3) already fork per
   connection, so phase 1 keeps the same isolation.
-* **Phase 1 is the exception.** The v1 endpoint can be served in one of
-  three ways, and the choice is Q20:
-  * **Interim, via DsProxyServer (preferred interim).** DsProxyServer
+* **Phase 1 is the exception. Decided (Q20): v1 is served by
+  DsProxyServer.** The three options considered were:
+  * **Via DsProxyServer (chosen).** DsProxyServer
     already accepts any request/reply DsMessage, takes the URL out of the
     message (translator included), and forwards it to the right legacy
     server. Only DsProxyServer gets an HTTP/1.1 front end; the legacy
     servers are unchanged and are reached over localhost. Because the
-    translator travels inside the message, Q19 reduces to an optional host
-    alias. It needs:
+    translator travels inside the message, the path needs only an optional
+    backend alias (Q19, phase 1). It needs:
     * a minimal, bounded HTTP/1.1 parser (one request per connection,
       `Content-Length` required, size limits) in place of `HttpSocket`;
     * an allow-list check on the protocol and translator from the message;
+    * to forward only to configured backends, never to a host named in the
+      message URL;
     * a host-alias → target-host map (today it forwards to one
       `target_host`);
     * a bind-address option for the legacy servers, so they listen on
@@ -336,8 +338,9 @@ kills only that child. The parent and every other request carry on.
     `/lrose/v1/dsmsg` from the start, calling the handler code refactored
     out of the apps. More work up front, but nothing is thrown away.
 
-  The recommendation is **direct** if the handler refactor (section 6) is
-  started in phase 1 anyway; otherwise the DsProxyServer interim.
+  DsProxyServer is the quickest route to HTTPS for every request/reply
+  client, and the new daemon then takes over in phase 2. DsProxyServer
+  retires in phase 6.
 
 **D4. Requests use text; heavy metadata and payloads stay binary (answers
 Q6).**
@@ -428,7 +431,7 @@ ends, started lazily. In the new layer:
   (D3), then retires in phase 6.
 
 **D9. One server binary; which domains run in which instance is
-configuration (answers Q3).**
+configuration (decided, Q3).**
 
 `LroseDataServer --domains mdv,spdb,...` is a single executable, with an
 in-process router. The shared machinery (HTTP, auth, ACLs, limits, logging,
@@ -474,25 +477,36 @@ deployments have moved.**
 
 ### 4.1 Addressing and URLs
 
-* **Existing URLs keep working.**
+**Decided (Q7): the new layer uses plain `https://` URLs, with request
+options as query arguments. No custom scheme (no `mdvs://`) is introduced.**
+
+* **New URLs are plain HTTPS URLs**, used directly in params files:
+  `https://host[:port]/lrose/v2/<domain>/<dir relative to DATA_DIR>[?<args>]`,
+  for example
+  `https://radarhost/lrose/v2/mdv/radar/cart/kftg?compression=zstd&decimate=1200`.
+  * The trailing query arguments carry per-URL options that params files
+    set today through the legacy URL's `?args` (and some client options),
+    using the names defined for the v2 request (section 4.2). A request
+    made in code can still set or override any of them.
+  * `http://` is allowed for closed systems without a proxy (section 3.1).
+  * DsURL learns to parse these URLs, and DsLocator treats them as remote.
+* **Existing URLs keep working, as a migration aid.**
   * A `mdvp:://host::dir` URL means the legacy protocol.
-  * The application chooses the transport with a single switch: the
-    environment variable `LROSE_SERVER_TRANSPORT=legacy|http` (or a DsURL
-    query arg). This follows the env-var approach used for MT compression.
-    With `http`, the client maps
-    `mdvp:://host::dir` → `https://host/lrose/v2/mdv/dir`.
+  * An environment switch, `LROSE_SERVER_TRANSPORT=legacy|http` (or a DsURL
+    query arg), lets old params files use the new transport without being
+    edited: with `http`, the client maps
+    `mdvp:://host::dir` → `https://host/lrose/v2/mdv/dir` (or to the v1
+    endpoint in phase 1). This follows the env-var approach used for MT
+    compression. New params should use `https://` URLs directly.
   * **The scheme** is `https` by default. `LROSE_SERVER_MAP` can give a
     host a plain `http://` base URL (and port), for closed systems without
     a proxy (section 3.1).
-* **New URLs can be given directly:**
-  `https://host[:port]/lrose/v2/mdv/<dir relative to DATA_DIR>`, or
-  `http://...` in a closed system.
-  DsURL learns to parse these, and DsLocator treats them as remote.
 * **Local behaviour does not change.** Plain paths and local `mdvp` URLs with
   no port still mean disk I/O.
 * **Server base URL mapping** (when several hosts sit behind one proxy, or
   the service is not at `/lrose`): configured with `LROSE_SERVER_MAP`, a small
-  file that maps host → base URL. Open, see Q7.
+  file that maps host → base URL. It is used only for mapped legacy URLs;
+  `https://` URLs already name their base.
 * **Mapping each part of a legacy URL.** For
   `<proto>p:<translator>:<paramfile>//<host>:<port>:<dir>?<args>`:
 
@@ -697,7 +711,7 @@ Header parts are fixed-layout binary structs in network byte order (D4). With
 * **Streaming.** Each frame is complete in itself, so the server can send
   frames as they become ready (HTTP/1.1 chunked encoding or HTTP/2 data
   frames), and the client can use each one as it arrives. See the frame
-  rules above; this settles Q8.
+  rules above (decided, Q8).
 * **Transfer compression.** `Content-Encoding` (gzip or zstd) at the HTTP
   level, or per-part compression for data that is already stored compressed.
   The server never compresses twice.
@@ -818,8 +832,9 @@ the first tranche of translators (section 6.2).
   through.** It chooses between the legacy Socket path and the HTTP path per
   URL.
   * **Phase 1:** the HTTP path POSTs the existing DsMessage bytes to
-    `/lrose/v1/dsmsg/<proto>`. This gives TLS and authentication to every
-    request/reply client with no per-protocol work.
+    `/lrose/v1/dsmsg[/<backend>]`, served by DsProxyServer. This gives TLS
+    and authentication to every request/reply client with no per-protocol
+    work.
   * **Phase 2+:** each client class builds JSON requests and parses bundles
     itself: `DsMdvx` → `msg_json.cc`, `DsSpdb`, and so on.
 * **DsFmq and DsLdataInfo** use their own sockets today and do not go through
@@ -934,8 +949,8 @@ still use the legacy protocol:**
    DsMessage with `Content-type: application/dsmessage` through
    `URLConnection`, which handles `https://` transparently. The changes
    needed are:
-   * route on the URL path (`/lrose/v1/dsmsg/...`, form to be settled in
-     Q19) instead of the User-Agent header;
+   * route on the URL path (`/lrose/v1/dsmsg[/<backend>]`, phase 1)
+     instead of the User-Agent header;
    * remove the hard-coded `http://` for `use_http`;
    * stop using port-0 DsServerMgr lookups.
 
@@ -1276,23 +1291,28 @@ No protocol change. Do this first, in small commits.
 
 ### Phase 1 – HTTP(S) transport for the existing protocol ("v1")
 
-* Server: `/lrose/v1/dsmsg/...` accepts a DsMessage body and returns a
-  DsMessage body (`application/vnd.lrose.dsmsg`). The routing must carry
-  everything the legacy URL carries, not just the protocol:
-  * the protocol: `mdvp`, `spdbp`, `titanp`, `fcopyp`;
-  * the **server-side translator**, for `spdbp:Xxx2Symprod` requests. Lucid
-    and Jazz both depend on these, so v1 is incomplete without them;
-  * the backend host, when one proxy fronts several servers.
-
-  **To decide (Q19):** one path form, used in sections 3, 5.4 and here. A
-  candidate is `/lrose/v1/dsmsg/<proto>[/<translator>][/<host-alias>]`, for
-  example `/lrose/v1/dsmsg/spdbp/Rhi2Symprod/radar1`. Sections 3 and 5.4
-  currently use shorter forms. If v1 is served by DsProxyServer (D3), the
-  protocol and translator already travel inside the message, and the path
-  needs only an optional host alias.
+* Server: **DsProxyServer with an HTTP/1.1 front end (Q20)**, behind the
+  reverse proxy. It accepts a DsMessage body and returns a DsMessage body
+  (`application/vnd.lrose.dsmsg`).
+* **Path (decided, Q19): `/lrose/v1/dsmsg[/<backend>]`.**
+  * The protocol (`mdvp`, `spdbp`, `titanp`, `fcopyp`) and the
+    **server-side translator** (`spdbp:Xxx2Symprod`, which Lucid and Jazz
+    depend on) are taken from the URL inside the DsMessage, as
+    DsProxyServer does today, and checked against an allow-list. They are
+    not repeated in the path.
+  * `<backend>` is an alias defined in DsProxyServer's params, mapping to a
+    host where the legacy servers run, for when one gateway fronts several
+    hosts. Without it, the default backend (normally localhost) is used.
+    The host named inside the message is never used to choose where to
+    forward.
+  * Example: `https://gateway/lrose/v1/dsmsg/radar1`, carrying a message
+    for `spdbp:Rhi2Symprod://radarhost::spdb/rhi`.
+  * On the client, a mapped legacy URL reaches the right gateway and
+    backend through `LROSE_SERVER_MAP` (host → `https://gateway/lrose/v1/dsmsg/<backend>`).
+* **v1 is kept (Q17)** as the way to get started: it brings HTTPS and
+  authentication to all the request/reply clients before any per-protocol
+  work, and serves unmodified Jazz jars during their transition.
 * `ldatap` and `fmqp` are stateful and are not in v1; see D8.
-* v1 is served by DsProxyServer with an HTTP front end (interim), by every
-  legacy server (interim), or by the new daemon directly. See D3 and Q20.
 * Client: the libcurl path in DsClient, selected by URL or environment.
 * Reverse proxy: configuration examples for nginx and Apache in
   `docs/servers/deploy/`, plus the closed profile without a proxy
@@ -1378,12 +1398,12 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 |---|---|
 | Q1 | ~~Authentication scheme(s) to support first?~~ **Decided, for now:** HTTP Basic authentication at the proxy, over HTTPS, with long random tokens as passwords, one account per person or machine (D1). mTLS and OIDC can be added at the proxy later. |
 | Q2 | ~~Embedded HTTP server library?~~ **Decided (D3):** cpp-httplib, if it does the job; CivetWeb as the fallback. To verify: socket activation. |
-| Q3 | ~~One daemon for everything vs one per domain?~~ Proposed answer in D9: one binary, with the domains per instance set by configuration; combined for small sites, split for busy ones. |
+| Q3 | ~~One daemon for everything vs one per domain?~~ **Decided (D9):** one binary, with the domains per instance set by configuration; combined for small sites, split for busy ones. |
 | Q4 | ~~Fork per request or thread pool?~~ **Decided (D10):** fork per request, for crash isolation, from a single-threaded fork server; cheap and streaming requests stay in pool threads. |
 | Q5 | Text encoding for requests and the manifest: XML (TaXml) or JSON (nlohmann/json)? **Deferred.** TaXml is favoured for simplicity and readability (D4). |
 | Q6 | ~~JSON or binary for metadata in responses?~~ **Decided (D4):** request details in text (JSON or XML, Q5); heavy metadata (MDV headers, Radx components, Spdb chunk refs) in network-byte-order binary structs, with JSON rendering optional on request. |
-| Q7 | URL mapping: transport switch via env var vs new URL scheme (`mdvs://`) vs plain `https://` URLs in params. |
-| Q8 | ~~Streamed responses: manifest first or trailing manifest?~~ Proposed answer in section 4.4: every frame has its manifest first; streams are sequences of frames. |
+| Q7 | ~~URL mapping?~~ **Decided:** plain `https://` URLs with query arguments for options; no custom scheme. The env switch stays only as a migration aid for old `mdvp://`-style URLs (section 4.1). |
+| Q8 | ~~Streamed responses: manifest first or trailing manifest?~~ **Decided (section 4.4):** every frame has its manifest first; streams are sequences of frames. |
 | Q9 | ~~Symprod binary only, or add GeoJSON?~~ **Decided:** keep Symprod binary for now; investigate GeoJSON as a later, additional output (section 4.6, phase 5). |
 | Q10 | ~~NetCDF-4 or the bundle as the default payload?~~ **Decided:** the bundle for interactive use; NetCDF-4 for interchange and download, built in memory with the netCDF-C memory API (tested), never through temporary files (section 4.5). |
 | Q11 | ~~Jazz: still deployed?~~ **Answered:** yes, still deployed. The latest code will be imported from RAL CVS into lrose-jazz (upcoming task), and Jazz's requests will be upgraded to the new protocols (section 5.4). |
@@ -1392,8 +1412,8 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 | Q14 | ~~Lucid polar data via MDV or native Radx?~~ **Decided:** add native Radx support to Lucid; the MDV conversion regularizes the azimuths (PPI) or elevations (RHI) and loses detail (section 5.3). |
 | Q15 | ~~File distribution?~~ **Decided:** replace DsFileDist/DsFCopyServer with a new `LroseFileDist`, using rsync over ssh by default, an HTTPS transport where inbound ssh is not allowed, and LDM documented as an option (section 6.1). |
 | Q16 | Packaging: container images for servers? **Deferred.** The plan targets a normal install with systemd units; nothing in the design depends on containers, so images can be added later if a need appears. |
-| Q17 | Should the v1 (DsMessage over HTTPS) stage be skipped, going directly to v2? Jazz will move to v2 (Q11), so v1 is needed only for unmodified deployed jars during the transition and for C++ field systems that cannot be upgraded at once. |
+| Q17 | ~~Skip v1 and go straight to v2?~~ **Decided:** keep v1, as the way of getting started (phase 1). |
 | Q18 | ~~procmap: in scope?~~ **Decided:** procmap stays as it is, a simple local service for the reliability layer, outside the upgrade. Phase 0 makes it local in fact: bind to loopback by default (review S10). |
-| Q19 | The v1 path form: how it carries the protocol, the Symprod translator and the backend host (see phase 1). Mostly moot if DsProxyServer serves v1 (Q20). |
-| Q20 | Phase 1 server: DsProxyServer with an HTTP front end, an HTTP front end in every legacy server, or the new daemon directly (D3)? |
+| Q19 | ~~The v1 path form?~~ **Decided:** `/lrose/v1/dsmsg[/<backend>]`; protocol and translator come from the URL inside the message, checked against an allow-list; `<backend>` is an alias configured in DsProxyServer (phase 1). |
+| Q20 | ~~Which server hosts v1 in phase 1?~~ **Decided:** DsProxyServer with an HTTP/1.1 front end (D3). |
 | Q21 | ~~Should the service terminate TLS itself?~~ **Decided:** no. No certificate handling in LROSE code; where certificates are needed, use a proxy (D1). Sites that want encryption without a full proxy use the minimal Caddy config (section 3.1). |

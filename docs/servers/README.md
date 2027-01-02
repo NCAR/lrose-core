@@ -9,8 +9,9 @@ layer: DsServer, DsMessage, the Ds* client classes and the apps in
 | [ServerUpgradePlan.md](ServerUpgradePlan.md) | Draft upgrade plan: goals, use cases, target architecture, wire design, phased roadmap, open questions |
 | [ServerLayerReview.md](ServerLayerReview.md) | Findings from a code review of the current layer: architecture, protocols, security issues, bugs, Radx, display clients |
 
-Status: draft for iteration, on branch `server-devel`. Open questions
-Q1–Q21 are listed in section 9 of the plan.
+Status: draft for iteration, on branch `server-devel`. All the open
+questions in section 9 of the plan (Q1–Q21) are now decided, except Q5
+(XML or JSON; TaXml favoured) and Q16 (containers), which are deferred.
 
 ## Phase 0 progress – harden the legacy layer
 
