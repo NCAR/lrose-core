@@ -20,7 +20,7 @@ be available in the location defined by $RAP_LIB_DIR or $RAP_SHARED_LIB_DIR.
 Dependencies
 ------------
 The auto_restart_stats script is intended to be run on a project 
-PROCMAP_HOST and generate statistics from the following files:
+host running procmap, and generates statistics from the following files:
 
 	procmap_auto_restart.log or output from auto_restart
 	process list file for the project
@@ -28,8 +28,8 @@ PROCMAP_HOST and generate statistics from the following files:
 In addition, if any environment variables are used in the process
 list file they must also be defined in order to run auto_restart_stats.
 If accurate restart times are needed for statistics, you must also
-be running procmap on the PROCMAP_HOST connected to all the project 
-processes.
+be running procmap on each host, with the project processes registering
+with the procmap on their own host.
 
 The process list file is used to calculate the number of machines in
 the system and the number of processes.

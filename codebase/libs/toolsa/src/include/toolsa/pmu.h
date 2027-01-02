@@ -34,18 +34,19 @@
  *
  * RULES FOR REGISTRATION
  *
- *  $PROCMAP_HOST is not set or empty string: Does not register
- *                (the intent being to avoid bothering
- *                people who are not running procmap 
- *                with DNS lookups)
+ *  A process always registers with the procmap on its own host
+ *  (localhost). procmap accepts registrations only from processes
+ *  on its own host, but answers status requests (print_procmap -host)
+ *  from any host, so a whole system can be monitored from one point.
  *
- *  $PROCMAP_HOST is set: registers with $PROCMAP_HOST
+ *  If no procmap is running, the connection is refused at once and
+ *  the registration is quietly skipped.
  *
- *  $PROCMAP_HOST2 is set: registers with $PROCMAP_HOST2 as well
+ *  The PROCMAP_HOST and PROCMAP_HOST2 environment variables are no
+ *  longer used (removed Jan 2027).
  *
- *  $PROCMAP_HOST2 same as $PROCMAP_HOST: no double registration
- *
- *  $PROCMAP_HOST set to "none" or "null": no registration on either host
+ *  If $PROCMAP_DIR is set, a registration file is also written to
+ *  that directory (see PMU_register()).
  */
 
 /* convert data structures from network to host byte order */
@@ -94,11 +95,7 @@ extern void PMU_htonl_Reply(PROCMAP_reply_t *reply);
  *   hung if now - heartbeat_time > max_reg_interval.
  *   PMU_read_dir_entry() parses either format.
  *
- *   If $PROCMAP_HOST is set, it registers with procmap on
- *     that host
- *
- *   If $PROCMAP_HOST2 is set, it registers with procmap on
- *     that host as well
+ *   It registers with the procmap on this host (localhost).
  */
 
 extern void PMU_register(const char *prog_name, const char *instance,
@@ -117,11 +114,7 @@ extern void PMU_register_pid(const char *prog_name, const char *instance,
  *   If $PROCMAP_DIR is set, the relevant file in this directory
  *   is deleted.
  *
- *   If $PROCMAP_HOST is set, it unregisters with procmap on
- *     that host
- *
- *   If $PROCMAP_HOST2 is set, it unregisters with procmap on
- *     that host as well
+ *   It unregisters with the procmap on this host (localhost).
  */
 
 extern void PMU_unregister(const char *prog_name, const char *instance);

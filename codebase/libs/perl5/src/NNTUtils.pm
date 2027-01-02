@@ -1196,7 +1196,7 @@ sub checkDidssEnvVars
   # Local variables
 
   my($subname, $return_val);
-  my($procmap_host, $dmap_active, $rap_data_dir);
+  my($dmap_active, $rap_data_dir);
 
   # Set defaults
 
@@ -1205,14 +1205,9 @@ sub checkDidssEnvVars
 
   # Do check
 
-  $procmap_host=$ENV{PROCMAP_HOST};
   $dmap_active=$ENV{DATA_MAPPER_ACTIVE};
   $rap_data_dir=$ENV{RAP_DATA_DIR};
 
-  if (!defined($procmap_host)) {
-      print(STDERR "PROCMAP_HOST env var is not defined, cannot register with procmap\n");
-      $return_val=0;
-  }
   if (!defined($dmap_active)) {
       print(STDERR "DATA_MAPPER_ACTIVE env var is not defined, cannot register with DataMapper\n");
       $return_val=0;
