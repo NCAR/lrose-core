@@ -18,7 +18,11 @@ Section numbers such as "S1" refer to the security table in that document.
 2. **Self-describing requests and metadata.**
    * Requests and metadata in a text encoding (JSON is proposed) that can be
      logged, versioned and validated, instead of packed big-endian structs.
-   * Remove the 32-bit time and size limits.
+   * Remove the 32-bit time and size limits **on the wire**. The storage
+     formats are a non-goal, so limits stored on disk remain: for example the
+     Spdb index keeps `ti32` times (Y2038) and `ui32` chunk offsets and
+     lengths. The v2 API uses 64-bit values, so only the storage layer has
+     to change later.
 3. **A deliberate payload design.**
    * Efficient binary payloads, with streaming for large responses.
    * NetCDF (CF, CfRadial/FM301) where an interchange format helps.
@@ -33,8 +37,10 @@ Section numbers such as "S1" refer to the security table in that document.
 6. **Serve the displays well.** HawkEye, Lucid and Jazz are the main clients.
    Use the CIDD use-case catalog in section 2 as a checklist.
 7. **Unprivileged execution, enforced.** No LROSE server is meant to run with
-   privilege. Every server refuses to start if it is root, setuid/setgid, or
-   holds any Linux capability. See section 6 and phase 0.
+   privilege. Every server built on the dsserver base classes refuses to start
+   if it is root, setuid/setgid, or holds any Linux capability. **Done** for
+   those servers; see section 6. Apps that open their own listening sockets
+   are not yet covered (review section 2).
 8. **Simpler operations.**
    * Standard process supervision (systemd or containers) and standard
      reverse proxies, instead of DsServerMgr spawning servers on demand.
@@ -165,6 +171,14 @@ that returns binary data.** See section 4.
 deployments have moved.**
 * This is a dual-stack period: new servers listen on HTTP, and the old
   servers keep running on 5430+.
+* **Not encrypted until phase 3.** v1 covers only the request/reply
+  protocols. Two stateful paths stay on plaintext legacy sockets until their
+  streaming replacements arrive in phase 3:
+  * `ldatap` writes, used by the Jazz image generator (U22) and image
+    outputs;
+  * remote FMQ (`fmqp://`), used by HawkEye real-time rays (U12, U13).
+
+  Until then, sites should limit these to internal networks.
 
 ---
 
@@ -436,17 +450,26 @@ what it uses and what would break it.
   * Radx: RadxFile + RadxTimeList (new), with the MT decompression read path.
   * Files: a temp file plus atomic rename plus an ldata write (the same
     semantics as DsFCopyServer), with an age-based overwrite check.
-* **Refuse to run privileged.** A toolsa function, `ta_require_unprivileged()`,
-  is called from the `DsProcessServer` and `DsThreadedServer` constructors and
-  from the new daemon's `main()`. It exits with an error if:
-  * any of the real or effective uid or gid is 0;
+* **Refuse to run privileged. Done for the legacy servers** (`f5cb53374`, on
+  master as `5c309ea67`). The toolsa function
+  `uprivilege_require_unprivileged()` (`umisc/uprivilege.cc`) is called from
+  the `DsProcessServer` constructor (so `DsThreadedServer` too) and the
+  `ProcessServer` constructor. The new daemon must call it from `main()`. It
+  exits with an error if:
+  * any real, effective or saved uid or gid is 0 (real and effective only
+    where saved ids are not available);
   * real and effective ids differ (setuid/setgid);
-  * `CapEff` or `CapPrm` in `/proc/self/status` is non-zero.
+  * (Linux) `CapEff` or `CapPrm` in `/proc/self/status` is non-zero.
 
-  Then it calls `prctl(PR_SET_NO_NEW_PRIVS, 1)`, so no child process it execs
-  can gain privilege. On macOS, the uid/gid checks only.
+  Then, on Linux, it calls `prctl(PR_SET_NO_NEW_PRIVS, 1)`, so no child
+  process it execs can gain privilege.
 
-  There is no opt-out by default. Containers must run as a non-root user.
+  There is no override. Containers must run as a non-root user.
+
+  Not yet covered: apps that open their own listening sockets
+  (`ChillSdbServer`, `GtsSockIngest`, `RdasSim`, `SpolS2DAngles`, the server
+  modes of `TsPrint` and `IpsTsPrint`, `procmap`). Each can call the same
+  function from `main()`; to do in phase 0.
 
   The systemd units in `deploy/` add `User=`, `NoNewPrivileges=yes`, an empty
   `CapabilityBoundingSet=` and `ProtectSystem=strict`, with write access only to
@@ -475,8 +498,9 @@ Each phase can be released on its own, and each keeps the legacy path working.
 
 No protocol change. Do this first, in small commits.
 
-* **Unprivileged-only startup** (section 6) in DsProcessServer and
-  DsThreadedServer, so it applies to every legacy server at once.
+* ~~**Unprivileged-only startup** in DsProcessServer and ProcessServer~~ –
+  **done** (section 6). Remaining: add the call to the standalone socket
+  servers listed there.
 * **S1:** DsServerMgr only runs executables from the DsLocator table. Replace
   `system("snuff ...")` with a direct signal or kill by PID, and drop the
   translator-as-executable behaviour, or restrict it to a configured allow-list.
@@ -503,8 +527,19 @@ No protocol change. Do this first, in small commits.
 
 ### Phase 1 – HTTP(S) transport for the existing protocol ("v1")
 
-* Server: `/lrose/v1/dsmsg/{mdvp,spdbp,titanp,fcopyp}` accepts a DsMessage body
-  and returns a DsMessage body (`application/vnd.lrose.dsmsg`).
+* Server: `/lrose/v1/dsmsg/...` accepts a DsMessage body and returns a
+  DsMessage body (`application/vnd.lrose.dsmsg`). The routing must carry
+  everything the legacy URL carries, not just the protocol:
+  * the protocol: `mdvp`, `spdbp`, `titanp`, `fcopyp`;
+  * the **server-side translator**, for `spdbp:Xxx2Symprod` requests. Lucid
+    and Jazz both depend on these, so v1 is incomplete without them;
+  * the backend host, when one proxy fronts several servers.
+
+  **To decide (Q19):** one path form, used in sections 3, 5.4 and here. A
+  candidate is `/lrose/v1/dsmsg/<proto>[/<translator>][/<host-alias>]`, for
+  example `/lrose/v1/dsmsg/spdbp/Rhi2Symprod/radar1`. Sections 3 and 5.4
+  currently use shorter forms.
+* `ldatap` and `fmqp` are stateful and are not in v1; see D8.
   * The first version can run inside the existing server apps: DsProcessServer
     gains a proper HTTP/1.1 front end, which replaces `HttpSocket`.
   * Or it can be a thin new daemon that calls the same handler code (Q4).
@@ -513,8 +548,9 @@ No protocol change. Do this first, in small commits.
   `docs/servers/deploy/`.
 * Remove the hand-rolled tunnel, proxy and `use_http` code paths (or keep them
   behind the legacy switch until phase 6).
-* **Result:** HTTPS and authentication for the Mdv, Spdb, Titan and FileCopy
-  request/reply paths, with no change to the payloads.
+* **Result:** HTTPS and authentication for the Mdv, Spdb (including
+  Symprod translators), Titan and FileCopy request/reply paths, with no
+  change to the payloads.
 
 ### Phase 2 – JSON requests and bundles ("v2") for Mdv and Spdb
 
@@ -592,3 +628,5 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 | Q15 | File distribution: new HTTPS push endpoint vs rsync/ssh + ldata regeneration vs keep DsFileDist/DsFCopyServer on an internal network? |
 | Q16 | Packaging: container images for servers? |
 | Q17 | Should the v1 (DsMessage over HTTPS) stage be skipped, going directly to v2, if Jazz is not a constraint? |
+| Q18 | procmap: in scope for this upgrade (authentication, or bind to localhost only), or left as is on internal networks? |
+| Q19 | The v1 path form: how it carries the protocol, the Symprod translator and the backend host (see phase 1). |

@@ -6,7 +6,9 @@ This is the factual basis for [ServerUpgradePlan.md](ServerUpgradePlan.md).
 It summarizes a read-only review of:
 
 * `libs/toolsa/src/sockutil` – sockets, framing, HTTP wrapper
-* `libs/didss` – DsMessage, DsURL, LdataInfo, Fmq base, RapDataDir
+* `libs/didss` – DsMessage, DsURL, LdataInfo, RapDataDir (and the Fmq base
+  classes on `ldatainfo-devel`; on `server-devel` they are still in `libs/Fmq`
+  until that branch is merged)
 * `libs/dsserver` – DsClient, DsLocator, DsProcessServer, DsServerMsg, DsLdataInfo,
   DsFileCopy, DmapAccess
 * `libs/dsdata` – DsTrigger family
@@ -51,6 +53,7 @@ Line numbers are indicative only. Some areas were reviewed on the
 
 | Port | Server |
 |---|---|
+| 5433 | procmap (toolsa PMU; `PROCMAP_PORT` overrides) |
 | 5434 | DataMapper |
 | 5435 | DsServerMgr |
 | 5440 | DsMdvServer |
@@ -72,6 +75,9 @@ Line numbers are indicative only. Some areas were reviewed on the
   | Explicit port | Connects directly |
   | Empty host | Looked up in DataMapper |
 
+* **procmap** is not a Ds server, but it is a network service on the same
+  port range. Every LROSE app registers with it through toolsa PMU. It has no
+  authentication either; see S10.
 * Because of this logic, **the same client API works locally and remotely**.
   That is the most valuable property to keep.
 
@@ -182,6 +188,19 @@ trust.
 | S7 | **"Secure" mode only confines paths.** It rejects absolute paths and `..`, and is applied only in the Mdv, Spdb, Fmq and FCopy servers. It does not cover absolute param-file paths from the client, and it is off by default. Without it, DsFCopyServer writes to absolute paths. | `DsServerMsg::urlIsSecure` | From code |
 | S8 | **Resource exhaustion.** The timeout applies to each read chunk, not the whole request, so a slow client can hold a connection open. `select()` with `FD_SET` is undefined for fd ≥ 1024. Neither server model handles slow or malicious clients. | sockutil | From code |
 | S9 | **Information leak.** The HTTP `Referer` header carries `$USER@hostname`. | `DsURL.cc` | From code |
+| S10 | **procmap has no authentication.** Any host that can reach port 5433 can register, unregister or query processes. It was outside the scope of this review; it needs a decision (see plan Q18). | `apps/procmap`, `toolsa/pmu` | Not reviewed in detail |
+
+**Privilege.** Since `f5cb53374` (also on master as `5c309ea67`), every server
+built on `DsProcessServer` (and so `DsThreadedServer`) or `ProcessServer` calls
+`uprivilege_require_unprivileged()` (toolsa `umisc/uprivilege.cc`) in its
+constructor. The server exits if any real, effective or saved uid or gid is 0,
+if it is setuid or setgid, or (Linux) if `CapEff` or `CapPrm` is non-zero. On
+Linux it then sets `PR_SET_NO_NEW_PRIVS`. There is no override.
+
+This covers the `apps/dsserver` servers and two radar apps built on
+`ProcessServer`: `HsrlSim` and `TsFmq2Tcp`. Apps that open their own listening
+sockets are **not** covered: `ChillSdbServer`, `GtsSockIngest`, `RdasSim`,
+`SpolS2DAngles`, the server modes of `TsPrint` and `IpsTsPrint`, and `procmap`.
 
 ## 3. Correctness bugs and dated code (not security)
 
