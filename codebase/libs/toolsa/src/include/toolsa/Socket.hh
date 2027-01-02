@@ -137,6 +137,11 @@ public:
   //
   bool isOpen() const { return (_sd >= 0); }
 
+  //////////////////////////////////////////
+  // socket descriptor, -1 if not open
+  //
+  int getSd() const { return _sd; }
+
   /////////////////////////////////////////////
   // readSelect()
   //

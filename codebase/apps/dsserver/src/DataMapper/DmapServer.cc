@@ -36,6 +36,7 @@
 #include <toolsa/TaStr.hh>
 #include <toolsa/DateTime.hh>
 #include <toolsa/TaArray.hh>
+#include <toolsa/sockutil.h>
 #include <dsserver/DmapAccess.hh>
 #include <dsserver/DmapMessage.hh>
 #include <sys/wait.h>
@@ -119,7 +120,21 @@ int DmapServer::handleDataCommand(Socket *socket,
 
   void *replyBuf;
 
-  if ((msg.isReqSelectedSetsInfo() || msg.isReqAllSetsInfo()) &&
+  // Registrations and deletions are accepted only from processes on
+  // this host. Requests for information are answered for any host.
+
+  bool isWrite = (msg.isRegLatestDataInfo() || msg.isRegStatusInfo() ||
+                  msg.isRegDataSetInfo() || msg.isRegFullInfo() ||
+                  msg.isDeleteInfo());
+
+  if (isWrite && !SKU_peer_is_local(socket->getSd())) {
+
+    cerr << "WARNING - DataMapper: refusing registration from "
+         << "a remote host" << endl;
+    replyBuf = msg.assembleReplyRegStatus
+      (TRUE, "DataMapper accepts registrations from this host only.");
+
+  } else if ((msg.isReqSelectedSetsInfo() || msg.isReqAllSetsInfo()) &&
       msg.getRelayHostList().size() > 0) {
 
     ////////////// Relaying request to next host //////////////

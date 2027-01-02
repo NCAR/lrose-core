@@ -43,6 +43,7 @@
 
 #include <sys/un.h>
 #include <netinet/in.h>
+#include <ifaddrs.h>
 
 #include <toolsa/umisc.h>
 #include <toolsa/sockutil.h>
@@ -426,6 +427,89 @@ int SKU_open_unix_client(const char *sock_file)
   
   return(sockfd);
   
+}
+
+/*****************************************************************************
+ * SKU_peer_is_local: is the peer of a connected socket on this host?
+ *
+ * Returns 1 if the peer address is loopback (127.0.0.0/8, ::1, or an
+ * IPv4-mapped loopback) or equal to one of this host's interface
+ * addresses; 0 otherwise, or on error.
+ *
+ * A TCP peer address cannot be forged without completing the handshake,
+ * so this reliably tells local processes from remote ones.
+ */
+
+int SKU_peer_is_local(int sockfd)
+
+{
+
+  struct sockaddr_storage peer;
+  socklen_t peerLen = sizeof(peer);
+  struct ifaddrs *ifList = NULL, *ifa;
+  int isLocal = 0;
+  struct in_addr peer4;
+  int have4 = 0;
+  struct in6_addr peer6;
+  int have6 = 0;
+
+  memset(&peer, 0, sizeof(peer));
+  if (getpeername(sockfd, (struct sockaddr *) &peer, &peerLen) != 0) {
+    return 0;
+  }
+
+  if (peer.ss_family == AF_INET) {
+    peer4 = ((struct sockaddr_in *) &peer)->sin_addr;
+    have4 = 1;
+  } else if (peer.ss_family == AF_INET6) {
+    peer6 = ((struct sockaddr_in6 *) &peer)->sin6_addr;
+    if (IN6_IS_ADDR_LOOPBACK(&peer6)) {
+      return 1;
+    }
+    if (IN6_IS_ADDR_V4MAPPED(&peer6)) {
+      memcpy(&peer4.s_addr, &peer6.s6_addr[12], 4);
+      have4 = 1;
+    } else {
+      have6 = 1;
+    }
+  } else if (peer.ss_family == AF_UNIX) {
+    return 1;
+  } else {
+    return 0;
+  }
+
+  /* IPv4 loopback: 127.0.0.0/8 */
+
+  if (have4 && (ntohl(peer4.s_addr) >> 24) == 127) {
+    return 1;
+  }
+
+  /* compare with this host's interface addresses */
+
+  if (getifaddrs(&ifList) != 0) {
+    return 0;
+  }
+  for (ifa = ifList; ifa != NULL && !isLocal; ifa = ifa->ifa_next) {
+    if (ifa->ifa_addr == NULL) {
+      continue;
+    }
+    if (have4 && ifa->ifa_addr->sa_family == AF_INET) {
+      struct in_addr *a4 = &((struct sockaddr_in *) ifa->ifa_addr)->sin_addr;
+      if (a4->s_addr == peer4.s_addr) {
+        isLocal = 1;
+      }
+    } else if (have6 && ifa->ifa_addr->sa_family == AF_INET6) {
+      struct in6_addr *a6 =
+        &((struct sockaddr_in6 *) ifa->ifa_addr)->sin6_addr;
+      if (memcmp(a6, &peer6, sizeof(peer6)) == 0) {
+        isLocal = 1;
+      }
+    }
+  }
+  freeifaddrs(ifList);
+
+  return isLocal;
+
 }
 
 /*****************************************************************************
