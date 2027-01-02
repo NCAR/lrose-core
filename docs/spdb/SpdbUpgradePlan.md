@@ -930,6 +930,7 @@ Phases 0 and 1 are worth doing even if the NetCDF work were to stop there.
 | 12 | Legacy writer | Available via `SPDB_WRITE_FORMAT=LEGACY` for one release after the default switch, then removed; legacy reader kept permanently (§9) |
 | 13 | Time representation | One `int64` per time, in nanoseconds since the start of the file's UTC day (for example `nanoseconds since 2025-03-21T00:00:00Z`), for index and payload times alike (§4.7) |
 | 14 | Recent data before compaction | A separate binary journal, `YYYYMMDD.spdb.jnl` (§5.2), not a CDF-5 current-day file (§5.4). Reads combine the day file and journal with put-mode replay (§5.8); crash recovery as in §5.9 |
+| 15 | Time-0 chunks in archives | Real directories hold chunks with `valid_time` 0 in a `19700101` day file (22 in `sndg/ruc_pecan`, 1 in `ltg/nldn_convstrat`, §8.1). Conversion keeps them as they are in `19700101.spdb.nc`, and `SpdbCheck` and the converter report them. Phase 0 already rejects new puts at time 0 |
 
 **No product IDs are retired** (decision 6). Every ID in
 `Product_defines.hh` stays, used or not: each one documents a product that
@@ -939,12 +940,8 @@ costs nothing.
 
 ### 12.2 Still open
 
-1. **Time-0 chunks in archives.** Real directories hold chunks with
-   `valid_time` 0 in a `19700101` day file (22 in `sndg/ruc_pecan`, 1 in
-   `ltg/nldn_convstrat`, §8.1). Phase 0 rejects new puts at time 0, but
-   reads still return them. Conversion needs a rule: convert them as they
-   are into a `19700101.spdb.nc` and have `SpdbCheck` report them
-   (suggested), or drop them with a report.
+None.
 
-The former open question, where new data goes before compaction, was
-settled as decision 14 (binary journal).
+The former open questions were settled as decision 14 (where new data
+goes before compaction: a binary journal) and decision 15 (time-0
+chunks: kept in `19700101`).
