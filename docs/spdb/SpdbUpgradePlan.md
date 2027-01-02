@@ -507,6 +507,8 @@ The design handles both without a separate index:
   `spdb_n_sorted` marks where the sorted part ends.
 * **A read also scans the tail** (small, contiguous, read in one go), picks
   out the matches in memory, and merges them with the sorted results by time.
+  With the journal, the tail holds operations, not just rows, so the merge
+  replays them with the put-mode rules (§5.8).
 * **Compaction folds the tail in**: it rewrites the day fully sorted, with an
   empty tail, when the tail passes a threshold (about 1,000 rows) and at the
   end of the day. Most data arrives nearly in order, so the tail stays short.
@@ -592,6 +594,67 @@ it. This helps the legacy backend as much as the new one.
   few minutes, so the documentation will say to run `SpdbCompact` before
   analysis. No Python journal reader is planned; the journal format is simple
   enough to add one later if users ask.
+
+### 5.8 Reading the day file and the journal together
+
+In real time the journal holds the last few minutes of puts, and clients need
+that data as soon as the put returns. So **every get reads both the day file
+and that day's journal** and builds one response. Nothing waits for
+compaction, and the client cannot tell which file a chunk came from.
+
+**There is no time boundary between the two files.** The journal holds the
+last few minutes of *arrivals*, not of *valid times*. A report arriving now
+with a valid time two hours ago goes into the journal, so journal times
+overlap day-file times, and every read checks the journal whatever time it
+asks for.
+
+**A read, for each day the request covers** (a query spanning midnight reads
+two day-file/journal pairs):
+
+1. **Day file:** binary-search `spdb_valid_time` and read the matching rows,
+   one slice per variable (§5.3).
+2. **Journal:** read it whole (a few hundred records at most), skip records
+   from an old generation, stop at the first incomplete or bad-CRC record,
+   and keep the records whose valid time is in the requested window.
+3. **Replay** those journal records, in order, over the day-file results,
+   with the same put-mode rules compaction uses:
+   * Add appends a row;
+   * Over replaces rows with the same `(valid_time, data_type, data_type2)`
+     (subject to `respect_zero_types`, as today);
+   * Once adds only if no such row exists;
+   * AddUnique adds unless an identical normalized chunk exists;
+   * Erase removes matching rows.
+
+   Every mode matches on `(valid_time, data_type, data_type2)`, so a journal
+   record can only affect rows at its own valid time. Replaying only the
+   records inside the window is therefore exact.
+4. **Apply the get mode** (EXACT, CLOSEST, INTERVAL, FIRST_BEFORE,
+   FIRST_AFTER, LATEST, VALID) to the combined set. In real time, LATEST is
+   usually answered from the journal.
+5. **Return `chunk_t`s.** Day-file rows are re-encoded by the codec into
+   legacy chunk bytes. Journal payloads are legacy bytes already and are
+   returned as they are.
+
+The same rule applies to the index-only paths: TIMES and TIME_LIST combine
+the day-file index with the journal's times, and the directory summary
+(§5.6) is updated on every put, so the last valid time includes journal
+data.
+
+**Consistency.** If compaction replaces the day file during a read, the
+reader sees the inode change and starts again. Compaction starts a new,
+empty journal with the new generation number, so no record is counted twice
+and none is missed.
+
+**Cost and caching.** Parsing a few hundred records per get is well under a
+millisecond. A long-running reader (DsSpdbServer, a display) keeps the
+parsed journal per open day: because the journal is append-only, it reads
+only the bytes beyond its last offset on each get, and it drops the cache
+when the generation or the day file's inode changes.
+
+**With the §5.4 alternative** (appending into a CDF-5 day file), the tail
+rows would need the same information: each tail row carries its put mode,
+and Erase becomes a tail row with no payload. The replay above is then the
+same.
 
 ---
 
