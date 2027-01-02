@@ -116,3 +116,14 @@ Bugs found from compiler warnings (macOS clang), fixed:
 * **conda (miniforge) package** - changes in lrose-bootstrap's `miniforge/meta.yaml` and `miniforge/install_mamba_packages.linux`:
   * `qt6-wayland` is no longer a dependency on Linux: lrose-core does not need it to build. The Qt displays (HawkEye, HawkEdit, Lucid, ...) use X11, and on a Wayland desktop run through XWayland, which standard GNOME and KDE desktops provide. To run them natively on Wayland, install it in the environment: `mamba install -c conda-forge qt6-wayland`.
   * The package's runtime dependencies were listed at the wrong level of `meta.yaml`, so conda-build ignored them. They are now under `requirements:`, without the build-only entries and the unused `numpy 1.26` pin, which would have held back numpy and Python in the environment. The only new runtime dependency is `xorg-xauth`, for X11 forwarding over ssh.
+
+# Repository branches
+
+Old branches of lrose-core on GitHub were deleted in January 2027. Each one was checked against master first: either it was fully merged, or its changes are already in master in another form, or they are no longer needed.
+
+* **Fully merged:** `FMQ_64bit_rebased`, `cfrad2-filename-metadata` (PR #152), `warnings-devel` (PR #156).
+* **Merged in another form:** `FMQ_64bit` (the 64-bit FMQ, merged as `FMQ_64bit_rebased`), `qt6` (master builds with Qt 5 or Qt 6), `python3` (the build scripts moved to python3; its two macOS `array.h` workarounds were not kept, because they copied a count of bytes, not of elements).
+* **No longer needed:** `conda-build` and `mamba_forge_build` (they used `createCMakeLists.py`, which is retired; the conda build is now in lrose-bootstrap), `RadxQpe_UAE` (UAE-specific RadxQpe changes).
+* **Pull requests closed with their branches:** #151 `fix-syntax-error` (master fixed `Fm301RadxFile_write.cc` another way) and #113 `qtplot_build_patch` (the qtplot CMake now finds Qt 5 or Qt 6).
+
+If you have a clone, `git fetch --prune` removes the deleted branches from it. Local branches based on them are not affected.
