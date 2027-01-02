@@ -1250,9 +1250,24 @@ No protocol change. Do this first, in small commits.
 * ~~**Unprivileged-only startup** in DsProcessServer and ProcessServer~~ –
   **done** (section 6). Remaining: add the call to the standalone socket
   servers listed there.
-* **S1:** DsServerMgr only runs executables from the DsLocator table. Replace
-  `system("snuff ...")` with a direct signal or kill by PID, and drop the
-  translator-as-executable behaviour, or restrict it to a configured allow-list.
+* **S1 – done (on `server-devel`).** DsServerMgr now:
+  * starts only servers in the DsLocator table (new
+    `DsLOCATOR::isKnownServer()`), whose names are plain program names
+    (letters, digits, `_`, `-`), and never the infrastructure or placeholder
+    entries in that table (`DsServerMgr`, `DataMapper`, `procmap`,
+    `servmap`, `CSpareServer`, `DSpareServer`, `spare_*`); other requests
+    get `SERVICE_DENIED` and a warning in the log;
+  * no longer runs `system("snuff ...")`. A stale server (this user's
+    process with the same executable and `-port N` that did not answer the
+    ping) is found through `/proc` and sent `SIGTERM`, then `SIGKILL` after
+    a second. On non-Linux systems this step is skipped.
+
+  Tested with a hand-made client against the old and new binaries: the old
+  one ran an injected command and started `procmap`; the new one refused
+  both, still started `Tstorms2Symprod`, and killed a fake hung server.
+  Not changed: DsServerMgr still forks from a multi-threaded process
+  (review section 3); `IcingAirmet2Symprod` is not in the DsLocator table,
+  so the manager cannot start it, as before.
 * **S2 and S3:**
   * Cap message length in `Socket::readMessage`, with a configurable maximum;
     reject negative lengths.

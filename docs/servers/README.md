@@ -23,7 +23,7 @@ S-numbered findings.
 |---|---|
 | Servers refuse to run with privilege (dsserver base classes: `DsProcessServer`, `DsThreadedServer`, `ProcessServer`) | **Done** – `f5cb53374` on `server-devel`, `5c309ea67` on master |
 | Same check in the standalone socket servers (`ChillSdbServer`, `GtsSockIngest`, `RdasSim`, `SpolS2DAngles`, `TsPrint`/`IpsTsPrint` server modes, `procmap`) | To do |
-| S1: DsServerMgr runs only executables from the DsLocator table; no `system("snuff ...")` | To do |
+| S1: DsServerMgr runs only data servers from the DsLocator table; no `system("snuff ...")` | **Done** – `4ad44f7bb` on `server-devel` |
 | S2, S3: cap message lengths in `Socket`, bound `stripHttpHeader`, always check DsMessage parts | To do |
 | S4: bounds checks in DsSpdb and DsFmq client parsing | To do |
 | S5: harden RadxMsg | To do |
