@@ -746,6 +746,18 @@ DsLOCATOR::getDefaultPort( const string& serverName )
    return( port );
 }
 
+bool
+DsLOCATOR::isKnownServer( const string& serverName )
+{
+   serverInfo_t *info;
+   for( info=(serverInfo_t*)serverInfo; info->serverName; info++ ) {
+      if ( serverName == info->serverName ) {
+         return true;
+      }
+   }
+   return false;
+}
+
 int
 DsLOCATOR::getDefaultPort( const DsURL &url )
 {

@@ -22,7 +22,14 @@
 // ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.    
 // *=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=*=* 
 #include <iostream>
+#include <cerrno>
+#include <csignal>
+#include <cstring>
+#include <fstream>
+#include <dirent.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
+#include <unistd.h>
 
 #include <toolsa/TaStr.hh>
 #include <toolsa/GetHost.hh>
@@ -403,6 +410,22 @@ int DsServerMgr::handleURL(Socket * socket,
     return -1;
   }
 
+  // Only start servers that are in the DsLocator table.
+  // The translator part of a URL is used as the executable name,
+  // so without this check a client could name any program.
+
+  if (!isValidServerName(executableName)) {
+    TaStr::AddStr(errStr, "  DsServerMgr will not start server: ",
+                  executableName);
+    TaStr::AddStr(errStr, "  ",
+                  "Only data servers in the DsLocator table may be started.");
+    cerr << "WARNING - DsServerMgr: refusing to start server: "
+         << executableName << endl;
+    cerr << "  URL: " << url.getURLStr() << endl;
+    errCode = DsServerMsg::SERVICE_DENIED;
+    return -1;
+  }
+
   if (_isVerbose) {
     cerr << "DsLocator found executable " << executableName
 	 << " for protocol " << url.getProtocol() << endl;
@@ -593,20 +616,10 @@ int DsServerMgr::spawnServer(const string &executable_name,
     commandLine += args[i];
   }
   
-  // Construct snuff string.
-  string snuffString = "snuff \"";
-  snuffString += args[0];
-  snuffString += " ";
-  snuffString += args[1];
-  snuffString += " ";
-  snuffString += args[2];
-  snuffString += "\"";
+  // Kill any stale instance on this port - it did not answer the ping.
+  // This used to run the 'snuff' script through system().
   
-  // Snuff the server here.
-  if (_isVerbose) {
-    cerr << "Executing: " << endl << "    " << snuffString << endl;
-  }
-  system(snuffString.c_str());
+  killStaleServer(executable_name, port);
 
   int pid = fork();
   if (pid < 0) {
@@ -656,6 +669,168 @@ int DsServerMgr::spawnServer(const string &executable_name,
   // This is the parent - increment number of servers
   
   return 0;
+
+}
+
+////////////////////////////////////////////////////////////////////////////
+// Check that a server name may be started by the manager.
+// It must be a plain program name (no path, no shell characters),
+// must be in the DsLocator table, and must not be one of the
+// infrastructure or placeholder entries in that table.
+
+bool DsServerMgr::isValidServerName(const string &executable_name)
+
+{
+
+  if (executable_name.size() == 0 || executable_name.size() > 64) {
+    return false;
+  }
+  for (size_t ii = 0; ii < executable_name.size(); ii++) {
+    char cc = executable_name[ii];
+    if (!isalnum((unsigned char) cc) && cc != '_' && cc != '-') {
+      return false;
+    }
+  }
+  if (!DsLocator.isKnownServer(executable_name)) {
+    return false;
+  }
+
+  // The table also lists infrastructure programs and unused
+  // placeholders, which the manager must never start.
+
+  if (executable_name == "DsServerMgr" ||
+      executable_name == "DataMapper" ||
+      executable_name == "procmap" ||
+      executable_name == "servmap" ||
+      executable_name == "CSpareServer" ||
+      executable_name == "DSpareServer" ||
+      executable_name.compare(0, 6, "spare_") == 0) {
+    return false;
+  }
+
+  return true;
+
+}
+
+////////////////////////////////////////////////////////////////////////////
+// Kill a stale server: a process owned by this user, running this
+// executable with "-port <port>" on its command line, that did not
+// answer the ping. Sends SIGTERM, then SIGKILL if it is still alive
+// after a second - the same as the 'snuff' script did, but without
+// a shell.
+//
+// Linux only: it scans /proc. On other systems it does nothing.
+
+void DsServerMgr::killStaleServer(const string &executable_name, int port)
+
+{
+
+#ifdef __linux__
+
+  char portStr[32];
+  snprintf(portStr, sizeof(portStr), "%d", port);
+  uid_t myUid = getuid();
+  pid_t myPid = getpid();
+
+  DIR *procDir = opendir("/proc");
+  if (procDir == NULL) {
+    return;
+  }
+
+  vector<pid_t> stale;
+  struct dirent *entry;
+  while ((entry = readdir(procDir)) != NULL) {
+
+    // numeric entries are processes
+    
+    char *end = NULL;
+    long pidLong = strtol(entry->d_name, &end, 10);
+    if (end == entry->d_name || *end != '\0' || pidLong <= 0) {
+      continue;
+    }
+    pid_t pid = (pid_t) pidLong;
+    if (pid == myPid) {
+      continue;
+    }
+
+    // same user only
+
+    string procPath = string("/proc/") + entry->d_name;
+    struct stat st;
+    if (stat(procPath.c_str(), &st) != 0 || st.st_uid != myUid) {
+      continue;
+    }
+
+    // read the command line - NUL-separated args
+
+    ifstream cmdFile((procPath + "/cmdline").c_str(), ios::binary);
+    if (!cmdFile) {
+      continue;
+    }
+    vector<string> args;
+    string arg;
+    while (getline(cmdFile, arg, '\0')) {
+      args.push_back(arg);
+    }
+    if (args.size() < 3) {
+      continue;
+    }
+
+    // argv[0] must be the executable, by name or path
+
+    string argv0 = args[0];
+    size_t slash = argv0.rfind('/');
+    if (slash != string::npos) {
+      argv0 = argv0.substr(slash + 1);
+    }
+    if (argv0 != executable_name) {
+      continue;
+    }
+
+    // and it must be serving this port
+
+    bool portMatch = false;
+    for (size_t ii = 1; ii + 1 < args.size(); ii++) {
+      if (args[ii] == "-port" && args[ii + 1] == portStr) {
+        portMatch = true;
+        break;
+      }
+    }
+    if (portMatch) {
+      stale.push_back(pid);
+    }
+
+  } // while
+  closedir(procDir);
+
+  for (size_t ii = 0; ii < stale.size(); ii++) {
+    pid_t pid = stale[ii];
+    cerr << "WARNING - DsServerMgr: killing stale server "
+         << executable_name << ", port " << port
+         << ", pid " << pid << endl;
+    if (kill(pid, SIGTERM) != 0) {
+      continue;
+    }
+    // wait up to 1 sec for it to go
+    for (int jj = 0; jj < 10; jj++) {
+      umsleep(100);
+      if (kill(pid, 0) != 0) {
+        break;
+      }
+    }
+    if (kill(pid, 0) == 0) {
+      kill(pid, SIGKILL);
+    }
+  }
+
+#else
+
+  if (_isVerbose) {
+    cerr << "DsServerMgr::killStaleServer - not supported on this OS, "
+         << "server: " << executable_name << ", port: " << port << endl;
+  }
+
+#endif
 
 }
 

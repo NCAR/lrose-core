@@ -205,6 +205,10 @@ private:
   int spawnServer(const string &executable_name, int port,
 		  Socket *socket, string & errStr);
 
+  bool isValidServerName(const string &executable_name);
+
+  void killStaleServer(const string &executable_name, int port);
+
   void addPending(const string &executable_name);
   void removePending(const string &executable_name);
   bool isPending(const string &executable_name);
