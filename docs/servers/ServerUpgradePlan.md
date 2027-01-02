@@ -13,11 +13,15 @@ Section numbers such as "S1" refer to the security table in that document.
 
 1. **Secure transport.**
    * HTTPS with real authentication and authorization.
-   * Fix the critical findings (S1–S9) in the legacy code now, whatever the
+   * Fix the critical findings (S1–S11) in the legacy code now, whatever the
      new design turns out to be.
-2. **Self-describing requests and metadata.**
-   * Requests and metadata in a text encoding (JSON is proposed) that can be
-     logged, versioned and validated, instead of packed big-endian structs.
+2. **Self-describing requests; efficient metadata.**
+   * Read and write **request details** in a text encoding (XML via TaXml,
+     or JSON; to be decided, Q5) that can be logged, versioned and
+     validated, instead of packed big-endian structs.
+   * **Heavy metadata** in responses (MDV master, field and vlevel headers;
+     Radx volume, sweep, ray and field components) stays in network-byte-order
+     binary structs. A JSON rendering is optional, on request (D4, Q6).
    * Remove the 32-bit time and size limits **on the wire**. The storage
      formats are a non-goal, so limits stored on disk remain: for example the
      Spdb index keeps `ti32` times (Y2038) and `ui32` chunk offsets and
@@ -42,7 +46,7 @@ Section numbers such as "S1" refer to the security table in that document.
    those servers; see section 6. Apps that open their own listening sockets
    are not yet covered (review section 2).
 8. **Simpler operations.**
-   * Standard process supervision (systemd or containers) and standard
+   * Standard process supervision (systemd; containers deferred, Q16) and standard
      reverse proxies, instead of DsServerMgr spawning servers on demand.
    * Standard logging and health checks.
 
@@ -52,8 +56,9 @@ Section numbers such as "S1" refer to the security table in that document.
   remap, composites, derived fields and climatology. That logic is reused as it
   is.
 * Replacing MDV, Spdb or FMQ as storage formats.
-* A browser display. The design should not rule one out, though: JSON metadata
-  plus documented binary payloads make a JavaScript client feasible.
+* A browser display. The design should not rule one out, though: the optional JSON
+  rendering of the metadata plus documented binary payloads make a
+  JavaScript client feasible.
 * Changing CIDD, which is end of life.
 
 ---
@@ -75,11 +80,11 @@ Section numbers such as "S1" refer to the security table in that document.
 | U11 | Latest-data query and notification | DsLdataInfo, local polling | triggers, Lucid (missing) |
 | U12 | FMQ remote read and write, including blocking reads | DsFmq + DsFmqServer | HawkEye, RT |
 | U13 | Real-time ray streaming | FMQ (RadxMsg or DsRadarMsg), IWRF TCP | HawkEye |
-| U14 | Polar volume inventory and read/subset (Radx) | local files only | HawkEye (new), Lucid (via lossy MDV) |
+| U14 | Polar volume inventory and read/subset (Radx) | local files only | HawkEye (new), Lucid (native, Q14; today via lossy MDV) |
 | U15 | TITAN storms and tracks | DsTitan (legacy), local titan_dp files | Lucid (local only), Rview |
 | U16 | Push files to many hosts, atomically, with ldata update | DsFileDist → DsFCopyServer | RT systems |
 | U17 | Static resources: maps, color scales, params | plain HTTP / local | Lucid, Jazz, CIDD |
-| U18 | Data set inventory and monitoring | DataMapper | SysView, PrintDataMap |
+| U18 | Data set inventory and monitoring | DataMapper (kept as is, Q13) | SysView, PrintDataMap |
 | U19 | Batch requests: N frames or N fields in one round trip | – | Lucid movies (new) |
 | U20 | Point sounding (Skew-T) via a vertical section at one point; route winds (u/v, turbulence, icing along a route) | READ_VSECTION | Jazz, CIDD |
 | U21 | Conditional fetch: "return data only if newer than T" | latest-valid-mod-time part | Jazz |
@@ -101,7 +106,7 @@ in a closed system; see section 3.1.
   +-------------------------------+
   | reverse proxy                 |  nginx / Apache / Caddy
   |  - TLS termination            |
-  |  - authentication             |  mTLS, bearer tokens, OIDC, basic
+  |  - authentication             |  HTTP Basic (Q1); mTLS, OIDC later
   |  - coarse authorization       |  per path prefix, read vs write
   |  - rate and size limits       |
   |  - static files (maps, ...)   |  U17
@@ -164,11 +169,35 @@ when they are needed.**
 * A proxy is **required** for access from outside the trusted network and
   for per-user authentication. It is **optional** in a closed system
   (section 3.1).
-* LROSE code does not implement TLS on the server side (but see Q21). Behind
+* **LROSE code does no certificate handling (Q21).** The service never
+  terminates TLS; wherever certificates are needed (server certificates,
+  client certificates for mTLS, an internal CA), a proxy does it. Behind
   a proxy, the service trusts the identity headers the proxy sets. Without
   one, it authorizes by client network.
 * Reasons: TLS and authentication are a security-critical commodity; sites
   already run nginx or Apache; and certificate management (ACME) comes for free.
+* **Authentication scheme (answers Q1): HTTP Basic authentication at the
+  proxy, over HTTPS**, for now.
+  * One account per person or per machine (a field site pushing data home
+    gets its own account), in an `htpasswd` file on the proxy. nginx,
+    Apache and Caddy all check it with no extra modules. The proxy passes
+    the account name in `X-Remote-User`, and the service's ACL gives read
+    or write per directory prefix.
+  * Each account's password is a **long random token** made by a small
+    LROSE tool (`LroseToken`, working name), which also prints the
+    `htpasswd` line. So Basic auth gives token strength with a scheme every
+    proxy understands. Revoking an account is deleting its line.
+  * Clients: libcurl reads credentials from `~/.netrc`; Java (Jazz) and
+    Python support Basic auth natively.
+  * Costs to accept: the tokens are shared secrets stored on client hosts
+    (file permissions matter), and they do not expire unless rotated; the
+    tool makes rotation quick.
+  * Later, without changing LROSE: mTLS client certificates (checked by the
+    proxy) where a site requires them, and OIDC/SSO through a gateway such
+    as oauth2-proxy if a browser client appears. Both end in the same
+    `X-Remote-User` header.
+  * Closed systems without a proxy use the network ACL and no credentials
+    (section 3.1).
 * **Trusting the identity header.** The service acts on `X-Remote-User`, so
   nothing but the proxy may be able to set it:
   * The proxy **removes** any `X-Remote-User` (and other trusted headers) that
@@ -180,8 +209,10 @@ when they are needed.**
     proxy's group. A localhost TCP port is not enough: any local user could
     connect to it and forge the header.
   * If the service must listen on TCP (the proxy on another host), it accepts
-    connections only from configured proxy addresses, and preferably over
-    mTLS between proxy and service.
+    connections only from configured proxy addresses. If that link also
+    needs encryption, a second proxy next to the service terminates it
+    (or an ssh tunnel is used); the service itself still speaks plain
+    HTTP.
   * The service trusts `X-Remote-User` **only** when it is configured as
     being behind a proxy, and then only on the proxy's socket or from the
     proxy's addresses. Otherwise it ignores the header.
@@ -200,12 +231,87 @@ when they are needed.**
 * It is a new build dependency. It is available on every platform LROSE
   supports, and Lucid already shells out to `curl`.
 
-**D3. The server uses a small, well-maintained embedded HTTP/1.1 server library
-with a thread pool.**
-* Options, see Q2: cpp-httplib (header-only), Boost.Beast, CivetWeb, Drogon.
+**D3. The server uses cpp-httplib, an embedded HTTP/1.1 server library with
+a thread pool (answers Q2).**
+* **cpp-httplib** (header-only, MIT licence) was chosen over Boost.Beast,
+  CivetWeb and Drogon, provided it does the job. It covers what the design
+  needs:
+  * plain HTTP/1.1 only, which is all the service speaks: TLS is the
+    proxy's job (D1; decided in Q21), and the proxy can offer HTTP/2 to clients while
+    talking HTTP/1.1 to the service;
+  * listening on a Unix domain socket as well as TCP (D1);
+  * streamed responses with chunked encoding, for bundle frames, batches
+    and SSE (sections 4.3, 4.4, D6);
+  * streamed request bodies, for large writes;
+  * request size limits and read/write timeouts.
+* **Limits to design around:**
+  * **One pool thread per open connection.** Long-lived connections (SSE
+    subscribers, FMQ and ray streams) each hold a pool thread for as long
+    as they stay open. At LROSE's scale (tens of displays per server) a
+    larger pool is enough. For more, put the streaming domains in their own
+    instance (D9), with its own pool size.
+  * **No WebSocket** is assumed. The plan uses SSE and chunked streaming
+    only (D6).
+  * **Per-request deadlines** (as opposed to per-read timeouts) are
+    implemented in LROSE code.
+  * **systemd socket activation** (D7) needs the server to adopt a socket
+    it did not open. To verify; if cpp-httplib cannot, the units run the
+    service continuously instead, which loses only start-on-demand.
+  * **Security updates.** Pin the version in the tree and track upstream
+    releases; the proxy in front reduces exposure in the external profile.
+* If cpp-httplib turns out not to do the job, CivetWeb is the fallback:
+  mature, C, with its own thread pool and WebSocket support.
 * It replaces fork-per-connection `DsProcessServer` for the new endpoints.
-* Compute-heavy requests can still run in a worker pool, or in a forked worker
-  for isolation (Q4).
+  The HTTP side (connections, parsing, streaming the response) runs in the
+  thread pool; the data work runs in a forked child (D10).
+
+**D10. Data requests run in a forked child, one per request (answers Q4).**
+
+Fork per request is kept from the legacy servers: a crash, leak or runaway
+in a handler (a bad Radx file, an old Symprod translator, an MDV compute bug)
+kills only that child. The parent and every other request carry on.
+
+* **Fork from a single-threaded fork server, not from the threaded
+  parent.** After `fork()` in a multi-threaded process, only the calling
+  thread exists in the child, and any lock another thread held at that
+  moment stays locked for ever: for example a logging mutex, or the HDF5
+  global lock used by NetCDF-4. A child that then touches that library
+  hangs. So:
+  1. At startup, **before creating any threads**, the service forks a small
+     **fork server** process. It loads the params and the Symprod translator
+     plugins, then waits on a Unix socket pair.
+  2. A pool thread that receives a data request passes the parsed request
+     (JSON plus any upload) to the fork server.
+  3. The fork server forks a **child per request**. The child is a clean,
+     single-threaded copy: it runs the handler (HandleMdvx logic, Spdb get,
+     a translator, a Radx read) and writes the response bundle frames back
+     over its own socket pair, then exits.
+  4. The pool thread streams those frames to the client as they arrive
+     (section 4.4), so the extra hop does not delay the first frame.
+* **If the child dies** (signal, non-zero exit, or EOF before the final
+  frame), the pool thread reports the error: a `500` with a JSON error body
+  if nothing was sent yet, or a final error frame if the stream had started.
+  The crash is logged with the request id, the signal, and the request
+  JSON, so it can be reproduced. Core dumps are optional.
+* **Per-child limits**, set in the child before the handler runs:
+  * a wall-clock deadline: the fork server kills (`SIGKILL`) a child that
+    overruns it, which also ends slow-request abuse (S8);
+  * `RLIMIT_AS` (memory) and `RLIMIT_CPU`;
+  * a maximum number of concurrent children (like `max_clients` today);
+    requests over the limit wait briefly, then get `503`.
+* **Which requests fork.** Configurable per domain and operation. Default:
+  * **forked:** MDV reads, vertical sections, time-height, writes; Spdb
+    gets and puts; Symprod translators; Radx reads; file push;
+  * **in a pool thread:** cheap or long-lived requests that do not decode
+    data files: `/health`, `/metrics`, time lists served from an index,
+    ldata queries, and the SSE, FMQ and ray streams. A crash in these paths
+    is a bug in LROSE service code, not in data-dependent handler code.
+* **Cost.** A fork is a copy-on-write page-table copy, around a millisecond
+  for a process of this size, small next to a data read. Caches built
+  inside a child are lost when it exits, exactly as in the legacy servers;
+  state loaded once in the fork server (params, plugins) is shared.
+* **The legacy servers and the v1 path** (DsProxyServer, D3) already fork per
+  connection, so phase 1 keeps the same isolation.
 * **Phase 1 is the exception.** The v1 endpoint can be served in one of
   three ways, and the choice is Q20:
   * **Interim, via DsProxyServer (preferred interim).** DsProxyServer
@@ -233,12 +339,49 @@ with a thread pool.**
   The recommendation is **direct** if the handler refactor (section 6) is
   started in phase 1 anyway; otherwise the DsProxyServer interim.
 
-**D4. Requests and metadata use JSON; payloads stay binary.**
-* JSON rather than XML: it is what web tooling, Python, Java and JS consume
-  natively; a schema is easy to publish (JSON Schema or OpenAPI); and it is
-  terser. XML stays where it is already the storage format (ldata XML, Mdvx
-  XML headers, Spdb aux XML), and is carried as a string field.
-* Library: nlohmann/json, which is header-only, or RapidJSON if speed matters (Q5).
+**D4. Requests use text; heavy metadata and payloads stay binary (answers
+Q6).**
+* **Request details** (what to read or write: search mode and times,
+  fields, levels, limits, remap, encoding, write options) are text.
+* **XML or JSON is decided later (Q5).** The examples in this document use
+  JSON for illustration only; the same structure can be written in XML.
+  * **XML with TaXml** is a strong option: it keeps things simple and
+    readable, TaXml is already in the tree and used by these libraries (no
+    new dependency), and XML is already the format of ldata, the Mdvx XML
+    headers, Spdb aux XML and the RadxMsg metadata, so one encoding would
+    cover everything.
+  * **JSON** is what web tooling, Python, Java and JS consume natively, and
+    a schema is easy to publish (JSON Schema, OpenAPI); it needs a new
+    header-only library (nlohmann/json).
+  * Whichever is chosen is also used for the bundle manifest and the
+    optional text rendering of the metadata, so there is one text format
+    on the wire. Where XML is already the storage format and JSON is
+    chosen, the XML is carried as a string field.
+* **Heavy metadata stays binary**, in network byte order (big-endian):
+  * MDV: the 64-bit master, field and vlevel header structs, as defined in
+    `Mdv/mdv/mdv_file.h` and used in MDV files today (the 32-bit headers are
+    not sent). Chunk headers likewise.
+  * Radx: the RadxMsg serialization of RadxVol, RadxSweep, RadxRay,
+    RadxField and their metadata objects, hardened (S5) and written in
+    network byte order, not writer-native.
+  * Spdb: chunk headers as an array of a new 64-bit chunk-ref struct
+    (64-bit times, offsets and lengths), since the wire removes the 32-bit
+    limits.
+* **Why binary here:** these structs are what the C++ code already holds in
+  memory and writes to disk. Converting every header to and from text costs
+  CPU and code on both ends, loses nothing in exchange for C++ clients, and
+  would have to be kept in step with every header change. The MDV structs
+  already carry a struct id and revision, so they identify themselves. Jazz
+  already decodes the 64-bit MDV header structs.
+* **JSON rendering is optional.** A request may ask for
+  `"headers": "json"`. The server then also (or instead) renders the same
+  structs as JSON, for Python, JavaScript, web and debugging. The default is
+  `"binary"`. The JSON form is generated from the structs by one shared
+  function per struct, so it cannot drift from the binary form.
+* **The bundle manifest itself stays JSON**: it is small (status, errors,
+  the part directory, `path_in_use`), and it is what makes the bundle
+  self-describing.
+* Library: TaXml for XML, or nlohmann/json for JSON (Q5).
 
 **D5. A single response container, "LROSE bundle", used for every endpoint
 that returns binary data.** See section 4.
@@ -246,7 +389,7 @@ that returns binary data.** See section 4.
 **D6. Real-time uses streaming HTTP, not client polling.**
 * Server-Sent Events (SSE) for notifications: ldata, new files, FMQ "data
   available".
-* Chunked streaming or WebSocket for FMQ and ray data.
+* Chunked streaming for FMQ and ray data (no WebSocket; see D3).
 * The resume cursor travels as the `Last-Event-ID` header or a `?from=` parameter.
 * **Change detection on the server.** inotify is the primary source, but it
   only sees changes made on the local host. Where DATA_DIR is on NFS (or
@@ -278,8 +421,8 @@ ends, started lazily. In the new layer:
   listening socket and starts the service on the first connection; the
   service may exit when idle (like `qmax`) and systemd restarts it on the
   next request; it also restarts on failure and applies resource limits.
-  This removes the custom manager and S1 with it. Containers simply keep
-  the services running.
+  This removes the custom manager and S1 with it. (If containers are
+  adopted later, Q16, they simply keep the services running.)
 * The legacy DsServerMgr stays for legacy clients until phase 6. It gets the
   S1 fix in phase 0. DsProxyServer may serve as the phase-1 v1 endpoint
   (D3), then retires in phase 6.
@@ -294,7 +437,7 @@ bundles) lives in a library, `libs/lrosesvc`.
 | | One daemon, everything in-process | One daemon per domain | **One binary, instances by config** |
 |---|---|---|---|
 | Deployment | simplest: one unit, one socket | one unit per domain | one unit for small sites; split for large ones |
-| Crash isolation | a bad Radx file, an old translator or an MDV compute bug takes down everything | confined to one domain | as per-domain, once split |
+| Crash isolation | a handler crash kills only its forked child (D10); a crash in the service's own threaded code takes down everything | confined to one domain | child-level always (D10); domain-level once split |
 | Contention | heavy vertical sections compete with ldata notifications and FMQ streams | per-service `MemoryMax`, `CPUQuota` | as per-domain, once split |
 | Workload mix | long-lived streams and short CPU-bound reads share one thread pool | each tuned separately | as per-domain, once split |
 | Upgrades | one restart restarts everything | independent | independent, once split |
@@ -302,7 +445,7 @@ bundles) lives in a library, `libs/lrosesvc`.
 
 * **Small or closed sites** run one instance with every domain enabled.
 * **Busy or real-time sites** split, typically into:
-  * `mdv`: heavy compute, with its own pre-forked workers (Q4);
+  * `mdv`: heavy compute, with its own child limits (D10);
   * `spdb` + `symprod`: the translators are old code, worth isolating;
   * `fmq` + `ldata` + `radx` streams: long-lived connections;
   * `files`: writes.
@@ -397,7 +540,7 @@ Accept-Encoding: zstd, gzip
   "decimate": {"max_nxy": 1200},
   "remap": null,
   "encoding": {"type": "int16", "compression": "zstd"},
-  "return": {"format": "mdv-native", "headers": "json"}
+  "return": {"format": "mdv-native", "headers": "binary"}
 }
 ```
 
@@ -521,25 +664,36 @@ Example manifest:
 {
   "api": "lrose.mdv.read/2",
   "status": "ok",
-  "meta": { "master": {...}, "fields": [{...}], "vlevels": [...], "path_in_use": "..." },
+  "meta": { "path_in_use": "..." },
   "parts": [
-    {"name": "DBZ", "offset": 0, "length": 1843200, "type": "mdv-field",
-     "encoding": "int16", "compression": "zstd", "byte_order": "little", "uncompressed_length": 7372800},
-    {"name": "ZDR", "offset": 1843200, "length": ..., ...}
+    {"name": "master_hdr", "offset": 0, "length": 1024, "type": "mdv-master-hdr-64"},
+    {"name": "DBZ_hdr", "offset": 1024, "length": ..., "type": "mdv-field-hdr-64"},
+    {"name": "DBZ_vlevels", "offset": ..., "length": ..., "type": "mdv-vlevel-hdr-64"},
+    {"name": "DBZ", "offset": ..., "length": 1843200, "type": "mdv-field",
+     "encoding": "int16", "compression": "zstd", "byte_order": "big", "uncompressed_length": 7372800},
+    ...
   ]
 }
 ```
 
+Header parts are fixed-layout binary structs in network byte order (D4). With
+`"headers": "json"`, the manifest's `meta` also carries `"master"`,
+`"fields"` and `"vlevels"` objects rendered from the same structs.
+
 * **Why not HTTP multipart?** Multipart boundary scanning is slow for large
   binary parts and awkward in C++. The bundle header lets the client allocate
   buffers up front and read parts with no copying.
-* **Why not plain DsMessage?** DsMessage has no self-describing metadata,
-  forces big-endian, and its 32/64-bit duality has to be carried forward. The
-  bundle is what DsMessage would be with a JSON directory. Its structure is
-  deliberately close to RadxMsg, which already has 64-bit offsets.
-* **Byte order** is declared for each part. The default is little-endian, which
-  covers all current hosts: this avoids the swap on both ends. BE is still
-  allowed.
+* **Why not plain DsMessage?** DsMessage has no self-describing directory,
+  and its 32/64-bit duality has to be carried forward. The bundle is what
+  DsMessage would be with a JSON directory and 64-bit parts only. Its
+  structure is deliberately close to RadxMsg, which already has 64-bit
+  offsets.
+* **Byte order.** The frame header fields are little-endian. Header parts
+  (MDV, Radx, Spdb structs) are always network byte order (D4). Data parts
+  declare their byte order; the default is **network byte order** too. That
+  matches MDV files, whose field data is stored big-endian, so the server
+  can send stored, already-compressed field data without decompressing,
+  swapping and recompressing it. Readers swap as they do today.
 * **Streaming.** Each frame is complete in itself, so the server can send
   frames as they become ready (HTTP/1.1 chunked encoding or HTTP/2 data
   frames), and the client can use each one as it arrives. See the frame
@@ -552,25 +706,94 @@ Example manifest:
 
 | Data | Default payload (C++ clients) | Interchange alternative (`Accept`) |
 |---|---|---|
-| MDV grid read | bundle: JSON headers + one part per field (native encoding, per-part compression) | NetCDF-4/CF (the existing Mdv→Ncf conversion, with MT compression) |
+| MDV grid read | bundle: binary 64-bit MDV headers (network byte order; JSON optional) + one part per field (native encoding, per-part compression) | NetCDF-4/CF (the existing Mdv→Ncf conversion, with MT compression) |
 | MDV write | bundle (same as read) | NetCDF-4/CF upload |
 | MDV time list / time-height | JSON (times as ISO or epoch arrays) | – |
-| Spdb get/put | bundle: JSON chunk headers (64-bit offsets, times, data_type, tag, compression) + one part holding the concatenated chunk bytes (opaque, as today) | JSON, for XML-typed chunks (e.g. station reports as XML) |
-| Symprod | same as Spdb; the chunk bodies are Symprod binary | later: GeoJSON rendering (Q9) |
-| Radx volume | bundle: JSON volume/sweep/ray metadata + one part per field per sweep (native encoding) | CfRadial-1 / CfRadial-2 / FM301 NetCDF-4 (MT compression) |
-| Radx ray stream | RadxMsg frames (hardened, with version and msgLen) in a WebSocket or chunked stream | – |
+| Spdb get/put | bundle: binary 64-bit chunk-ref array (times, offsets, lengths, data_type, tag, compression; JSON optional) + one part holding the concatenated chunk bytes (opaque, as today) | JSON, for XML-typed chunks (e.g. station reports as XML) |
+| Symprod | same as Spdb; the chunk bodies are Symprod binary (kept, Q9) | under investigation: GeoJSON (section 4.6) |
+| Radx volume | bundle: RadxMsg-serialized volume, sweep and ray metadata in network byte order (JSON optional) + one part per field per sweep (native encoding) | CfRadial-1 / CfRadial-2 / FM301 NetCDF-4 (MT compression) |
+| Radx ray stream | RadxMsg frames (hardened, with version and msgLen, network byte order) in a chunked stream | – |
 | FMQ | a stream of frames `{json msg header}` + raw slot bytes | – |
 | ldata | JSON (the ldata XML fields in JSON) | XML (as today) |
 | TITAN | the titan_dp NetCDF day files as-is, plus a JSON index/commit info | later: a JSON subset for a time window |
 | files (push) | the raw file body + JSON metadata in headers or a small manifest | – |
 
-> **Alternative to discuss (Q10):** use NetCDF-4 for every MDV and Radx
-> payload. That is simpler, with one format and existing readers. It is also
-> heavier: NetCDF-4/HDF5 cannot be written to or read from memory efficiently
-> without the in-memory (`NC_DISKLESS` / `nc_open_mem`) features, it has
-> per-file overhead that hurts single-plane interactive reads, and the
-> `netcdfLibraryMutex` serializes decoding in the displays. The recommendation
-> is the bundle for interactive use and NetCDF for interchange and download.
+**NetCDF as a payload (Q10).** The bundle is the default for interactive
+use; NetCDF-4 is for interchange and download.
+
+* **Today** `Mdvx_ncf.cc` moves NetCDF through a temporary file in both
+  directions: to make a buffer it writes
+  `/tmp/Mdvx_writeToNcfBuf_<time>_<pid>.nc`, reads the whole file back and
+  deletes it; to decode a received buffer it writes
+  `/tmp/Mdvx_readFromNcfBuf_<time>_<pid>.nc` and translates that. So each
+  transfer costs two disk writes and two whole-file reads. The predictable
+  names in the shared `/tmp` are also a security problem (review S11).
+* **Tested (netCDF 4.8.1):** the netCDF-C in-memory API works for
+  NetCDF-4 with compression. `nc_create_mem()` + `nc_close_memio()` gives
+  the file as a memory buffer, and `nc_open_mem()` reads one back, with no
+  file opened at all. The trick of handing netCDF an anonymous file
+  (`memfd_create` with a `/proc/self/fd/N` path) does **not** work: HDF5
+  resolves the path and fails. So the new design needs no temporary files,
+  but Ncxx and the MDV and Radx NetCDF readers and writers, which take
+  paths, need memory variants, and the multi-threaded compression path
+  (on `mdvfix-devel`) must be checked in that mode.
+* **A NetCDF-4 file cannot be streamed.** HDF5 finishes its metadata only
+  at close, so the server cannot send a response while writing it, and the
+  client cannot decode a partial file. Each NetCDF response is all or
+  nothing, with at least the whole file in memory on each end.
+* **Hence the decision:** for an interactive plane read the bundle can send
+  the first field while later ones are still being read, and Lucid can
+  decode as data arrives. NetCDF can do neither, adds HDF5 overhead to each
+  small request, and its decoding is serialized by the library lock in the
+  displays. For downloads and interchange (Python/xarray users, archives),
+  a whole file is what the user wants, so NetCDF-4 (CfRadial, CF) is
+  offered through `Accept`, built in memory.
+
+### 4.6 Symprod and GeoJSON (investigation)
+
+**Decision (Q9):** Symprod stays binary for now. Lucid and Jazz already
+render it, and the translators produce it. GeoJSON is to be investigated as
+a later upgrade, mainly for web and GIS clients (QGIS, Leaflet,
+OpenLayers, Python). It would be an additional output, never a replacement
+for the binary form.
+
+**Initial notes for the investigation.** Symprod is a *graphics* format: its
+objects (`Symprod_typedefs.hh`) mix geographic and screen-space geometry,
+with display styling. GeoJSON (RFC 7946) carries only geographic geometry
+plus free-form properties, and has no standard styling. A first mapping:
+
+| Symprod object | GeoJSON | Fit |
+|---|---|---|
+| `OBJ_POLYLINE` | LineString, MultiLineString (pen-up breaks), or Polygon when closed and filled; colour, width, line type and fill as properties | good |
+| `OBJ_TEXT` | Point, with text, font, alignment and pixel offset as properties | good (the offset is screen space) |
+| `OBJ_NAMED_ICON` | Point with the icon name | good, if the client has the icons |
+| `OBJ_RECTANGLE`, `OBJ_ARC` | Polygon or LineString when sized in km; otherwise a Point with the pixel size as properties | partial |
+| `OBJ_STROKED_ICON`, `OBJ_ICONLINE` | Point(s) with the pixel-space icon strokes as a property | poor: the shape is not geographic |
+| `OBJ_BITMAP_ICON` | Point with the bitmap as a base64 property | poor |
+| `OBJ_CHUNK` | no equivalent; omit, or carry as a base64 property | none |
+
+Product-level items (the bounding box, detail levels, times, labels) become
+`FeatureCollection` properties. Styling would follow a simple convention
+(for example the Mapbox "simplestyle" property names) rather than a full
+style language.
+
+**Two approaches to compare:**
+1. **Generic converter:** one Symprod → GeoJSON converter applied to the
+   output of any translator. Covers every product at once, but loses
+   screen-space icons and produces *drawing instructions* rather than
+   data.
+2. **Native GeoJSON per product:** for the main products (TITAN storms and
+   forecasts, lightning, METARs and station reports, aircraft tracks),
+   convert the Spdb *data* chunks directly to GeoJSON features with
+   data-valued properties (storm speed, flash polarity, temperature).
+   Web and GIS clients then do their own styling, which is what they
+   expect. More work per product, but far more useful.
+
+The likely outcome is approach 2 for a handful of products, with approach 1
+as a fallback for the rest. The endpoint would be
+`/lrose/v2/spdb/<dir>/geojson[/<product>]`, with
+`Content-Type: application/geo+json`. This work belongs in phase 5, with
+the first tranche of translators (section 6.2).
 
 ---
 
@@ -581,10 +804,16 @@ Example manifest:
 * **New class `LroseHttpClient`**, built on libcurl:
   * connection pool per host, timeouts, cancellation hook, retry policy
     (reads only), proxy support from the standard `https_proxy` env var;
-  * CA bundle and client certificate (`LROSE_TLS_CERT`, `LROSE_TLS_KEY`);
-  * bearer token from `LROSE_TOKEN` or a file;
+  * server certificates are verified by libcurl against the system CA
+    bundle (or a CA file named in the config, for an internal CA). LROSE
+    code does not inspect or manage certificates (Q21). A client
+    certificate for mTLS is only passed through to libcurl as file paths,
+    for sites whose proxy requires it;
+  * credentials for **HTTP Basic auth** (D1, Q1) from `~/.netrc`, or from a
+    netrc-format file named in `LROSE_NETRC`, which must be readable only by
+    its owner (the client refuses it otherwise);
   * plain `http://` allowed (closed systems), but the client **refuses to
-    send a bearer token, password or client key over plain http**.
+    send credentials or a client key over plain http**.
 * **`DsClient::communicate*` stays the single point every request goes
   through.** It chooses between the legacy Socket path and the HTTP path per
   URL.
@@ -598,9 +827,10 @@ Example manifest:
 
 ### 5.2 Per-library
 
-* **Mdv (DsMdvx).** Serialize the Mdvx read/write state to JSON. The field list
-  is in the review, section 1.3, and in the Mdv client review notes. Parse the
-  bundle into Mdvx fields. Keep `DsMdvxThreaded`, fixing the non-virtual
+* **Mdv (DsMdvx).** Serialize the Mdvx read/write request state to JSON.
+  The field list is in the review, section 1.3, and in the Mdv client review
+  notes. Parse the bundle into Mdvx fields, reusing the existing
+  big-endian 64-bit header swap code from `DsMdvxMsg`. Keep `DsMdvxThreaded`, fixing the non-virtual
   `_communicate` and cancellation bugs.
 * **Spdb (DsSpdb).**
   * Build JSON get/put requests and parse the chunk-header bundle.
@@ -644,12 +874,31 @@ Example manifest:
 6. Empty the stale `http_tunnel_url` and `http_proxy_url` defaults in
    `paramdef.Lucid`.
 7. Accept a URL for TITAN data.
+8. **Native Radx support for polar data (Q14).** Today Lucid gets CfRadial
+   data through the MDV conversion (`_readRadx`), which puts the rays on a
+   regular grid in azimuth (PPIs) or elevation (RHIs). That loses detail:
+   the true ray angles and spacing, and the per-ray metadata. Instead:
+   * read polar data with `RadxFile` (local) or `DsRadx` (remote, phase 4),
+     selecting the sweep closest to the requested level, and keep the rays
+     at their true angles;
+   * render each ray as a polar beam at its real azimuth or elevation and
+     width, as HawkEye does (`PolarBeam`). HawkEye's beam code is a
+     candidate to move into a shared display library rather than copy;
+   * transform gate positions into Lucid's map projection (radar location,
+     beam height with the 4/3 earth model), so polar layers overlay
+     Cartesian grids, maps and TITAN correctly;
+   * keep the MDV path for Jazz and for sites that still point `mdvp:` URLs
+     at CfRadial directories; the server-side conversion stays.
+
+   Local native reads do not depend on the server work and can be done
+   before phase 4. Vertical sections through polar data keep using the
+   server's RHI-derived section code (`READ_VSECTION`) at first.
 
 **HawkEye:**
 1. Move archive reads off the GUI thread.
 2. Allow an `https://` `archive_data_url` through DsRadx and DsRadxTimeList.
 3. Read the selected sweep first, then the rest of the volume.
-4. Add an `IwrfMomReaderHttps` (or WebSocket) for remote real-time rays.
+4. Add an `IwrfMomReaderHttps` (chunked stream) for remote real-time rays.
 5. Add backoff when an FMQ reconnect fails.
 
 **Jazz** (Java): see section 5.4.
@@ -659,7 +908,23 @@ Example manifest:
 Jazz has its own Java implementation of the protocol. Review section 5.3 lists
 what it uses and what would break it.
 
-**Protocol changes that must not happen while Jazz is supported:**
+**Status (Q11, answered):** Jazz is still deployed, and stays a supported
+client. We have the Jazz source and can change its server requests to use
+the new protocols, so Jazz moves to v2 along with the C++ clients rather
+than being held on the legacy protocol.
+
+**Prerequisite: bring lrose-jazz up to date.** The newest Jazz code is in a
+RAL CVS repository; `lrose-jazz` holds a 2022 sync. Before any protocol work:
+1. Import the latest CVS code into `lrose-jazz` (a separate, upcoming task).
+2. Re-check review section 5.3 against it: the messages and parts used, the
+   transports, the bugs listed, and the configs. The review was done on the
+   2022 sync.
+3. Note the Java version Jazz targets. It decides whether the v2 transport
+   can use `java.net.http.HttpClient` (Java 11+: HTTP/2, TLS, timeouts) or
+   must stay on `URLConnection`.
+
+**Legacy protocol changes that must not happen while deployed Jazz jars
+still use the legacy protocol:**
 * changing the 64-byte DsMsg header or the 24-byte part header;
 * dropping the `_64` MDV parts;
 * using bzip2 anywhere in a reply.
@@ -677,12 +942,26 @@ what it uses and what would break it.
    The phase-1 server could also accept the legacy tunnel form (backend in
    User-Agent) for unmodified Jazz jars, but only for an allow-listed set of
    backends.
-2. **Phase 2+, if Jazz stays in use.** Add a `JsonTransport` as a second branch
-   in `Communicator._sendRequestMsg`. It maps v2 bundles back into the existing
-   `*ReplyMsg` accessors, so nothing above that layer changes. MDV field
-   payloads should keep the MDV per-plane encoding and compression, because
-   Jazz already decodes those.
-3. **Open:** is Jazz still deployed anywhere? See Q11.
+2. **Phase 2, with the C++ clients.** Add a v2 transport as a second branch
+   in `Communicator._sendRequestMsg`. It builds the JSON request and maps v2
+   bundles back into the existing `*ReplyMsg` accessors, so nothing above
+   that layer changes. This is practical because of the Q6 decision (D4):
+   * MDV headers arrive as the 64-bit big-endian structs that Jazz already
+     decodes;
+   * MDV field payloads keep the MDV per-plane encoding and compression,
+     which Jazz also already decodes;
+   * only the request side and the bundle framing are new Java code.
+
+   Jazz requests only the compressions it can decode (gzip or zlib, or none)
+   in the JSON `encoding` and in `Accept-Encoding`. Adding zstd would need a
+   Java library (zstd-jni) and is optional.
+3. **Fix the Jazz bugs from review section 5.3 on the way:** the duplicate
+   part IDs (`CHUNK_HEADER_FILE_PART_64`, `CLIMO_DATA_RANGE_PART_64`) and the
+   swapped connect and read timeouts.
+4. **Deployment.** Jazz is distributed with the Getdown auto-updater, so an
+   updated jar reaches deployed users without a manual reinstall. The legacy
+   protocol and the legacy tunnel form are therefore needed for Jazz only
+   through a transition period, not indefinitely (D8, phase 6).
 
 ---
 
@@ -704,14 +983,13 @@ what it uses and what would break it.
   * Symprod translators: the `DsSymprodServer::convertToSymprod` subclasses
     become plugins, loaded as shared libraries or linked in, behind
     `/spdb/<dir>/symprod/<translator>`.
-    * There are about 24 translators. Which to keep is open (Q12); the
-      candidates are Metar, Rhi, AcTrack, Tstorms and Ltg, which Lucid uses.
+    * All the translators stay in the plan (Q12), in priority order; see
+      section 6.2.
   * FMQ: the local `Fmq` API, with a reader cursor per stream.
   * Ldata: local `LdataInfo`, with inotify on `_latest_data_info.*` for SSE
     fan-out.
   * Radx: RadxFile + RadxTimeList (new), with the MT decompression read path.
-  * Files: a temp file plus atomic rename plus an ldata write (the same
-    semantics as DsFCopyServer), with an age-based overwrite check.
+  * Files: the receiving end of the DsFileDist replacement (section 6.1).
 * **Refuse to run privileged. Done for the legacy servers** (`f5cb53374`, on
   master as `5c309ea67`). The toolsa function
   `uprivilege_require_unprivileged()` (`umisc/uprivilege.cc`) is called from
@@ -726,7 +1004,8 @@ what it uses and what would break it.
   Then, on Linux, it calls `prctl(PR_SET_NO_NEW_PRIVS, 1)`, so no child
   process it execs can gain privilege.
 
-  There is no override. Containers must run as a non-root user.
+  There is no override. If containers are used (deferred, Q16), they must
+  run as a non-root user.
 
   Not yet covered: apps that open their own listening sockets
   (`ChillSdbServer`, `GtsSockIngest`, `RdasSim`, `SpolS2DAngles`, the server
@@ -751,9 +1030,193 @@ what it uses and what would break it.
     trusted proxy (D1).
 
   Behind a proxy, the proxy also handles coarse authorization by path.
-* **DataMapper** (Q13): either an in-process registry (`GET /lrose/v2/datamap`),
-  fed by the same inotify watchers, or retired. The `/tmp` binary state file
-  goes away.
+* **DataMapper stays a separate app (Q13).** It is very useful for
+  monitoring the state of a real-time system, and is kept as it is: an app
+  that collects registrations and can be queried for summaries
+  (PrintDataMap, SysView). It is **not** built into `LroseDataServer`, and
+  no `/datamap` endpoint is added.
+  * Registrations keep coming from `LdataInfo` writes through `DmapAccess`,
+    including writes the new service makes on behalf of clients (ldata,
+    file push, MDV and Spdb writes), as DsLdataServer and DsFCopyServer do
+    today.
+  * DataMapper keeps its own protocol on port 5434. It is reached on the
+    internal network only and is never routed through the proxy. It
+    already inherits the privilege check from `DsThreadedServer`, and the
+    phase 0 message hardening (S2, S3) covers its parsing.
+  * Worth fixing while there (review section 3): the registration throttle
+    in `DsLdataInfo`, which never takes effect because a new `DmapAccess`
+    is created for every write.
+
+### 6.1 Replacing DsFileDist and DsFCopyServer (answers Q15)
+
+DsFileDist and DsFCopyServer are exactly the kind of service that draws the
+attention of cyber-security staff: an unauthenticated, unencrypted,
+custom binary protocol that **writes files** on the receiving host, to
+absolute paths unless `-secure` is set (S7), trusting a 32-bit size from the
+wire. The replacement keeps what the pair does well and fixes the rest.
+
+**What must be kept (review section 1.6):**
+* watching directories for new data (through `_latest_data_info`) and
+  pushing each new file to many hosts;
+* the age-based overwrite rule;
+* atomic delivery: a temporary file renamed into place, so readers never see
+  a partial file;
+* regenerating `_latest_data_info` on the receiving host, so triggers fire
+  there, plus the DataMapper registration.
+
+Three options are considered. **rsync over ssh is preferred**; the other two
+suit particular sites.
+
+#### Option A (preferred): rsync over ssh, driven by `LroseFileDist`
+
+rsync is standard, maintained, and already trusted by security staff, and
+ssh brings encryption and per-host key authentication. rsync already writes
+to a hidden temporary name and renames it into place, so delivery is
+atomic, and it sends only what changed.
+
+* **Sender: a new app, `LroseFileDist`** (working name), replacing
+  DsFileDist. It keeps DsFileDist's logic and hands the transfer to rsync:
+  * watches directories as DsFileDist does (ldata, with inotify or
+    polling), and applies the age-based overwrite rule before sending;
+  * keeps **one persistent queue per destination, on disk**, so an outage
+    delays delivery but loses nothing; retries with backoff;
+  * runs `rsync` over `ssh` per file or per batch, reusing one ssh
+    connection per destination (`ControlMaster`), with optional
+    compression;
+  * logs each delivery (file, destination, size, time) for audit.
+* **Receiver: no LROSE server at all.**
+  * ssh accepts the sender's key, restricted in `authorized_keys` to a
+    forced command that allows rsync into the destination tree only
+    (`rrsync`, shipped with rsync), with no shell, no port forwarding and no
+    pty.
+  * `InputWatcher` watches the destination directories (inotify, ignoring
+    rsync's hidden temporary files) and runs `LdataWriter` for each new
+    file, so `_latest_data_info` is regenerated, triggers fire, and
+    DataMapper gets the registration.
+  * The receiving account is an ordinary user with write access to
+    DATA_DIR only.
+* **Limits:** the receiver needs an ssh daemon that accepts the senders;
+  some sites restrict inbound ssh. rsync cannot pass metadata, so the data
+  time for ldata must be worked out on the receiver, from the file name or
+  the file's modification time, and given to `LdataWriter` with `-ltime`.
+  `LdataWriter` does not parse file names itself, so a small wrapper (or a
+  new `InputWatcher` option) is needed.
+
+#### Option B: HTTPS push (or pull) over the v2 service
+
+For sites that do not allow inbound ssh, or that want everything on one
+HTTPS endpoint behind the proxy.
+
+* **Receiver:** a `/lrose/v2/files/<dir>/<name>` endpoint (`PUT`) in
+  `LroseDataServer`, in a forked child (D10), inside the path sandbox, with
+  size limits.
+  * Write access must be explicit: each sending host is authenticated with
+    its own Basic-auth account at the proxy (D1; or an mTLS client
+    certificate checked by the proxy, never by LROSE code) and authorized
+    for write
+    by directory prefix in the ACL; without a matching rule it refuses. In
+    the closed profile the network ACL does the same by sender address.
+  * Writes a temporary file in the destination directory, `fsync`s it,
+    checks the size and an optional SHA-256 digest, renames it into place
+    and writes ldata (data time and writer sent as request metadata).
+  * Applies the age-based overwrite rule (`409` when it refuses), and is
+    idempotent: the same name and digest returns success without
+    rewriting.
+* **Sender:** `LroseFileDist` with an HTTPS transport (libcurl) in place of
+  rsync; same queue, retries and audit log.
+* **Pull mode.** Security staff generally prefer a receiver that *pulls*,
+  because then no host exposes a write endpoint. `LroseFileDist` can run as
+  a puller: it subscribes to the source's ldata notifications
+  (`/lrose/v2/ldata/<dir>/events`, D6), fetches each new file with a
+  read-only `GET`, and writes it locally with the same atomic rename and
+  ldata update. Pull suits a home base fetching from a server it can reach;
+  push is still needed from field sites behind NAT or outbound-only
+  firewalls.
+
+#### Option C: Unidata LDM
+
+The LDM is Unidata's mature, widely deployed system for distributing data
+products: a product queue on each host, push (`FEED`) or pull (`REQUEST`)
+between hosts, fan-out through relays, and `pqact` to file products and run
+commands on arrival. Many sites, and LROSE users, already run it for
+NEXRAD and other feeds, and LROSE already ingests from it
+(`superResNexradLdmUnzip`).
+
+* **Fit:** a good choice where a site already runs LDM, or where the
+  products also need to reach the wider LDM community. On the receiving
+  side, a `pqact` `FILE` action writes the product and an `EXEC` action runs
+  `LdataWriter`. On the sending side, `pqinsert` (called from
+  `LroseFileDist` or an `InputWatcher` script) inserts new files.
+* **To check before recommending it:**
+  * security: LDM authorizes by host name or address (`ALLOW`/`ACCEPT`) and
+    has no encryption or per-user authentication of its own, so on open
+    networks it needs a VPN or ssh tunnel; security staff may still find
+    it acceptable as a known, maintained package;
+  * privilege: its default port, 388, is below 1024, so `ldmd` needs
+    privilege to bind it unless it is configured for an unprivileged port
+    (the LROSE rule in goal 7 applies to our servers, but sites will ask
+    the same question of LDM);
+  * products are keyed by an identifier, not a path, so the `pqact`
+    patterns have to rebuild the directory layout; and it adds an
+    external dependency.
+
+#### Choosing
+
+| | A: rsync over ssh | B: HTTPS push/pull | C: LDM |
+|---|---|---|---|
+| Transport security | ssh: encryption, per-host keys | TLS, mTLS or tokens per host | none built in; host ACLs; tunnel if needed |
+| Receiver runs | sshd + `InputWatcher` | `LroseDataServer` | `ldmd` + `pqact` |
+| Inbound port on receiver | 22 | 443 (proxy) | 388 |
+| Pull mode | yes (rsync from the source) | yes (ldata events + GET) | yes (`REQUEST`) |
+| Fan-out, queue, age rule | `LroseFileDist` | `LroseFileDist` | LDM (queue, relays); age rule in scripts |
+| New LROSE code | `LroseFileDist` | endpoint + `LroseFileDist` | glue only |
+
+**Recommendation:** build `LroseFileDist` with rsync over ssh (A) as its
+default transport. Add the HTTPS transport (B) where inbound ssh is not
+allowed; it can share the queue and watch logic. Document LDM (C) for sites
+already in the LDM world.
+
+**Migration.** DsFileDist/DsFCopyServer stay available during the
+transition, restricted to internal networks with `-secure` on. They retire
+in phase 6.
+
+### 6.2 Symprod translators: priorities (answers Q12)
+
+As with Spdb, **every Symprod translator stays in the plan**. They are
+upgraded in priority order, and the ones no longer used may drop off the
+list over time, rather than being removed now.
+
+There are 22 translators in the tree: 21 in `apps/dsserver` and
+`BasinGenPt2Symprod` in `apps/hydro`.
+
+**First tranche** (upgraded first: plugins for the new service,
+hardening, 64-bit times):
+
+| Translator | Notes |
+|---|---|
+| `Metar2Symprod` | Surface observations. Also to be copied to a new app, **`WxObs2Symprod`**, that reads the newer `WxObs` chunks (rapformats `WxObs`) instead of the legacy `station_report_t`. `Metar2Symprod` stays for existing data. |
+| `Ltg2Symprod` | Lightning |
+| `Tstorms2Symprod` | TITAN storms and forecasts |
+| `SunCal2Symprod` | Sun calibration |
+| `Rhi2Symprod` | RHI locations |
+| `AcTrack2Symprod` | Aircraft tracks |
+| `SigAirMet2Symprod` | SIGMETs and AIRMETs |
+| `GenPoly2Symprod` | Generic polygons |
+| `GenPt2Symprod` | Generic points |
+
+**Later tranches**, in an order to be set, as needed: `Acars2Symprod`,
+`BasinGenPt2Symprod`, `Bdry2Symprod`, `FltPath2Symprod`,
+`GenPtField2Symprod`, `HydroStation2Symprod`, `IcingAirmet2Symprod`,
+`Mad2Symprod`, `Pirep2Symprod`, `PosnRpt2Symprod`, `TrecGauge2Symprod`,
+`Vergrid2Symprod`, `WxHazards2Symprod`.
+
+* Until a translator is upgraded, it keeps running as a legacy server
+  (reached through v1, D3), so nothing is lost in the meantime.
+* The first tranche is also where the GeoJSON investigation (section 4.6)
+  starts: native GeoJSON for lightning, storms, observations and aircraft
+  tracks.
+* Known issue to fix on the way: `IcingAirmet2Symprod`'s default port
+  clashes with `Tstorms2Symprod`'s (review section 3).
 
 ---
 
@@ -764,6 +1227,10 @@ Each phase can be released on its own, and each keeps the legacy path working.
 ### Phase 0 – Harden the legacy layer
 
 No protocol change. Do this first, in small commits.
+
+* **Jazz (separate repository):** import the latest Jazz code from RAL CVS
+  into `lrose-jazz`, and re-check review section 5.3 against it (section
+  5.4). Needed before any Jazz protocol work in phase 1 or 2.
 
 * ~~**Unprivileged-only startup** in DsProcessServer and ProcessServer~~ –
   **done** (section 6). Remaining: add the call to the standalone socket
@@ -783,6 +1250,21 @@ No protocol change. Do this first, in small commits.
   empty XML part, padding on assemble. Set `msgLen` and add a version in a
   spare field.
 * **S6:** DsLdataServer honours secure and read-only modes.
+* **S11:** replace the predictable `/tmp` names in `Mdvx_ncf.cc` with
+  `mkstemp()` in a private directory (`$TMPDIR` if set); later, the netCDF
+  memory API removes the temporary files altogether (section 4.5).
+* **S10, procmap (Q18).** procmap stays as it is: simple, local, and the
+  basis of the reliability layer. Make it local in fact:
+  * procmap binds to the loopback address by default, with an option (a
+    command-line flag or `PROCMAP_BIND`) to listen on all interfaces for
+    sites that use it remotely;
+  * PMU connects to `localhost` (127.0.0.1) when `PROCMAP_HOST` is not set,
+    instead of the host name, which may resolve to a network address;
+  * `PROCMAP_HOST`, `PROCMAP_HOST2` and `print_procmap -host` still work
+    where procmap has been opened to the network; otherwise query a remote
+    host's procmap over ssh.
+  * Note the compatibility impact in the release notes: sites that register
+    with, or query, a procmap on another host must set the new option.
 * **Bugs:**
   * the DsFmq NULL socket and reconnect;
   * DsClient not retrying a write after it has been sent;
@@ -835,21 +1317,29 @@ No protocol change. Do this first, in small commits.
 
 * ldata SSE, with DsLdataTrigger on top.
 * FMQ streaming read and batched write, with DsFmq on top.
-* DataMapper decision (Q13).
+* DataMapper is unchanged (Q13).
 
 ### Phase 4 – Radx service
 
 * `/radx/<dir>/times`, `/radx/<dir>/read`, `/radx/<dir>/meta`, `/fmq/<q>/rays`.
 * `DsRadx` and `DsRadxTimeList`.
 * HawkEye remote archive and remote real-time (HTTPS ray stream).
-* Lucid polar reads through Radx instead of the lossy MDV conversion (Q14).
+* Lucid remote polar reads through `DsRadx` (Q14; local native reads can
+  come earlier, section 5.3).
 
 ### Phase 5 – TITAN, file distribution, Symprod review
 
 * Remote titan_dp for Lucid.
-* `/files` push endpoint plus a DsFileDist option to use it. Alternatively,
-  document an rsync-over-ssh plus ldata-regeneration recipe (Q15).
-* Decide which Symprod translators to keep.
+* File distribution (section 6.1): `LroseFileDist` with the rsync-over-ssh
+  transport first. It depends on none of the new server work, so it can be
+  done at any time, even in phase 0, for sites where DsFileDist is a
+  security concern. The HTTPS transport and `/files` endpoint follow the
+  phase 2 service (pull mode needs the phase 3 ldata notifications).
+  Document the LDM option.
+* Upgrade the first tranche of Symprod translators, including the new
+  `WxObs2Symprod` (section 6.2); the later tranches follow as needed.
+* Investigate GeoJSON output (section 4.6): try the generic converter and
+  native GeoJSON for one or two products, then decide.
 
 ### Phase 6 – Retire legacy
 
@@ -872,9 +1362,11 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
   * closed: no proxy, network ACL, systemd units with socket activation;
   * closed, encrypted: the minimal Caddy config (`tls internal`) or nginx
     equivalent, and distributing the CA certificate to clients;
-  * external: nginx with Let's Encrypt, header stripping, systemd units;
+  * external: nginx with Let's Encrypt, Basic auth with an `htpasswd` file
+    and the `LroseToken` tool, header stripping, systemd units;
   * single-instance and split-instance layouts (D9);
-  * container image (Q16).
+  * the primary target is a normal install (the LROSE build, with systemd
+    units); container images are deferred (Q16).
 * **Rollout.** Dual stack, with legacy ports firewalled to internal networks as
   soon as phase 1 is deployed.
 
@@ -884,24 +1376,24 @@ Once nothing depends on the legacy protocol (Jazz, field systems):
 
 | # | Question |
 |---|---|
-| Q1 | Authentication scheme(s) to support first: mTLS (good for machine-to-machine RT links), bearer tokens (simple), OIDC via the proxy (web/SSO)? |
-| Q2 | Embedded HTTP server library: cpp-httplib (simple, header-only, thread pool, HTTP/1.1 only), Boost.Beast (powerful but verbose, pulls Boost), CivetWeb (C, mature), Drogon (async, heavier)? |
+| Q1 | ~~Authentication scheme(s) to support first?~~ **Decided, for now:** HTTP Basic authentication at the proxy, over HTTPS, with long random tokens as passwords, one account per person or machine (D1). mTLS and OIDC can be added at the proxy later. |
+| Q2 | ~~Embedded HTTP server library?~~ **Decided (D3):** cpp-httplib, if it does the job; CivetWeb as the fallback. To verify: socket activation. |
 | Q3 | ~~One daemon for everything vs one per domain?~~ Proposed answer in D9: one binary, with the domains per instance set by configuration; combined for small sites, split for busy ones. |
-| Q4 | Keep fork-per-request isolation for the heavy MDV compute (a crash in a handler cannot take down the server) or use a thread pool (faster, shared caches)? Possible hybrid: a pre-forked worker pool. |
-| Q5 | JSON library: nlohmann/json vs RapidJSON; or reuse TaXml and choose XML after all? |
-| Q6 | Is JSON acceptable for *metadata* in payload responses (MDV master/field headers), or should binary headers be kept for C++ clients with JSON as optional? |
+| Q4 | ~~Fork per request or thread pool?~~ **Decided (D10):** fork per request, for crash isolation, from a single-threaded fork server; cheap and streaming requests stay in pool threads. |
+| Q5 | Text encoding for requests and the manifest: XML (TaXml) or JSON (nlohmann/json)? **Deferred.** TaXml is favoured for simplicity and readability (D4). |
+| Q6 | ~~JSON or binary for metadata in responses?~~ **Decided (D4):** request details in text (JSON or XML, Q5); heavy metadata (MDV headers, Radx components, Spdb chunk refs) in network-byte-order binary structs, with JSON rendering optional on request. |
 | Q7 | URL mapping: transport switch via env var vs new URL scheme (`mdvs://`) vs plain `https://` URLs in params. |
 | Q8 | ~~Streamed responses: manifest first or trailing manifest?~~ Proposed answer in section 4.4: every frame has its manifest first; streams are sequences of frames. |
-| Q9 | Symprod: keep the binary Symprod format only, or add GeoJSON output for web/GIS clients? |
-| Q10 | NetCDF-4 as the *default* payload for MDV/Radx (simplicity) vs the bundle (speed)? |
-| Q11 | Jazz: still deployed? Who maintains it? Is a Phase 1 (HTTPS + legacy DsMessage) update enough? |
-| Q12 | Which of the ~24 Symprod translators are still needed? |
-| Q13 | DataMapper: keep (as an endpoint), replace with Prometheus metrics, or retire? |
-| Q14 | Lucid polar data: keep going through DsMdvx (with the server converting Radx to MDV polar), or add native Radx support in Lucid? |
-| Q15 | File distribution: new HTTPS push endpoint vs rsync/ssh + ldata regeneration vs keep DsFileDist/DsFCopyServer on an internal network? |
-| Q16 | Packaging: container images for servers? |
-| Q17 | Should the v1 (DsMessage over HTTPS) stage be skipped, going directly to v2, if Jazz is not a constraint? |
-| Q18 | procmap: in scope for this upgrade (authentication, or bind to localhost only), or left as is on internal networks? |
+| Q9 | ~~Symprod binary only, or add GeoJSON?~~ **Decided:** keep Symprod binary for now; investigate GeoJSON as a later, additional output (section 4.6, phase 5). |
+| Q10 | ~~NetCDF-4 or the bundle as the default payload?~~ **Decided:** the bundle for interactive use; NetCDF-4 for interchange and download, built in memory with the netCDF-C memory API (tested), never through temporary files (section 4.5). |
+| Q11 | ~~Jazz: still deployed?~~ **Answered:** yes, still deployed. The latest code will be imported from RAL CVS into lrose-jazz (upcoming task), and Jazz's requests will be upgraded to the new protocols (section 5.4). |
+| Q12 | ~~Which Symprod translators are still needed?~~ **Decided:** all stay in the plan, upgraded in priority order; the first tranche is Metar (plus a new WxObs2Symprod), Ltg, Tstorms, SunCal, Rhi, AcTrack, SigAirMet, GenPoly and GenPt (section 6.2). |
+| Q13 | ~~DataMapper: keep, replace or retire?~~ **Decided:** keep DataMapper as a separate monitoring app, queried for summaries; not built into the new server (section 6). |
+| Q14 | ~~Lucid polar data via MDV or native Radx?~~ **Decided:** add native Radx support to Lucid; the MDV conversion regularizes the azimuths (PPI) or elevations (RHI) and loses detail (section 5.3). |
+| Q15 | ~~File distribution?~~ **Decided:** replace DsFileDist/DsFCopyServer with a new `LroseFileDist`, using rsync over ssh by default, an HTTPS transport where inbound ssh is not allowed, and LDM documented as an option (section 6.1). |
+| Q16 | Packaging: container images for servers? **Deferred.** The plan targets a normal install with systemd units; nothing in the design depends on containers, so images can be added later if a need appears. |
+| Q17 | Should the v1 (DsMessage over HTTPS) stage be skipped, going directly to v2? Jazz will move to v2 (Q11), so v1 is needed only for unmodified deployed jars during the transition and for C++ field systems that cannot be upgraded at once. |
+| Q18 | ~~procmap: in scope?~~ **Decided:** procmap stays as it is, a simple local service for the reliability layer, outside the upgrade. Phase 0 makes it local in fact: bind to loopback by default (review S10). |
 | Q19 | The v1 path form: how it carries the protocol, the Symprod translator and the backend host (see phase 1). Mostly moot if DsProxyServer serves v1 (Q20). |
 | Q20 | Phase 1 server: DsProxyServer with an HTTP front end, an HTTP front end in every legacy server, or the new daemon directly (D3)? |
-| Q21 | Should the service also terminate TLS itself, for sites that want encryption but no proxy? Cheap with cpp-httplib plus OpenSSL, but it puts certificate handling in LROSE code, which D1 set out to avoid. Leaning no: use the minimal Caddy config instead. |
+| Q21 | ~~Should the service terminate TLS itself?~~ **Decided:** no. No certificate handling in LROSE code; where certificates are needed, use a proxy (D1). Sites that want encryption without a full proxy use the minimal Caddy config (section 3.1). |

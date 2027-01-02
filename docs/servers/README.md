@@ -9,4 +9,27 @@ layer: DsServer, DsMessage, the Ds* client classes and the apps in
 | [ServerUpgradePlan.md](ServerUpgradePlan.md) | Draft upgrade plan: goals, use cases, target architecture, wire design, phased roadmap, open questions |
 | [ServerLayerReview.md](ServerLayerReview.md) | Findings from a code review of the current layer: architecture, protocols, security issues, bugs, Radx, display clients |
 
-Status: draft for iteration, on branch `server-devel`.
+Status: draft for iteration, on branch `server-devel`. Open questions
+Q1–Q21 are listed in section 9 of the plan.
+
+## Phase 0 progress – harden the legacy layer
+
+Phase 0 changes the legacy code only, with no protocol change. See section 7
+of the plan for the details of each item and section 2 of the review for the
+S-numbered findings.
+
+| Item | Status |
+|---|---|
+| Servers refuse to run with privilege (dsserver base classes: `DsProcessServer`, `DsThreadedServer`, `ProcessServer`) | **Done** – `f5cb53374` on `server-devel`, `5c309ea67` on master |
+| Same check in the standalone socket servers (`ChillSdbServer`, `GtsSockIngest`, `RdasSim`, `SpolS2DAngles`, `TsPrint`/`IpsTsPrint` server modes, `procmap`) | To do |
+| S1: DsServerMgr runs only executables from the DsLocator table; no `system("snuff ...")` | To do |
+| S2, S3: cap message lengths in `Socket`, bound `stripHttpHeader`, always check DsMessage parts | To do |
+| S4: bounds checks in DsSpdb and DsFmq client parsing | To do |
+| S5: harden RadxMsg | To do |
+| S6: DsLdataServer honours secure and read-only modes | To do |
+| S10: procmap binds to loopback by default; PMU connects to `localhost` | To do |
+| S11: no predictable `/tmp` names in `Mdvx_ncf.cc` (`mkstemp()` in a private directory) | To do |
+| Bugs: DsFmq NULL socket; DsClient write retry; `*Threaded` overrides; empty `DATA_DIR` | To do |
+| Lucid: narrow the NetCDF lock scope; remove stale tunnel and proxy defaults | To do |
+| Fuzz harness for the message parsers | To do |
+| Jazz: import the latest code from RAL CVS into `lrose-jazz`; re-check review section 5.3 (separate repository) | To do |

@@ -76,8 +76,10 @@ Line numbers are indicative only. Some areas were reviewed on the
   | Empty host | Looked up in DataMapper |
 
 * **procmap** is not a Ds server, but it is a network service on the same
-  port range. Every LROSE app registers with it through toolsa PMU. It has no
-  authentication either; see S10.
+  port range. It runs on every host, and every LROSE app registers with the
+  procmap on its own host through toolsa PMU; it is the basis of the
+  reliability layer (auto-restart). It has no authentication, and it listens
+  on all interfaces although it is only meant for local use; see S10.
 * Because of this logic, **the same client API works locally and remotely**.
   That is the most valuable property to keep.
 
@@ -188,7 +190,8 @@ trust.
 | S7 | **"Secure" mode only confines paths.** It rejects absolute paths and `..`, and is applied only in the Mdv, Spdb, Fmq and FCopy servers. It does not cover absolute param-file paths from the client, and it is off by default. Without it, DsFCopyServer writes to absolute paths. | `DsServerMsg::urlIsSecure` | From code |
 | S8 | **Resource exhaustion.** The timeout applies to each read chunk, not the whole request, so a slow client can hold a connection open. `select()` with `FD_SET` is undefined for fd ≥ 1024. Neither server model handles slow or malicious clients. | sockutil | From code |
 | S9 | **Information leak.** The HTTP `Referer` header carries `$USER@hostname`. | `DsURL.cc` | From code |
-| S10 | **procmap has no authentication.** Any host that can reach port 5433 can register, unregister or query processes. It was outside the scope of this review; it needs a decision (see plan Q18). | `apps/procmap`, `toolsa/pmu` | Not reviewed in detail |
+| S10 | **procmap listens on all interfaces.** procmap is a local service: it runs on each host and apps register with it on that host. But `SKU_open_server` binds `INADDR_ANY`, so any host that can reach port 5433 can register, unregister or query processes. Also, PMU connects to the host's *name* (`PORThostname()`), not to `localhost`, unless `PROCMAP_HOST` is set; and `PROCMAP_HOST`/`PROCMAP_HOST2` and `print_procmap -host` allow remote use. | `apps/procmap/src/procmap/Procmap.cc`, `toolsa/sockutil/sock_util.c`, `toolsa/pmu/pmu.c` | From code; decision in plan Q18 |
+| S11 | **Predictable temporary files in `/tmp`.** To convert MDV to and from a NetCDF buffer, Mdvx writes `/tmp/Mdvx_writeToNcfBuf_<time>_<pid>.nc` and `/tmp/Mdvx_readFromNcfBuf_<time>_<pid>.nc`. The names are predictable and `/tmp` is shared, so another local user can plant a symlink under that name and the process (a server, or any client) then overwrites the file it points to, with its own permissions. | `libs/Mdv/src/Mdvx/Mdvx_ncf.cc` (around lines 764 and 894) | From code |
 
 **Privilege.** Since `f5cb53374` (also on master as `5c309ea67`), every server
 built on `DsProcessServer` (and so `DsThreadedServer`) or `ProcessServer` calls
@@ -298,7 +301,9 @@ sockets are **not** covered: `ChillSdbServer`, `GtsSockIngest`, `RdasSim`,
   plane (or a server-side composite) per request.
 * **Vertical sections** use `DsMdvx::readVsection` and are computed on the server.
 * **Winds, terrain, basemap and images** are also MDV.
-* **Polar CfRadial data** arrives through the lossy `_readRadx` conversion to MDV.
+* **Polar CfRadial data** arrives through the lossy `_readRadx` conversion to
+  MDV, which regularizes the ray angles (azimuth for PPIs, elevation for RHIs)
+  and drops per-ray metadata. Native Radx support is planned (plan Q14).
 
 **Products, TITAN and static files:**
 * **Symprod** uses `DsSpdb` with `getInterval`, `getFirstBefore`, `getValid` and
@@ -332,7 +337,9 @@ sockets are **not** covered: `ChillSdbServer`, `GtsSockIngest`, `RdasSim`,
 ### 5.3 Jazz (Java)
 
 Jazz lives in the `lrose-jazz` repository. Its last commit was in 2022, a sync
-from RAL CVS. Its project configs date from field campaigns between 2008 and
+from RAL CVS. **Jazz is still deployed**, and newer code exists in RAL CVS; it
+will be imported into `lrose-jazz` as a separate task. This section reflects
+the 2022 sync and must be re-checked after the import. Its project configs date from field campaigns between 2008 and
 2019. It is deployed as a standalone jar with the Getdown auto-updater; earlier
 versions used Java Web Start.
 
