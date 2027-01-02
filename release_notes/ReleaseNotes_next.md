@@ -84,6 +84,19 @@
 
 * **Lucid: colour scale labels from the colour scale file.** In a CIDD/RAL `.colors` file, text after `!` on an entry is that entry's label (as in `pid.colors`: `7.5 8.5 #1fa51f !gr/sm-hail`). The qtplot `ColorMap` reader used to fold the label into the colour name, losing it (and turning a named colour with a label, such as `red !rain`, black); it now keeps it as `CmapEntry::label`. Lucid's colour scales show the labels centred in their swatches, in place of the values, when at least half the entries have one, as CIDD did.
 
+# Servers and security
+
+* **Servers refuse to run with privilege.** Every server built on the dsserver base classes (`DsProcessServer`, `DsThreadedServer`, `ProcessServer`: the `apps/dsserver` servers, `HsrlSim`, `TsFmq2Tcp`) exits at startup if it runs as root or a root group, is setuid or setgid, or (Linux) holds any capability. There is no override; run servers as an ordinary user.
+
+* **DsServerMgr starts only known data servers, and no longer uses a shell.** The translator part of a URL was used as the name of the program to start, and passed to `system()` and `execvp()`, so a client could run shell commands on the server host. DsServerMgr now starts only servers in the DsLocator table, with plain program names, and never the infrastructure or placeholder entries in that table (`DsServerMgr`, `DataMapper`, `procmap`, `servmap`, `CSpareServer`, `DSpareServer`, `spare_*`); other requests get `SERVICE_DENIED`. A stale server is now killed directly (found through `/proc`, `SIGTERM` then `SIGKILL`) instead of with the `snuff` script; this step is skipped on non-Linux systems.
+
+* **procmap and DataMapper: local registration, open status requests.** Both still answer status requests (`print_procmap -host`, `PrintDataMap -host`, SysView, `auto_restart -m`) from any host, so a whole system can be monitored from one point, but they now accept registration, unregistration and deletion only from processes on their own host. Remote registrations get an error reply and a warning in the server's log.
+
+* **`PROCMAP_HOST` and `PROCMAP_HOST2` are no longer used.** Processes always register with the procmap on their own host (`localhost`). If no procmap is running, the registration is skipped at once, as before. `PROCMAP_DIR` is unchanged. `print_procmap`, `procmap_list_kill` and `ProcmapListKill.py` now default to this host. What changes for existing systems:
+  * registering with a procmap on another host (`PROCMAP_HOST` or `PROCMAP_HOST2` set to a remote host) no longer works; query the remote host's procmap instead;
+  * processes now register with the local procmap even where `PROCMAP_HOST` was left unset to stop them registering (batch runs, tests); this is harmless;
+  * `setenv PROCMAP_HOST ...` lines are ignored and can be removed. Scripts that pass `auto_restart -m $PROCMAP_HOST` should use `-m localhost`.
+
 # Source layout
 
 * **apps/displays** - `apps/cidd` has been renamed `apps/displays`, and the displays have moved there: Lucid, HawkEye, HawkEdit, IpsEye and Sprite from `apps/radar`, and Rview and TimeHist from `apps/titan`. It also keeps the map and colour-scale utilities that were in `apps/cidd`. App names and installed programs are unchanged.
