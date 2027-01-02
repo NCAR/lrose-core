@@ -475,7 +475,8 @@ The plan combines an immutable day file with an append-only journal:
   `SpdbCompact` tool handles directories whose writer has stopped. There is
   no separate daemon; this is to be reviewed once real-time trials have run.
   A journal that is never compacted is still fully readable, so compaction
-  affects speed, not correctness.
+  affects speed, not correctness. The order of the compaction steps, and
+  recovery from a crash at any point, are in §5.9.
 * **A reader needs no lock.** It opens the day file, reads the journal records
   whose generation matches, and stops at the first incomplete or bad-CRC
   record (a write in progress). If the day file was replaced while it was
@@ -552,9 +553,11 @@ to append safely:
   at the end of the day. This works, but keeps the crash risk for the current
   day.
 
-The journal (§5.2) remains the recommended design: it is the safest, and
-readers need no lock. The classic-format day file is the choice if appending
-in the file is wanted. See §12.2.
+**Decided (decision 14): the binary journal (§5.2), not this alternative.**
+The journal confines crash damage to the last record, keeps codecs off the
+real-time put path, is not constrained by NetCDF structure, and needs no
+reader locks. The cost is that the last few minutes are not readable by CF
+tools until compaction. This section is kept as the record of the option.
 
 ### 5.5 Locking
 
@@ -657,6 +660,48 @@ and Erase becomes a tail row with no payload. The replay above is then the
 same.
 
 ---
+
+### 5.9 Crash recovery
+
+Until compaction succeeds, the journal is the durable copy of recent puts,
+and every read already combines it with the day file (§5.8). So recovery
+never has to merge files to save data. It only has to make sure that any
+crash leaves a state that readers can read and a writer can compact safely.
+
+**Compaction order.** Each step is atomic or detectable:
+
+1. Write the new day file to a temp file (`YYYYMMDD.spdb.nc.tmp.<pid>`),
+   with generation N+1, and `fsync` it.
+2. `rename` it over `YYYYMMDD.spdb.nc`, then `fsync` the directory.
+3. Write an empty journal carrying generation N+1 to a temp file, `fsync`
+   it, `rename` it over `YYYYMMDD.spdb.jnl`, and `fsync` the directory.
+
+**What each crash leaves, and the fix:**
+
+| Crash during | State left | Recovery |
+|---|---|---|
+| A put's append | A torn record at the end of the journal | Readers stop at the first incomplete or bad-CRC record, so they are unaffected. The next writer **truncates the journal back to the last good record** before appending. This is required: records appended after the garbage would be invisible, because readers stop there. The put was never acknowledged, so the client sees a failure and can retry. |
+| Compaction, before the day-file rename | A stray temp file; the old day file and journal are intact | The next writer deletes stale temp files and compacts again. Nothing is lost. |
+| Between the day-file rename and the journal reset | The new day file at generation N+1; the old journal still at generation N | Readers ignore journal records whose generation does not match the day file: those records are already in the day file. The next writer sees the mismatch and replaces the journal with an empty one at generation N+1. This is what the generation number is for. |
+| Corruption inside the journal (a disk fault, not a crash) | A bad record followed by good ones | Readers stop at the bad record and log a warning. `SpdbCheck` reports it. `SpdbCompact --salvage` resynchronises on the record magic number and length, recovers the good records after it, and compacts. |
+| Corrupt or missing day file with a journal | Journal records of the day file's generation with no readable day file | Only possible from a disk fault or manual deletion, since a day file is replaced only by an `fsync`ed rename. Readers return the journal data and warn. `SpdbCheck` reports it; `SpdbCompact --salvage` builds a day file from the journal alone. |
+
+**When recovery runs:**
+
+* **Automatically, in the writer.** Whenever a writer takes the directory
+  write lock for a day, before its first put or compaction on that day, it
+  deletes stale temp files, validates and truncates the journal tail, and
+  resolves any generation mismatch. This costs a directory listing and a
+  read of the journal tail.
+* **Never in readers.** Readers hold no lock and may be on read-only mounts,
+  so they only tolerate the states above; they do not repair them.
+* **By tool.** `SpdbCheck` checks a directory without changing it.
+  `SpdbCompact` repairs and compacts directories whose writer has stopped,
+  with `--salvage` for the corruption cases.
+
+The crash tests (§8, item 3) kill writers at each of these points, with
+readers running, and check that no reader fails and no acknowledged put is
+lost or applied twice.
 
 ## 6. 64-bit
 
@@ -782,6 +827,7 @@ Phases 0 and 1 are worth doing even if the NetCDF work were to stop there.
 | 11 | Python access | Read compacted files directly; no Python journal reader for now (§5.7) |
 | 12 | Legacy writer | Available via `SPDB_WRITE_FORMAT=LEGACY` for one release after the default switch, then removed; legacy reader kept permanently (§9) |
 | 13 | Time representation | One `int64` per time, in nanoseconds since the start of the file's UTC day (for example `nanoseconds since 2025-03-21T00:00:00Z`), for index and payload times alike (§4.7) |
+| 14 | Recent data before compaction | A separate binary journal, `YYYYMMDD.spdb.jnl` (§5.2), not a CDF-5 current-day file (§5.4). Reads combine the day file and journal with put-mode replay (§5.8); crash recovery as in §5.9 |
 
 **No product IDs are retired** (decision 6). Every ID in
 `Product_defines.hh` stays, used or not: each one documents a product that
@@ -791,8 +837,5 @@ costs nothing.
 
 ### 12.2 Still open
 
-1. **Where new data goes before compaction**: a separate journal file
-   (§5.2, recommended: safest, lock-free readers), or appended into the day
-   file, in which case the current day is a classic-format CDF-5 file that
-   compaction turns into sorted, compressed NetCDF-4 (§5.4). Either way,
-   reads use the sorted-part-plus-tail scheme in §5.3.
+None at present. The former open question, where new data goes before
+compaction, was settled as decision 14 (binary journal).
