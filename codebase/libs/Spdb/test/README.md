@@ -29,3 +29,22 @@ to a temporary dir, and stops the servers and removes the dir on exit.
 
 Both programs exit 0 when all tests pass and print `FAIL line N: ...`
 for each failed check.
+
+## Corpus regression
+
+`spdb_regress.py` runs the same `SpdbQuery` requests (header, interval,
+closest, valid, latest, first-before/after, time lists, midnight
+crossings, type filters) against every set in a read-only corpus of
+real archive data, using two installs, and compares stdout, stderr and
+exit codes. The corpus is listed in `corpus_MANIFEST.tsv` (a copy of
+the corpus's own `MANIFEST`); see `docs/spdb/SpdbUpgradePlan.md` §8.
+
+```
+export SPDB_TEST_CORPUS=/data/dixon/spdb_test_corpus
+./spdb_regress.py --ref ~/lrose/bin --new ~/lrose-spdb/bin --jobs 8 /tmp/spdb_regress
+```
+
+Output goes to `out/ref`, `out/new` and `out/results.json`; the summary
+lists every case that differs. `spdb_inventory.py DIR...` walks SPDB
+dirs and writes a TSV of product ids, labels, data types, chunk counts
+and time ranges, for choosing new corpus sets.

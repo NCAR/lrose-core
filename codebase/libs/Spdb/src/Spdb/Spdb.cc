@@ -2906,11 +2906,20 @@ int Spdb::printHeader(const string &dir,
 {
 
   _clearErrStr();
+
+  // _dir was never set here, so the files were looked for relative
+  // to an empty dir and the call always failed
+
+  _dir = dir;
+  if (_setLock(ReadMode)) {
+    return -1;
+  }
   
   if (_openFiles(0, "", request_time, ReadMode)) {
     _errStr += "ERROR - Spdb::printHeader\n";
     _addStrErr("  dir: ", dir);
     _addStrErr("  Cannot open file for time: ", utimstr(request_time));
+    _clearLock();
     return -1;
   }
 
@@ -2961,6 +2970,7 @@ int Spdb::printHeader(const string &dir,
 
   _closeFiles();
 
+  _clearLock();
   return 0;
 
 }

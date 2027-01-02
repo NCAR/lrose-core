@@ -742,7 +742,73 @@ From [SpdbUsage.md](SpdbUsage.md):
 
 ## 8. Testing strategy
 
-1. **Golden mode test (`SpdbModeTest`)** before any backend work. It
+### 8.1 Test corpus
+
+Real archives are the reference. A read-only corpus of legacy SPDB
+directories is kept at `/data/dixon/spdb_test_corpus` (2.6 GB, 30 sets,
+built 2027-01-01, deduplicated from the 115 SPDB directories found on local
+disk). Tests find it through `SPDB_TEST_CORPUS`; tests that need it are
+skipped when it is unset, so the repository never holds large data. The
+corpus `MANIFEST` (also in `codebase/libs/Spdb/test/corpus_MANIFEST.tsv`)
+lists every set with its source, product, days, sizes, chunk counts, type
+counts and aux use. A set is copied elsewhere before anything writes to it.
+
+| Set(s) | ID | Days | What it exercises |
+|---|---|---|---|
+| `ltg/nldn_convstrat` | 200 | 103 (2015), 1.8 GB | Batch pattern C; chunks mean 12.5 kB, max 47 kB; real-time put rate (~1,400 puts/day); a `19700101` file with a time-0 chunk |
+| `ltg/nldn_lucid_test`, `ltg/gcc_uaerep`, `ltg/lucid_precip` | 200 | 1 each | Other networks and chunk sizes. All four lightning sets are `LTG_extended` |
+| `stn/gauge_lucid` | 101 | 1, 112 MB | 163,000 chunks/day, 1,139 stations; **every chunk has stored compression and a tag** (the only set that exercises the aux fields); index size and performance |
+| `stn/surface_lucid` | 101 | 1 | 94,000 chunks, 660 stations, compressed and tagged |
+| `stn/metar_lucid_test` (2015), `stn/metar_lucid` (2022) | 101 | 1 each | The 2015 set **mixes compressed and uncompressed chunks** |
+| `stn/spol_temp` | 101 | 9 | Small, simple, several consecutive days |
+| `sndg/ruc_pecan` | 301 | 104 | 26 sites; overwrites (12.8 MB fragmented); **22 time-0 chunks** in `19700101`; an empty day file |
+| `sndg/gfs_uaerep`, `sndg/uae`, `sndg/era5_*`, `sndg/vad_leosphere` | 301 | 1–4 | Other sources; varying level counts (UAE); VAD profile |
+| `acposn/mexico` | 20001 | 109 (1996–98) | 24-byte `ac_posn_t`; uses `data_type2` |
+| `acposn/titan`, `acposn/uaerep`, `acposn/projdir` | 20001 | 1–3 | **96-byte `ac_posn_wmod_t` stored under ID 20001**: the codec must detect the variant from the length; up to 17,000 chunks/day |
+| `ascii/ac_posn_titan`, `ascii/ac_posn_uaerep` | 50 | 1–3 | Tier 3 text |
+| `tstorms/mexico` | 20020 | 218 (1996–98) | Old TITAN era; an empty day file |
+| `tstorms/uae`, `tstorms/uae_merge`, `tstorms/titan_2025`, `tstorms/titan_mosaic`, `tstorms/refl_fcst_test` | 20020 | 1–2 | Current TITAN; merged and mosaic products; the in-repo test data |
+| `genpt/spol_rhi` | 60 | 1 | The only GenPt set |
+| `spectra/kftg`, `spectra/koun` | 20602 | 1 each, 109 and 369 MB | Tier 4 bytes stress: 300–470 kB chunks, one `data_type2` per ray |
+
+Two sets of days are complete displays for Lucid testing:
+`lucid/precip` 2022-06-08 (gauge, surface, METAR, lightning, GenPt) and
+`uaerep` 2026-10-15 (aircraft, lightning, GFS soundings, two TITAN sets).
+
+### 8.2 Corpus gaps: data sets still to find
+
+No local data exists for these products. Each needs at least one real day
+(ideally several consecutive days, from a real-time system) before its
+codec can be tested:
+
+| Product | ID | Why it matters | Likely source |
+|---|---|---|---|
+| XML | 55 | Tier 3 first; monitoring and calibration records; the XML-to-`timeSeries` codec later | `TsStatusMonitor`, radar status or calibration monitoring on an operational radar |
+| GenPoly | 80 | CF polygon geometry (pattern B), many writers | polygon products, `AdvectPolygon`, precip or threat areas |
+| SIGMET/AIRMET | 203 | Geometry plus text; forecast positions as extra parts | aviation weather ingest (`Sigmet2Spdb` and similar) |
+| Boundaries (BDRY) | 300 | Multipart lines, forecast positions | `Colide` or boundary detection output |
+| Sounding 302 (`Sndg`) | 302 | The target sounding schema (decision 7); no 302 data exists locally at all | any `Sndg` writer; radiosonde ingest on a newer system |
+| `LTG_strike` | 200 | The older lightning variant; every local lightning set is `LTG_extended` | an older lightning archive |
+| `ac_posn_wmod` under its own ID | 20003 | The same struct as the 96-byte 20001 chunks, under the intended ID | aircraft tracking with weather-modification fields |
+| `ac_georef` | 20004 | Trajectory with 64-bit times; none in the corpus | aircraft or mobile radar georeference output (e.g. from `Iwrf` or CfRadial georef streams) |
+| PIREP/AIREP | 20010 (`Airep2Spdb` also writes here) | Pattern A point reports with text | aviation report ingest |
+| TAF | 205 | Tier 3 text | aviation ingest |
+| Hydro stations | 500 | Station time series with a different struct | hydrology projects |
+| Radar power and sweep statistics | 20601, 20600 | Tier 2 table | radar monitoring |
+| VerGrid regions | 20500 | Tier 2 table | verification runs |
+| Symprod stored in SPDB | various | Tier 4 bytes; checks that stored Symprod is returned byte-for-byte | any product stored already rendered |
+| Forecast data with `lead_time_storage` set | any | Lead time in `data_type` or `data_type2`; no corpus set uses it | model-derived products (e.g. soundings or GenPt from a forecast) |
+
+The search for these is with the user (2027-01-01). New sets are added to
+the corpus with the inventory tool and recorded in the `MANIFEST`.
+
+### 8.3 Test layers
+
+1. **Synthetic tests in the repository** (`codebase/libs/Spdb/test`, built
+   with `-DLROSE_BUILD_TESTS=ON`, run by `ctest`): `SpdbTestLocal` and
+   `SpdbTestServer`, extended in every phase. The golden mode test below
+   joins them.
+2. **Golden mode test (`SpdbModeTest`)** before any backend work. It
    generates deterministic chunks covering every put mode (duplicates,
    overwrite smaller and larger, once, add-unique (including duplicates that
    differ only in spare or padding bytes, §4.5), erase by type and by
@@ -750,17 +816,53 @@ From [SpdbUsage.md](SpdbUsage.md):
    write-time combination. The expected results are recorded from the
    current code. The same test then runs against each backend, locally and
    through `DsSpdbServer` and one translator.
-2. **Codec round trips** on real archives: the local directories used in
-   the review (tstorms, ac_posn, RUC soundings, NLDN, station reports) plus
-   data from the operational projects. Convert legacy → NetCDF → legacy and
-   compare chunk by chunk, with an allow-list of known differences per codec.
-3. **Crash and concurrency tests**: kill writers at random points during
-   puts and compactions, with concurrent readers running, and check that no
-   reader ever fails and no acknowledged put is lost.
-4. **CF compliance**: run the CF checker (`cfchecks`/`compliance-checker`)
+3. **Read regression on the corpus** (`spdb_regress.py`): `SpdbQuery` from a
+   reference install and a candidate install, over every corpus set and
+   every get mode (times, header, time lists, latest; for three sample days
+   interval with and without refs-only, `data_type`, `data_type2` and
+   unique, exact, closest, before, after with `respect_zero`, valid, latest
+   with a type; midnight-crossing windows; epoch-day cases), with request
+   times and types taken from real chunks. Every difference must be
+   explained by an intended change. This is run for every phase, and once
+   NetCDF exists it compares legacy directories with their converted copies:
+   **the same reads must give the same answers on both formats.**
+4. **Codec round trips** on the corpus: convert legacy → NetCDF → legacy and
+   compare chunk by chunk, with an allow-list of known differences per
+   codec. `SpdbCheck` runs on every converted directory.
+5. **Servers and translators**: the read regression through
+   `DsSpdbServer`, and Symprod output compared old against new for
+   `Tstorms2Symprod`, `AcTrack2Symprod`, `Ltg2Symprod` and the station and
+   sounding translators.
+6. **Real-time replay, crash and concurrency tests**: a replay tool puts an
+   archived day with its original timing, sped up 10–100× (NLDN, gauges,
+   aircraft), while readers poll with LATEST and INTERVAL, compaction runs,
+   and writers are killed at each point in §5.9. Pass: no reader errors,
+   and no acknowledged put lost or applied twice.
+7. **CF compliance**: run the CF checker (`cfchecks`/`compliance-checker`)
    on one day file per codec, and open each in xarray.
-5. **Performance**: time per put, time per get by mode, and bytes on disk,
-   legacy versus NetCDF, on the same real directories.
+8. **Performance**: bytes on disk, index read, interval and LATEST gets, put
+   rate and compaction time, legacy versus NetCDF, on the gauge and NLDN
+   days, spectra and aircraft.
+9. **Displays**: Lucid on the two display days (§8.1), first reading legacy
+   files through the new code, then NetCDF.
+
+### 8.4 Phase 0 result (2027-01-01)
+
+`spdb_regress.py` with master (`~/lrose`) as the reference and
+`spdb-devel` (`~/lrose-spdb`) as the candidate: 868 cases over the 30
+sets, 826 identical. All 42 differences are intended:
+
+* **12 time lists with a minimum interval** (C11): the master outputs match
+  the old per-day rule exactly and the new outputs match the new rule,
+  checked by recomputing both from the full time lists.
+* **30 `-mode header` cases**: `Spdb::printHeader()` never set its
+  directory, so `SpdbQuery -mode header` always failed on master. Found by
+  this regression and fixed on `spdb-devel`.
+
+Error output was identical for every case, and total run time was the same
+(100 s against 98 s). The corpus has no case where the new `getLatest`
+look-back (C6) changes an answer, because every sample type also occurs
+within a day of the latest time.
 
 ---
 
@@ -837,5 +939,12 @@ costs nothing.
 
 ### 12.2 Still open
 
-None at present. The former open question, where new data goes before
-compaction, was settled as decision 14 (binary journal).
+1. **Time-0 chunks in archives.** Real directories hold chunks with
+   `valid_time` 0 in a `19700101` day file (22 in `sndg/ruc_pecan`, 1 in
+   `ltg/nldn_convstrat`, §8.1). Phase 0 rejects new puts at time 0, but
+   reads still return them. Conversion needs a rule: convert them as they
+   are into a `19700101.spdb.nc` and have `SpdbCheck` report them
+   (suggested), or drop them with a report.
+
+The former open question, where new data goes before compaction, was
+settled as decision 14 (binary journal).

@@ -1,0 +1,40 @@
+# SPDB test corpus - legacy (.indx/.data) data bases for testing the SPDB
+# upgrade (lrose-core spdb-devel, docs/spdb/SpdbUpgradePlan.md section 8).
+# Read-only master copy. Copy a set elsewhere before writing to it.
+# Tests find it through SPDB_TEST_CORPUS=/data/dixon/spdb_test_corpus
+#
+# Columns: set, prod_id, label, days, first_day, last_day, MB,
+#   chunks/day (mean of sampled days), chunks/day (max sampled),
+#   chunk bytes (mean), chunk bytes (max), n data_type values (sampled),
+#   n data_type2 values, lead_time_storage, chunks with stored compression,
+#   chunks with tags, chunks sampled, source
+ltg/nldn_convstrat	200	Lightning Data	103	19700101	20150724	1811.9	1031	1414	12506	46656	1	1	0	0	0	5156	/data/dixon/convstrat/spdb/ltg/nldn
+ltg/nldn_lucid_test	200	Lightning Data	1	20150626	20150626	34.6	1415	1415	24405	54432	1	1	0	0	0	1415	/data/dixon/lucid_test/projDir/data/spdb/ltg/nldn
+ltg/gcc_uaerep	200	Lightning Data	1	20261015	20261015	1.3	882	882	1211	5472	1	1	0	0	0	882	/data/dixon/uaerep/DIXON_DATA/spdb/ltg_gcc
+ltg/lucid_precip	200	Lightning Data	1	20220608	20220608	1.4	1804	1804	720	2496	1	1	0	0	0	1804	/data/dixon/lucid/precip/spdb/ltg
+stn/gauge_lucid	101	Mesonet Station Report Data	1	20220608	20220608	111.7	162908	162908	570	583	1139	1	0	20000	20000	20000	/data/dixon/lucid/precip/spdb/gauge
+stn/surface_lucid	101	Mesonet Station Report Data	1	20220608	20220608	47.9	94290	94290	433	441	660	1	0	20000	20000	20000	/data/dixon/lucid/precip/spdb/surface
+stn/metar_lucid	101	Mesonet Station Report Data	1	20220608	20220608	17.0	10335	10335	1019	1626	307	1	0	0	0	10335	/data/dixon/lucid/precip/spdb/metar
+stn/metar_lucid_test	101	Mesonet Station Report Data	1	20150626	20150626	40.7	31855	31855	1103	1754	609	1	0	5928	20000	20000	/data/dixon/lucid_test/projDir/data/spdb/metar
+stn/spol_temp	101	Mesonet Station Report Data	9	20160726	20160803	0.6	97	145	366	390	1	1	0	0	0	487	/home/dixon/git/dixon-test/projects/titan/data/spdb/spol_temp
+sndg/ruc_pecan	301	Sounding Data	104	19700101	20150725	101.0	340	624	1568	1568	26	1	0	0	0	1702	/data/dixon/pecan/spdb/sounding/ruc
+sndg/gfs_uaerep	301	Sounding Data	1	20261015	20261015	0.5	336	336	1528	1528	14	1	0	0	0	336	/data/dixon/uaerep/DIXON_DATA/spdb/GFS_soundings
+sndg/uae	301	Sounding Data	4	20170324	20200701	0.2	4	5	2592	4248	2	1	0	0	0	15	/data/dixon/home_backup/Downloads/save/uae/spdb/soundings
+sndg/era5_kingcity	301	Sounding Data	2	20220521	20220522	0.0	12	24	1128	1128	1	1	0	0	0	24	/data/dixon/ams2025/ERA5/spdb/KingCity
+sndg/era5_strathmore	301	Sounding Data	1	20240806	20240806	0.0	10	10	1128	1128	1	1	0	0	0	10	/data/dixon/ams2025/ERA5/spdb/Strathmore
+sndg/vad_leosphere	301	Sounding Data	1	20200314	20200314	0.0	1	1	1088	1088	1	1	0	0	0	1	/data/dixon/leosphere/vad/spdb
+acposn/mexico	20001	AC_POSN	109	19960708	19980909	7.4	842	1879	24	24	1	2	0	0	0	4208	/data/dixon/mexico/spdb/ac_posn
+acposn/titan	20001	AC_POSN	3	20190421	20250821	3.3	6502	16873	96	96	4	1	0	0	0	19506	/data/dixon/titan/data/spdb/ac_posn
+acposn/uaerep	20001	AC_POSN	1	20261015	20261015	1.0	6109	6109	96	96	2	1	0	0	0	6109	/data/dixon/uaerep/DIXON_DATA/spdb/ac_posn
+acposn/projdir	20001	AC_POSN	2	20100823	20100824	2.9	8738	16215	96	96	3	1	0	0	0	17476	/data/dixon/projDir/data/spdb/ac_posn
+ascii/ac_posn_titan	50	ASCII generic data	3	20190421	20250821	3.0	6502	16873	78	81	4	1	0	0	0	19506	/data/dixon/titan/data/spdb/ascii_ac_posn
+ascii/ac_posn_uaerep	50	ASCII generic data	1	20261015	20261015	1.0	6109	6109	90	92	2	1	0	0	0	6109	/data/dixon/uaerep/DIXON_DATA/spdb/ascii_ac_posn
+tstorms/mexico	20020	TITAN_STORMS	218	19960829	19980902	26.5	125	312	1057	4676	1	1	0	0	0	626	/data/dixon/mexico/spdb/tstorms
+tstorms/uae	20020	TITAN_STORMS	1	20261015	20261015	0.2	288	288	555	2092	1	1	0	0	0	288	/data/dixon/uaerep/DIXON_DATA/spdb/tstorms_uae
+tstorms/uae_merge	20020	TITAN_STORMS	1	20261015	20261015	0.2	288	288	528	1820	1	1	0	0	0	288	/data/dixon/uaerep/DIXON_DATA/spdb/tstorms.UAEMerge
+tstorms/titan_2025	20020	TITAN_STORMS	1	20250821	20250821	0.0	4	4	3078	3180	1	1	0	0	0	4	/data/dixon/titan/data/spdb/tstorms
+tstorms/titan_mosaic	20020	TITAN_STORMS	2	20190421	20190422	0.3	58	113	2020	4132	1	1	0	0	0	115	/data/dixon/titan/data/spdb/tstorms/mosaic
+tstorms/refl_fcst_test	20020	TITAN_STORMS	1	20020531	20020531	0.6	253	253	2429	5900	1	1	0	0	0	253	/home/dixon/git/lrose-core-spdb/codebase/apps/titan/test/tstorm_refl_fcst/data/spdb/storms
+genpt/spol_rhi	60	Generic point data	1	20220608	20220608	0.1	360	360	307	374	1	1	0	0	0	360	/data/dixon/lucid/precip/spdb/spol_rhi
+spectra/kftg	20602	Radar Spectra	1	20061026	20061026	108.8	360	360	302016	302016	1	360	0	0	0	360	/data/dixon/spdb/spectra/kftg
+spectra/koun	20602	Radar Spectra	1	20110408	20110408	368.7	784	784	470208	470208	2	392	0	0	0	784	/data/dixon/spdb/spectra/koun
