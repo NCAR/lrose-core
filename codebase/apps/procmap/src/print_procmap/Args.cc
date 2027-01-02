@@ -210,7 +210,7 @@ void Args::_usage(ostream &out)
       << "                 Default dir is $PROCMAP_DIR. Best with\n"
       << "                 PROCMAP_DIR_EXTENDED=true set for the apps.\n"
       << "                 See PROCMAP_DIR in toolsa/pmu.h.\n"
-      << "       [ -host ?] hostname - def. is $PROCMAP_HOST\n"
+      << "       [ -host ?] hostname - def. is localhost\n"
       << "       [ -host_time] print host time only\n"
       << "                     (ignores most args)\n"
       << "       [ -host_utime] print host unix time only\n"

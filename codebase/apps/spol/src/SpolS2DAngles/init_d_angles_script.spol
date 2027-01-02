@@ -13,7 +13,6 @@ PATH=/sbin:/bin:/usr/sbin:/usr/bin:/opt/bin
 
 . /lib/lsb/init-functions
 
-export PROCMAP_HOST=localhost
 NAME=SpolS2DAngles
 DAEMON=/opt/bin/SpolS2DAngles
 PIDFILE=/var/run/angles.pid

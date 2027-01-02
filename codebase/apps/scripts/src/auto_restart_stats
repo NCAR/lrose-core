@@ -44,7 +44,7 @@
 # Usage:   auto_restart_stats -l logfile-to-read
 #                           -p process-list-file
 #                           -o output-file-name
-#                           -m $PROCMAP_HOST
+#                           -m localhost
 #                           -u output-summary-file-name
 #                           -t output-totals-only-file-name
 #                           -a emailAddress-file
@@ -3236,7 +3236,7 @@ sub PMP_get_datestrings
 # Input:      The process name.
 #             The process instance.
 #             The process host machine.
-#             The PROCMAP_HOST to run 'print_procmap -maxint' on.
+#             The procmap host to run 'print_procmap -maxint' on.
 #             The number of sleep seconds used for procmap_auto_restart.
 # Output:     Returns (in return_val), 1 if successful or 0 on error.
 #             Returns (in time_impaired), the time the process takes to restart
@@ -3478,7 +3478,7 @@ sub PMP_conv_utime_to_human
 #             down time and details on each time gap.
 #
 # Input:      A procmap_auto_restart logfile.
-#             The PROCMAP_HOST to run 'print_procmap' on.
+#             The procmap host to run 'print_procmap' on.
 #             The logfile start time.
 #             The logfile end time.
 #             An array (arr_gaps) which will be returned.

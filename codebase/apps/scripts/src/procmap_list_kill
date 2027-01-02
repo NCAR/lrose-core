@@ -161,7 +161,6 @@ $Pri_pct_impaired=7;    # index into arr_priorities_downtime for percent time im
 #
 
 use Getopt::Long;
-use Env qw(PROCMAP_HOST);
 
 #
 # Initialize command line arguments
@@ -171,14 +170,7 @@ $| = 1;
 
 $opt_help = 0;
 $opt_proc_list = "";
-if ($PROCMAP_HOST)
-{
-   $opt_procmap_host = $PROCMAP_HOST
-}
-else
-{
-   $opt_procmap_host = "local";
-}
+$opt_procmap_host = "local";
 $opt_sleep = 15;
 
 #
@@ -2540,7 +2532,7 @@ sub PMP_get_datestrings
 # Input:      The process name.
 #             The process instance.
 #             The process host machine.
-#             The PROCMAP_HOST to run 'print_procmap -maxint' on.
+#             The procmap host to run 'print_procmap -maxint' on.
 #             The number of sleep seconds used for procmap_auto_restart.
 # Output:     Returns (in return_val), 1 if successful or 0 on error.
 #             Returns (in time_impaired), the time the process takes to restart
@@ -2782,7 +2774,7 @@ sub PMP_conv_utime_to_human
 #             down time and details on each time gap.
 #
 # Input:      A procmap_auto_restart logfile.
-#             The PROCMAP_HOST to run 'print_procmap' on.
+#             The procmap host to run 'print_procmap' on.
 #             The logfile start time.
 #             The logfile end time.
 #             An array (arr_gaps) which will be returned.

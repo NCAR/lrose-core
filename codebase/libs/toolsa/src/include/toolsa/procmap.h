@@ -40,8 +40,9 @@
  * OVERVIEW
  *
  * procmap is intended to keep up-to-date information on processes.
- * It is intended that the mapper will run on a well_known port
- * on the $PROCMAP_HOST. The port is defined in PMU_get_default_port()
+ * The mapper runs on each host, on a well-known port defined in
+ * PMU_get_default_port(). Processes register only with the procmap
+ * on their own host; status can be requested from any host.
  *
  * DATA FORMAT
  *

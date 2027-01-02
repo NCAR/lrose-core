@@ -4,7 +4,6 @@
 """Stop the processes named in a proc_list file."""
 
 import argparse
-import os
 import sys
 import time
 
@@ -49,9 +48,8 @@ def parse_args(argv):
     if args.sleep < 0 or args.timeout <= 0:
         parser.error("sleep must be nonnegative and timeout must be positive")
     if args.procmap_host is None:
-        # Retain the operational convention that PROCMAP_HOST supplies the
-        # default server when no command-line host is provided.
-        args.procmap_host = os.environ.get("PROCMAP_HOST", "local")
+        # Default to the procmap on this host.
+        args.procmap_host = "localhost"
     return args
 
 

@@ -307,49 +307,25 @@ static void Remove_proc_dir_file(const char *proc_dir,
 
 /**********************************************************************
  *
- * Communicate_both()
+ * Communicate_local()
  *
- * Communicate with both hosts as appropriate
+ * Register or unregister with the procmap on this host.
+ * procmap accepts registrations only from processes on its own host,
+ * so there is no choice of host. If no procmap is running, the
+ * connection is refused at once and nothing else happens.
  *
  * Returns 1 on success, 0 on failure.
  */
 
 static int
-Communicate_both(int type,
-		 PROCMAP_info_t *info,
-		 const char *proc_host, const char *proc_host2)
+Communicate_local(int type, PROCMAP_info_t *info)
 {
   
-  int ret = FALSE;
   char *mess;
   long len;
 
-  /*
-   * register if primary host is non-null
-   */
-  
-  if (Pmu_hostname(proc_host) != NULL) {
-    
-    ret |= Communicate(type, Pmu_hostname(proc_host),
-		       info, sizeof(PROCMAP_info_t), &mess, &len);
-    
-    /*
-     * register with second host if non-null and it is
-     * different from primary
-     */
-    
-    if (Pmu_hostname(proc_host2) != NULL &&
-	strcmp(Pmu_hostname(proc_host),
-	       Pmu_hostname(proc_host2))) {
-      
-      ret |= Communicate(type, Pmu_hostname(proc_host2),
-			 info, sizeof(PROCMAP_info_t), &mess, &len);
-      
-    }
-    
-  }
-
-  return(ret);
+  return Communicate(type, "localhost",
+                     info, sizeof(PROCMAP_info_t), &mess, &len);
   
 }
 
@@ -442,8 +418,6 @@ void PMU_register_pid(const char *prog_name, const char *instance,
 {
 
   static int first_call = TRUE;
-  static char *proc_host;
-  static char *proc_host2;
   static char *proc_dir;
   static char *proc_user;
   static int proc_dir_extended;
@@ -458,8 +432,6 @@ void PMU_register_pid(const char *prog_name, const char *instance,
     proc_dir = getenv("PROCMAP_DIR");
     env_str = getenv("PROCMAP_DIR_EXTENDED");
     proc_dir_extended = (env_str != NULL && STRequal(env_str, "true"));
-    proc_host = getenv("PROCMAP_HOST");
-    proc_host2 = getenv("PROCMAP_HOST2");
     proc_user = getenv("USER");
     if(proc_user == NULL)
       proc_user = getenv("LOGNAME");
@@ -489,7 +461,7 @@ void PMU_register_pid(const char *prog_name, const char *instance,
   
   PMU_htonl_Info(&info);
     
-  Communicate_both(PROCMAP_REGISTER, &info, proc_host, proc_host2);
+  Communicate_local(PROCMAP_REGISTER, &info);
 
   return;
 
@@ -507,8 +479,6 @@ void PMU_unregister_pid(const char *prog_name, const char *instance, int pid)
 
 {
   
-  char *proc_host;
-  char *proc_host2;
   char *proc_dir;
   char *proc_user;
   PROCMAP_info_t info;
@@ -522,8 +492,6 @@ void PMU_unregister_pid(const char *prog_name, const char *instance, int pid)
     Remove_proc_dir_file(proc_dir, prog_name, instance);
   }
 
-  proc_host = getenv("PROCMAP_HOST");
-  proc_host2 = getenv("PROCMAP_HOST2");
   proc_user = getenv("USER");
   if(proc_user == NULL)
     proc_user = getenv("LOGNAME");
@@ -543,7 +511,7 @@ void PMU_unregister_pid(const char *prog_name, const char *instance, int pid)
   
   PMU_htonl_Info(&info);
   
-  Communicate_both(PROCMAP_UNREGISTER, &info, proc_host, proc_host2);
+  Communicate_local(PROCMAP_UNREGISTER, &info);
 
   Prev_time_registered = 0;
 

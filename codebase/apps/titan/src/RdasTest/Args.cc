@@ -116,7 +116,7 @@ void Args::_usage(ostream &out)
       << "options:\n"
       << "       [ --, -h, -help, -man ] produce this list\n"
       << "       [ -debug] print debugging messages\n"
-      << "       [ -host ?] hostname - def. is $PROCMAP_HOST\n"
+      << "       [ -host ?] hostname - def. is localhost\n"
       << "       [ -port ?] port - def. is 11000\n"
       << endl;
 
