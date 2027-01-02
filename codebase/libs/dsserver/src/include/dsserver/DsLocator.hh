@@ -156,6 +156,12 @@ public:
    //
    int getDefaultPort( const string& serverName );
 
+   //
+   // Is this server name one of the servers in the locator table?
+   // DsServerMgr only starts servers for which this is true.
+   //
+   bool isKnownServer( const string& serverName );
+
    // 
    // Get the default port for a DsURL
    // The default port is derived from a unique combination of the
