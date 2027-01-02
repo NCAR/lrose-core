@@ -249,6 +249,51 @@ all three:
 | **B. chunk = instance** | one feature | one sounding (profile), one polygon (geometry) | the chunk dimension *is* the instance dimension; CF `row_size`/`node_count` are indexed by chunk |
 | **C. chunk = batch** | many elements | a lightning buffer (N strikes), a TITAN scan (N storms) | elements along `obs`; `spdb_payload_start`/`spdb_payload_count` give the range |
 
+**Ragged arrays (CF §9.3).** The sketches below name a CF layout as well as
+a pattern. The two answer different questions: the pattern says how an SPDB
+chunk maps onto CF; the layout says how the rows are organised into features.
+
+Features such as stations have different numbers of observations: in one day
+DEN might report 288 times, a buoy 24 times and a manual site 6 times. A
+rectangular `air_temperature(station, time)` would pad every row with fill
+values out to the longest one, and drawn as a table the real data has a
+jagged, "ragged" right-hand edge. CF calls a layout that stores only the real
+values, in one 1-D observation dimension with bookkeeping for which rows
+belong to which feature, a **ragged array**. There are two kinds:
+
+* **Contiguous ragged:** each feature's observations are stored together,
+  and `row_size(station)` says how many rows each has. Finding station k
+  means summing the earlier counts.
+
+  ```
+  obs:      DEN DEN DEN ... DEN | BUOY BUOY ... | SITE SITE ...
+  row_size: 288, 24, 6, ...
+  ```
+
+* **Indexed ragged:** observations are in any order, and each carries the
+  index of its feature, in `station_index(obs)` with
+  `instance_dimension = "station"`.
+
+  ```
+  obs:            DEN  BUOY DEN  SITE DEN  BUOY ...   (time order)
+  station_index:   0    1    0    2    0    1   ...
+  ```
+
+SPDB searches on time first and `data_type` second, so station reports and
+aircraft positions use **indexed ragged**. The rows stay in time order across
+all stations, a time-range query is one binary search and one contiguous
+read, and the station filter is an in-memory test on `station_index` over the
+matching rows, which is what `data_type` does today. Late or out-of-order
+reports are just more rows (§5.3); nothing is regrouped by station. A
+contiguous layout would split the time-ordered rows into a block per
+station, and an interval query would search and read every block.
+
+| Data | Pattern | CF layout | Why |
+|---|---|---|---|
+| Station reports, aircraft | A: chunk = one observation, so chunk *is* the obs dimension | indexed ragged | many stations or callsigns interleaved in time order |
+| Soundings | B: chunk = one profile | contiguous ragged | a sounding's levels sit together; `row_size` equals `spdb_payload_count` |
+| Lightning, TITAN | C: chunk = a batch | `point` | strikes and storms have no station or track to group by |
+
 Sketches for the main types follow. Full per-type detail is in
 [SpdbDataTypes.md](SpdbDataTypes.md) §4.
 
